@@ -83,6 +83,64 @@ interface SubBeast {
   ph: number;
 }
 
+interface WaveCrest {
+  u: number;
+  v: number;
+  len: number;
+  curve: number;
+  spd: number;
+  ph: number;
+  amp: number;
+}
+
+interface TerrainDNA {
+  reliefScale: number;
+  freqScale: number;
+  cosA: number;
+  sinA: number;
+  archetype: number;
+  terraceSteps: number;
+  duneFreq: number;
+  duneSkew: number;
+  roughness: number;
+  peaks: Array<{ x: number; y: number; rad: number; amp: number }>;
+}
+
+const TERRAIN_DNA_CACHE = new Map<number, TerrainDNA>();
+
+function getTerrainDNA(seedNum: number): TerrainDNA {
+  const cached = TERRAIN_DNA_CACHE.get(seedNum);
+  if (cached) return cached;
+  const rng = createRng(seedNum ^ 0x51a7);
+  const angle = rng() * Math.PI;
+  const peakCount = 2 + Math.floor(rng() * 2); // 2~3 座独立随机高点
+  const peaks: TerrainDNA['peaks'] = [];
+  for (let i = 0; i < peakCount; i++) {
+    peaks.push({
+      x: 0.16 + rng() * 0.68,
+      y: 0.16 + rng() * 0.68,
+      rad: 0.22 + rng() * 0.26,
+      amp: 0.45 + rng() * 0.65,
+    });
+  }
+  const dna: TerrainDNA = {
+    // 不同地皮的整体起伏幅度差异极大：既有平缓台地(0.35)，也有峻峭高山/大沙丘(1.55)！
+    reliefScale: 0.35 + Math.pow(rng(), 0.85) * 1.2,
+    freqScale: 0.65 + rng() * 1.25,
+    cosA: Math.cos(angle),
+    sinA: Math.sin(angle),
+    archetype: Math.floor(rng() * 6),
+    terraceSteps: 3 + Math.floor(rng() * 3),
+    duneFreq: 6.5 + rng() * 11.5,
+    duneSkew: (rng() - 0.5) * 1.1,
+    roughness: 0.22 + rng() * 0.72,
+    peaks,
+  };
+  if (TERRAIN_DNA_CACHE.size > 256) TERRAIN_DNA_CACHE.clear();
+  TERRAIN_DNA_CACHE.set(seedNum, dna);
+  return dna;
+}
+
 /** 滨海统一海岸线函数（顶面与左右切面共用，确保海陆交界 100% 像素级对齐） */
 function coastShoreV(u: number, seedNum: number): number {
   return 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
@@ -129,9 +187,9 @@ function isInsideFootprint(u: number, v: number, seedNum: number, medium: Medium
 }
 
 /**
- * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..16]
- * 每块地皮按 seed 随机分配宏观地貌原型（梯田台地 / 双峰山脊 / 盆地峡谷 / 断崖双台 / 连绵丘陵），
- * 让不同地皮拥有截然不同的凹凸起伏与立体轮廓。
+ * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..18]
+ * 全部 8 种地形均接入每块地皮独立的 TerrainDNA（随机起伏幅度、风向/山脊倾角、频率、
+ * 独立多峰/阶梯/盆地/断崖骨架），彻底告别“同类地形起伏一模一样”！
  */
 function surfaceHeight(
   medium: MediumType,
@@ -140,93 +198,114 @@ function surfaceHeight(
   seedNum: number,
   slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
 ): number {
-  const n = fbm2(u * 3.2, v * 3.2, seedNum + 13);
-  const nFine = fbm2(u * 7.5, v * 7.5, seedNum + 41);
-  const archetype = Math.abs(seedNum >> 2) % 5;
+  const dna = getTerrainDNA(seedNum);
+  // 旋转坐标系（让山脊、沙丘、断崖方向每块地皮各不相同）
+  const ru = (u - 0.5) * dna.cosA - (v - 0.5) * dna.sinA + 0.5;
+  const rv = (u - 0.5) * dna.sinA + (v - 0.5) * dna.cosA + 0.5;
+  const n = fbm2(ru * 2.8 * dna.freqScale, rv * 2.8 * dna.freqScale, seedNum + 13);
+  const nFine = fbm2(u * 7.2 * dna.freqScale, v * 7.2 * dna.freqScale, seedNum + 41);
 
-  // 宏观随机起伏骨架 [0..1]
+  // 叠加本块地皮专属的随机独立山峰/沙丘包
+  let peakField = 0;
+  for (const pk of dna.peaks) {
+    const d = Math.hypot(u - pk.x, v - pk.y);
+    if (d < pk.rad) {
+      const k = 1 - d / pk.rad;
+      peakField = Math.max(peakField, k * k * (3 - 2 * k) * pk.amp);
+    }
+  }
+
+  // 6 种随机宏观地貌骨架 [0..1]
   let macro = n;
-  if (archetype === 0) {
-    // 阶梯台地（清晰像素台阶感）
-    const slope = clamp((1 - u) * 0.55 + (1 - v) * 0.45 + (n - 0.5) * 0.35, 0, 1);
-    macro = Math.floor(slope * 4.5) / 4.5;
-  } else if (archetype === 1) {
-    // 双峰 / 隆起高丘
-    const d1 = Math.hypot(u - 0.32, v - 0.34);
-    const d2 = Math.hypot(u - 0.72, v - 0.65);
-    macro = clamp(Math.max(0, 1 - d1 * 2.3) * 0.95 + Math.max(0, 1 - d2 * 2.6) * 0.7 + n * 0.25, 0, 1);
-  } else if (archetype === 2) {
+  if (dna.archetype === 0) {
+    // 阶梯台地（像素台阶感）
+    const slope = clamp(ru * 0.85 + (n - 0.5) * 0.38, 0, 1);
+    macro = Math.floor(slope * dna.terraceSteps) / dna.terraceSteps + nFine * 0.12 * dna.roughness;
+  } else if (dna.archetype === 1) {
+    // 随机多峰高丘
+    macro = clamp(peakField * 0.92 + n * 0.35 * dna.roughness, 0, 1);
+  } else if (dna.archetype === 2) {
     // 盆地峡谷（外高内低）
     const dCenter = Math.hypot(u - 0.5, v - 0.5);
-    macro = clamp(dCenter * 1.45 + (n - 0.4) * 0.45, 0, 1);
-  } else if (archetype === 3) {
-    // 断崖双平台
-    const split = u * 0.7 + v * 0.3 + (n - 0.5) * 0.22;
-    macro = split < 0.48 ? 0.78 + nFine * 0.22 : 0.16 + nFine * 0.2;
+    macro = clamp(dCenter * 1.55 + (n - 0.42) * 0.5 + peakField * 0.3, 0, 1);
+  } else if (dna.archetype === 3) {
+    // 斜切悬崖双平台
+    const split = ru + (n - 0.5) * 0.28;
+    macro = split < 0.48 ? 0.78 + nFine * 0.22 * dna.roughness : 0.14 + nFine * 0.2;
+  } else if (dna.archetype === 4) {
+    // 狭长山脊 / 弯月背脊
+    const ridge = 1 - Math.abs(rv - 0.5 + Math.sin(ru * 4.5 + seedNum) * 0.18) * 2.4;
+    macro = clamp(Math.max(0, ridge) * 0.9 + n * 0.32, 0, 1);
   } else {
-    // 连绵波丘
-    macro = clamp(n * 0.8 + nFine * 0.3, 0, 1);
+    // 自然连绵起伏
+    macro = clamp(n * 0.68 + peakField * 0.45 + nFine * 0.25 * dna.roughness, 0, 1);
   }
 
   if (medium === 'land') {
-    return clamp((macro - 0.12) * 17, 0, 15);
+    return clamp((macro - 0.1) * 14 * dna.reliefScale, 0, 17);
   }
   if (medium === 'coast') {
     const shore = coastShoreV(u, seedNum);
     if (v >= shore) return 0; // 海面平齐
     const inland = shore - v;
-    if (inland < 0.08) return clamp((inland / 0.08) * 2.5, 0, 2.5); // 缓坡沙滩
-    return clamp(2.5 + (inland - 0.08) * 18 + (macro - 0.35) * 8, 2, 14); // 抬升海岸丘陵/海崖
+    if (inland < 0.08) return clamp((inland / 0.08) * 2.4, 0, 2.4); // 缓坡沙滩
+    return clamp(2.2 + (inland - 0.08) * 15 * dna.reliefScale + (macro - 0.3) * 8 * dna.reliefScale, 2, 16);
   }
   if (medium === 'water') {
-    // 海平面为 0，岛屿与礁石直接从海面立体隆起真实高度，且高低错落各不相同！
+    // 海平面为 0，岛屿与礁石按独立 DNA 与槽位尺寸立体隆起，高度起伏各不相同！
     let lift = 0;
     for (const sl of slots) {
       if (sl.species === 'bigTreeIsland' || sl.species === 'irregularIsland' || sl.species === 'reefRock') {
         const rad = sl.species === 'bigTreeIsland' ? 0.18 : sl.species === 'irregularIsland' ? 0.13 : 0.08;
-        const maxH = sl.species === 'bigTreeIsland' ? 11 : sl.species === 'irregularIsland' ? 7 : 4.5;
+        const baseMax = sl.species === 'bigTreeIsland' ? 10 : sl.species === 'irregularIsland' ? 6.5 : 4;
+        const maxH = baseMax * (0.7 + dna.reliefScale * 0.55);
         const dist = Math.hypot(u - sl.u, v - sl.v);
         if (dist < rad) {
           const ang = Math.atan2(v - sl.v, u - sl.u);
-          const warp = 1 + Math.sin(ang * 3 + sl.u * 20) * 0.22 + Math.cos(ang * 5 + sl.v * 17) * 0.1;
+          const warp = 1 + Math.sin(ang * 3 + sl.u * 20) * 0.24 + Math.cos(ang * 5 + sl.v * 17) * 0.12;
           const k = clamp(1 - dist / (rad * warp), 0, 1);
           lift = Math.max(lift, Math.pow(k, 0.7) * maxH);
         }
       }
     }
-    return lift;
+    return clamp(lift, 0, 16);
   }
   if (medium === 'lava') {
     const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
     if (lv > 0.54) return 0; // 岩浆河谷低洼
-    let h = clamp((0.54 - lv) * 26 + macro * 6, 1.5, 13);
+    let h = clamp(((0.54 - lv) * 22 + macro * 6.5) * dna.reliefScale, 1, 15);
     for (const sl of slots) {
       if (sl.species === 'volcanoMount' || sl.species === 'eruptionPillar') {
         const d = Math.hypot(u - sl.u, v - sl.v);
-        if (d < 0.18) h = Math.max(h, (1 - d / 0.18) * 16);
+        if (d < 0.19) h = Math.max(h, (1 - d / 0.19) * (12 + dna.reliefScale * 5));
       }
     }
-    return h;
+    return clamp(h, 0, 18);
   }
   if (medium === 'sand') {
+    // 沙漠：每块地皮的沙丘走向(ru/rv)、沙波间距(duneFreq)、弯月弧度(duneSkew)、整体高低(reliefScale)完全独立！
     const dOasis = Math.hypot(u - 0.5, v - 0.5);
     if (dOasis < 0.17) return 0; // 中央绿洲盆地凹陷
     const rim = clamp((dOasis - 0.17) / 0.13, 0, 1);
-    const dune = (Math.sin(u * 13 + v * 6 + n * 4) * 0.5 + 0.5) * 6 + macro * 7;
-    return clamp(dune * rim, 0, 12);
+    const waveCoord = ru * dna.duneFreq + Math.sin(rv * 5.2 + seedNum) * dna.duneSkew * 3.5 + n * 2.8;
+    // 不对称迎风/背风沙丘脊（陡峭沙脊线 + 缓坡迎风面）
+    const rawWave = Math.sin(waveCoord) * 0.5 + 0.5;
+    const sharpDune = Math.pow(rawWave, 0.72 + dna.roughness * 0.65);
+    const duneH = (sharpDune * 5.5 + macro * 6.8 + peakField * 4.5) * dna.reliefScale;
+    return clamp(duneH * rim, 0, 16);
   }
   if (medium === 'ice') {
-    let h = clamp((macro - 0.3) * 12, 0, 8);
+    let h = clamp((macro - 0.25) * 11 * dna.reliefScale, 0, 11);
     for (const sl of slots) {
       if (sl.species === 'iceberg' || sl.species === 'glacierWall') {
         const d = Math.hypot(u - sl.u, v - sl.v);
-        if (d < 0.17) h = Math.max(h, (1 - d / 0.17) * 15);
+        if (d < 0.18) h = Math.max(h, (1 - d / 0.18) * (11 + dna.reliefScale * 5));
       }
     }
-    return h;
+    return clamp(h, 0, 17);
   }
-  if (medium === 'swamp') return clamp((macro - 0.32) * 9, 0, 7);
-  return clamp((macro - 0.35) * 10, 0, 8);
+  if (medium === 'swamp') return clamp((macro - 0.28) * 9.5 * dna.reliefScale, 0, 10);
+  return clamp((macro - 0.26) * 11 * dna.reliefScale, 0, 12);
 }
 
 export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
@@ -352,6 +431,7 @@ export class DioramaRenderer {
   private subBeasts: SubBeast[] = [];
   private bubbles: Bubble[] = [];
   private embers: Ember[] = [];
+  private waveCrests: WaveCrest[] = [];
   private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
   private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
   private state: ResolvedTileState | null = null;
@@ -442,6 +522,23 @@ export class DioramaRenderer {
     this.embers = [];
     for (let i = 0; i < sub.emberCount; i++) {
       this.embers.push({ u: 0.15 + rng() * 0.7, v: 0.15 + rng() * 0.7, life: rng(), spd: 0.2 + rng() * 0.26 });
+    }
+
+    // 纯水域与滨海海面的不固定白色海浪/碎浪（每块地皮波浪数量、弧度、速度均随机生成）
+    this.waveCrests = [];
+    if (state.medium === 'water' || state.medium === 'coast') {
+      const waveCount = state.medium === 'water' ? 14 + Math.floor(rng() * 10) : 7 + Math.floor(rng() * 6);
+      for (let i = 0; i < waveCount; i++) {
+        this.waveCrests.push({
+          u: 0.1 + rng() * 0.8,
+          v: state.medium === 'coast' ? 0.62 + rng() * 0.3 : 0.1 + rng() * 0.8,
+          len: 5 + Math.floor(rng() * 8),
+          curve: (rng() - 0.5) * 1.4,
+          spd: 0.03 + rng() * 0.055,
+          ph: rng() * 6.28,
+          amp: 0.55 + rng() * 0.45,
+        });
+      }
     }
 
     this.birds = [];
@@ -1064,6 +1161,47 @@ export class DioramaRenderer {
       if (b.depth < 0.08) b.depth = 0.76;
       const pos = sideToXY(b.side, b.t + Math.sin(time * 5 + b.depth * 10) * 0.008, b.depth);
       this.setPx(pos.x, pos.y, pack([210, 245, 255]));
+    }
+
+    // 2.6 纯水域 / 滨海动态随机白色海浪（随风向飘移、涌起又消散的不规则白浪花）
+    if (this.waveCrests.length > 0) {
+      const seedNum = hashString(st.tileSeed);
+      const wMul = wind === 'calm' ? 0.45 : wind === 'breezy' ? 1.0 : 2.1;
+      for (const wc of this.waveCrests) {
+        wc.u += wc.spd * wMul * dir * dt * 0.016;
+        wc.v += Math.sin(time * 0.7 + wc.ph) * 0.008 * dt * 0.016;
+        if (wc.u > 0.92) wc.u = 0.1;
+        if (wc.u < 0.08) wc.u = 0.9;
+        if (st.medium === 'coast') {
+          const shore = coastShoreV(wc.u, seedNum);
+          if (wc.v < shore + 0.04) wc.v = shore + 0.08;
+          if (wc.v > 0.92) wc.v = shore + 0.06;
+        } else {
+          if (wc.v > 0.92) wc.v = 0.1;
+          if (wc.v < 0.08) wc.v = 0.9;
+        }
+        // 只在开阔水面画白浪，遇到立体隆起的海岛/礁石自动避让
+        if (!isInsideFootprint(wc.u, wc.v, seedNum, st.medium)) continue;
+        if (surfaceHeight(st.medium, wc.u, wc.v, seedNum, st.activeSlots) > 0.35) continue;
+
+        const lifePulse = Math.sin(time * (1.4 + wc.spd * 12) + wc.ph);
+        if (lifePulse < -0.15) continue; // 间歇性涌起与消散，不是死板常驻横线
+        const alpha = clamp((lifePulse + 0.15) * wc.amp * 0.85, 0, 0.9);
+        const center = projectUV(wc.u, wc.v);
+        const half = Math.max(2, Math.round(wc.len * (0.55 + 0.45 * alpha) * 0.5));
+        for (let s = -half; s <= half; s++) {
+          const frac = s / (half + 0.5);
+          const wx = Math.round(center.x + s * 1.1);
+          const wy = Math.round(center.y + s * 0.32 - (1 - frac * frac) * (1.2 + wc.curve));
+          if (wx >= 0 && wx < DIORAMA_W && wy >= 0 && wy < DIORAMA_H) {
+            const crestA = alpha * (1 - Math.abs(frac) * 0.55);
+            blendPixel(this.frameBuf, wy * DIORAMA_W + wx, [242, 252, 255], crestA);
+            if (Math.abs(s) <= 1 && crestA > 0.45 && wy - 1 >= 0) {
+              blendPixel(this.frameBuf, (wy - 1) * DIORAMA_W + wx, [255, 255, 255], crestA * 0.7);
+            }
+          }
+        }
+      }
     }
 
     // L7 流星

@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-ambience="noon"] {
   --bg: #f4f4f5;
   --fg: #18181b;
   --card: #ffffff;
@@ -9,7 +10,26 @@
   --pill: #ececee;
 }
 
-.dark {
+[data-ambience="morning"] {
+  --bg: #e8f0f4;
+  --fg: #17242e;
+  --card: #f5f9fc;
+  --mute: #587082;
+  --line: #cfdfe8;
+  --pill: #dce8ef;
+}
+
+[data-ambience="dusk"] {
+  --bg: #f3e2d3;
+  --fg: #2b1d15;
+  --card: #fbf2ea;
+  --mute: #7d5b49;
+  --line: #e3cab5;
+  --pill: #ead4c0;
+}
+
+.dark,
+[data-ambience="night"] {
   --bg: #141414;
   --fg: #f4f4f5;
   --card: #1f1f22;

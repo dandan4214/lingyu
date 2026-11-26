@@ -107,10 +107,12 @@ export default function LingyuStudio() {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
   };
 
+  const activeAmbience: AmbienceType = view === 'tile' ? curState.ambience : planetDark ? 'night' : 'noon';
   const isDark = view === 'planet' ? planetDark : AMBIENCE_REGISTRY[curState.ambience].isDark;
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
-  }, [isDark]);
+    document.documentElement.dataset.ambience = activeAmbience;
+  }, [isDark, activeAmbience]);
 
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);

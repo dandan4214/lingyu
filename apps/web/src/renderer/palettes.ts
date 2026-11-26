@@ -184,8 +184,8 @@ export interface AmbienceVisualConfig {
 }
 
 export const AMBIENCE_REGISTRY: Record<AmbienceType, AmbienceVisualConfig> = {
-  morning: { id: 'morning', label: '清晨', bg: '#EEF2F4', tint: '#cfe3ee', tintAmount: 0.14, isDark: false },
+  morning: { id: 'morning', label: '清晨', bg: '#E8F0F4', tint: '#c5e0f0', tintAmount: 0.16, isDark: false },
   noon: { id: 'noon', label: '正午', bg: '#F4F4F5', tint: '#ffffff', tintAmount: 0.0, isDark: false },
-  dusk: { id: 'dusk', label: '黄昏', bg: '#F5E9DF', tint: '#f0a070', tintAmount: 0.16, isDark: false },
+  dusk: { id: 'dusk', label: '黄昏', bg: '#F3E2D3', tint: '#eb9660', tintAmount: 0.2, isDark: false },
   night: { id: 'night', label: '深夜', bg: '#141414', tint: '#1b2235', tintAmount: 0.42, isDark: true },
 };

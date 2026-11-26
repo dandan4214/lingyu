@@ -144,31 +144,37 @@ export class PlanetRenderer {
     const shadowTint = hex(
       planet.theme === 'volcanic' ? '#2c1218' : planet.theme === 'desert_oasis' ? '#4a282b' : '#1b2247',
     );
-    const R2 = R * R;
-    const haloR2 = (R + 7) * (R + 7);
+    const maxBumpR = R + 4.2;
+    const maxBumpR2 = maxBumpR * maxBumpR;
+    const haloR2 = (R + 8.5) * (R + 8.5);
     // Helianthus 经典 10-11 点钟左上主光源
     const lx = -0.58;
     const ly = -0.56;
     const lz = 0.59;
     const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
-    for (let py = cy - R - 8; py <= cy + R + 8; py++) {
+    for (let py = cy - R - 9; py <= cy + R + 9; py++) {
       if (py < 0 || py >= PLANET_H) continue;
-      for (let px = cx - R - 8; px <= cx + R + 8; px++) {
+      for (let px = cx - R - 9; px <= cx + R + 9; px++) {
         if (px < 0 || px >= PLANET_W) continue;
         const dx = px - cx;
         let dy = py - cy;
         if (planet.shape === 'oblate') dy *= 1.16;
         const d2 = dx * dx + dy * dy;
         if (d2 > haloR2) continue;
-        if (d2 > R2) {
-          const distOut = Math.sqrt(d2) - R;
-          const stepA = distOut < 2.2 ? 0.36 : distOut < 4.5 ? 0.2 : 0.1;
+
+        const dist = Math.sqrt(d2);
+        if (d2 > maxBumpR2) {
+          const distOut = dist - R;
+          const stepA = distOut < 2.6 ? 0.36 : distOut < 5.0 ? 0.2 : 0.1;
           this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
           continue;
         }
-        const nx = dx / R;
-        const ny = dy / R;
+
+        // 将边缘略超 R 的像素钳位到球面切线方向，采样该处真实地皮高度以实现“凹凸不平的星球外轮廓”！
+        const invR = dist > R ? 1 / dist : 1 / R;
+        const nx = dx * invR;
+        const ny = dy * invR;
         const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
         const y1 = ny * cosX + nz * sinX;
         const z1 = -ny * sinX + nz * cosX;
@@ -177,7 +183,6 @@ export class PlanetRenderer {
         const sy = y1;
 
         const { index: bestI, edgeGap } = findNearestTile(planet.tiles, { x: sx, y: sy, z: sz });
-        this.hitMap[py * PLANET_W + px] = bestI;
         const meta = planet.tiles[bestI]!;
         const rt = runtimeTiles[bestI]!;
 
@@ -198,18 +203,28 @@ export class PlanetRenderer {
         const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
         const tx = Math.floor(lu * THUMB_SIZE);
         const ty = Math.floor(lv * THUMB_SIZE);
+
+        // 根据该处真实地皮高度计算星球边缘起伏半径：高山/火山/大沙丘向外凸出，深海/平地内收！
+        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+        const effR = R - 1.1 + (rt.lit ? (hC / 255) * 4.5 : 0.5);
+        if (dist > effR) {
+          const distOut = dist - effR;
+          const stepA = distOut < 2.2 ? 0.36 : distOut < 4.5 ? 0.2 : 0.1;
+          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
+          continue;
+        }
+
+        this.hitMap[py * PLANET_W + px] = bestI;
         const packedThumb = rt.thumb.color[ty * THUMB_SIZE + tx] ?? 0;
         let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
         let selfLit = false;
 
-        // 实时球面凹凸法线扰动（Pixel Bump Mapping）：严格沿球面切向量与自转矩阵旋转，方向 100% 物理正确！
-        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗，让星球表面肉眼可见凹凸不平！
         const hR = rt.thumb.height[ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tx + 1)] ?? hC;
         const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, ty + 1) * THUMB_SIZE + tx] ?? hC;
-        const bumpScale = rt.lit ? 0.0085 : 0.003;
+        const bumpScale = rt.lit ? 0.024 : 0.005;
         const dhU = (hC - hR) * bumpScale;
         const dhV = (hC - hD) * bumpScale;
-        // 物体空间扰动法线 -> 旋转到屏幕空间
         const ox = sx + t1x * dhU + t2x * dhV;
         const oy = sy + t1y * dhU + t2y * dhV;
         const oz = sz + t1z * dhU + t2z * dhV;
@@ -220,6 +235,11 @@ export class PlanetRenderer {
         let bnz = oy * sinX + bz1 * cosX;
         const bLen = Math.hypot(bnx, bny, bnz) || 1;
         bnx /= bLen; bny /= bLen; bnz /= bLen;
+
+        if (rt.lit) {
+          const elevBoost = (hC / 255 - 0.32) * 0.22;
+          baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
+        }
 
         if (rt.lit && meta.medium === 'lava') {
           const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
