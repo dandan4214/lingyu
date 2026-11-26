@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f4f4f5;
+  --fg: #18181b;
+  --card: #ffffff;
+  --mute: #71717a;
+  --line: #e4e4e7;
+  --pill: #ececee;
+}
+
+.dark {
+  --bg: #141414;
+  --fg: #f4f4f5;
+  --card: #1f1f22;
+  --mute: #a1a1aa;
+  --line: #2e2e33;
+  --pill: #2a2a2e;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  transition: background-color 0.35s ease, color 0.35s ease;
+}
+
+canvas.pixel-canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}

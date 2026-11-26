@@ -1,0 +1,643 @@
+import {
+  clamp,
+  createRng,
+  fbm2,
+  hashString,
+  valueNoise2,
+  warpedFbm2,
+  type MediumType,
+  type ResolvedTileState,
+} from '@lingyu/engine';
+import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
+import { buildSpriteFromSlot, type PixelSprite } from './sprites';
+
+export const DIORAMA_W = 330;
+export const DIORAMA_H = 256;
+export const ISO_CX = DIORAMA_W >> 1;
+export const ISO_CY = 136;
+export const ISO_RX = 114;
+export const ISO_RY = 57;
+export const BLOCK_THICK = 46;
+
+export type WindMode = 'calm' | 'breezy' | 'storm';
+
+interface AnimatedCell {
+  idx: number;
+  x: number;
+  y: number;
+  wave: 1 | 2 | 3; // 1=water caustic, 2=lava pulse, 3=starlight twinkle
+}
+
+interface Fish {
+  side: 0 | 1;
+  t: number;
+  tMin: number;
+  tMax: number;
+  depth: number;
+  dir: 1 | -1;
+  spd: number;
+  col: RGB;
+  ph: number;
+}
+
+interface Jellyfish {
+  side: 0 | 1;
+  t: number;
+  depth: number;
+  ph: number;
+}
+
+interface Bubble {
+  side: 0 | 1;
+  t: number;
+  depth: number;
+  spd: number;
+}
+
+interface Ember {
+  u: number;
+  v: number;
+  life: number;
+  spd: number;
+}
+
+interface LeafParticle {
+  x: number;
+  y: number;
+  gy: number;
+  vx: number;
+  vy: number;
+  c: number;
+  f: number;
+}
+
+export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
+  const du = u - 0.5;
+  const dv = v - 0.5;
+  return {
+    x: ISO_CX + (du - dv) * ISO_RX,
+    y: ISO_CY + (du + dv) * ISO_RY,
+    depth: u + v,
+  };
+}
+
+function sideToXY(side: 0 | 1, t: number, depthFrac: number): { x: number; y: number } {
+  const x = side === 0 ? Math.round(ISO_CX - ISO_RX + t * ISO_RX) : Math.round(ISO_CX + t * ISO_RX);
+  const yTop = side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY;
+  return { x, y: Math.round(yTop + depthFrac * BLOCK_THICK) };
+}
+
+/**
+ * 产品级 2.5D 深层剖面生态箱渲染器（分层离屏缓存）
+ */
+export class DioramaRenderer {
+  private bakedBase = new Uint32Array(DIORAMA_W * DIORAMA_H);
+  private frameBuf = new Uint32Array(DIORAMA_W * DIORAMA_H);
+  private animCells: AnimatedCell[] = [];
+  private sprites: PixelSprite[] = [];
+  private piles = new Map<string, number>();
+  private particles: LeafParticle[] = [];
+  private fish: Fish[] = [];
+  private jellies: Jellyfish[] = [];
+  private bubbles: Bubble[] = [];
+  private embers: Ember[] = [];
+  private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
+  private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
+  private state: ResolvedTileState | null = null;
+
+  public loadState(state: ResolvedTileState): void {
+    this.state = state;
+    this.piles.clear();
+    this.particles = [];
+    const amb = AMBIENCE_REGISTRY[state.ambience];
+    const tint = hex(amb.tint);
+    const bg = hex(amb.bg);
+    const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
+    const seedNum = hashString(state.tileSeed);
+
+    // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase
+    this.bakedBase.fill(pack(bg));
+    this.animCells = [];
+    this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, state.hasOasis);
+
+    // 2. 构建按等距深度排序的精灵对象
+    this.sprites = state.activeSlots.map((slot) => {
+      const pos = projectUV(slot.u, slot.v);
+      return buildSpriteFromSlot(slot, Math.round(pos.x), Math.round(pos.y), pos.depth, ambTone);
+    });
+    this.sprites.sort((a, b) => a.depth - b.depth);
+
+    // 3. 初始化深层剖面动态生物与环境粒子
+    const rng = createRng(seedNum ^ 0x4219);
+    const sub = state.subsurface;
+    this.fish = [];
+    const fishCols: RGB[] =
+      state.medium === 'ice'
+        ? [[180, 235, 255], [220, 245, 255]]
+        : [[255, 140, 75], [255, 215, 95], [165, 235, 255], [255, 155, 190]];
+    for (let i = 0; i < sub.fishCount; i++) {
+      const side: 0 | 1 = state.medium === 'coast' ? 0 : (i % 2 as 0 | 1);
+      const tMin = state.medium === 'coast' ? 0.54 : 0.12;
+      const tMax = 0.88;
+      this.fish.push({
+        side,
+        t: tMin + rng() * (tMax - tMin),
+        tMin,
+        tMax,
+        depth: 0.22 + rng() * 0.48,
+        dir: rng() < 0.5 ? 1 : -1,
+        spd: 0.04 + rng() * 0.05,
+        col: fishCols[i % fishCols.length]!,
+        ph: rng() * 6.28,
+      });
+    }
+
+    this.jellies = [];
+    for (let i = 0; i < sub.jellyfishCount; i++) {
+      this.jellies.push({ side: (i % 2) as 0 | 1, t: 0.2 + rng() * 0.6, depth: 0.24 + rng() * 0.36, ph: rng() * 6.28 });
+    }
+
+    this.bubbles = [];
+    for (let i = 0; i < sub.bubbleCount; i++) {
+      const side: 0 | 1 = state.medium === 'coast' ? 0 : (i % 2 as 0 | 1);
+      this.bubbles.push({
+        side,
+        t: (state.medium === 'coast' ? 0.55 : 0.12) + rng() * 0.72,
+        depth: 0.18 + rng() * 0.62,
+        spd: 0.12 + rng() * 0.12,
+      });
+    }
+
+    this.embers = [];
+    for (let i = 0; i < sub.emberCount; i++) {
+      this.embers.push({ u: 0.15 + rng() * 0.7, v: 0.15 + rng() * 0.7, life: rng(), spd: 0.2 + rng() * 0.26 });
+    }
+
+    this.birds = [];
+    if (state.isLit && state.richness > 0.5) {
+      const nBirds = Math.floor((state.richness - 0.5) * 6);
+      for (let i = 0; i < nBirds; i++) {
+        this.birds.push({ x: rng() * DIORAMA_W, y: 12 + rng() * 32, v: 0.14 + rng() * 0.18, ph: rng() * 6.28 });
+      }
+    }
+
+    this.fireflies = [];
+    if (state.isLit && (amb.isDark || state.medium === 'starlight' || state.medium === 'swamp')) {
+      for (let i = 0; i < 6 + state.richness * 16; i++) {
+        this.fireflies.push({ x: 50 + rng() * (DIORAMA_W - 100), y: 45 + rng() * 110, ph: rng() * 6.28, s: 0.5 + rng() });
+      }
+    }
+  }
+
+  private setBasePx(x: number, y: number, c: number): void {
+    if (x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+      this.bakedBase[y * DIORAMA_W + x] = c;
+    }
+  }
+
+  private bakeBlockBase(
+    medium: MediumType,
+    ambTone: (c: RGB) => RGB,
+    seedNum: number,
+    R: number,
+    hasOasis: boolean,
+  ): void {
+    const m = MEDIUM_REGISTRY[medium];
+    const topA = hex(m.top[0]);
+    const topB = hex(m.top[1]);
+    const topC = hex(m.top[2]);
+    const sL0 = hex(m.sideL[0]);
+    const sL1 = hex(m.sideL[1]);
+    const sR0 = hex(m.sideR[0]);
+    const sR1 = hex(m.sideR[1]);
+
+    // 1. 顶面菱形
+    for (let py = ISO_CY - ISO_RY; py <= ISO_CY + ISO_RY; py++) {
+      for (let px = ISO_CX - ISO_RX; px <= ISO_CX + ISO_RX; px++) {
+        const dx = (px - ISO_CX) / ISO_RX;
+        const dy = (py - ISO_CY) / ISO_RY;
+        if (Math.abs(dx) + Math.abs(dy) > 1.0) continue;
+        const u = (dx + dy) * 0.5 + 0.5;
+        const v = (dy - dx) * 0.5 + 0.5;
+        const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
+        let col: RGB;
+        let wave: 0 | 1 | 2 | 3 | 4 = 0;
+
+        if (medium === 'coast') {
+          const shore = 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
+          if (v < shore - 0.07) col = n > 0.6 ? topA : mix(topA, hex('#5d8c42'), 0.35);
+          else if (v < shore) col = mix(topB, hex('#ebd7a7'), n * 0.3);
+          else {
+            col = mix(topC, hex('#3a84a3'), clamp((v - shore) * 2.2, 0, 0.7));
+            wave = 1;
+          }
+        } else if (medium === 'lava') {
+          const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
+          if (lv > 0.64) { col = hex('#fff099'); wave = 2; }
+          else if (lv > 0.57) { col = hex('#f57424'); wave = 2; }
+          else if (lv > 0.51) { col = hex('#9e2518'); wave = 4; }
+          else {
+            const rockN = fbm2(u * 9, v * 9, seedNum + 5);
+            col = rockN > 0.58 ? hex('#3c333b') : rockN < 0.35 ? hex('#211b21') : hex('#2e272e');
+          }
+        } else if (medium === 'water' || medium === 'starlight') {
+          const caustic = fbm2(u * 6, v * 6, seedNum + 3);
+          col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
+          wave = medium === 'starlight' ? 3 : 1;
+        } else if (medium === 'sand') {
+          const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
+          col = ripple ? topB : n < 0.3 ? topC : topA;
+        } else if (medium === 'ice') {
+          const crack = Math.abs(fbm2(u * 7, v * 7, seedNum) - 0.5) < 0.03;
+          col = crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
+        } else {
+          col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
+        }
+
+        if (wave !== 2 && wave !== 4) {
+          const gl = clamp((dx - dy) * 0.12, -0.1, 0.1);
+          col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
+        }
+        if (Math.abs(dx) + Math.abs(dy) > 0.96) {
+          col = mix(col, [255, 255, 255], medium === 'water' || medium === 'ice' ? 0.32 : 0.14);
+        }
+        const idx = py * DIORAMA_W + px;
+        this.bakedBase[idx] = pack(wave === 2 ? col : ambTone(col));
+        if (wave === 1 || wave === 2 || wave === 3) {
+          this.animCells.push({ idx, x: px, y: py, wave });
+        }
+      }
+    }
+
+    // 流沙 L5+ 中央绿洲清泉
+    if (hasOasis) {
+      const oc = projectUV(0.5, 0.5);
+      for (let dy = -9; dy <= 9; dy++) {
+        for (let dx = -18; dx <= 18; dx++) {
+          if ((dx * dx) / 324 + (dy * dy) / 81 > 1) continue;
+          const col = dx * dx + dy * dy < 60 ? ([115, 196, 214] as RGB) : ([86, 168, 192] as RGB);
+          this.setBasePx(Math.round(oc.x + dx), Math.round(oc.y + dy), pack(ambTone(col)));
+        }
+      }
+    }
+
+    // 2. 双侧 46px 深层剖面
+    for (let side = 0; side < 2; side++) {
+      const xStart = side === 0 ? ISO_CX - ISO_RX : ISO_CX;
+      const xEnd = side === 0 ? ISO_CX : ISO_CX + ISO_RX;
+      for (let px = xStart; px <= xEnd; px++) {
+        const t = side === 0 ? (px - (ISO_CX - ISO_RX)) / ISO_RX : (px - ISO_CX) / ISO_RX;
+        const yTop = Math.round(side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY);
+        for (let d = 1; d <= BLOCK_THICK; d++) {
+          const py = yTop + d;
+          const f = d / BLOCK_THICK;
+          const n = fbm2(t * 7 + side * 4, f * 5, seedNum + 9);
+          const c0 = side === 0 ? sL0 : sR0;
+          const c1 = side === 0 ? sL1 : sR1;
+          let col: RGB;
+          let wave: 0 | 2 | 3 = 0;
+
+          if (medium === 'water') {
+            const bedH = 0.8 + Math.sin(t * 7 + side * 2) * 0.06;
+            if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
+            else {
+              col = mix(c0, c1, clamp(f * 1.15 + (n - 0.5) * 0.15, 0, 1));
+              if (d <= 2) col = mix(col, [220, 245, 255], 0.38);
+            }
+          } else if (medium === 'lava') {
+            const chamber = warpedFbm2(t * 3.8 + side * 3, f * 3.2, seedNum + 41);
+            const hotZone = chamber + (f > 0.55 ? (f - 0.55) * 0.65 : 0);
+            if (hotZone > 0.78) { col = hex('#ffe282'); wave = 2; }
+            else if (hotZone > 0.68) { col = hex('#f26622'); wave = 2; }
+            else if (hotZone > 0.61) col = hex('#8c2216');
+            else col = mix(c0, c1, clamp(f + (n - 0.5) * 0.35, 0, 1));
+          } else if (medium === 'sand') {
+            const band = Math.sin(f * 26 + n * 4) > 0.35 ? 1.07 : 0.94;
+            const aqua = f > 0.68 && f < 0.84 && Math.abs(t - 0.52) < 0.16 + R * 0.25;
+            if (aqua) col = mix(hex('#3d95b0'), hex('#6bc2d9'), n);
+            else {
+              const base = mix(c0, c1, clamp(f * 0.95, 0, 1));
+              col = [base[0] * band, base[1] * band, base[2] * band];
+            }
+          } else if (medium === 'coast') {
+            if (side === 0 && t > 0.48) {
+              const bedH = 0.78 + Math.sin(t * 8) * 0.05;
+              col = f > bedH ? hex('#a88f64') : mix(hex('#428aa6'), hex('#21556e'), f);
+            } else col = d <= 3 ? mix(topA, c0, 0.4) : mix(c0, c1, clamp(f + (n - 0.5) * 0.2, 0, 1));
+          } else if (medium === 'swamp') {
+            const myc = Math.abs(fbm2(t * 8 + side * 5, f * 6, seedNum + 19) - 0.5) < 0.018 + R * 0.032 && f > 0.2 && f < 0.85;
+            if (myc) { col = hex('#c985ff'); wave = 2; }
+            else col = d <= 3 ? mix(topA, c0, 0.45) : mix(c0, c1, clamp(f + (n - 0.5) * 0.25, 0, 1));
+          } else if (medium === 'ice') {
+            const ic = Math.abs(fbm2(t * 6 + side * 3, f * 5, seedNum + 21) - 0.5) < 0.035;
+            col = ic ? hex('#dcf5ff') : mix(c0, c1, clamp(f + (n - 0.5) * 0.15, 0, 1));
+            if (d <= 2) col = mix(col, [240, 252, 255], 0.45);
+          } else if (medium === 'starlight') {
+            const neb = fbm2(t * 4 + side * 2, f * 4, seedNum + 77);
+            col = neb > 0.64 ? mix(c0, hex('#8ba4ff'), 0.45) : mix(c0, c1, clamp(f, 0, 1));
+            if (valueNoise2(px, py, seedNum) > 0.982) { col = hex('#e0ebff'); wave = 3; }
+          } else {
+            if (d <= 3 + Math.round(n * 2)) col = mix(topA, c0, 0.35);
+            else if (f < 0.52 + (n - 0.5) * 0.12) col = [c0[0] * (0.94 + n * 0.12), c0[1] * (0.94 + n * 0.12), c0[2] * (0.94 + n * 0.12)];
+            else col = [c1[0] * (0.92 + n * 0.16), c1[1] * (0.92 + n * 0.16), c1[2] * (0.92 + n * 0.16)];
+          }
+          if ((side === 0 && px === xEnd) || (side === 1 && px === xStart)) col = mix(col, [255, 255, 255], 0.12);
+          const idx = py * DIORAMA_W + px;
+          this.bakedBase[idx] = pack(wave === 2 ? col : ambTone(col));
+          if (wave === 2 || wave === 3) this.animCells.push({ idx, x: px, y: py, wave });
+        }
+      }
+    }
+
+    // 3. 烘焙静态地下/水下奇观（树根/矿脉/化石骨架/沉船/海底珊瑚/紫晶洞）
+    const rng = createRng(seedNum ^ 0xbeef);
+    const stamp = (x: number, y: number, c: RGB, glow = false) => this.setBasePx(x, y, pack(glow ? c : ambTone(c)));
+
+    if (medium === 'land') {
+      for (let k = 0; k < 4; k++) {
+        const side = (k % 2) as 0 | 1;
+        const t0 = 0.2 + rng() * 0.6;
+        const len = 8 + Math.round(R * 14);
+        for (let s = 0; s < len; s++) {
+          const p = sideToXY(side, t0 + Math.sin(s * 0.5 + k) * 0.025, 0.08 + s / BLOCK_THICK);
+          stamp(p.x, p.y, PALETTES.bark[1]!);
+        }
+      }
+      for (let k = 0; k < 1 + Math.round(R * 5); k++) {
+        const p = sideToXY((k % 2) as 0 | 1, 0.18 + rng() * 0.64, 0.58 + rng() * 0.28);
+        const gc = k % 2 === 0 ? hex('#79d2e6') : hex('#e695c8');
+        stamp(p.x, p.y, gc, true);
+        stamp(p.x + 1, p.y, gc, true);
+        stamp(p.x, p.y - 1, [255, 255, 255], true);
+      }
+    } else if (medium === 'sand') {
+      const p0 = sideToXY(1, 0.36, 0.42);
+      const bone = hex('#efe6d5');
+      const boneD = hex('#cbbba0');
+      for (let i = 0; i < 18; i++) {
+        stamp(p0.x + i, p0.y - Math.round(i * 0.48), bone);
+        if (i % 3 === 1 && i < 15) {
+          for (let r = 1; r <= 5; r++) stamp(p0.x + i, p0.y - Math.round(i * 0.48) + r, r > 3 ? boneD : bone);
+        }
+      }
+      if (R >= 0.4) {
+        const pr = sideToXY(0, 0.32, 0.56);
+        for (let h = 0; h < 8; h++) for (let dx = -h; dx <= h; dx++) stamp(pr.x + dx, pr.y + h, dx > 0 ? PALETTES.sandB[3]! : PALETTES.sandB[1]!);
+      }
+    } else if (medium === 'water') {
+      for (let k = 0; k < 6 + Math.round(R * 6); k++) {
+        const side = (k % 2) as 0 | 1;
+        const t = 0.12 + rng() * 0.76;
+        const h = 4 + Math.round(rng() * 7);
+        const col = k % 3 === 0 ? PALETTES.sakura[3]! : k % 3 === 1 ? PALETTES.maple[3]! : PALETTES.oak[3]!;
+        for (let s = 0; s < h; s++) {
+          const p = sideToXY(side, t + Math.sin(s + k) * 0.01, 0.8 - s / BLOCK_THICK);
+          stamp(p.x, p.y, col);
+        }
+      }
+      if (R >= 0.65) {
+        const pc = sideToXY(1, 0.62, 0.78);
+        for (let dx = -6; dx <= 6; dx++) for (let dy = -3; dy <= 0; dy++) stamp(pc.x + dx, pc.y + dy, PALETTES.wood[dy === -3 ? 2 : 0]!);
+        for (let dy = -9; dy <= -4; dy++) stamp(pc.x - 1, pc.y + dy, PALETTES.wood[1]!);
+        stamp(pc.x + 3, pc.y - 2, hex('#ffe47a'), true);
+        stamp(pc.x + 4, pc.y - 2, hex('#ffe47a'), true);
+      }
+    } else if (medium === 'lava') {
+      for (let k = 0; k < 2 + Math.round(R * 4); k++) {
+        const p = sideToXY((k % 2) as 0 | 1, 0.2 + rng() * 0.6, 0.35 + rng() * 0.45);
+        stamp(p.x, p.y, PALETTES.obsidian[3]!, true);
+        stamp(p.x, p.y - 1, PALETTES.obsidian[4]!, true);
+        stamp(p.x + 1, p.y, PALETTES.obsidian[2]!, true);
+      }
+    }
+  }
+
+  public shakeAt(mx: number, my: number): boolean {
+    let best: PixelSprite | null = null;
+    let bd = 1e9;
+    for (const o of this.sprites) {
+      if (o.kind !== 'plant') continue;
+      const d = Math.hypot(mx - (o.bx + o.cx), my - (o.by + o.cy));
+      if (d < 30 && d < bd) {
+        bd = d;
+        best = o;
+      }
+    }
+    if (!best) return false;
+    const dir = mx < best.bx + best.cx ? 1 : -1;
+    best.shakeVel += dir * 2.8;
+    best.shakes += 1;
+    const thr = Math.max(0, 1 - best.shakes * 0.14);
+    for (let i = 0; i < best.n; i++) {
+      if (!best.alive[i] || !best.leaf[i]) continue;
+      const dist = Math.hypot(best.px[i]! - best.cx, best.py[i]! - best.cy) / best.maxD;
+      if (dist > thr * 0.85 && Math.random() < 0.22 + (dist - thr) * 0.8) {
+        this.detachLeaf(best, i, best.bx + best.px[i]!, best.by + best.py[i]!, dir * 0.55);
+      }
+    }
+    return true;
+  }
+
+  private detachLeaf(o: PixelSprite, i: number, x: number, y: number, impulse: number): void {
+    o.alive[i] = 0;
+    if (this.particles.length > 1800) return;
+    this.particles.push({
+      x,
+      y,
+      gy: o.by + (Math.random() - 0.5) * 6,
+      vx: impulse + (Math.random() - 0.5) * 0.5,
+      vy: -Math.random() * 0.35,
+      c: o.col[i]!,
+      f: Math.random() * 6.28,
+    });
+  }
+
+  private setPx(x: number, y: number, c: number): void {
+    if (x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+      this.frameBuf[y * DIORAMA_W + x] = c;
+    }
+  }
+
+  public renderFrame(ctx: CanvasRenderingContext2D, imgData: ImageData, time: number, dt: number, wind: WindMode, dir: 1 | -1): void {
+    const st = this.state;
+    if (!st) return;
+    const out = new Uint32Array(imgData.data.buffer);
+    this.frameBuf.set(this.bakedBase);
+
+    // 1. 仅更新动态表面像素（焦散波纹 / 岩浆呼吸 / 星光闪烁）
+    const tShift = Math.floor(time * 6);
+    const tStar = Math.floor(time * 2);
+    for (let i = 0; i < this.animCells.length; i++) {
+      const cell = this.animCells[i]!;
+      if (cell.wave === 1) {
+        if (((cell.x + tShift + cell.y * 2) % 21) === 0 && valueNoise2(cell.x >> 1, cell.y >> 1, 3) > 0.65) {
+          this.frameBuf[cell.idx] = pack([192, 234, 248]);
+        }
+      } else if (cell.wave === 2) {
+        if (Math.sin(time * 2.4 + cell.x * 0.08 + cell.y * 0.08) > 0.65) {
+          this.frameBuf[cell.idx] = pack([255, 240, 155]);
+        }
+      } else if (cell.wave === 3 && valueNoise2(cell.x, cell.y, tStar) > 0.985) {
+        this.frameBuf[cell.idx] = pack([235, 244, 255]);
+      }
+    }
+
+    // 2. 深层剖面动态生物（双帧摆尾鱼群 + 水母 + 气泡）
+    for (const f of this.fish) {
+      f.t += f.dir * f.spd * dt * 0.016;
+      if (f.t > f.tMax) { f.t = f.tMax; f.dir = -1; }
+      if (f.t < f.tMin) { f.t = f.tMin; f.dir = 1; }
+      const pos = sideToXY(f.side, f.t, f.depth + Math.sin(time * 3 + f.ph) * 0.025);
+      const c = pack(f.col);
+      const cTail = pack([f.col[0] * 0.8, f.col[1] * 0.8, f.col[2] * 0.8]);
+      this.setPx(pos.x, pos.y, c);
+      this.setPx(pos.x + f.dir, pos.y, c);
+      this.setPx(pos.x, pos.y - 1, c);
+      this.setPx(pos.x - f.dir, pos.y, cTail);
+      this.setPx(pos.x - f.dir * 2, pos.y + (Math.sin(time * 12 + f.ph) > 0 ? -1 : 1), cTail);
+    }
+    for (const j of this.jellies) {
+      const pos = sideToXY(j.side, j.t + Math.sin(time * 0.8 + j.ph) * 0.03, j.depth + Math.sin(time * 1.8 + j.ph) * 0.06);
+      const c = pack([245, 195, 255]);
+      const c2 = pack([200, 155, 245]);
+      this.setPx(pos.x, pos.y - 1, c);
+      this.setPx(pos.x - 1, pos.y, c);
+      this.setPx(pos.x, pos.y, c);
+      this.setPx(pos.x + 1, pos.y, c);
+      this.setPx(pos.x - 1, pos.y + 1, c2);
+      this.setPx(pos.x + 1, pos.y + 1, c2);
+      this.setPx(pos.x, pos.y + 2, c2);
+    }
+    for (const b of this.bubbles) {
+      b.depth -= b.spd * dt * 0.016;
+      if (b.depth < 0.08) b.depth = 0.76;
+      const pos = sideToXY(b.side, b.t + Math.sin(time * 5 + b.depth * 10) * 0.008, b.depth);
+      this.setPx(pos.x, pos.y, pack([210, 245, 255]));
+    }
+
+    // L7 流星
+    if (st.hasShootingStar) {
+      const s = (time * 0.35) % 1;
+      if (s < 0.25) {
+        const k = s / 0.25;
+        for (let i = 0; i < 8; i++) {
+          this.setPx(Math.round(45 + k * 180 - i * 2), Math.round(12 + k * 24 - i), pack([255 - i * 18, 240 - i * 18, 200 - i * 18]));
+        }
+      }
+    }
+
+    // 落叶堆积
+    for (const [key, c] of this.piles) {
+      const [x, y] = key.split(',');
+      this.setPx(Number(x), Number(y), c);
+    }
+
+    // 3. 地表精灵（弹簧阻尼摇树 + 微风/风暴）
+    const windSpeed = wind === 'calm' ? 0.12 : wind === 'breezy' ? 0.9 : 2.3;
+    const base = windSpeed * dir;
+    const gust = (Math.sin(time * 0.9) * 0.5 + Math.sin(time * 2.3 + 1) * 0.3) * (wind === 'storm' ? 1.5 : 0.45);
+    const wv = base * 0.7 + gust * Math.abs(base);
+    const stormDrop = wind === 'storm' ? 0.0003 * dt : wind === 'breezy' ? 0.000018 * dt : 0;
+    const isNight = AMBIENCE_REGISTRY[st.ambience].isDark;
+
+    for (const o of this.sprites) {
+      // 弹簧阻尼物理更新
+      const acc = -0.22 * o.shakePos - 0.18 * o.shakeVel;
+      o.shakeVel += acc * dt;
+      o.shakePos += o.shakeVel * dt;
+
+      const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
+      for (let i = 0; i < o.n; i++) {
+        if (!o.alive[i]) continue;
+        let dx = sway * o.hf[i]!;
+        if (o.edge[i]) {
+          dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
+        }
+        const x = o.bx + o.px[i]! + Math.round(dx);
+        const y = o.by + o.py[i]!;
+        this.setPx(x, y, o.col[i]!);
+        if (o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
+          this.detachLeaf(o, i, x, y, 0);
+        }
+      }
+
+      // 暖灯辉光 & 灯塔旋转扫海光束
+      for (const g of o.glows) {
+        const gx = o.bx + g.x;
+        const gy = o.by + g.y;
+        const rad = isNight ? 7 : 4;
+        for (let dy = -rad; dy <= rad; dy++) {
+          for (let dx = -rad; dx <= rad; dx++) {
+            const dist = Math.hypot(dx, dy);
+            if (dist > rad) continue;
+            const px = gx + dx;
+            const py = gy + dy;
+            if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+              blendPixel(this.frameBuf, py * DIORAMA_W + px, g.c, (1 - dist / rad) * (isNight ? 0.38 : 0.16));
+            }
+          }
+        }
+        if (g.isBeacon) {
+          const ang = Math.sin(time * 1.4) * 0.65;
+          const bDir = Math.cos(time * 1.4) >= 0 ? 1 : -1;
+          for (let len = 3; len <= 34; len++) {
+            const halfW = len * 0.22;
+            const cx = gx + bDir * len;
+            const cy = gy + Math.sin(ang) * len * 0.35;
+            for (let oy = -Math.ceil(halfW); oy <= Math.ceil(halfW); oy++) {
+              const px = Math.round(cx);
+              const py = Math.round(cy + oy);
+              if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+                const a = (1 - len / 36) * (1 - Math.abs(oy) / (halfW + 1)) * (isNight ? 0.42 : 0.22);
+                blendPixel(this.frameBuf, py * DIORAMA_W + px, g.c, a);
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 4. 火山余烬 / 落叶粒子 / 飞鸟 / 萤火
+    for (const em of this.embers) {
+      em.life = (em.life + em.spd * dt * 0.016) % 1;
+      const pos = projectUV(em.u, em.v);
+      this.setPx(Math.round(pos.x + Math.sin(time * 3 + em.u * 10) * 4), Math.round(pos.y - em.life * 46), pack(em.life < 0.4 ? [255, 232, 130] : [245, 110, 45]));
+    }
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i]!;
+      p.vy = Math.min(0.45, p.vy + 0.012 * dt);
+      p.vx += (wv * 0.32 - p.vx) * 0.04 * dt + Math.sin(time * 5 + p.f) * 0.02;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y >= p.gy) {
+        this.piles.set(`${Math.round(p.x)},${Math.round(p.gy)}`, p.c);
+        this.particles.splice(i, 1);
+        continue;
+      }
+      if (p.x < 0 || p.x >= DIORAMA_W) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      this.setPx(Math.round(p.x), Math.round(p.y), p.c);
+    }
+    for (const b of this.birds) {
+      b.x = (b.x + b.v * dt * dir + DIORAMA_W) % DIORAMA_W;
+      const up = Math.sin(time * 8 + b.ph) > 0;
+      const c = pack(isNight ? [200, 200, 210] : [70, 70, 76]);
+      const bx = Math.round(b.x);
+      const by = Math.round(b.y);
+      this.setPx(bx, by, c);
+      this.setPx(bx - 1, by - (up ? 1 : 0), c);
+      this.setPx(bx + 1, by - (up ? 1 : 0), c);
+    }
+    for (const f of this.fireflies) {
+      if (Math.sin(time * 2 * f.s + f.ph) > 0.25) {
+        const col: RGB = st.medium === 'starlight' ? [185, 210, 255] : st.medium === 'swamp' ? [175, 255, 160] : [255, 232, 130];
+        this.setPx(Math.round(f.x + Math.sin(time * 0.7 + f.ph) * 6), Math.round(f.y + Math.cos(time * 0.5 + f.ph) * 3), pack(col));
+      }
+    }
+
+    out.set(this.frameBuf);
+    ctx.putImageData(imgData, 0, 0);
+  }
+}
