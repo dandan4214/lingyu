@@ -41,6 +41,8 @@ export default function LingyuStudio() {
   const [wind, setWind] = useState<WindMode>('breezy');
   const [windDir, setWindDir] = useState<1 | -1>(1);
   const [regrowKey, setRegrowKey] = useState(0);
+  const [planetZoom, setPlanetZoom] = useState(1);
+  const [tileZoom, setTileZoom] = useState(1);
 
   // 1. 生成确定性星球配置
   const planet = useMemo(
@@ -189,7 +191,8 @@ export default function LingyuStudio() {
       const dx = e.clientX - rotRef.current.lastX, dy = e.clientY - rotRef.current.lastY;
       rotRef.current.moved += Math.abs(dx) + Math.abs(dy);
       rotRef.current.y += dx * 0.012;
-      rotRef.current.x = Math.max(-1.2, Math.min(1.2, rotRef.current.x + dy * 0.01));
+      // 修复上下拖拽反向：向下拖动时球面跟着向下旋转
+      rotRef.current.x = Math.max(-1.2, Math.min(1.2, rotRef.current.x - dy * 0.01));
       rotRef.current.lastX = e.clientX; rotRef.current.lastY = e.clientY;
     }
     const hit = planetRendererRef.current && px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H
@@ -209,6 +212,13 @@ export default function LingyuStudio() {
     const mx = ((e.clientX - rect.left) / rect.width) * DIORAMA_W;
     const my = ((e.clientY - rect.top) / rect.height) * DIORAMA_H;
     dioramaRendererRef.current?.interactAt(mx, my);
+  };
+
+  // 支持 Mac 触控板双指捏合（ctrlKey + wheel）与鼠标滚轮缩放
+  const makeWheelZoom = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.WheelEvent) => {
+    e.preventDefault();
+    const step = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0015;
+    setter((z) => Math.max(0.6, Math.min(2.2, Number((z + step).toFixed(2)))));
   };
 
   const medCfg = MEDIUM_REGISTRY[curState.medium];
@@ -241,18 +251,29 @@ export default function LingyuStudio() {
       {/* 视图 1：星球总览 */}
       {view === 'planet' && (
         <section className="flex w-full flex-col items-center">
-          <div className="relative flex items-center justify-center">
+          <div
+            onWheel={makeWheelZoom(setPlanetZoom)}
+            className="relative flex min-h-[420px] w-full items-center justify-center overflow-hidden rounded-2xl"
+          >
             <canvas
               ref={planetCanvasRef}
               width={PLANET_W}
               height={PLANET_H}
-              style={{ width: PLANET_W * 2.15, height: PLANET_H * 2.15 }}
-              className="pixel-canvas max-w-full cursor-grab active:cursor-grabbing"
+              style={{
+                width: Math.round(PLANET_W * 2.15 * planetZoom),
+                height: Math.round(PLANET_H * 2.15 * planetZoom),
+              }}
+              className="pixel-canvas cursor-grab transition-[width,height] duration-75 active:cursor-grabbing"
               onPointerDown={handlePlanetPointerDown}
               onPointerMove={handlePlanetPointerMove}
               onPointerUp={handlePlanetPointerUp}
               onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
             />
+            <div className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--card)]/90 px-2 py-1 text-xs shadow-sm backdrop-blur">
+              <button onClick={() => setPlanetZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">−</button>
+              <button onClick={() => setPlanetZoom(1)} className="cursor-pointer px-1 tabular-nums text-[var(--mute)]">{Math.round(planetZoom * 100)}%</button>
+              <button onClick={() => setPlanetZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">+</button>
+            </div>
             {hoverInfo && (
               <div
                 style={{ left: hoverInfo.x, top: hoverInfo.y }}
@@ -349,14 +370,27 @@ export default function LingyuStudio() {
       {/* 视图 2：2.5D 深层剖面生态箱 */}
       {view === 'tile' && (
         <section className="flex w-full flex-col items-center">
-          <canvas
-            ref={tileCanvasRef}
-            width={DIORAMA_W}
-            height={DIORAMA_H}
-            style={{ width: DIORAMA_W * 2.25, height: DIORAMA_H * 2.25 }}
-            className="pixel-canvas max-w-full cursor-pointer"
-            onClick={handleTileClick}
-          />
+          <div
+            onWheel={makeWheelZoom(setTileZoom)}
+            className="relative flex min-h-[460px] w-full items-center justify-center overflow-hidden rounded-2xl"
+          >
+            <canvas
+              ref={tileCanvasRef}
+              width={DIORAMA_W}
+              height={DIORAMA_H}
+              style={{
+                width: Math.round(DIORAMA_W * 2.25 * tileZoom),
+                height: Math.round(DIORAMA_H * 2.25 * tileZoom),
+              }}
+              className="pixel-canvas cursor-pointer transition-[width,height] duration-75"
+              onClick={handleTileClick}
+            />
+            <div className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--card)]/90 px-2 py-1 text-xs shadow-sm backdrop-blur">
+              <button onClick={() => setTileZoom((z) => Math.max(0.6, Number((z - 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">−</button>
+              <button onClick={() => setTileZoom(1)} className="cursor-pointer px-1 tabular-nums text-[var(--mute)]">{Math.round(tileZoom * 100)}%</button>
+              <button onClick={() => setTileZoom((z) => Math.min(2.2, Number((z + 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">+</button>
+            </div>
+          </div>
 
           <div className="mt-1 text-center">
             <h1 className="text-lg font-semibold">
