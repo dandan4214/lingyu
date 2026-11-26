@@ -136,8 +136,8 @@ export class DioramaRenderer {
         ? [[180, 235, 255], [220, 245, 255]]
         : [[255, 140, 75], [255, 215, 95], [165, 235, 255], [255, 155, 190]];
     for (let i = 0; i < sub.fishCount; i++) {
-      const side: 0 | 1 = state.medium === 'coast' ? 0 : (i % 2 as 0 | 1);
-      const tMin = state.medium === 'coast' ? 0.54 : 0.12;
+      const side: 0 | 1 = state.medium === 'coast' ? (i % 3 === 0 ? 0 : 1) : ((i % 2) as 0 | 1);
+      const tMin = state.medium === 'coast' && side === 0 ? 0.56 : 0.12;
       const tMax = 0.88;
       this.fish.push({
         side,
@@ -312,22 +312,39 @@ export class DioramaRenderer {
             else if (hotZone > 0.61) col = hex('#8c2216');
             else col = mix(c0, c1, clamp(f + (n - 0.5) * 0.35, 0, 1));
           } else if (medium === 'sand') {
+            // 沙漠考古地层：砂岩条纹 + 自然弯曲的地下溶洞暗河（绝不是直横杠！）
             const band = Math.sin(f * 26 + n * 4) > 0.35 ? 1.07 : 0.94;
-            const aqua = f > 0.68 && f < 0.84 && Math.abs(t - 0.52) < 0.16 + R * 0.25;
-            if (aqua) col = mix(hex('#3d95b0'), hex('#6bc2d9'), n);
-            else {
+            const riverCenter = 0.72 + Math.sin(t * 7.5 + side * 2.1 + seedNum * 0.1) * 0.08 + (n - 0.5) * 0.06;
+            const riverHalf = 0.05 + R * 0.05 + Math.cos(t * 5 + side) * 0.02;
+            const distRiver = Math.abs(f - riverCenter);
+            if (distRiver < riverHalf && t > 0.08 && t < 0.92) {
+              // 上半为暗色溶洞顶腔，下半为清澈蓝绿地下暗河
+              col = f < riverCenter - riverHalf * 0.2 ? hex('#4a3723') : mix(hex('#338ca8'), hex('#66c4db'), n);
+            } else {
               const base = mix(c0, c1, clamp(f * 0.95, 0, 1));
               col = [base[0] * band, base[1] * band, base[2] * band];
             }
           } else if (medium === 'coast') {
-            if (side === 0 && t > 0.48) {
-              const bedH = 0.78 + Math.sin(t * 8) * 0.05;
-              col = f > bedH ? hex('#a88f64') : mix(hex('#428aa6'), hex('#21556e'), f);
-            } else col = d <= 3 ? mix(topA, c0, 0.4) : mix(c0, c1, clamp(f + (n - 0.5) * 0.2, 0, 1));
+            // 滨海严格按海岸线切分左右地下：side=0 前半是陆地沙岩、后半是浅海；side=1 全是浅海切面！
+            const shore = 0.52 + Math.sin(seedNum) * 0.06;
+            const isSeaSide = side === 1 || t >= shore;
+            if (isSeaSide) {
+              const bedH = 0.78 + Math.sin(t * 8 + side * 2) * 0.05;
+              if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
+              else {
+                col = mix(hex(side === 0 ? '#3b829e' : '#4a96b3'), hex(side === 0 ? '#1d4d63' : '#26617a'), f);
+                if (d <= 2) col = mix(col, [220, 245, 255], 0.35);
+              }
+            } else {
+              col = d <= 3 ? mix(topB, c0, 0.35) : mix(c0, c1, clamp(f + (n - 0.5) * 0.2, 0, 1));
+            }
           } else if (medium === 'swamp') {
-            const myc = Math.abs(fbm2(t * 8 + side * 5, f * 6, seedNum + 19) - 0.5) < 0.018 + R * 0.032 && f > 0.2 && f < 0.85;
-            if (myc) { col = hex('#c985ff'); wave = 2; }
-            else col = d <= 3 ? mix(topA, c0, 0.45) : mix(c0, c1, clamp(f + (n - 0.5) * 0.25, 0, 1));
+            // 毒沼：暗紫泥炭层 + 原地柔和发光的孢子囊点（彻底去掉假竖条滑块！）
+            col = d <= 3 ? mix(topA, c0, 0.45) : mix(c0, c1, clamp(f + (n - 0.5) * 0.25, 0, 1));
+            if (f > 0.22 && f < 0.85 && valueNoise2(px >> 1, py >> 1, seedNum + 19) > 0.955 - R * 0.025) {
+              col = hex('#9bf564');
+              wave = 3; // 原地柔和呼吸，绝不横向滑动
+            }
           } else if (medium === 'ice') {
             const ic = Math.abs(fbm2(t * 6 + side * 3, f * 5, seedNum + 21) - 0.5) < 0.035;
             col = ic ? hex('#dcf5ff') : mix(c0, c1, clamp(f + (n - 0.5) * 0.15, 0, 1));
@@ -354,21 +371,38 @@ export class DioramaRenderer {
     const stamp = (x: number, y: number, c: RGB, glow = false) => this.setBasePx(x, y, pack(glow ? c : ambTone(c)));
 
     if (medium === 'land') {
-      for (let k = 0; k < 4; k++) {
-        const side = (k % 2) as 0 | 1;
-        const t0 = 0.2 + rng() * 0.6;
-        const len = 8 + Math.round(R * 14);
-        for (let s = 0; s < len; s++) {
-          const p = sideToXY(side, t0 + Math.sin(s * 0.5 + k) * 0.025, 0.08 + s / BLOCK_THICK);
-          stamp(p.x, p.y, PALETTES.bark[1]!);
+      // 陆地地下：完整暗色水晶洞穴 + 洞内发光水晶簇 + 散落卵石与宝石矿（彻底去掉像黑裂缝的细线！）
+      const caveC = sideToXY(1, 0.52, 0.66);
+      for (let dy = -7; dy <= 6; dy++) {
+        for (let dx = -12; dx <= 12; dx++) {
+          if ((dx * dx) / 144 + (dy * dy) / 42 > 1) continue;
+          stamp(caveC.x + dx, caveC.y + dy, dy > 3 ? hex('#3b3230') : hex('#221c24'));
         }
       }
-      for (let k = 0; k < 1 + Math.round(R * 5); k++) {
-        const p = sideToXY((k % 2) as 0 | 1, 0.18 + rng() * 0.64, 0.58 + rng() * 0.28);
-        const gc = k % 2 === 0 ? hex('#79d2e6') : hex('#e695c8');
+      // 洞内发光水晶簇
+      for (const [cx, ch, col] of [[-5, 6, hex('#7de3ff')], [0, 8, hex('#c299ff')], [5, 5, hex('#7de3ff')]] as const) {
+        for (let y = 0; y < ch; y++) {
+          stamp(caveC.x + cx, caveC.y + 4 - y, col, true);
+          if (y < ch - 2) stamp(caveC.x + cx + 1, caveC.y + 4 - y, [255, 255, 255], true);
+        }
+      }
+      for (let k = 0; k < 2 + Math.round(R * 5); k++) {
+        const p = sideToXY(0, 0.16 + rng() * 0.68, 0.52 + rng() * 0.34);
+        const gc = k % 2 === 0 ? hex('#79d2e6') : hex('#f0a1d4');
         stamp(p.x, p.y, gc, true);
         stamp(p.x + 1, p.y, gc, true);
         stamp(p.x, p.y - 1, [255, 255, 255], true);
+      }
+    } else if (medium === 'coast') {
+      // 滨海右侧浅海海底珊瑚与海草
+      for (let k = 0; k < 5 + Math.round(R * 4); k++) {
+        const t = 0.12 + rng() * 0.76;
+        const h = 3 + Math.round(rng() * 5);
+        const col = k % 2 === 0 ? PALETTES.sakura[3]! : PALETTES.oak[3]!;
+        for (let s = 0; s < h; s++) {
+          const p = sideToXY(1, t, 0.78 - s / BLOCK_THICK);
+          stamp(p.x, p.y, col);
+        }
       }
     } else if (medium === 'sand') {
       const p0 = sideToXY(1, 0.36, 0.42);
@@ -464,21 +498,23 @@ export class DioramaRenderer {
     const out = new Uint32Array(imgData.data.buffer);
     this.frameBuf.set(this.bakedBase);
 
-    // 1. 仅更新动态表面像素（焦散波纹 / 岩浆呼吸 / 星光闪烁）
-    const tShift = Math.floor(time * 6);
+    // 1. 仅更新动态表面像素（水体焦散 / 原地柔和岩浆呼吸 / 星光与孢子原地闪烁——彻底告别竖条滑块！）
+    const tShift = Math.floor(time * 5);
     const tStar = Math.floor(time * 2);
     for (let i = 0; i < this.animCells.length; i++) {
       const cell = this.animCells[i]!;
       if (cell.wave === 1) {
-        if (((cell.x + tShift + cell.y * 2) % 21) === 0 && valueNoise2(cell.x >> 1, cell.y >> 1, 3) > 0.65) {
+        if (((cell.x + tShift + cell.y * 2) % 23) === 0 && valueNoise2(cell.x >> 1, cell.y >> 1, 3) > 0.68) {
           this.frameBuf[cell.idx] = pack([192, 234, 248]);
         }
       } else if (cell.wave === 2) {
-        if (Math.sin(time * 2.4 + cell.x * 0.08 + cell.y * 0.08) > 0.65) {
-          this.frameBuf[cell.idx] = pack([255, 240, 155]);
+        // 用像素自身的静态噪声相位做原地柔和呼吸，不再出现斜向/竖向滑块波！
+        const ph = valueNoise2(cell.x >> 2, cell.y >> 2, 17) * 6.28;
+        if (Math.sin(time * 1.8 + ph) > 0.72) {
+          this.frameBuf[cell.idx] = pack([255, 242, 165]);
         }
-      } else if (cell.wave === 3 && valueNoise2(cell.x, cell.y, tStar) > 0.985) {
-        this.frameBuf[cell.idx] = pack([235, 244, 255]);
+      } else if (cell.wave === 3 && valueNoise2(cell.x, cell.y, tStar) > 0.975) {
+        this.frameBuf[cell.idx] = pack([235, 250, 225]);
       }
     }
 

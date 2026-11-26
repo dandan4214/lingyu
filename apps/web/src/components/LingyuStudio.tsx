@@ -41,6 +41,7 @@ export default function LingyuStudio() {
   const [wind, setWind] = useState<WindMode>('breezy');
   const [windDir, setWindDir] = useState<1 | -1>(1);
   const [regrowKey, setRegrowKey] = useState(0);
+  const [previewEgg, setPreviewEgg] = useState(false);
 
   // 生成确定性星球配置
   const planet = useMemo(
@@ -52,14 +53,14 @@ export default function LingyuStudio() {
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
     const rng = createRng(hashString(`RT:${planet.seed}`));
     const heroByMedium: Record<MediumType, string[]> = {
-      land: ['sakura', 'oak', 'maple', 'cabin', 'teahouse'],
-      coast: ['palm', 'lighthouse', 'teahouse'],
-      water: ['sailboat', 'lighthouse', 'coral'],
-      lava: ['obsidian', 'fireMaple', 'forge'],
-      swamp: ['giantShroom', 'deadTree'],
-      sand: ['cactus', 'tent'],
-      starlight: ['starCrystal', 'starWillow'],
-      ice: ['snowPine', 'iceCrystal', 'igloo'],
+      land: ['sakura', 'oak', 'maple', 'windmill', 'teahouse'],
+      coast: ['palm', 'lighthouse', 'beachHut'],
+      water: ['sailboat', 'lighthouse', 'irregularIsland'],
+      lava: ['obsidian', 'volcanoMount', 'goldOreRock'],
+      swamp: ['giantShroom', 'tentacle'],
+      sand: ['cactus', 'pyramid'],
+      starlight: ['starCrystal', 'orrery'],
+      ice: ['iceberg', 'iceCrystal', 'igloo'],
     };
     return planet.tiles.map((t) => {
       const simV = Math.round(Math.pow(10, 4.0 + rng() * 2.9));
@@ -82,8 +83,8 @@ export default function LingyuStudio() {
 
   // 解析当前 Token 对应的单调生长状态
   const tileState = useMemo(
-    () => resolveTileState(blueprint, tokens, 18, ambience),
-    [blueprint, tokens, ambience],
+    () => resolveTileState(blueprint, tokens, 18, ambience, { forceEasterEgg: previewEgg }),
+    [blueprint, tokens, ambience, previewEgg],
   );
 
   // 深色主题同步到 html 根元素
@@ -542,6 +543,16 @@ export default function LingyuStudio() {
                   className="cursor-pointer rounded-full bg-[var(--pill)] px-2.5 py-1 text-xs"
                 >
                   重新长出
+                </button>
+                <button
+                  onClick={() => setPreviewEgg((v) => !v)}
+                  className={`cursor-pointer rounded-full px-2.5 py-1 text-xs font-medium ${
+                    previewEgg
+                      ? 'bg-amber-400 text-zinc-950'
+                      : 'bg-[var(--pill)] text-[var(--fg)]'
+                  }`}
+                >
+                  ✨ {previewEgg ? '已亮彩蛋' : '预览稀有彩蛋'}
                 </button>
               </div>
             </div>

@@ -112,21 +112,42 @@ test('核心不变量：L1 → L7 生长过程中已出现元素位置与物种�
   assert.equal(full.hasShootingStar, true);
 });
 
-test('纯水域严格禁止生成任何陆地树，并正确演化水下鱼群/水母/沉船剖面', () => {
-  const forbiddenTrees = new Set(['oak', 'sakura', 'maple', 'pine', 'willow', 'palm', 'floatBonsai', 'ancient', 'snowPine', 'desertTree']);
+test('纯水域严格禁止生成任何树、荷叶或房子，并支持巨型乌贼/蓝鲸彩蛋与水下剖面', () => {
+  const forbiddenInOcean = new Set([
+    'oak', 'sakura', 'maple', 'pine', 'willow', 'palm', 'floatBonsai', 'ancient',
+    'lily', 'lilySmall', 'cabin', 'raftHouse', 'waterPavilion', 'teahouse',
+  ]);
   for (let i = 0; i < 100; i++) {
     const bp = buildTileBlueprint(`WATER-CHECK-${i}`, 'water', i % 2 === 0 ? 'forest' : 'lantern', 'forest');
     for (const sl of bp.slots) {
-      assert.ok(!forbiddenTrees.has(sl.species), `water tile unexpectedly generated tree: ${sl.species}`);
+      assert.ok(!forbiddenInOcean.has(sl.species), `water tile unexpectedly generated: ${sl.species}`);
     }
+    assert.ok(['giantSquid', 'giantWhale'].includes(bp.surpriseSpecies));
   }
   const bp = buildTileBlueprint('WATER-SUBSURFACE', 'water', 'forest', 'lantern');
   const low = resolveTileState(bp, 15_000, 5, 'noon');
-  const high = resolveTileState(bp, 6_500_000, 28, 'dusk');
+  const high = resolveTileState(bp, 6_500_000, 28, 'dusk', { forceEasterEgg: true });
   assert.ok(high.subsurface.fishCount > low.subsurface.fishCount);
   assert.ok(high.subsurface.jellyfishCount > 0);
   assert.equal(low.subsurface.hasSunkenShip, false);
   assert.equal(high.subsurface.hasSunkenShip, true);
+  assert.ok(high.hiddenDiscovery !== null);
+});
+
+test('各介质严格隔离违和元素：岩浆无树无灯塔，沙漠/毒沼/冰海/星光无灯塔，滨海无樱花无垂柳', () => {
+  for (const m of ['lava', 'sand', 'swamp', 'ice', 'starlight'] as const) {
+    const bp = buildTileBlueprint(`ISO-${m}`, m, 'forest', 'lantern');
+    for (const sl of bp.slots) {
+      assert.notEqual(sl.species, 'lighthouse', `${m} should not contain lighthouse`);
+      if (m === 'lava') {
+        assert.ok(!['fireMaple', 'oak', 'sakura', 'pine'].includes(sl.species), `lava should not contain tree: ${sl.species}`);
+      }
+    }
+  }
+  const coastBp = buildTileBlueprint('COAST-ONLY-PALM', 'coast', 'lantern', 'forest');
+  for (const sl of coastBp.slots) {
+    assert.ok(!['sakura', 'willow'].includes(sl.species), `coast should not contain ${sl.species}`);
+  }
 });
 
 test('流沙绿洲与岩浆域扭曲噪声输出合法', () => {

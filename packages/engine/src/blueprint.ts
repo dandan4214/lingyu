@@ -24,67 +24,75 @@ interface MediumPool {
   building: (civ: MvpCivStyle) => string;
   landmark: (civ: MvpCivStyle) => string;
   tufts: ReadonlyArray<string>;
-  surpriseSpecies: string;
+  /** 稀有随机大彩蛋池（如纯水域的巨型乌贼/巨型蓝鲸） */
+  rareEasterEggs: ReadonlyArray<string>;
 }
 
 const MEDIUM_POOLS: Record<MediumType, MediumPool> = {
+  // 1. 陆地：树林 + 巨石/风车磨坊/木屋/茶楼/楼阁/世界古树
   land: {
-    plants: (civ) => (civ === 'forest' ? ['oak', 'pine', 'maple', 'bush'] : ['sakura', 'maple', 'tea']),
-    building: (civ) => (civ === 'forest' ? 'cabin' : 'teahouse'),
+    plants: (civ) => (civ === 'forest' ? ['oak', 'pine', 'maple', 'bush', 'standingStone'] : ['sakura', 'maple', 'tea', 'stoneLantern']),
+    building: (civ) => (civ === 'forest' ? 'windmill' : 'teahouse'),
     landmark: (civ) => (civ === 'forest' ? 'ancient' : 'pagoda'),
     tufts: ['grass', 'flower', 'mushroom'],
-    surpriseSpecies: 'goldenTree',
+    rareEasterEggs: ['whiteDeer', 'goldenTree'],
   },
+  // 2. 滨海：陆侧严格热带椰林/海滨木屋，海侧白浪礁石/帆船/灯塔（无樱花、无垂柳）
   coast: {
-    plants: (civ) => (civ === 'forest' ? ['willow', 'palm', 'bush'] : ['sakura', 'willow', 'tea']),
-    waterPlants: ['lily', 'coral', 'reed'],
-    building: (civ) => (civ === 'forest' ? 'stiltHouse' : 'waterPavilion'),
+    plants: () => ['palm', 'palm', 'coastalRock', 'beachUmbrella'],
+    waterPlants: ['reefRock', 'sailboat', 'buoy'],
+    building: () => 'beachHut',
     landmark: () => 'lighthouse',
-    tufts: ['grass', 'flower', 'shell'],
-    surpriseSpecies: 'goldenTree',
+    tufts: ['shell', 'coastalGrass'],
+    rareEasterEggs: ['giantTurtle', 'treasureReef'],
   },
-  // 纯水域：严格无任何陆地树木！只走沙滩礁岛、睡莲、珊瑚、帆船、浮标与水上建筑
+  // 3. 纯水域：彻底无荷叶、无房子、无树！只有不规则随机岛屿、礁石、帆船、航标、灯塔
   water: {
-    plants: () => ['sandbar', 'lily', 'coral', 'sailboat', 'buoy'],
-    building: (civ) => (civ === 'forest' ? 'raftHouse' : 'waterPavilion'),
+    plants: () => ['irregularIsland', 'reefRock', 'sailboat', 'buoy'],
+    building: () => 'seaArch',
     landmark: () => 'lighthouse',
-    tufts: ['lilySmall', 'ripple'],
-    surpriseSpecies: 'whaleTail',
+    tufts: ['seaFoam', 'ripple'],
+    rareEasterEggs: ['giantSquid', 'giantWhale'],
   },
+  // 4. 岩浆：彻底无树、无灯塔！纯火山锥、熔岩喷发柱、黑曜石巨岩、金矿石块、玄武拱门
   lava: {
-    plants: () => ['obsidian', 'fireMaple', 'emberFern'],
-    building: () => 'forge',
-    landmark: () => 'lavaTower',
+    plants: () => ['obsidian', 'goldOreRock', 'lavaGeyser', 'basaltSpire'],
+    building: () => 'volcanoMount',
+    landmark: () => 'eruptionPillar',
     tufts: ['emberRock', 'ashTuft'],
-    surpriseSpecies: 'phoenixCrystal',
+    rareEasterEggs: ['magmaColossus', 'superVolcano'],
   },
+  // 5. 毒沼（参考《饥荒》）：彻底无灯塔！扭曲触手、冒泡毒洼、发光巨菇、腐木、炼金营地
   swamp: {
-    plants: () => ['giantShroom', 'deadTree', 'sporeBush'],
+    plants: () => ['tentacle', 'giantShroom', 'toxicPool', 'deadTree'],
     building: () => 'stiltHouse',
-    landmark: () => 'shroomTower',
+    landmark: () => 'alchemyCauldron',
     tufts: ['mushroom', 'bubble'],
-    surpriseSpecies: 'luminousSpore',
+    rareEasterEggs: ['tentacleKing', 'luminousSpore'],
   },
+  // 6. 流沙（沙漠）：彻底无灯塔！沙丘、仙人掌、巨兽头骨、风蚀石、游牧帐篷、阶梯金字塔、沙漠穹顶宫殿
   sand: {
-    plants: () => ['cactus', 'desertTree', 'dryBush'],
-    building: () => 'tent',
-    landmark: () => 'oasisTemple',
+    plants: () => ['cactus', 'sandDune', 'desertSkull', 'windRock'],
+    building: () => 'pyramid',
+    landmark: () => 'desertPalace',
     tufts: ['pebble', 'dryGrass'],
-    surpriseSpecies: 'mirageCrystal',
+    rareEasterEggs: ['goldenSphinx', 'sunObelisk'],
   },
+  // 7. 液态星光：彻底无灯塔！悬浮晶柱、星尘浮石、银光星门、星环悬浮仪
   starlight: {
-    plants: () => ['starCrystal', 'starWillow', 'starVine'],
-    building: () => 'starPavilion',
-    landmark: () => 'observatory',
+    plants: () => ['starCrystal', 'floatingMonolith', 'starVine'],
+    building: () => 'starArch',
+    landmark: () => 'orrery',
     tufts: ['starDust', 'miniCrystal'],
-    surpriseSpecies: 'astralLotus',
+    rareEasterEggs: ['astralJelly', 'galaxyRing'],
   },
+  // 8. 冰海：彻底无灯塔！尖峰大冰山、浮冰块、企鹅群、圆顶冰屋、冰晶巨拱
   ice: {
-    plants: () => ['snowPine', 'iceCrystal', 'frostBush'],
+    plants: () => ['iceberg', 'iceFloe', 'iceCrystal', 'penguins'],
     building: () => 'igloo',
-    landmark: () => 'auroraTower',
+    landmark: () => 'iceArch',
     tufts: ['snowMound', 'iceShard'],
-    surpriseSpecies: 'auroraCrystal',
+    rareEasterEggs: ['narwhal', 'auroraCrown'],
   },
 };
 
@@ -97,41 +105,50 @@ const AMBIENCE_WORDS: Record<AmbienceType, string> = {
 
 const SPECIES_LABELS: Record<string, string> = {
   oak: '橡树', sakura: '樱花树', maple: '枫树', pine: '松树', bush: '灌木', tea: '茶丛',
-  willow: '垂柳', palm: '椰树', sandbar: '沙滩礁岛', sailboat: '白帆船', buoy: '航标灯',
-  lily: '睡莲', coral: '珊瑚簇', reed: '芦苇', obsidian: '黑曜石晶簇', fireMaple: '余烬火枫',
-  emberFern: '火绒蕨', giantShroom: '发光巨菇', deadTree: '气根枯木', sporeBush: '孢子丛',
-  cactus: '仙人掌', desertTree: '胡杨', dryBush: '沙棘丛', starCrystal: '浮光星晶',
-  starWillow: '星光银柳', starVine: '星藤', snowPine: '雪松', iceCrystal: '冰晶簇',
-  frostBush: '霜灌木', cabin: '小木屋', teahouse: '茶楼', pagoda: '多层楼阁', ancient: '古树',
-  stiltHouse: '吊脚屋', waterPavilion: '临水亭', raftHouse: '木筏屋', lighthouse: '灯塔',
-  forge: '玄武锻炉', lavaTower: '熔岩塔', shroomTower: '菌塔', tent: '游牧帐篷',
-  oasisTemple: '绿洲神殿', starPavilion: '星灯亭', observatory: '观星台', igloo: '暖灯雪屋',
-  auroraTower: '极光塔', goldenTree: '金叶奇树', whaleTail: '深海跃鲸', phoenixCrystal: '炽焰晶核',
-  luminousSpore: '荧光圣菇', mirageCrystal: '蜃楼晶柱', astralLotus: '星辉青莲', auroraCrystal: '极光冰棱',
+  standingStone: '林间巨石', stoneLantern: '石灯笼', windmill: '风车磨坊', teahouse: '茶楼',
+  pagoda: '多层楼阁', ancient: '世界古树',
+  palm: '热带椰林', coastalRock: '海岸礁石', beachUmbrella: '遮阳棚', beachHut: '海滨木屋',
+  irregularIsland: '不规则礁岛', reefRock: '珊瑚暗礁', sailboat: '白帆船', buoy: '航标灯',
+  seaArch: '海上石拱', lighthouse: '礁石灯塔',
+  obsidian: '黑曜石巨岩', goldOreRock: '金矿石块', lavaGeyser: '熔岩喷泉', basaltSpire: '玄武岩柱',
+  volcanoMount: '火山山体', eruptionPillar: '岩浆喷发柱',
+  tentacle: '沼泽触手', giantShroom: '发光巨菇', toxicPool: '毒沼水洼', deadTree: '腐木枯桩',
+  stiltHouse: '高脚木棚', alchemyCauldron: '炼金巨釜',
+  cactus: '柱状仙人掌', sandDune: '起伏沙丘', desertSkull: '巨兽头骨', windRock: '风蚀岩柱',
+  pyramid: '阶梯金字塔', desertPalace: '沙漠宫殿',
+  starCrystal: '浮光星晶', floatingMonolith: '悬浮星碑', starVine: '星藤', starArch: '星光拱门',
+  orrery: '星环浑天仪',
+  iceberg: '尖峰冰山', iceFloe: '浮冰块', iceCrystal: '冰晶簇', penguins: '企鹅群',
+  igloo: '暖灯冰屋', iceArch: '极地冰拱',
+  // 稀有彩蛋
+  giantSquid: '巨型深海乌贼', giantWhale: '巨型蓝鲸',
+  magmaColossus: '熔岩巨像', superVolcano: '超级火山柱',
+  goldenSphinx: '黄金狮身像', sunObelisk: '太阳方尖碑',
+  whiteDeer: '森之白鹿', goldenTree: '金叶奇树',
+  giantTurtle: '巨型海龟', treasureReef: '海盗宝藏礁',
+  tentacleKing: '沼泽触手王', luminousSpore: '荧光圣菇',
+  narwhal: '冰海独角鲸', auroraCrown: '极光冰冠',
+  astralJelly: '星海巨水母', galaxyRing: '星环圣坛',
 };
 
 const TIER_NOTES: ReadonlyArray<string> = [
   '今天尚未达到 1k Token，这块地皮静静沉睡，没有任何惩罚。',
   '这天你只来打了个招呼，这块地冒出了第一点生机。',
-  '短短几次对话，原本的芽在原地舒展开来。',
+  '短短几次对话，原本的轮廓在原地舒展开来。',
   '有来有回的一天，地表与深层剖面同时丰富起来。',
-  '认真忙碌的一天，预留空地搭起了建筑雏形。',
-  '火力稳定的一天，生态与深层奇观都已成型。',
-  '满负荷运转的一天，整块立体生态箱丰沛饱满。',
-  '近乎极限的一天，地标落成，夜空划过流星。',
+  '认真忙碌的一天，专属地标与奇观开始成形。',
+  '火力稳定的一天，生态与深层世界都已丰满。',
+  '满负荷运转的一天，整块立体生态箱生机盎然。',
+  '近乎极限的一天，终极奇观落成，夜空划过流星。',
 ];
 
-/**
- * 一次性生成确定性满级蓝图（L7 Blueprint）
- * 所有元素的坐标 (u, v)、物种、子种子与解锁阈值完全锁死，不依赖当日 Token 量。
- */
 export function buildTileBlueprint(
   tileSeed: string,
   medium: MediumType,
   civMain: MvpCivStyle,
   civSub: MvpCivStyle,
 ): TileBlueprint {
-  const rng = createRng(hashString(`BP:${ENGINE_VERSION}:${tileSeed}:${medium}:${civMain}:${civSub}`));
+  const rng = createRng(hashString(`BP2:${ENGINE_VERSION}:${tileSeed}:${medium}:${civMain}:${civSub}`));
   const civOf = (): MvpCivStyle => (rng() < 0.7 ? civMain : civSub);
   const pool = MEDIUM_POOLS[medium];
   const slots: BlueprintSlot[] = [];
@@ -150,7 +167,7 @@ export function buildTileBlueprint(
     return { u: Number(fallback.u.toFixed(4)), v: Number(fallback.v.toFixed(4)) };
   };
 
-  // 1. 主角槽位（unlockR = 0.0，破土即现，原地一直长到 L7）
+  // 1. 主角槽位（unlockR = 0.0）
   const p0 = pickUV(0.2, medium === 'coast' ? (_u, v) => v < 0.44 : undefined);
   const heroPool = pool.plants(civMain);
   slots.push({
@@ -165,8 +182,8 @@ export function buildTileBlueprint(
     subSeed: Math.floor(rng() * 1e9),
   });
 
-  // 2. 建筑预留槽位（L4 繁茂起建）
-  const pb = pickUV(0.24, medium === 'coast' ? (_u, v) => v > 0.36 && v < 0.62 : undefined);
+  // 2. 建筑/地质主景槽位（L4 繁茂起建）
+  const pb = pickUV(0.24, medium === 'coast' ? (_u, v) => v > 0.25 && v < 0.46 : undefined);
   slots.push({
     id: 1,
     role: 'building',
@@ -175,31 +192,31 @@ export function buildTileBlueprint(
     species: pool.building(civOf()),
     unlockR: 0.46,
     growSpan: 0.42,
-    maxSize: 0.88,
+    maxSize: 0.9,
     subSeed: Math.floor(rng() * 1e9),
   });
 
-  // 3. 地标预留槽位（L7 奇境完工）
-  const plm = pickUV(0.22, medium === 'coast' ? (_u, v) => v > 0.56 : undefined);
+  // 3. 终极地标槽位（L7 奇境完工）
+  const plm = pickUV(0.22, medium === 'coast' ? (_u, v) => v > 0.58 : undefined);
   slots.push({
     id: 2,
     role: 'landmark',
     u: plm.u,
     v: plm.v,
     species: pool.landmark(civMain),
-    unlockR: 0.9,
-    growSpan: 0.1,
+    unlockR: 0.88,
+    growSpan: 0.12,
     maxSize: 1,
     subSeed: Math.floor(rng() * 1e9),
   });
 
-  // 4. 8 个自然生态槽位（单调解锁）
+  // 4. 8 个自然生态槽位（位置与物种严格锁定）
   const unlockSteps = [0.14, 0.24, 0.34, 0.42, 0.54, 0.64, 0.74, 0.82];
   for (let i = 0; i < unlockSteps.length; i++) {
     const isWaterSide = medium === 'coast' && i % 2 === 1;
     const pos = pickUV(
       0.16,
-      medium === 'coast' ? (isWaterSide ? (_u, v) => v > 0.56 : (_u, v) => v < 0.46) : undefined,
+      medium === 'coast' ? (isWaterSide ? (_u, v) => v > 0.56 : (_u, v) => v < 0.45) : undefined,
     );
     const list = isWaterSide && pool.waterPlants ? pool.waterPlants : pool.plants(civOf());
     const species = list[Math.floor(rng() * list.length)]!;
@@ -211,7 +228,7 @@ export function buildTileBlueprint(
       species,
       unlockR: unlockSteps[i]!,
       growSpan: 0.38,
-      maxSize: Number((0.48 + rng() * 0.38).toFixed(3)),
+      maxSize: Number((0.46 + rng() * 0.42).toFixed(3)),
       subSeed: Math.floor(rng() * 1e9),
     });
   }
@@ -232,6 +249,8 @@ export function buildTileBlueprint(
     });
   }
 
+  const surpriseSpecies = pool.rareEasterEggs[Math.floor(rng() * pool.rareEasterEggs.length)]!;
+
   return {
     engineVersion: ENGINE_VERSION,
     tileSeed,
@@ -240,43 +259,43 @@ export function buildTileBlueprint(
     civSub,
     slots,
     surpriseRoll: rng(),
-    surprisePos: pickUV(0.18),
-    surpriseSpecies: pool.surpriseSpecies,
+    surprisePos: pickUV(0.2, medium === 'coast' ? (_u, v) => v > 0.56 : undefined),
+    surpriseSpecies,
   };
 }
 
-/**
- * 计算加厚 46px 深层剖面的动态生态状态（同样随 R 单调递增）
- */
 export function resolveSubsurfaceState(medium: MediumType, richness: number, isLit: boolean): SubsurfaceState {
   const r = isLit ? clamp(richness, 0, 1) : 0;
   return {
     medium,
     depthThickness: 46,
-    fishCount: medium === 'water' || medium === 'ice' || medium === 'coast' ? (isLit ? 3 + Math.round(r * 8) : 0) : 0,
+    fishCount: medium === 'water' || medium === 'ice' || medium === 'coast' ? (isLit ? 4 + Math.round(r * 9) : 0) : 0,
     jellyfishCount: medium === 'water' && r > 0.35 ? 1 + Math.round(r * 3) : 0,
-    bubbleCount: medium === 'water' || medium === 'coast' ? (isLit ? 6 + Math.round(r * 8) : 0) : 0,
+    bubbleCount: medium === 'water' || medium === 'coast' || medium === 'swamp' ? (isLit ? 6 + Math.round(r * 9) : 0) : 0,
     hasSunkenShip: medium === 'water' && r >= 0.65,
     hasFossilSkeleton: medium === 'sand' && isLit,
     hasBuriedRuin: medium === 'sand' && r >= 0.4,
     aquiferLevel: medium === 'sand' ? Number((isLit ? 0.16 + r * 0.25 : 0).toFixed(3)) : 0,
     magmaChamberIntensity: medium === 'lava' ? Number((isLit ? 0.35 + r * 0.65 : 0.15).toFixed(3)) : 0,
-    crystalCount: medium === 'lava' ? (isLit ? 2 + Math.round(r * 4) : 0) : 0,
+    crystalCount: medium === 'lava' || medium === 'land' ? (isLit ? 2 + Math.round(r * 4) : 0) : 0,
     rootDepthRatio: medium === 'land' ? Number((isLit ? 0.2 + r * 0.55 : 0).toFixed(3)) : 0,
-    gemCount: medium === 'land' ? (isLit ? 1 + Math.round(r * 5) : 0) : 0,
+    gemCount: medium === 'land' ? (isLit ? 2 + Math.round(r * 5) : 0) : 0,
     myceliumSpread: medium === 'swamp' ? Number((isLit ? 0.25 + r * 0.75 : 0).toFixed(3)) : 0,
     emberCount: medium === 'lava' ? (isLit ? 8 + Math.round(r * 16) : 0) : 0,
   };
 }
 
-/**
- * 根据蓝图与当日实时 Token 量，单调解析当前地皮的完整状态
- */
+export interface ResolveTileOptions {
+  /** 仅用于演示/预览时强制展示该地形的稀有大彩蛋 */
+  forceEasterEgg?: boolean;
+}
+
 export function resolveTileState(
   blueprint: TileBlueprint,
   tokens: number,
   dayNumber: number,
   ambience: AmbienceType = 'noon',
+  options: ResolveTileOptions = {},
 ): ResolvedTileState {
   const safeTokens = Number.isFinite(tokens) && tokens > 0 ? Math.round(tokens) : 0;
   const isLit = safeTokens >= MIN_ACTIVE_TOKENS;
@@ -297,17 +316,36 @@ export function resolveTileState(
         })
     : [];
 
-  const hiddenDiscovery =
-    isLit && blueprint.surpriseRoll < computeSurpriseProbability(r)
-      ? (SPECIES_LABELS[blueprint.surpriseSpecies] ?? blueprint.surpriseSpecies)
-      : null;
+  const hitSurprise =
+    isLit && (options.forceEasterEgg || blueprint.surpriseRoll < computeSurpriseProbability(r));
+
+  if (hitSurprise) {
+    activeSlots.push({
+      id: 999,
+      role: 'landmark',
+      u: blueprint.surprisePos.u,
+      v: blueprint.surprisePos.v,
+      species: blueprint.surpriseSpecies,
+      unlockR: 0,
+      growSpan: 1,
+      maxSize: 1,
+      subSeed: hashString(`${blueprint.tileSeed}:EGG`),
+      growth: 1,
+      currentSize: Number((0.78 + r * 0.22).toFixed(4)),
+    });
+  }
+
+  const hiddenDiscovery = hitSurprise
+    ? (SPECIES_LABELS[blueprint.surpriseSpecies] ?? blueprint.surpriseSpecies)
+    : null;
 
   const heroSlot =
+    activeSlots.find((s) => s.id === 999) ??
     activeSlots.find((s) => s.role === 'landmark') ??
     activeSlots.find((s) => s.role === 'building') ??
     activeSlots.find((s) => s.role === 'hero');
 
-  const heroLabel = hiddenDiscovery ?? (heroSlot ? (SPECIES_LABELS[heroSlot.species] ?? heroSlot.species) : '');
+  const heroLabel = heroSlot ? (SPECIES_LABELS[heroSlot.species] ?? heroSlot.species) : '';
   const title = isLit ? `「${AMBIENCE_WORDS[ambience]}${heroLabel}」` : '「未破土」';
   const tierIdx = Number(tier.code.slice(1));
 

@@ -93,7 +93,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#98704e', '#645147'],
     sleep: '#8d9688',
     chip: '#6fa04e',
-    subsurfaceLabel: '地下树根与宝石矿脉',
+    subsurfaceLabel: '分层沃土 / 地下发光水晶洞穴与宝石矿',
   },
   coast: {
     id: 'coast',
@@ -137,7 +137,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#424a44', '#342c3d'],
     sleep: '#717378',
     chip: '#73608a',
-    subsurfaceLabel: '地下蔓延荧光菌丝网络',
+    subsurfaceLabel: '深层荧光孢子囊 / 沉没白骨与上升毒泡',
   },
   sand: {
     id: 'sand',
