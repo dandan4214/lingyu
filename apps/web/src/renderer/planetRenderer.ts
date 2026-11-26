@@ -7,8 +7,8 @@ import {
   warpedFbm2,
   type PlanetConfig,
 } from '@lingyu/engine';
-import { blendPixel, hex, mix, pack, PALETTES, type RGB } from './palettes';
-import { THUMB_SIZE } from './dioramaRenderer';
+import { blendPixel, hex, mix, pack, type RGB } from './palettes';
+import { THUMB_SIZE, type TileSurfaceThumb } from './dioramaRenderer';
 
 export const PLANET_W = 230;
 export const PLANET_H = 230;
@@ -19,8 +19,8 @@ export interface PlanetTileRuntime {
   tokens: number;
   heroSpecies: string;
   phase: number;
-  /** 24×24 实时地皮表面微缩贴图，直接映射到球面 Voronoi 区块上！ */
-  thumb: Uint32Array;
+  /** 32×32 实时地皮表面微缩贴图 + 高度图，直接贴合球面并驱动球面像素凹凸光影！ */
+  thumb: TileSurfaceThumb;
 }
 
 // Helianthus 风格 2×2 棋盘格有序抖动矩阵（Bayer 2x2）
@@ -181,7 +181,7 @@ export class PlanetRenderer {
         const meta = planet.tiles[bestI]!;
         const rt = runtimeTiles[bestI]!;
 
-        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 24×24 地皮表面贴图！
+        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 32×32 地皮贴图 + 高度图！
         const c = meta.center;
         const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
         const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
@@ -198,9 +198,28 @@ export class PlanetRenderer {
         const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
         const tx = Math.floor(lu * THUMB_SIZE);
         const ty = Math.floor(lv * THUMB_SIZE);
-        const packedThumb = rt.thumb[ty * THUMB_SIZE + tx] ?? 0;
+        const packedThumb = rt.thumb.color[ty * THUMB_SIZE + tx] ?? 0;
         let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
         let selfLit = false;
+
+        // 实时球面凹凸法线扰动（Pixel Bump Mapping）：严格沿球面切向量与自转矩阵旋转，方向 100% 物理正确！
+        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+        const hR = rt.thumb.height[ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tx + 1)] ?? hC;
+        const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, ty + 1) * THUMB_SIZE + tx] ?? hC;
+        const bumpScale = rt.lit ? 0.0085 : 0.003;
+        const dhU = (hC - hR) * bumpScale;
+        const dhV = (hC - hD) * bumpScale;
+        // 物体空间扰动法线 -> 旋转到屏幕空间
+        const ox = sx + t1x * dhU + t2x * dhV;
+        const oy = sy + t1y * dhU + t2y * dhV;
+        const oz = sz + t1z * dhU + t2z * dhV;
+        const bx1 = ox * cosY + oz * sinY;
+        const bz1 = -ox * sinY + oz * cosY;
+        let bnx = bx1;
+        let bny = oy * cosX - bz1 * sinX;
+        let bnz = oy * sinX + bz1 * cosX;
+        const bLen = Math.hypot(bnx, bny, bnz) || 1;
+        bnx /= bLen; bny /= bLen; bnz /= bLen;
 
         if (rt.lit && meta.medium === 'lava') {
           const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
@@ -215,16 +234,16 @@ export class PlanetRenderer {
           }
         }
 
-        // Helianthus 2×2 棋盘格抖动弯月阴影 + 冷色暗面偏移 + 1px 亮面高光
+        // Helianthus 2×2 棋盘格抖动弯月阴影 + 真实凹凸法线受光 + 冷色暗面偏移 + 1px 亮面高光
         let col: RGB;
         if (selfLit) {
           col = baseCol;
         } else {
-          const ndotl = nx * lx + ny * ly + nz * lz;
+          const ndotl = bnx * lx + bny * ly + bnz * lz;
           const bayer = BAYER2[py & 1]![px & 1]!;
           const litLevel = clamp((ndotl + 0.42) / 1.42, 0, 0.999) * 3.6 + (bayer - 0.5) * 0.65;
           const band = clamp(Math.floor(litLevel), 0, 3);
-          if (band === 3) col = [baseCol[0] * 1.12, baseCol[1] * 1.12, baseCol[2] * 1.12];
+          if (band === 3) col = [baseCol[0] * 1.14, baseCol[1] * 1.14, baseCol[2] * 1.14];
           else if (band === 2) col = baseCol;
           else if (band === 1) col = mix(baseCol, shadowTint, 0.36);
           else col = mix(baseCol, shadowTint, 0.68);
@@ -282,15 +301,9 @@ export class PlanetRenderer {
         }
       }
 
-      // 避免星球上堆满零散小件：仅中高档位地皮（R >= 0.52）立起高辨识度宏大地标，低档位以连片生态色带呈现
-      // 流沙地皮中央是绿洲湖泊，将金字塔/沙丘宫殿小地标向侧边偏移，避免压在绿洲水面上
-      if (rv >= 0.52) {
-        const heroOffsetX = meta.medium === 'sand' ? (meta.index % 2 === 0 ? 5 : -5) : 0;
-        const heroOffsetY = meta.medium === 'sand' ? -4 : 0;
-        this.drawMiniHero(sx + heroOffsetX, sy + heroOffsetY, rp.x, rp.y, rt.heroSpecies, rv, meta.index === hoverTile);
-      }
+      // 已彻底移除违和的 2D 垂直小图标，球面完全由 32×32 真实地皮贴图 + 球面凹凸法线光影构成
 
-      const nPart = rv >= 0.75 ? 4 : rv >= 0.45 ? 2 : 1;
+      const nPart = rv >= 0.75 ? 3 : rv >= 0.45 ? 1 : 0;
       const pCol: RGB =
         meta.medium === 'lava'
           ? [255, 205, 95]
@@ -303,9 +316,10 @@ export class PlanetRenderer {
                 : [255, 242, 165];
       for (let k = 0; k < nPart; k++) {
         const life = (time * (0.65 + k * 0.15) + rt.phase + k * 1.7) % 1;
-        const px = Math.round(sx + rp.x * (3 + life * 11) + Math.sin(time * 4 + k + meta.index) * 2.5);
-        const py = Math.round(sy + rp.y * (3 + life * 11) - life * 7);
-        this.blendPx(px, py, pCol, (1 - life) * 0.95);
+        // 粒子严格沿球面法线 (rp.x, rp.y) 向外飘散，方位与球体自转完全一致
+        const px = Math.round(sx + rp.x * (3 + life * 10));
+        const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
+        this.blendPx(px, py, pCol, (1 - life) * 0.85);
       }
     }
 
@@ -313,82 +327,5 @@ export class PlanetRenderer {
     drawMoons(true);
     out.set(this.buf);
     ctx.putImageData(imgData, 0, 0);
-  }
-
-  private drawMiniHero(x: number, y: number, nx: number, ny: number, hero: string, R: number, hi: boolean): void {
-    const bx = x + Math.round(nx * 2);
-    const by = y + Math.round(ny * 2);
-    const big = R > 0.6 ? 1 : 0;
-    const bump = (c: RGB): RGB => (hi ? mix(c, [255, 255, 255], 0.25) : c);
-    for (let dx = -3; dx <= 3; dx++) this.blendPx(bx + dx, by + 1, [20, 24, 30], 0.35);
-
-    if (hero === 'pyramid' || hero === 'desertPalace' || hero === 'goldenSphinx') {
-      for (let y = 0; y <= 5 + big; y++) {
-        const hw = Math.max(0, 4 + big - y);
-        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.sandB[dx > 0 ? 3 : 1]!));
-      }
-      this.setPx(bx, by - 6 - big, [255, 232, 130]);
-    } else if (hero === 'volcanoMount' || hero === 'eruptionPillar' || hero === 'magmaColossus') {
-      for (let y = 0; y <= 5 + big; y++) {
-        const hw = Math.max(1, 4 + big - y);
-        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.basalt[dx > 0 ? 2 : 0]!));
-      }
-      this.setPx(bx, by - 6 - big, [255, 210, 95]); this.setPx(bx, by - 5 - big, [245, 100, 35]);
-    } else if (hero === 'iceberg' || hero === 'iceArch' || hero === 'glacierWall') {
-      for (let y = 0; y <= 6 + big; y++) {
-        const hw = Math.max(0, 3 + big - (y >> 1));
-        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.iceCrys[dx > 0 ? 4 : 2]!));
-      }
-    } else if (hero === 'giantWhale' || hero === 'giantSquid' || hero === 'giantTurtle') {
-      const col = hero === 'giantSquid' ? hex('#d94872') : hero === 'giantTurtle' ? hex('#4d9456') : hex('#3c72ad');
-      for (let dx = -3; dx <= 3; dx++) for (let dy = -2; dy <= 0; dy++) this.setPx(bx + dx, by + dy, bump(col));
-      this.setPx(bx, by - 3, [235, 248, 255]);
-    } else if (hero === 'sakura' || hero === 'oak' || hero === 'maple' || hero === 'ancient' || hero === 'goldenTree') {
-      const pal = hero === 'sakura' ? PALETTES.sakura : hero === 'maple' ? PALETTES.maple : hero === 'goldenTree' ? PALETTES.gold : PALETTES.oak;
-      this.setPx(bx, by, PALETTES.bark[1]!);
-      this.setPx(bx, by - 1, PALETTES.bark[2]!);
-      this.setPx(bx, by - 2, PALETTES.bark[2]!);
-      const rr = 3 + big;
-      for (let dy = -rr; dy <= rr - 1; dy++) {
-        for (let dx = -rr; dx <= rr; dx++) {
-          if (dx * dx + dy * dy > rr * rr + 1) continue;
-          this.setPx(bx + dx, by - 4 + dy, bump(pal[dx - dy > 1 ? 4 : dx - dy > -1 ? 3 : 1]!));
-        }
-      }
-    } else if (hero === 'sailboat' || hero === 'frozenShip') {
-      for (let dx = -3; dx <= 3; dx++) this.setPx(bx + dx, by, bump(PALETTES.wood[2]!));
-      for (let dy = 1; dy <= 5 + big; dy++) {
-        this.setPx(bx, by - dy, bump(PALETTES.whiteW[3]!));
-        if (dy <= 4) this.setPx(bx + 1, by - dy, bump(PALETTES.whiteW[2]!));
-        if (dy <= 2) this.setPx(bx + 2, by - dy, bump(PALETTES.whiteW[1]!));
-      }
-    } else if (hero === 'lighthouse') {
-      for (let dy = 0; dy <= 6 + big; dy++) {
-        const c = dy % 2 === 0 ? PALETTES.whiteW[3]! : PALETTES.wallL[2]!;
-        this.setPx(bx, by - dy, bump(c));
-        this.setPx(bx + 1, by - dy, bump(c));
-      }
-      this.setPx(bx, by - 7 - big, [255, 245, 160]);
-      this.setPx(bx + 1, by - 7 - big, [255, 245, 160]);
-    } else if (hero === 'cabin' || hero === 'teahouse' || hero === 'forge' || hero === 'igloo' || hero === 'tent') {
-      const wCol = hero === 'teahouse' ? PALETTES.wallL[2]! : hero === 'igloo' ? PALETTES.whiteW[2]! : hero === 'forge' ? PALETTES.basalt[2]! : PALETTES.wood[2]!;
-      const rCol = hero === 'teahouse' ? PALETTES.roofL[2]! : hero === 'igloo' ? PALETTES.whiteW[3]! : hero === 'forge' ? hex('#f57e36') : PALETTES.roofF[2]!;
-      for (let dx = -3; dx <= 3; dx++) {
-        this.setPx(bx + dx, by, bump(wCol));
-        this.setPx(bx + dx, by - 1, bump(wCol));
-        this.setPx(bx + dx, by - 2, bump(wCol));
-      }
-      for (let dx = -4; dx <= 4; dx++) this.setPx(bx + dx, by - 3, bump(rCol));
-      for (let dx = -2; dx <= 2; dx++) this.setPx(bx + dx, by - 4, bump(rCol));
-      this.setPx(bx, by - 1, [255, 220, 120]);
-      this.setPx(bx + 1, by - 1, [255, 220, 120]);
-    } else {
-      const pal = hero === 'obsidian' ? PALETTES.obsidian : hero === 'iceCrystal' ? PALETTES.iceCrys : hero === 'starCrystal' ? PALETTES.starLeaf : PALETTES.sakura;
-      for (let dy = 0; dy <= 5 + big; dy++) this.setPx(bx, by - dy, bump(pal[dy > 2 ? 4 : 2]!));
-      for (let dy = 0; dy <= 3 + big; dy++) {
-        this.setPx(bx - 1, by - dy, bump(pal[1]!));
-        this.setPx(bx + 1, by - dy, bump(pal[3]!));
-      }
-    }
   }
 }

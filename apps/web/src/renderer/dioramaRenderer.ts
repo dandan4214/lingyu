@@ -89,8 +89,49 @@ function coastShoreV(u: number, seedNum: number): number {
 }
 
 /**
- * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..12]
- * 彻底告别平板贴纸感，让陆地山丘、纯水域立体海岛、火山高地、流沙沙丘、冰海冰丘拥有真实立体高差！
+ * 地皮随机轮廓边界裁剪（Organic Random Edge Footprint）：
+ * 不再让每块地皮都是千篇一律的死板正菱形！每块地皮按 seed 随机拥有不同形状（切角台地、
+ * 波浪礁边、侵蚀缺口、阶梯外缘），同时严格保留核心 [0.10, 0.90]² 区域以确保物件绝不悬空。
+ */
+function tileEdgeBounds(
+  t: number,
+  edge: 0 | 1 | 2 | 3, // 0:uMin, 1:uMax, 2:vMin, 3:vMax
+  seedNum: number,
+  medium: MediumType,
+): number {
+  const shapeKind = Math.abs(seedNum) % 4;
+  // 纯水域与滨海的海洋侧保留较规整切面以展示深海剖面，但仍带轻微自然起伏
+  const amp = medium === 'water' || medium === 'starlight' ? 0.035 : 0.075;
+  const wave = (fbm2(t * 4.2 + edge * 3.7, seedNum * 0.13 + edge, seedNum + 31) - 0.5) * 2 * amp;
+  let cornerTrim = 0;
+  if (shapeKind === 1) {
+    // 随机自然圆润切角
+    const edgeDist = Math.min(t, 1 - t);
+    if (edgeDist < 0.18) cornerTrim = (0.18 - edgeDist) * 0.42;
+  } else if (shapeKind === 2) {
+    // 不对称单侧阶梯台地缺口
+    if ((edge === 0 || edge === 2) && t < 0.28) cornerTrim = 0.065;
+    if ((edge === 1 || edge === 3) && t > 0.74) cornerTrim = 0.055;
+  } else if (shapeKind === 3) {
+    // 锯齿侵蚀岩边
+    cornerTrim = Math.max(0, Math.sin(t * 14 + seedNum + edge * 2) * 0.04);
+  }
+  const inset = clamp(Math.max(0, wave + cornerTrim), 0, 0.09);
+  return edge === 0 || edge === 2 ? inset : 1 - inset;
+}
+
+function isInsideFootprint(u: number, v: number, seedNum: number, medium: MediumType): boolean {
+  const uMin = tileEdgeBounds(v, 0, seedNum, medium);
+  const uMax = tileEdgeBounds(v, 1, seedNum, medium);
+  const vMin = tileEdgeBounds(u, 2, seedNum, medium);
+  const vMax = tileEdgeBounds(u, 3, seedNum, medium);
+  return u >= uMin && u <= uMax && v >= vMin && v <= vMax;
+}
+
+/**
+ * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..16]
+ * 每块地皮按 seed 随机分配宏观地貌原型（梯田台地 / 双峰山脊 / 盆地峡谷 / 断崖双台 / 连绵丘陵），
+ * 让不同地皮拥有截然不同的凹凸起伏与立体轮廓。
  */
 function surfaceHeight(
   medium: MediumType,
@@ -99,31 +140,57 @@ function surfaceHeight(
   seedNum: number,
   slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
 ): number {
-  const n = fbm2(u * 3.1, v * 3.1, seedNum + 13);
+  const n = fbm2(u * 3.2, v * 3.2, seedNum + 13);
+  const nFine = fbm2(u * 7.5, v * 7.5, seedNum + 41);
+  const archetype = Math.abs(seedNum >> 2) % 5;
+
+  // 宏观随机起伏骨架 [0..1]
+  let macro = n;
+  if (archetype === 0) {
+    // 阶梯台地（清晰像素台阶感）
+    const slope = clamp((1 - u) * 0.55 + (1 - v) * 0.45 + (n - 0.5) * 0.35, 0, 1);
+    macro = Math.floor(slope * 4.5) / 4.5;
+  } else if (archetype === 1) {
+    // 双峰 / 隆起高丘
+    const d1 = Math.hypot(u - 0.32, v - 0.34);
+    const d2 = Math.hypot(u - 0.72, v - 0.65);
+    macro = clamp(Math.max(0, 1 - d1 * 2.3) * 0.95 + Math.max(0, 1 - d2 * 2.6) * 0.7 + n * 0.25, 0, 1);
+  } else if (archetype === 2) {
+    // 盆地峡谷（外高内低）
+    const dCenter = Math.hypot(u - 0.5, v - 0.5);
+    macro = clamp(dCenter * 1.45 + (n - 0.4) * 0.45, 0, 1);
+  } else if (archetype === 3) {
+    // 断崖双平台
+    const split = u * 0.7 + v * 0.3 + (n - 0.5) * 0.22;
+    macro = split < 0.48 ? 0.78 + nFine * 0.22 : 0.16 + nFine * 0.2;
+  } else {
+    // 连绵波丘
+    macro = clamp(n * 0.8 + nFine * 0.3, 0, 1);
+  }
+
   if (medium === 'land') {
-    // 连绵起伏的小山丘与山谷（0 ~ 10px）
-    return clamp((n - 0.28) * 16, 0, 10);
+    return clamp((macro - 0.12) * 17, 0, 15);
   }
   if (medium === 'coast') {
     const shore = coastShoreV(u, seedNum);
     if (v >= shore) return 0; // 海面平齐
     const inland = shore - v;
-    if (inland < 0.09) return clamp((inland / 0.09) * 2.2, 0, 2.2); // 缓坡沙滩
-    return clamp(2.2 + (inland - 0.09) * 14 + (n - 0.4) * 5, 2, 9); // 抬升的海岸陆地
+    if (inland < 0.08) return clamp((inland / 0.08) * 2.5, 0, 2.5); // 缓坡沙滩
+    return clamp(2.5 + (inland - 0.08) * 18 + (macro - 0.35) * 8, 2, 14); // 抬升海岸丘陵/海崖
   }
   if (medium === 'water') {
-    // 海平面为 0，但在岛屿/礁石位置直接从海面立体隆起真实高度！
+    // 海平面为 0，岛屿与礁石直接从海面立体隆起真实高度，且高低错落各不相同！
     let lift = 0;
     for (const sl of slots) {
       if (sl.species === 'bigTreeIsland' || sl.species === 'irregularIsland' || sl.species === 'reefRock') {
-        const rad = sl.species === 'bigTreeIsland' ? 0.17 : sl.species === 'irregularIsland' ? 0.12 : 0.07;
-        const maxH = sl.species === 'bigTreeIsland' ? 7 : sl.species === 'irregularIsland' ? 5 : 3;
+        const rad = sl.species === 'bigTreeIsland' ? 0.18 : sl.species === 'irregularIsland' ? 0.13 : 0.08;
+        const maxH = sl.species === 'bigTreeIsland' ? 11 : sl.species === 'irregularIsland' ? 7 : 4.5;
         const dist = Math.hypot(u - sl.u, v - sl.v);
         if (dist < rad) {
           const ang = Math.atan2(v - sl.v, u - sl.u);
-          const warp = 1 + Math.sin(ang * 3 + sl.u * 20) * 0.18;
+          const warp = 1 + Math.sin(ang * 3 + sl.u * 20) * 0.22 + Math.cos(ang * 5 + sl.v * 17) * 0.1;
           const k = clamp(1 - dist / (rad * warp), 0, 1);
-          lift = Math.max(lift, Math.pow(k, 0.75) * maxH);
+          lift = Math.max(lift, Math.pow(k, 0.7) * maxH);
         }
       }
     }
@@ -131,35 +198,35 @@ function surfaceHeight(
   }
   if (medium === 'lava') {
     const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
-    if (lv > 0.54) return 0; // 岩浆河谷处于低洼处
-    let h = clamp((0.54 - lv) * 22 + n * 4, 1, 9);
+    if (lv > 0.54) return 0; // 岩浆河谷低洼
+    let h = clamp((0.54 - lv) * 26 + macro * 6, 1.5, 13);
     for (const sl of slots) {
       if (sl.species === 'volcanoMount' || sl.species === 'eruptionPillar') {
         const d = Math.hypot(u - sl.u, v - sl.v);
-        if (d < 0.16) h = Math.max(h, (1 - d / 0.16) * 10);
+        if (d < 0.18) h = Math.max(h, (1 - d / 0.18) * 16);
       }
     }
     return h;
   }
   if (medium === 'sand') {
     const dOasis = Math.hypot(u - 0.5, v - 0.5);
-    if (dOasis < 0.17) return 0; // 中央绿洲凹地
-    const rim = clamp((dOasis - 0.17) / 0.14, 0, 1);
-    const dune = (Math.sin(u * 14 + v * 5 + n * 3) * 0.5 + 0.5) * 4.5 + n * 4;
-    return clamp(dune * rim, 0, 8);
+    if (dOasis < 0.17) return 0; // 中央绿洲盆地凹陷
+    const rim = clamp((dOasis - 0.17) / 0.13, 0, 1);
+    const dune = (Math.sin(u * 13 + v * 6 + n * 4) * 0.5 + 0.5) * 6 + macro * 7;
+    return clamp(dune * rim, 0, 12);
   }
   if (medium === 'ice') {
-    let h = clamp((n - 0.48) * 10, 0, 5);
+    let h = clamp((macro - 0.3) * 12, 0, 8);
     for (const sl of slots) {
       if (sl.species === 'iceberg' || sl.species === 'glacierWall') {
         const d = Math.hypot(u - sl.u, v - sl.v);
-        if (d < 0.15) h = Math.max(h, (1 - d / 0.15) * 9);
+        if (d < 0.17) h = Math.max(h, (1 - d / 0.17) * 15);
       }
     }
     return h;
   }
-  if (medium === 'swamp') return clamp((n - 0.42) * 8, 0, 4);
-  return clamp((n - 0.45) * 7, 0, 4);
+  if (medium === 'swamp') return clamp((macro - 0.32) * 9, 0, 7);
+  return clamp((macro - 0.35) * 10, 0, 8);
 }
 
 export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
@@ -178,14 +245,20 @@ function sideToXY(side: 0 | 1, t: number, depthFrac: number): { x: number; y: nu
   return { x, y: Math.round(yTop + depthFrac * BLOCK_THICK) };
 }
 
-export const THUMB_SIZE = 24;
+export const THUMB_SIZE = 32;
+
+export interface TileSurfaceThumb {
+  color: Uint32Array;
+  height: Uint8Array;
+}
 
 /**
- * 为指定地皮实时生成 24×24 俯视表面微缩贴图，直接映射到星球总览的对应 Voronoi 区块上！
- * 地皮里长了绿洲、大岛、金字塔、火山、樱花林还是巨型蓝鲸，星球表面全部真实同步贴图呈现。
+ * 为指定地皮实时生成 32×32 俯视表面微缩贴图 + 高度图（Bump Map），
+ * 直接映射到星球总览的对应 Voronoi 区块上，让球面呈现真实的像素地貌与立体凹凸光影！
  */
-export function renderTileSurfaceThumbnail(state: ResolvedTileState): Uint32Array {
-  const thumb = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
+export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfaceThumb {
+  const color = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
+  const height = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
   const m = MEDIUM_REGISTRY[state.medium];
   const seedNum = hashString(state.tileSeed);
   const topA = hex(m.top[0]), topB = hex(m.top[1]), topC = hex(m.top[2]);
@@ -195,6 +268,7 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): Uint32Arra
     for (let px = 0; px < THUMB_SIZE; px++) {
       const u = (px + 0.5) / THUMB_SIZE;
       const n = valueNoise2(px, py, seedNum);
+      const hVal = state.isLit ? surfaceHeight(state.medium, u, v, seedNum, state.activeSlots) : 0;
       let col: RGB;
       if (!state.isLit) {
         col = mix(hex(m.sleep), topA, 0.16 + n * 0.08);
@@ -204,54 +278,62 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): Uint32Arra
       } else if (state.medium === 'lava') {
         const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
         col = lv > 0.64 ? hex('#fff099') : lv > 0.57 ? hex('#f57424') : lv > 0.51 ? hex('#9e2518') : hex('#2c252b');
+      } else if (state.medium === 'water' && hVal > 0.5) {
+        col = hVal > 4.5 ? hex('#6c9e52') : hVal > 2 ? PALETTES.sandB[2]! : hex('#bce8f5');
       } else {
         col = n > 0.66 ? topB : n < 0.28 ? topC : topA;
       }
-      if (state.hasOasis && Math.hypot(u - 0.5, v - 0.5) < 0.16) {
+      if (state.hasOasis && Math.hypot(u - 0.5, v - 0.5) < 0.17) {
         col = hex('#4cb5cf');
       }
-      thumb[py * THUMB_SIZE + px] = pack(col);
+      const idx = py * THUMB_SIZE + px;
+      color[idx] = pack(col);
+      height[idx] = clamp(Math.round((hVal / 16) * 210), 0, 255);
     }
   }
 
-  if (!state.isLit) return thumb;
+  if (!state.isLit) return { color, height };
 
-  // 把真实解锁的地表物件按 (u, v) 缩略色块印到 24×24 贴图上
-  const speciesColor = (sp: string): [RGB, number] => {
-    if (sp === 'sakura') return [PALETTES.sakura[3]!, 2];
-    if (sp === 'maple') return [PALETTES.maple[3]!, 2];
-    if (sp === 'oak' || sp === 'pine' || sp === 'ancient' || sp === 'palm') return [PALETTES.oak[3]!, 2];
-    if (sp === 'goldenTree' || sp === 'goldenSphinx') return [PALETTES.gold[4]!, 2];
-    if (sp === 'irregularIsland' || sp === 'bigTreeIsland') return [PALETTES.sandB[2]!, sp === 'bigTreeIsland' ? 3 : 2];
-    if (sp === 'pyramid' || sp === 'desertPalace') return [PALETTES.sandB[3]!, 2];
-    if (sp === 'volcanoMount' || sp === 'eruptionPillar' || sp === 'magmaColossus') return [hex('#ff7426'), 2];
-    if (sp === 'iceberg' || sp === 'glacierWall' || sp === 'igloo') return [PALETTES.iceCrys[4]!, 2];
-    if (sp === 'giantSquid' || sp === 'tentacle' || sp === 'tentacleKing') return [hex('#c94d78'), 2];
-    if (sp === 'giantWhale' || sp === 'narwhal') return [hex('#2d5c94'), 2];
-    if (sp === 'giantTurtle') return [hex('#4e9958'), 2];
-    if (sp === 'teahouse' || sp === 'pagoda' || sp === 'lighthouse') return [PALETTES.wallL[2]!, 2];
-    if (sp === 'windmill' || sp === 'sailboat' || sp === 'whiteDeer') return [PALETTES.whiteW[3]!, 1];
-    if (sp === 'obsidian' || sp === 'starCrystal' || sp === 'orrery') return [PALETTES.starLeaf[3]!, 2];
-    return [topB, 1];
+  // 把真实解锁的地表物件按 (u, v) 缩略色块与凸起高度印到 32×32 贴图与高度图上
+  const speciesStamp = (sp: string): [RGB, number, number] => {
+    if (sp === 'sakura') return [PALETTES.sakura[3]!, 2, 185];
+    if (sp === 'maple') return [PALETTES.maple[3]!, 2, 185];
+    if (sp === 'oak' || sp === 'pine' || sp === 'ancient' || sp === 'palm') return [PALETTES.oak[3]!, 2, 190];
+    if (sp === 'goldenTree' || sp === 'goldenSphinx') return [PALETTES.gold[4]!, 2, 235];
+    if (sp === 'irregularIsland' || sp === 'bigTreeIsland') return [PALETTES.sandB[2]!, sp === 'bigTreeIsland' ? 3 : 2, 200];
+    if (sp === 'pyramid' || sp === 'desertPalace') return [PALETTES.sandB[3]!, 3, 245];
+    if (sp === 'volcanoMount' || sp === 'eruptionPillar' || sp === 'magmaColossus') return [hex('#ff7426'), 3, 255];
+    if (sp === 'iceberg' || sp === 'glacierWall' || sp === 'igloo') return [PALETTES.iceCrys[4]!, 3, 240];
+    if (sp === 'giantSquid' || sp === 'tentacle' || sp === 'tentacleKing') return [hex('#c94d78'), 2, 170];
+    if (sp === 'giantWhale' || sp === 'narwhal') return [hex('#2d5c94'), 2, 140];
+    if (sp === 'giantTurtle') return [hex('#4e9958'), 2, 150];
+    if (sp === 'teahouse' || sp === 'pagoda' || sp === 'lighthouse') return [PALETTES.wallL[2]!, 2, 230];
+    if (sp === 'windmill' || sp === 'sailboat' || sp === 'whiteDeer') return [PALETTES.whiteW[3]!, 2, 180];
+    if (sp === 'obsidian' || sp === 'starCrystal' || sp === 'orrery') return [PALETTES.starLeaf[3]!, 2, 235];
+    return [topB, 1, 150];
   };
 
   for (const sl of state.activeSlots) {
     if (sl.role === 'tuft') continue;
-    const [col, rad] = speciesColor(sl.species);
+    const [col, rad, bumpH] = speciesStamp(sl.species);
     const cx = Math.floor(sl.u * THUMB_SIZE);
     const cy = Math.floor(sl.v * THUMB_SIZE);
     const packed = pack(col);
     for (let dy = -rad; dy <= rad; dy++) {
       for (let dx = -rad; dx <= rad; dx++) {
-        if (dx * dx + dy * dy > rad * rad + 0.5) continue;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > rad * rad + 0.5) continue;
         const x = cx + dx, y = cy + dy;
         if (x >= 0 && x < THUMB_SIZE && y >= 0 && y < THUMB_SIZE) {
-          thumb[y * THUMB_SIZE + x] = packed;
+          const idx = y * THUMB_SIZE + x;
+          color[idx] = packed;
+          const falloff = 1 - Math.sqrt(d2) / (rad + 0.8);
+          height[idx] = Math.max(height[idx]!, Math.round(bumpH * (0.65 + 0.35 * falloff)));
         }
       }
     }
   }
-  return thumb;
+  return { color, height };
 }
 
 /**
@@ -400,7 +482,7 @@ export class DioramaRenderer {
     const sR0 = hex(m.sideR[0]);
     const sR1 = hex(m.sideR[1]);
 
-    // 1. 顶面等距体素高度场（从后往前按 py 扫描，画出真实立体起伏的小山丘、海岛、火山高地与沙丘！）
+    // 1. 顶面等距体素高度场（随机不规则轮廓 + 从后往前按 py 扫描，画出强立体凹凸山丘、海岛、阶地、火山与沙丘！）
     const activeSlots = this.state?.activeSlots ?? [];
     for (let py = ISO_CY - ISO_RY; py <= ISO_CY + ISO_RY; py++) {
       for (let px = ISO_CX - ISO_RX; px <= ISO_CX + ISO_RX; px++) {
@@ -409,13 +491,14 @@ export class DioramaRenderer {
         if (Math.abs(dx) + Math.abs(dy) > 1.0) continue;
         const u = (dx + dy) * 0.5 + 0.5;
         const v = (dy - dx) * 0.5 + 0.5;
+        if (!isInsideFootprint(u, v, seedNum, medium)) continue;
         const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
         const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots);
         const h = Math.round(hFloat);
-        // 计算坡面斜率光照（左上受光、右下背阴，立体起伏感立刻凸显！）
+        // 计算坡面斜率光照（左上受光、右下背阴，凹凸立体起伏感强凸显！）
         const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots);
         const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots);
-        const slopeLight = clamp((hFloat - hu) * 0.06 + (hFloat - hv) * 0.06, -0.18, 0.22);
+        const slopeLight = clamp((hFloat - hu) * 0.095 + (hFloat - hv) * 0.085, -0.28, 0.3);
 
         let col: RGB;
         let wave: 0 | 1 | 2 | 3 | 4 = 0;
@@ -439,8 +522,8 @@ export class DioramaRenderer {
           }
         } else if (medium === 'water' || medium === 'starlight') {
           if (medium === 'water' && h > 0) {
-            // 立体隆起的海岛：低处白浪金沙，高处礁石绿苔！
-            col = h <= 1 ? hex('#d8f4ff') : h <= 3 ? PALETTES.sandB[2]! : h <= 5 ? hex('#6c9e52') : PALETTES.stone[2]!;
+            // 立体隆起的海岛：低处白浪金沙，中层绿苔，高处岩石山脊！
+            col = h <= 1 ? hex('#d8f4ff') : h <= 3 ? PALETTES.sandB[2]! : h <= 6 ? hex('#6c9e52') : PALETTES.stone[2]!;
           } else {
             const caustic = fbm2(u * 6, v * 6, seedNum + 3);
             col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
@@ -466,20 +549,39 @@ export class DioramaRenderer {
         }
 
         if (wave !== 2 && wave !== 4) {
-          const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.22, 0.24);
+          const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
-        if (Math.abs(dx) + Math.abs(dy) > 0.96) {
-          col = mix(col, [255, 255, 255], medium === 'water' || medium === 'ice' ? 0.32 : 0.14);
+        // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
+        const nearEdge =
+          !isInsideFootprint(u - 0.02, v, seedNum, medium) ||
+          !isInsideFootprint(u, v - 0.02, seedNum, medium) ||
+          !isInsideFootprint(u + 0.02, v, seedNum, medium) ||
+          !isInsideFootprint(u, v + 0.02, seedNum, medium);
+        if (nearEdge) {
+          col = mix(col, [255, 255, 255], medium === 'water' || medium === 'ice' ? 0.32 : 0.16);
         }
 
-        // 画出从 py 到 py - h 的体素柱（立体山坡侧面 + 顶面）
+        // 画出从 py 到 py - h 的体素柱（根据朝向区分左亮面/右暗面崖壁，凹凸立体感极强！）
         const topPacked = pack(wave === 2 ? col : ambTone(col));
         if (h > 0) {
-          const cliffBase = medium === 'water' ? hex('#b89a67') : medium === 'ice' ? hex('#79b0c7') : medium === 'lava' ? hex('#262028') : sL0;
-          const cliffPacked = pack(ambTone(mix(cliffBase, col, 0.25)));
+          const isShadedCliff = hu < hv;
+          const cliffBase =
+            medium === 'water'
+              ? hex(isShadedCliff ? '#8c7249' : '#bda06e')
+              : medium === 'ice'
+                ? hex(isShadedCliff ? '#5f96b0' : '#8dc2d9')
+                : medium === 'lava'
+                  ? hex(isShadedCliff ? '#1a151c' : '#302833')
+                  : isShadedCliff
+                    ? sR0
+                    : sL0;
+          const cliffCol = ambTone(mix(cliffBase, col, 0.2));
           for (let yy = py; yy > py - h; yy--) {
-            if (yy >= 0 && yy < DIORAMA_H) this.bakedBase[yy * DIORAMA_W + px] = cliffPacked;
+            if (yy >= 0 && yy < DIORAMA_H) {
+              const shade = 1 - ((yy - (py - h)) / (h + 2)) * 0.22;
+              this.bakedBase[yy * DIORAMA_W + px] = pack([cliffCol[0] * shade, cliffCol[1] * shade, cliffCol[2] * shade]);
+            }
           }
         }
         const topY = py - h;
@@ -505,17 +607,32 @@ export class DioramaRenderer {
       }
     }
 
-    // 2. 双侧 46px 深层剖面（顶边跟随体素高度场高低起伏，无缝衔接山丘与海岸高差！）
+    // 2. 双侧 46px 深层剖面（严格沿每块地皮的随机不规则前缘轮廓与高度场无缝下垂！）
     for (let side = 0; side < 2; side++) {
       const xStart = side === 0 ? ISO_CX - ISO_RX : ISO_CX;
       const xEnd = side === 0 ? ISO_CX : ISO_CX + ISO_RX;
       for (let px = xStart; px <= xEnd; px++) {
         const t = side === 0 ? (px - (ISO_CX - ISO_RX)) / ISO_RX : (px - ISO_CX) / ISO_RX;
-        const uEdge = side === 0 ? t : 1;
-        const vEdge = side === 0 ? 1 : 1 - t;
+        // 找到该垂直列 px 最靠前（最大 py）的有效顶面边缘点，确保不规则轮廓的剖面严丝合缝！
+        let edgePy = -1;
+        let uEdge = side === 0 ? t : 1;
+        let vEdge = side === 0 ? 1 : 1 - t;
+        for (let scanY = ISO_CY + ISO_RY; scanY >= ISO_CY - ISO_RY; scanY--) {
+          const dxS = (px - ISO_CX) / ISO_RX;
+          const dyS = (scanY - ISO_CY) / ISO_RY;
+          if (Math.abs(dxS) + Math.abs(dyS) > 1.0) continue;
+          const uS = (dxS + dyS) * 0.5 + 0.5;
+          const vS = (dyS - dxS) * 0.5 + 0.5;
+          if (isInsideFootprint(uS, vS, seedNum, medium)) {
+            edgePy = scanY;
+            uEdge = uS;
+            vEdge = vS;
+            break;
+          }
+        }
+        if (edgePy < 0) continue;
         const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots));
-        const yBaseTop = Math.round(side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY);
-        const yTop = yBaseTop - hEdge;
+        const yTop = edgePy - hEdge;
         const totalDepth = BLOCK_THICK + hEdge;
         for (let d = 1; d <= totalDepth; d++) {
           const py = yTop + d;
