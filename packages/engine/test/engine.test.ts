@@ -7,10 +7,12 @@ import {
   findNearestTile,
   generatePlanet,
   getEraForDay,
+  getSandOasisLayout,
   getTierForTokens,
   HOURLY_HARD_CAP,
   inferAmbienceFromHours,
   resolveTileState,
+  sandOasisNormDist,
   TILES_PER_PLANET,
   warpedFbm2,
 } from '../src/index.ts';
@@ -151,14 +153,23 @@ test('各介质严格隔离违和元素，且稀有彩蛋绝不与原生池重�
   }
 });
 
-test('流沙绿洲禁区避让与岩浆域扭曲噪声输出合法', () => {
-  const sandBp = buildTileBlueprint('SAND-01', 'sand');
-  // 所有非点缀物件必须避开中央 (0.5, 0.5) 绿洲水域
-  for (const sl of sandBp.slots) {
-    if (sl.role !== 'tuft') {
-      assert.ok(Math.hypot(sl.u - 0.5, sl.v - 0.5) >= 0.21, `sand slot ${sl.species} overlaps oasis`);
+test('流沙随机绿洲位置形态多样化、严格禁区避让与岩浆域扭曲噪声输出合法', () => {
+  const kinds = new Set<string>();
+  for (let i = 0; i < 24; i++) {
+    const seed = `SAND-RAND-${i}`;
+    const oasis = getSandOasisLayout(seed);
+    kinds.add(oasis.kind);
+    const sandBp = buildTileBlueprint(seed, 'sand');
+    // 所有非点缀物件必须严格避开该地皮真实的随机绿洲水域
+    for (const sl of sandBp.slots) {
+      if (sl.role !== 'tuft') {
+        assert.ok(sandOasisNormDist(oasis, sl.u, sl.v, 0.02) >= 1.0, `sand slot ${sl.species} overlaps oasis on ${seed}`);
+      }
     }
   }
+  assert.ok(kinds.size >= 3, `expected diverse oasis archetypes, got ${[...kinds].join(',')}`);
+
+  const sandBp = buildTileBlueprint('SAND-01', 'sand');
   const sLow = resolveTileState(sandBp, 30_000, 3, 'noon');
   const sHigh = resolveTileState(sandBp, 3_000_000, 22, 'noon');
   assert.equal(sLow.hasOasis, false);

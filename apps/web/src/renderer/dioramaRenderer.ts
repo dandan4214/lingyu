@@ -2,11 +2,14 @@ import {
   clamp,
   createRng,
   fbm2,
+  getSandOasisLayout,
   hashString,
+  sandOasisNormDist,
   valueNoise2,
   warpedFbm2,
   type MediumType,
   type ResolvedTileState,
+  type SandOasisLayout,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites';
@@ -197,6 +200,7 @@ function surfaceHeight(
   v: number,
   seedNum: number,
   slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
+  sandOasis?: SandOasisLayout | null,
 ): number {
   const dna = getTerrainDNA(seedNum);
   // 旋转坐标系（让山脊、沙丘、断崖方向每块地皮各不相同）
@@ -284,9 +288,13 @@ function surfaceHeight(
   }
   if (medium === 'sand') {
     // 沙漠：每块地皮的沙丘走向(ru/rv)、沙波间距(duneFreq)、弯月弧度(duneSkew)、整体高低(reliefScale)完全独立！
-    const dOasis = Math.hypot(u - 0.5, v - 0.5);
-    if (dOasis < 0.17) return 0; // 中央绿洲盆地凹陷
-    const rim = clamp((dOasis - 0.17) / 0.13, 0, 1);
+    // 仅当真正拥有绿洲时，才在随机绿洲位置（偏心月牙/双子泉/角落干河）平滑下凹，无绿洲时完全不挖坑！
+    let rim = 1;
+    if (sandOasis) {
+      const nd = sandOasisNormDist(sandOasis, u, v, 0);
+      if (nd < 1.02) return 0;
+      rim = clamp((nd - 1.02) / 0.65, 0, 1);
+    }
     const waveCoord = ru * dna.duneFreq + Math.sin(rv * 5.2 + seedNum) * dna.duneSkew * 3.5 + n * 2.8;
     // 不对称迎风/背风沙丘脊（陡峭沙脊线 + 缓坡迎风面）
     const rawWave = Math.sin(waveCoord) * 0.5 + 0.5;
@@ -324,7 +332,7 @@ function sideToXY(side: 0 | 1, t: number, depthFrac: number): { x: number; y: nu
   return { x, y: Math.round(yTop + depthFrac * BLOCK_THICK) };
 }
 
-export const THUMB_SIZE = 32;
+export const THUMB_SIZE = 48;
 
 export interface TileSurfaceThumb {
   color: Uint32Array;
@@ -332,14 +340,15 @@ export interface TileSurfaceThumb {
 }
 
 /**
- * 为指定地皮实时生成 32×32 俯视表面微缩贴图 + 高度图（Bump Map），
- * 直接映射到星球总览的对应 Voronoi 区块上，让球面呈现真实的像素地貌与立体凹凸光影！
+ * 为指定地皮实时生成 48×48 高清俯视表面微缩贴图 + 高度图（Bump Map），
+ * 直接映射到星球总览的对应 Voronoi 区块上，让球面呈现清晰锐利的像素地貌与立体凹凸光影！
  */
 export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfaceThumb {
   const color = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
   const height = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
   const m = MEDIUM_REGISTRY[state.medium];
   const seedNum = hashString(state.tileSeed);
+  const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
   const topA = hex(m.top[0]), topB = hex(m.top[1]), topC = hex(m.top[2]);
 
   for (let py = 0; py < THUMB_SIZE; py++) {
@@ -347,7 +356,7 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
     for (let px = 0; px < THUMB_SIZE; px++) {
       const u = (px + 0.5) / THUMB_SIZE;
       const n = valueNoise2(px, py, seedNum);
-      const hVal = state.isLit ? surfaceHeight(state.medium, u, v, seedNum, state.activeSlots) : 0;
+      const hVal = state.isLit ? surfaceHeight(state.medium, u, v, seedNum, state.activeSlots, sandOasis) : 0;
       let col: RGB;
       if (!state.isLit) {
         col = mix(hex(m.sleep), topA, 0.16 + n * 0.08);
@@ -362,7 +371,7 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
       } else {
         col = n > 0.66 ? topB : n < 0.28 ? topC : topA;
       }
-      if (state.hasOasis && Math.hypot(u - 0.5, v - 0.5) < 0.17) {
+      if (sandOasis && sandOasisNormDist(sandOasis, u, v, 0) < 1.0) {
         col = hex('#4cb5cf');
       }
       const idx = py * THUMB_SIZE + px;
@@ -449,14 +458,15 @@ export class DioramaRenderer {
     const seedNum = hashString(state.tileSeed);
 
     // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase
+    const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
     this.bakedBase.fill(pack(bg));
     this.animCells = [];
-    this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, state.hasOasis);
+    this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, sandOasis);
 
     // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位！）
     this.sprites = state.activeSlots.map((slot) => {
       const pos = projectUV(slot.u, slot.v);
-      const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots));
+      const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots, sandOasis));
       return buildSpriteFromSlot(slot, Math.round(pos.x), Math.round(pos.y - elev), pos.depth, ambTone);
     });
     this.sprites.sort((a, b) => a.depth - b.depth);
@@ -568,7 +578,7 @@ export class DioramaRenderer {
     ambTone: (c: RGB) => RGB,
     seedNum: number,
     R: number,
-    hasOasis: boolean,
+    sandOasis: SandOasisLayout | null,
   ): void {
     const m = MEDIUM_REGISTRY[medium];
     const topA = hex(m.top[0]);
@@ -590,11 +600,11 @@ export class DioramaRenderer {
         const v = (dy - dx) * 0.5 + 0.5;
         if (!isInsideFootprint(u, v, seedNum, medium)) continue;
         const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
-        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots);
+        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis);
         const h = Math.round(hFloat);
         // 计算坡面斜率光照（左上受光、右下背阴，凹凸立体起伏感强凸显！）
-        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots);
-        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots);
+        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots, sandOasis);
+        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots, sandOasis);
         const slopeLight = clamp((hFloat - hu) * 0.095 + (hFloat - hv) * 0.085, -0.28, 0.3);
 
         let col: RGB;
@@ -636,8 +646,18 @@ export class DioramaRenderer {
             wave = medium === 'starlight' ? 3 : 1;
           }
         } else if (medium === 'sand') {
-          const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
-          col = ripple ? topB : n < 0.3 ? topC : topA;
+          const oasisD = sandOasis ? sandOasisNormDist(sandOasis, u, v, 0) : 999;
+          const shoreWarp = (fbm2(u * 9, v * 9, seedNum + 17) - 0.5) * 0.24;
+          if (oasisD + shoreWarp < 0.96) {
+            col = oasisD < 0.55 ? ([115, 196, 214] as RGB) : ([78, 162, 188] as RGB);
+            wave = 1;
+          } else if (oasisD + shoreWarp < 1.18) {
+            // 绿洲岸边湿润沙岸与嫩绿草缘
+            col = oasisD + shoreWarp < 1.08 ? hex('#9ab86a') : mix(topC, hex('#a88754'), 0.45);
+          } else {
+            const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
+            col = ripple ? topB : n < 0.3 ? topC : topA;
+          }
         } else if (medium === 'ice') {
           const crack = Math.abs(fbm2(u * 7, v * 7, seedNum) - 0.5) < 0.03;
           col = h >= 4 ? hex('#e8f8ff') : crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
@@ -692,18 +712,6 @@ export class DioramaRenderer {
       }
     }
 
-    // 流沙 L5+ 中央绿洲清泉（蓝图已预留禁区，绝不与其他物件堆叠）
-    if (hasOasis) {
-      const oc = projectUV(0.5, 0.5);
-      for (let dy = -9; dy <= 9; dy++) {
-        for (let dx = -18; dx <= 18; dx++) {
-          if ((dx * dx) / 324 + (dy * dy) / 81 > 1) continue;
-          const col = dx * dx + dy * dy < 60 ? ([115, 196, 214] as RGB) : ([86, 168, 192] as RGB);
-          this.setBasePx(Math.round(oc.x + dx), Math.round(oc.y + dy), pack(ambTone(col)));
-        }
-      }
-    }
-
     // 2. 双侧 46px 深层剖面（严格沿每块地皮的随机不规则前缘轮廓与高度场无缝下垂！）
     for (let side = 0; side < 2; side++) {
       const xStart = side === 0 ? ISO_CX - ISO_RX : ISO_CX;
@@ -728,7 +736,7 @@ export class DioramaRenderer {
           }
         }
         if (edgePy < 0) continue;
-        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots));
+        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots, sandOasis));
         const yTop = edgePy - hEdge;
         const totalDepth = BLOCK_THICK + hEdge;
         for (let d = 1; d <= totalDepth; d++) {
@@ -776,17 +784,70 @@ export class DioramaRenderer {
             else if (hotZone > 0.61) { col = hex('#8c2216'); }
             else col = mix(c0, c1, clamp(f + (n - 0.5) * 0.35, 0, 1));
           } else if (medium === 'sand') {
-            // 沙漠斜剖面：高曲率 S 形蜿蜒地下溶洞暗河（随种子自由弯曲起伏，绝不死板！）
+            // 沙漠斜剖面：多拓扑分叉地下暗河网络（Y型分叉 / 三岔网状水脉 / 溶洞暗湖+支流 / 双层交汇暗河，绝不固定死板！）
             const band = Math.sin(f * 26 + n * 4) > 0.35 ? 1.07 : 0.94;
-            const riverY =
-              0.62 +
-              Math.sin(t * 9.5 + side * 2.4 + seedNum * 0.3) * 0.14 +
-              Math.cos(t * 17 + seedNum * 0.7) * 0.05 +
-              (warpedFbm2(t * 2.5, f * 2.5, seedNum + 53) - 0.5) * 0.14;
-            const halfW = 0.045 + R * 0.045 + Math.sin(t * 13 + side) * 0.015;
-            const dist = Math.abs(f - riverY);
-            if (dist < halfW && t > 0.06 && t < 0.94 && f > 0.25 && f < 0.92) {
-              col = f < riverY - halfW * 0.25 ? hex('#4a3723') : mix(hex('#2d8ca8'), hex('#63c4db'), n);
+            const riverStyle = Math.abs(seedNum + side * 11) % 4;
+            const warp = (warpedFbm2(t * 2.8 + side * 3, f * 2.8, seedNum + 53) - 0.5) * 0.14;
+            const mainY =
+              0.56 +
+              Math.sin(t * 8.5 + side * 2.4 + seedNum * 0.3) * 0.12 +
+              Math.cos(t * 15 + seedNum * 0.7) * 0.04 +
+              warp;
+            const splitT = 0.32 + ((Math.abs(seedNum >> 3) % 35) / 100); // 分叉点随机在 0.32~0.67
+            const baseW = 0.036 + R * 0.038 + Math.sin(t * 12 + side) * 0.01;
+            let inRiver = false;
+            let isCaveCeiling = false;
+
+            const testChannel = (cy: number, hw: number, tMin = 0.05, tMax = 0.95) => {
+              if (t < tMin || t > tMax || f < 0.22 || f > 0.93) return;
+              const dCh = Math.abs(f - cy);
+              if (dCh < hw) {
+                inRiver = true;
+                if (f < cy - hw * 0.25) isCaveCeiling = true;
+              }
+            };
+
+            if (riverStyle === 0) {
+              // Y 型分叉暗河：前半段主河道，过 splitT 后分裂为上下两条支流！
+              if (t <= splitT) {
+                testChannel(mainY, baseW * 1.15);
+              } else {
+                const span = (t - splitT) / (1 - splitT);
+                const spread = Math.pow(span, 0.85) * 0.24;
+                testChannel(mainY - spread + Math.sin(t * 14) * 0.03, baseW * 0.8);
+                testChannel(mainY + spread * 0.85 + Math.cos(t * 12) * 0.03, baseW * 0.72);
+              }
+            } else if (riverStyle === 1) {
+              // 三岔网状水脉：主河道中途分出三条细密分支！
+              testChannel(mainY, baseW * 0.85);
+              if (t > 0.25) {
+                const s1 = (t - 0.25) * 0.28;
+                testChannel(mainY - s1 - Math.sin(t * 11) * 0.03, baseW * 0.58, 0.25, 0.94);
+              }
+              if (t > 0.48) {
+                const s2 = (t - 0.48) * 0.3;
+                testChannel(mainY + s2 + Math.cos(t * 13) * 0.03, baseW * 0.55, 0.48, 0.94);
+              }
+            } else if (riverStyle === 2) {
+              // 地下溶洞暗湖 + 两侧分叉进出水道
+              const lakeDist = Math.hypot((t - 0.52) / 0.22, (f - 0.64) / 0.14);
+              if (lakeDist + warp * 0.8 < 1.0) {
+                inRiver = true;
+                if (f < 0.57) isCaveCeiling = true;
+              }
+              testChannel(mainY - 0.06, baseW * 0.72, 0.05, 0.56);
+              testChannel(mainY + 0.12, baseW * 0.68, 0.46, 0.95);
+              testChannel(0.42 + Math.sin(t * 10 + seedNum) * 0.06, baseW * 0.52, 0.5, 0.94);
+            } else {
+              // 双层错位交汇暗河（浅层与深层两条弯曲暗河交错汇合）
+              const upperY = 0.42 + Math.sin(t * 10.5 + seedNum * 0.5) * 0.11 + warp * 0.7;
+              const lowerY = 0.74 + Math.cos(t * 8.2 + side * 1.9 + seedNum * 0.4) * 0.1 + warp;
+              testChannel(upperY, baseW * 0.72, 0.06, 0.92);
+              testChannel(lowerY, baseW * 0.85, 0.08, 0.94);
+            }
+
+            if (inRiver) {
+              col = isCaveCeiling ? hex('#4a3723') : mix(hex('#2d8ca8'), hex('#63c4db'), n);
             } else {
               const base = mix(c0, c1, clamp(f * 0.95, 0, 1));
               col = [base[0] * band, base[1] * band, base[2] * band];

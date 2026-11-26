@@ -10,8 +10,8 @@ import {
 import { blendPixel, hex, mix, pack, type RGB } from './palettes';
 import { THUMB_SIZE, type TileSurfaceThumb } from './dioramaRenderer';
 
-export const PLANET_W = 230;
-export const PLANET_H = 230;
+export const PLANET_W = 360;
+export const PLANET_H = 360;
 
 export interface PlanetTileRuntime {
   index: number;
@@ -64,14 +64,15 @@ export class PlanetRenderer {
 
     const cx = PLANET_W >> 1;
     const cy = PLANET_H >> 1;
-    const R = 64;
+    const R = 110;
+    const S = R / 64;
     const cosY = Math.cos(rotY);
     const sinY = Math.sin(rotY);
     const cosX = Math.cos(rotX);
     const sinX = Math.sin(rotX);
 
     if (darkBg) {
-      for (let i = 0; i < 70; i++) {
+      for (let i = 0; i < 120; i++) {
         const sx = Math.floor(valueNoise2(i, 1, 7) * PLANET_W);
         const sy = Math.floor(valueNoise2(i, 2, 13) * PLANET_H);
         const tw = 0.45 + 0.55 * Math.sin(time * 2.2 + i);
@@ -111,25 +112,32 @@ export class PlanetRenderer {
     const drawMoons = (frontPass: boolean) => {
       for (const m of planet.moons) {
         const a = time * m.speed + m.phase;
-        const mx = Math.cos(a) * m.distance;
-        const mz = Math.sin(a) * m.distance;
-        const my = Math.sin(a) * m.distance * m.tilt * 0.45;
+        const dist = m.distance * S;
+        const mx = Math.cos(a) * dist;
+        const mz = Math.sin(a) * dist;
+        const my = Math.sin(a) * dist * m.tilt * 0.45;
         if ((mz > 0) !== frontPass) continue;
         const sx = Math.round(cx + mx), sy = Math.round(cy + my);
         if (m.isStation) {
-          // 像素轨道空间站（参考 Helianthus Pixel Art Planets）
+          // 高清像素轨道空间站（参考 Helianthus Pixel Art Planets）
           const metal = hex('#cfd6e0'), panel = hex('#4b79b8'), light = hex('#ffe47a');
-          for (let dx = -5; dx <= 5; dx++) this.setPx(sx + dx, sy, metal);
-          for (let dy = -2; dy <= 2; dy++) { this.setPx(sx - 4, sy + dy, panel); this.setPx(sx + 4, sy + dy, panel); }
+          for (let dx = -7; dx <= 7; dx++) this.setPx(sx + dx, sy, metal);
+          for (let dy = -3; dy <= 3; dy++) {
+            this.setPx(sx - 5, sy + dy, panel);
+            this.setPx(sx - 6, sy + dy, panel);
+            this.setPx(sx + 5, sy + dy, panel);
+            this.setPx(sx + 6, sy + dy, panel);
+          }
           this.setPx(sx, sy - 1, metal); this.setPx(sx, sy + 1, metal);
           this.setPx(sx, sy, light);
           continue;
         }
         const mc = hex(m.colorHex);
-        for (let dy = -Math.ceil(m.radius); dy <= Math.ceil(m.radius); dy++) {
-          for (let dx = -Math.ceil(m.radius); dx <= Math.ceil(m.radius); dx++) {
-            if (dx * dx + dy * dy > m.radius * m.radius) continue;
-            const l = clamp(0.6 + (dx - dy) / (m.radius * 2.2), 0.35, 1.15);
+        const mr = m.radius * 1.45;
+        for (let dy = -Math.ceil(mr); dy <= Math.ceil(mr); dy++) {
+          for (let dx = -Math.ceil(mr); dx <= Math.ceil(mr); dx++) {
+            if (dx * dx + dy * dy > mr * mr) continue;
+            const l = clamp(0.6 + (dx - dy) / (mr * 2.2), 0.35, 1.15);
             this.setPx(sx + dx, sy + dy, [mc[0] * l, mc[1] * l, mc[2] * l]);
           }
         }
@@ -144,18 +152,18 @@ export class PlanetRenderer {
     const shadowTint = hex(
       planet.theme === 'volcanic' ? '#2c1218' : planet.theme === 'desert_oasis' ? '#4a282b' : '#1b2247',
     );
-    const maxBumpR = R + 4.2;
+    const maxBumpR = R + 6.5;
     const maxBumpR2 = maxBumpR * maxBumpR;
-    const haloR2 = (R + 8.5) * (R + 8.5);
+    const haloR2 = (R + 13) * (R + 13);
     // Helianthus 经典 10-11 点钟左上主光源
     const lx = -0.58;
     const ly = -0.56;
     const lz = 0.59;
     const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
-    for (let py = cy - R - 9; py <= cy + R + 9; py++) {
+    for (let py = cy - R - 14; py <= cy + R + 14; py++) {
       if (py < 0 || py >= PLANET_H) continue;
-      for (let px = cx - R - 9; px <= cx + R + 9; px++) {
+      for (let px = cx - R - 14; px <= cx + R + 14; px++) {
         if (px < 0 || px >= PLANET_W) continue;
         const dx = px - cx;
         let dy = py - cy;
@@ -166,7 +174,7 @@ export class PlanetRenderer {
         const dist = Math.sqrt(d2);
         if (d2 > maxBumpR2) {
           const distOut = dist - R;
-          const stepA = distOut < 2.6 ? 0.36 : distOut < 5.0 ? 0.2 : 0.1;
+          const stepA = distOut < 4.0 ? 0.36 : distOut < 8.0 ? 0.2 : 0.1;
           this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
           continue;
         }
@@ -186,7 +194,7 @@ export class PlanetRenderer {
         const meta = planet.tiles[bestI]!;
         const rt = runtimeTiles[bestI]!;
 
-        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 32×32 地皮贴图 + 高度图！
+        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 48×48 地皮贴图 + 高度图！
         const c = meta.center;
         const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
         const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
@@ -206,10 +214,10 @@ export class PlanetRenderer {
 
         // 根据该处真实地皮高度计算星球边缘起伏半径：高山/火山/大沙丘向外凸出，深海/平地内收！
         const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
-        const effR = R - 1.1 + (rt.lit ? (hC / 255) * 4.5 : 0.5);
+        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.2 : 0.8);
         if (dist > effR) {
           const distOut = dist - effR;
-          const stepA = distOut < 2.2 ? 0.36 : distOut < 4.5 ? 0.2 : 0.1;
+          const stepA = distOut < 3.6 ? 0.36 : distOut < 7.2 ? 0.2 : 0.1;
           this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
           continue;
         }

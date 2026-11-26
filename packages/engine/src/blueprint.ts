@@ -136,22 +136,132 @@ const TIER_NOTES: ReadonlyArray<string> = [
   '近乎极限的一天，终极奇观落成，夜空划过流星。',
 ];
 
+export interface SandOasisPool {
+  u: number;
+  v: number;
+  ru: number;
+  rv: number;
+  angle: number;
+}
+
+export interface SandOasisLayout {
+  kind: 'offset_crescent' | 'twin_springs' | 'corner_wadi' | 'small_spring';
+  pools: SandOasisPool[];
+}
+
+/**
+ * 流沙随机绿洲布局（蓝图避让与 2.5D 渲染共用单一数据源）：
+ * 彻底告别“所有沙漠正中间都是同一个圆坑大湖”！按种子随机位置、随机形状（偏心月牙泉 / 双子泉眼 / 角落干河溪 / 微型泉眼）。
+ */
+export function getSandOasisLayout(tileSeed: string): SandOasisLayout {
+  const rng = createRng(hashString(`SAND_OASIS:${tileSeed}`));
+  const r = rng();
+  if (r < 0.38) {
+    // 偏心月牙/不规则绿洲（刻意避开正中心，随机落在四周象限）
+    const ang = rng() * Math.PI * 2;
+    const dist = 0.14 + rng() * 0.16;
+    return {
+      kind: 'offset_crescent',
+      pools: [
+        {
+          u: clamp(0.5 + Math.cos(ang) * dist, 0.24, 0.76),
+          v: clamp(0.5 + Math.sin(ang) * dist, 0.24, 0.76),
+          ru: 0.095 + rng() * 0.055,
+          rv: 0.06 + rng() * 0.045,
+          angle: rng() * Math.PI,
+        },
+      ],
+    };
+  }
+  if (r < 0.65) {
+    // 双子泉眼（两处分散的小型绿洲水洼）
+    const a1 = rng() * Math.PI * 2;
+    const a2 = a1 + Math.PI * (0.75 + rng() * 0.5);
+    return {
+      kind: 'twin_springs',
+      pools: [
+        {
+          u: clamp(0.5 + Math.cos(a1) * (0.18 + rng() * 0.1), 0.22, 0.78),
+          v: clamp(0.5 + Math.sin(a1) * (0.18 + rng() * 0.1), 0.22, 0.78),
+          ru: 0.07 + rng() * 0.035,
+          rv: 0.055 + rng() * 0.03,
+          angle: rng() * Math.PI,
+        },
+        {
+          u: clamp(0.5 + Math.cos(a2) * (0.18 + rng() * 0.1), 0.22, 0.78),
+          v: clamp(0.5 + Math.sin(a2) * (0.18 + rng() * 0.1), 0.22, 0.78),
+          ru: 0.06 + rng() * 0.03,
+          rv: 0.045 + rng() * 0.025,
+          angle: rng() * Math.PI,
+        },
+      ],
+    };
+  }
+  if (r < 0.85) {
+    // 角落蜿蜒干河溪流（由 3 段错落椭圆拼出的细长水带）
+    const sideAng = rng() * Math.PI * 2;
+    const cu = clamp(0.5 + Math.cos(sideAng) * 0.2, 0.28, 0.72);
+    const cv = clamp(0.5 + Math.sin(sideAng) * 0.2, 0.28, 0.72);
+    const dirA = sideAng + Math.PI * 0.5 + (rng() - 0.5) * 0.6;
+    return {
+      kind: 'corner_wadi',
+      pools: [-0.11, 0, 0.11].map((off, idx) => ({
+        u: clamp(cu + Math.cos(dirA) * off + (idx === 1 ? Math.sin(dirA) * 0.03 : 0), 0.18, 0.82),
+        v: clamp(cv + Math.sin(dirA) * off - (idx === 1 ? Math.cos(dirA) * 0.03 : 0), 0.18, 0.82),
+        ru: 0.085,
+        rv: 0.042,
+        angle: dirA,
+      })),
+    };
+  }
+  // 微型偏心泉眼（保留绝大部分连绵沙海，绝不挖大坑）
+  const ang = rng() * Math.PI * 2;
+  return {
+    kind: 'small_spring',
+    pools: [
+      {
+        u: clamp(0.5 + Math.cos(ang) * (0.18 + rng() * 0.14), 0.22, 0.78),
+        v: clamp(0.5 + Math.sin(ang) * (0.18 + rng() * 0.14), 0.22, 0.78),
+        ru: 0.065 + rng() * 0.02,
+        rv: 0.05 + rng() * 0.02,
+        angle: rng() * Math.PI,
+      },
+    ],
+  };
+}
+
+/** 判断 (u, v) 是否落在流沙绿洲水域（或扩展安全距 extraPad）内，返回最小归一化距离（<1 即在内部） */
+export function sandOasisNormDist(layout: SandOasisLayout, u: number, v: number, extraPad = 0): number {
+  let minD = 999;
+  for (const p of layout.pools) {
+    const du = u - p.u;
+    const dv = v - p.v;
+    const c = Math.cos(-p.angle);
+    const s = Math.sin(-p.angle);
+    const lu = du * c - dv * s;
+    const lv = du * s + dv * c;
+    const d = Math.hypot(lu / (p.ru + extraPad), lv / (p.rv + extraPad));
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
+
 export function buildTileBlueprint(tileSeed: string, medium: MediumType): TileBlueprint {
-  const rng = createRng(hashString(`BP4:${ENGINE_VERSION}:${tileSeed}:${medium}`));
+  const rng = createRng(hashString(`BP5:${ENGINE_VERSION}:${tileSeed}:${medium}`));
   const pool = MEDIUM_POOLS[medium];
   const slots: BlueprintSlot[] = [];
   const footprints: Array<{ u: number; v: number; r: number }> = [];
+  const sandOasis = medium === 'sand' ? getSandOasisLayout(tileSeed) : null;
 
   const pickUV = (species: string, baseMinDist: number, filterFn?: (u: number, v: number) => boolean) => {
     const myR = SPECIES_FOOTPRINT[species] ?? baseMinDist * 0.5;
     let best = { u: 0.25, v: 0.25 };
     let bestClearance = -1;
-    for (let k = 0; k < 80; k++) {
+    for (let k = 0; k < 90; k++) {
       const u = 0.14 + rng() * 0.72;
       const v = 0.14 + rng() * 0.72;
-      // 流沙介质强制预留中央 (0.5, 0.5) 绿洲禁区（大建筑如金字塔/宫殿预留更大安全距 0.30），绝不压在绿洲水上！
-      const oasisClear = Math.max(0.24, myR + 0.14);
-      if (medium === 'sand' && Math.hypot(u - 0.5, v - 0.5) < oasisClear) continue;
+      // 流沙介质按该地皮真实的随机绿洲位置与形状预留安全距，绝不压在绿洲水上！
+      if (sandOasis && sandOasisNormDist(sandOasis, u, v, myR + 0.06) < 1.0) continue;
       if (filterFn && !filterFn(u, v)) continue;
       let minClear = 999;
       for (const f of footprints) {
