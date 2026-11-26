@@ -20,6 +20,9 @@ export interface PixelSprite {
   shakePos: number;
   shakeVel: number;
   shakes: number;
+  jumpY: number;
+  jumpVel: number;
+  lightOn: boolean;
   cx: number;
   cy: number;
   maxD: number;
@@ -690,6 +693,46 @@ function genBeachUmbrella(d: DraftSprite): number {
   return 5;
 }
 
+function genGiantTurtle(d: DraftSprite, size: number): void {
+  // 独立稀有彩蛋：真正的像素巨型海龟（墨绿龟壳 + 金黄壳边 + 四肢划水 + 小脑袋）
+  const shellD = hex('#244f2c'), shellM = hex('#397542'), shellL = hex('#58a35c'), rim = hex('#d9b86c'), skin = hex('#6eb874');
+  const rx = Math.round(7 + size * 3), ry = Math.round(5 + size * 2);
+  // 周围白浪
+  for (let dy = -ry - 1; dy <= ry + 1; dy++) for (let dx = -rx - 1; dx <= rx + 1; dx++) {
+    const dist = (dx * dx) / ((rx + 1) * (rx + 1)) + (dy * dy) / ((ry + 1) * (ry + 1));
+    if (dist > 0.85 && dist <= 1.05) put(d, dx, dy, hex('#dcf5ff'), 2);
+  }
+  // 龟壳
+  for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+    const dist = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+    if (dist > 1) continue;
+    if (dist > 0.78) put(d, dx, dy - 1, rim, 2);
+    else {
+      const hexPat = ((Math.abs(dx) + Math.abs(dy) * 2) % 4) === 0;
+      put(d, dx, dy - 2, hexPat ? shellD : dx - dy > 1 ? shellL : shellM, 2);
+    }
+  }
+  // 四肢脚蹼与前伸龟头
+  for (const [fx, fy] of [[-rx - 1, -2], [-rx - 2, -3], [rx - 2, -ry - 1], [rx - 1, ry + 1], [-rx + 1, ry + 1]]) {
+    put(d, fx, fy, skin, 2); put(d, fx + 1, fy, skin, 2);
+  }
+  for (let dx = rx; dx <= rx + 4; dx++) for (let dy = -2; dy <= 0; dy++) put(d, dx, dy - 1, skin, 2);
+  put(d, rx + 3, -2, hex('#18181b'), 2); // 小眼睛
+}
+
+function genAstralJelly(d: DraftSprite, size: number): void {
+  // 独立稀有彩蛋：漂浮星海巨水母
+  const r = Math.round(6 + size * 3), cy = -15;
+  for (let dy = -r; dy <= 1; dy++) for (let dx = -r; dx <= r; dx++) {
+    if ((dx * dx) / (r * r) + (dy * dy) / (r * r * 0.8) > 1) continue;
+    put(d, dx, cy + dy, dy < -r * 0.4 ? hex('#eef6ff') : dx > 0 ? hex('#b8ccff') : hex('#7c9bf0'), 3);
+  }
+  for (let k = -4; k <= 4; k += 2) {
+    for (let y = 2; y <= 11; y++) put(d, k + Math.round(Math.sin(y * 0.7 + k) * 1.1), cy + y, y % 2 === 0 ? hex('#d4e4ff') : hex('#8aa8f5'), 3);
+  }
+  d.glows.push({ x: 0, y: cy - 2, c: hex('#b8ccff') });
+}
+
 function genBigTreeIsland(rng: () => number, d: DraftSprite, size: number): number {
   // 巨大不规则海心岛 + 岛上长出 1~2 棵棕榈或海岛树，层次自然不突兀
   const r = genIrregularIsland(rng, d, Math.max(0.95, size * 1.25));
@@ -864,7 +907,7 @@ export function buildSpriteFromSlot(
       case 'lighthouse': kind = 'building'; genLighthouse(draft, sz); break;
       case 'giantSquid': crownR = 10; genGiantSquid(draft, sz); break;
       case 'giantWhale': kind = 'building'; genGiantWhale(draft, sz); break;
-      case 'giantTurtle': kind = 'building'; crownR = genIrregularIsland(rng, draft, sz * 0.7); break;
+      case 'giantTurtle': kind = 'building'; genGiantTurtle(draft, sz); break;
       case 'treasureReef': kind = 'building'; genGoldOreRock(draft, sz); break;
       // 岩浆
       case 'obsidian': kind = 'building'; crownR = genCrystal(draft, sz, PALETTES.obsidian, false); break;
@@ -914,7 +957,8 @@ export function buildSpriteFromSlot(
       case 'floatingMonolith': kind = 'building'; crownR = genFloatingMonolith(draft, sz); break;
       case 'starVine': crownR = genBush(rng, draft, sz, PALETTES.starLeaf); break;
       case 'starArch': kind = 'building'; genIceArch(draft, sz); break;
-      case 'orrery': case 'galaxyRing': case 'astralJelly': kind = 'building'; genOrrery(draft, sz); break;
+      case 'orrery': case 'galaxyRing': kind = 'building'; genOrrery(draft, sz); break;
+      case 'astralJelly': kind = 'building'; genAstralJelly(draft, sz); break;
       default: crownR = genBush(rng, draft, sz, PALETTES.bush); break;
     }
   }
@@ -950,6 +994,7 @@ export function buildSpriteFromSlot(
     sheddable: SHEDDABLE_TREES.has(slot.species),
     flex: kind === 'plant' ? 0.35 + crownR * 0.05 : 0,
     shakePos: 0, shakeVel: 0, shakes: 0,
+    jumpY: 0, jumpVel: 0, lightOn: true,
     cx: fcx, cy: fcy, maxD, height: hgt, n, px, py, col, hf, leaf, alive, regrowAt, edge, glows: draft.glows,
   };
 }

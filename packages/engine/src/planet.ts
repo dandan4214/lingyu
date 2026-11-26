@@ -2,12 +2,11 @@ import { createRng, fbm3, hashString, pickWeighted } from './prng.ts';
 import { TILES_PER_PLANET } from './tiers.ts';
 import {
   ENGINE_VERSION,
-  type LiquidType,
   type MediumType,
-  type MvpCivStyle,
   type PlanetConfig,
   type PlanetMoon,
   type PlanetShape,
+  type PlanetTheme,
   type PlanetTileMeta,
   type Vec3,
 } from './types.ts';
@@ -17,14 +16,22 @@ const SYLLABLES = [
   '霜', '萤', '青', '澄', '眠', '微', '溯', '衡', '汀', '原',
 ];
 
+export const PLANET_THEME_LABELS: Record<PlanetTheme, string> = {
+  terran: '类地生态星',
+  archipelago: '深海群岛星',
+  desert_oasis: '沙海绿洲星',
+  frost_tundra: '冰雪冻原星',
+  volcanic: '熔岩炼狱星',
+  ice_fire: '冰火双面星',
+  toxic_mire: '迷雾菌泽星',
+  astral_sea: '星尘秘境星',
+};
+
 function normalize(v: Vec3): Vec3 {
   const len = Math.hypot(v.x, v.y, v.z) || 1;
   return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
-/**
- * 生成 30 个均匀分布且略带自然有机扰动的球面点（Fibonacci 螺旋 + 2 轮排斥松弛）
- */
 function generateSphereTileCenters(count: number, rng: () => number): Vec3[] {
   const golden = Math.PI * (3 - Math.sqrt(5));
   const pts: Vec3[] = [];
@@ -40,25 +47,15 @@ function generateSphereTileCenters(count: number, rng: () => number): Vec3[] {
       }),
     );
   }
-
-  // 2 轮轻量球面排斥松弛，避免两块地皮过近挤在一起
   for (let iter = 0; iter < 2; iter++) {
     const forces = pts.map(() => ({ x: 0, y: 0, z: 0 }));
     for (let i = 0; i < count; i++) {
       for (let j = i + 1; j < count; j++) {
-        const a = pts[i]!;
-        const b = pts[j]!;
-        const dx = a.x - b.x;
-        const dy = a.y - b.y;
-        const dz = a.z - b.z;
-        const d2 = dx * dx + dy * dy + dz * dz + 0.01;
-        const push = 0.035 / d2;
-        forces[i]!.x += dx * push;
-        forces[i]!.y += dy * push;
-        forces[i]!.z += dz * push;
-        forces[j]!.x -= dx * push;
-        forces[j]!.y -= dy * push;
-        forces[j]!.z -= dz * push;
+        const a = pts[i]!, b = pts[j]!;
+        const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        const push = 0.035 / (dx * dx + dy * dy + dz * dz + 0.01);
+        forces[i]!.x += dx * push; forces[i]!.y += dy * push; forces[i]!.z += dz * push;
+        forces[j]!.x -= dx * push; forces[j]!.y -= dy * push; forces[j]!.z -= dz * push;
       }
     }
     for (let i = 0; i < count; i++) {
@@ -73,34 +70,30 @@ function generateSphereTileCenters(count: number, rng: () => number): Vec3[] {
 }
 
 export interface GeneratePlanetOptions {
-  /** 可选覆盖液体介质，用于预览或测试 */
-  liquidOverride?: LiquidType;
+  themeOverride?: PlanetTheme;
 }
 
-/**
- * 根据确定性种子（如 `anonId:planetSeq:salt`）生成完整星球与 30 块 Voronoi 地皮
- */
 export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}): PlanetConfig {
   const rng = createRng(hashString(`PLANET:${ENGINE_VERSION}:${seed}`));
 
   const shape = pickWeighted<PlanetShape>(rng, [
-    { value: 'sphere', weight: 55 },
-    { value: 'oblate', weight: 16 },
-    { value: 'rocky', weight: 12 },
+    { value: 'sphere', weight: 64 },
+    { value: 'oblate', weight: 18 },
+    { value: 'rocky', weight: 10 },
     { value: 'rounded_cube', weight: 8 },
-    { value: 'bilobed', weight: 5 },
-    { value: 'cube', weight: 4 },
   ]);
 
-  const liquid: LiquidType =
-    options.liquidOverride ??
-    pickWeighted<LiquidType>(rng, [
-      { value: 'water', weight: 65 },
-      { value: 'ice', weight: 12 },
-      { value: 'lava', weight: 8 },
-      { value: 'swamp', weight: 6 },
-      { value: 'sand', weight: 5 },
-      { value: 'starlight', weight: 4 },
+  const theme: PlanetTheme =
+    options.themeOverride ??
+    pickWeighted<PlanetTheme>(rng, [
+      { value: 'terran', weight: 28 },
+      { value: 'archipelago', weight: 16 },
+      { value: 'desert_oasis', weight: 12 },
+      { value: 'frost_tundra', weight: 12 },
+      { value: 'volcanic', weight: 10 },
+      { value: 'ice_fire', weight: 8 },
+      { value: 'toxic_mire', weight: 7 },
+      { value: 'astral_sea', weight: 7 },
     ]);
 
   const terrainStyle = pickWeighted<PlanetConfig['terrainStyle']>(rng, [
@@ -112,22 +105,23 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   ]);
 
   const polarCap = pickWeighted<PlanetConfig['polarCap']>(rng, [
-    { value: 'none', weight: 40 },
-    { value: 'small', weight: 40 },
+    { value: 'none', weight: 35 },
+    { value: 'small', weight: 45 },
     { value: 'large', weight: 20 },
   ]);
 
   const atmosphere = pickWeighted<PlanetConfig['atmosphere']>(rng, [
-    { value: 'none', weight: 20 },
+    { value: 'none', weight: 15 },
     { value: 'thin', weight: 45 },
     { value: 'thick', weight: 25 },
-    { value: 'nebula', weight: 10 },
+    { value: 'nebula', weight: 15 },
   ]);
 
   const ring = pickWeighted<PlanetConfig['ring']>(rng, [
-    { value: 'none', weight: 78 },
-    { value: 'single', weight: 18 },
-    { value: 'double', weight: 4 },
+    { value: 'none', weight: 58 },
+    { value: 'single', weight: 22 },
+    { value: 'double', weight: 8 },
+    { value: 'asteroid_belt', weight: 12 },
   ]);
 
   const starLight = pickWeighted<PlanetConfig['starLight']>(rng, [
@@ -138,12 +132,9 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
     { value: 'binary', weight: 5 },
   ]);
 
-  // Beta(2,2) 近似：两个均匀分布相加取平均，集中在 0.25..0.75
-  const landRatio = 0.15 + ((rng() + rng()) / 2) * 0.7;
-  const axialTiltDeg = Math.round(rng() * 40);
+  const landRatio = 0.25 + ((rng() + rng()) / 2) * 0.55;
+  const axialTiltDeg = Math.round(rng() * 35);
   const rotationSpeed = Number((0.5 + rng() * 1.5).toFixed(2));
-  const civMain: MvpCivStyle = rng() < 0.5 ? 'forest' : 'lantern';
-  const civSub: MvpCivStyle = civMain === 'forest' ? 'lantern' : 'forest';
   const noiseSeed = Math.floor(rng() * 10000);
 
   const s1 = SYLLABLES[Math.floor(rng() * SYLLABLES.length)]!;
@@ -152,42 +143,64 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   const name = `${s1}${s2}星 · ${suffix}`;
 
   const centers = generateSphereTileCenters(TILES_PER_PLANET, rng);
-
-  // 洗牌生成 30 天的随机破土顺序
   const order = Array.from({ length: TILES_PER_PLANET }, (_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [order[i], order[j]] = [order[j]!, order[i]!];
   }
-
-  // 8% 概率星球埋藏一颗隐藏奇观
   const wonderTileIdx = rng() < 0.08 ? Math.floor(rng() * TILES_PER_PLANET) : -1;
 
-  const freq = terrainStyle === 'archipelago' ? 2.1 : terrainStyle === 'shattered' ? 2.8 : 1.4;
-  // 星球气候母题防割裂：每颗星球围绕其 liquid 母题形成连贯的地形过渡，绝不把毫不相干的极端介质乱炖在一起
+  const freq = terrainStyle === 'archipelago' ? 2.1 : terrainStyle === 'shattered' ? 2.8 : 1.45;
+  const polarLat = polarCap === 'large' ? 0.72 : polarCap === 'small' ? 0.84 : 1.1;
+
+  // 复合星球生态映射：既统一母题、又保证 30 块地皮按经纬度与海拔有丰富的地貌层次，告别单调！
   const tiles: PlanetTileMeta[] = centers.map((center, index) => {
     const elev = fbm3(center.x * freq, center.y * freq, center.z * freq, noiseSeed);
     let medium: MediumType;
-    const polarLat = polarCap === 'large' ? 0.72 : polarCap === 'small' ? 0.85 : 1.1;
 
-    if (liquid === 'water') {
-      if (Math.abs(center.y) > polarLat) medium = 'ice';
-      else if (elev > 1 - landRatio) medium = 'land';
-      else if (elev > 1 - landRatio - 0.13) medium = 'coast';
-      else medium = 'water';
-    } else if (liquid === 'ice') {
-      medium = elev > 1 - landRatio * 0.65 ? 'land' : 'ice';
-    } else if (liquid === 'sand') {
-      // 沙海星球：大面积流沙 + 少量绿洲陆地
-      medium = elev > 1 - landRatio * 0.38 ? 'land' : 'sand';
-    } else if (liquid === 'lava') {
-      // 熔岩星球：纯火山岩浆地貌，保持视觉高度统一
-      medium = 'lava';
-    } else if (liquid === 'swamp') {
-      medium = elev > 1 - landRatio * 0.45 ? 'land' : 'swamp';
-    } else {
-      // 星尘秘境星球：液态星光为主，高地少量结晶陆地
-      medium = elev > 1 - landRatio * 0.3 ? 'land' : 'starlight';
+    switch (theme) {
+      case 'terran':
+        if (Math.abs(center.y) > polarLat) medium = 'ice';
+        else if (elev > 1 - landRatio) medium = Math.abs(center.y) < 0.28 && elev > 0.68 ? 'sand' : 'land';
+        else if (elev > 1 - landRatio - 0.14) medium = 'coast';
+        else medium = 'water';
+        break;
+      case 'archipelago':
+        if (Math.abs(center.y) > 0.86) medium = 'ice';
+        else if (elev > 0.66) medium = 'land';
+        else if (elev > 0.5) medium = 'coast';
+        else medium = 'water';
+        break;
+      case 'desert_oasis':
+        if (elev > 0.68) medium = 'land';
+        else if (elev < 0.28) medium = 'coast';
+        else medium = 'sand';
+        break;
+      case 'frost_tundra':
+        if (elev > 0.66) medium = 'land';
+        else if (elev < 0.3) medium = 'water';
+        else medium = 'ice';
+        break;
+      case 'volcanic':
+        if (elev < 0.28) medium = 'sand';
+        else medium = 'lava';
+        break;
+      case 'ice_fire':
+        // 北半球极寒冰海，赤道焦土/海岸缓冲，南半球火山岩浆！
+        if (center.y < -0.15) medium = elev > 0.65 ? 'land' : 'ice';
+        else if (center.y > 0.15) medium = 'lava';
+        else medium = elev > 0.5 ? 'sand' : 'water';
+        break;
+      case 'toxic_mire':
+        if (elev > 0.64) medium = 'land';
+        else if (elev < 0.28) medium = 'water';
+        else medium = 'swamp';
+        break;
+      case 'astral_sea':
+        if (elev > 0.68) medium = 'ice';
+        else if (elev > 0.58) medium = 'land';
+        else medium = 'starlight';
+        break;
     }
 
     return {
@@ -202,9 +215,9 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   });
 
   const nMoons = pickWeighted<number>(rng, [
-    { value: 0, weight: 45 },
-    { value: 1, weight: 35 },
-    { value: 2, weight: 15 },
+    { value: 0, weight: 30 },
+    { value: 1, weight: 40 },
+    { value: 2, weight: 25 },
     { value: 3, weight: 5 },
   ]);
   const moonColors = ['#d8d4cc', '#b8c8d8', '#e2c4a8'];
@@ -217,6 +230,8 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
       tilt: Number(((rng() - 0.5) * 0.7).toFixed(3)),
       radius: 3.5 + i * 1.2,
       colorHex: moonColors[i % moonColors.length]!,
+      // 35% 概率第一颗轨道物体是像素空间站（参考 Helianthus Pixel Art Planets）
+      isStation: i === 0 && rng() < 0.35,
     });
   }
 
@@ -225,7 +240,7 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
     seed,
     name,
     shape,
-    liquid,
+    theme,
     landRatio: Number(landRatio.toFixed(3)),
     terrainStyle,
     polarCap,
@@ -234,17 +249,12 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
     starLight,
     axialTiltDeg,
     rotationSpeed,
-    civMain,
-    civSub,
     noiseSeed,
     moons,
     tiles,
   };
 }
 
-/**
- * 球面 Voronoi 查询：返回距离单位向量 dir 最近的地皮索引及边界间隙（用于轻微区块线）
- */
 export function findNearestTile(
   tiles: ReadonlyArray<PlanetTileMeta>,
   dir: Vec3,
@@ -254,20 +264,10 @@ export function findNearestTile(
   let secondD2 = Number.POSITIVE_INFINITY;
   for (let i = 0; i < tiles.length; i++) {
     const c = tiles[i]!.center;
-    const dx = dir.x - c.x;
-    const dy = dir.y - c.y;
-    const dz = dir.z - c.z;
+    const dx = dir.x - c.x, dy = dir.y - c.y, dz = dir.z - c.z;
     const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 < bestD2) {
-      secondD2 = bestD2;
-      bestD2 = d2;
-      bestIdx = i;
-    } else if (d2 < secondD2) {
-      secondD2 = d2;
-    }
+    if (d2 < bestD2) { secondD2 = bestD2; bestD2 = d2; bestIdx = i; }
+    else if (d2 < secondD2) secondD2 = d2;
   }
-  return {
-    index: bestIdx,
-    edgeGap: Math.sqrt(secondD2) - Math.sqrt(bestD2),
-  };
+  return { index: bestIdx, edgeGap: Math.sqrt(secondD2) - Math.sqrt(bestD2) };
 }

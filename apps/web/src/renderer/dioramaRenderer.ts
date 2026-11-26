@@ -61,14 +61,16 @@ interface Ember {
   spd: number;
 }
 
-interface LeafParticle {
+interface FxParticle {
   x: number;
   y: number;
-  gy: number;
   vx: number;
   vy: number;
+  life: number;
+  maxLife: number;
   c: number;
-  f: number;
+  gravity: number;
+  shape?: 'px' | 'heart';
 }
 
 interface SubBeast {
@@ -111,7 +113,8 @@ export class DioramaRenderer {
   private animCells: AnimatedCell[] = [];
   private sprites: PixelSprite[] = [];
   private piles = new Map<string, number>();
-  private particles: LeafParticle[] = [];
+  private particles: Array<{ x: number; y: number; gy: number; vx: number; vy: number; c: number; f: number }> = [];
+  private fxParticles: FxParticle[] = [];
   private fish: Fish[] = [];
   private jellies: Jellyfish[] = [];
   private subBeasts: SubBeast[] = [];
@@ -126,6 +129,7 @@ export class DioramaRenderer {
     this.state = state;
     this.piles.clear();
     this.particles = [];
+    this.fxParticles = [];
     const amb = AMBIENCE_REGISTRY[state.ambience];
     const tint = hex(amb.tint);
     const bg = hex(amb.bg);
@@ -277,6 +281,18 @@ export class DioramaRenderer {
         } else if (medium === 'water' || medium === 'starlight') {
           const caustic = fbm2(u * 6, v * 6, seedNum + 3);
           col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
+          // 沙盒一体感：纯水域岛屿下方透过透明海水隐约可见向下延伸的浅青/金沙水下沙基！
+          if (medium === 'water' && this.state) {
+            for (const sl of this.state.activeSlots) {
+              if (sl.species === 'irregularIsland' || sl.species === 'bigTreeIsland') {
+                const rad = sl.species === 'bigTreeIsland' ? 0.2 : 0.14;
+                const dIsl = Math.hypot(u - sl.u, v - sl.v);
+                if (dIsl < rad) {
+                  col = mix(col, hex('#92c7ba'), (1 - dIsl / rad) * 0.55);
+                }
+              }
+            }
+          }
           wave = medium === 'starlight' ? 3 : 1;
         } else if (medium === 'sand') {
           const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
@@ -375,21 +391,28 @@ export class DioramaRenderer {
               col = [base[0] * band, base[1] * band, base[2] * band];
             }
           } else if (medium === 'coast') {
-            // 严格使用与顶面完全一致的 (u, v) 投影：
-            // side=0 对应 (u=t, v=1) → 整条边都在海侧；
-            // side=1 对应 (u=1, v=1-t) → 前半靠近前尖角(v=1)是海，后半靠近右角(v=0)是陆地！
+            // 滨海三段式沙盒切面（与顶面 100% 像素对齐）：
+            // ① 海洋段：透明海水 → 起伏沙滩底床；
+            // ② 沙滩段：延伸下来的完整金黄色沙滩剖面；
+            // ③ 陆地段：草皮边 → 褐土层 → 灰褐岩石层（绝不变蓝！）
             const uSide = side === 0 ? t : 1;
             const vSide = side === 0 ? 1 : 1 - t;
-            const isSeaSide = vSide >= coastShoreV(uSide, seedNum);
-            if (isSeaSide) {
+            const shore = coastShoreV(uSide, seedNum);
+            if (vSide >= shore) {
               const bedH = 0.78 + Math.sin(t * 8 + side * 2) * 0.05;
               if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
               else {
                 col = mix(hex(side === 0 ? '#3b829e' : '#4a96b3'), hex(side === 0 ? '#1d4d63' : '#26617a'), f);
                 if (d <= 2) col = mix(col, [220, 245, 255], 0.35);
               }
+            } else if (vSide >= shore - 0.09) {
+              // 沙滩延伸剖面：通体柔和金黄沙层
+              col = mix(hex('#d8c493'), hex('#9e8355'), clamp(f * 0.9 + (n - 0.5) * 0.15, 0, 1));
             } else {
-              col = d <= 3 ? mix(topB, c0, 0.35) : mix(c0, c1, clamp(f + (n - 0.5) * 0.2, 0, 1));
+              // 陆地延伸剖面：草皮边 → 褐土 → 灰褐岩石
+              if (d <= 3) col = mix(topA, c0, 0.35);
+              else if (f < 0.45) col = c0.map((v) => v * (0.94 + n * 0.12)) as RGB;
+              else col = c1.map((v) => v * (0.92 + n * 0.16)) as RGB;
             }
           } else if (medium === 'swamp') {
             // 毒沼：暗紫泥炭层 + 原地柔和发光的孢子囊点（彻底去掉假竖条滑块！）
@@ -499,30 +522,119 @@ export class DioramaRenderer {
     }
   }
 
-  public shakeAt(mx: number, my: number): boolean {
+  /**
+   * 全组件专属趣味点击交互：点哪儿都有对应反馈！
+   */
+  public interactAt(mx: number, my: number): boolean {
     let best: PixelSprite | null = null;
     let bd = 1e9;
     for (const o of this.sprites) {
-      if (o.kind !== 'plant') continue;
+      if (o.kind === 'tuft') continue;
       const d = Math.hypot(mx - (o.bx + o.cx), my - (o.by + o.cy));
-      if (d < 30 && d < bd) {
+      if (d < 32 && d < bd) {
         bd = d;
         best = o;
       }
     }
-    if (!best) return false;
-    const dir = mx < best.bx + best.cx ? 1 : -1;
-    best.shakeVel += dir * 2.8;
-    // 只有真正带叶子的树木才允许掉叶；章鱼、毒沼触须等生物只受惊扭动，绝不消散！
-    if (!best.sheddable) return true;
-    best.shakes += 1;
-    const thr = Math.max(0, 1 - best.shakes * 0.14);
-    for (let i = 0; i < best.n; i++) {
-      if (!best.alive[i] || !best.leaf[i]) continue;
-      const dist = Math.hypot(best.px[i]! - best.cx, best.py[i]! - best.cy) / best.maxD;
-      if (dist > thr * 0.85 && Math.random() < 0.22 + (dist - thr) * 0.8) {
-        this.detachLeaf(best, i, best.bx + best.px[i]!, best.by + best.py[i]!, dir * 0.55);
+
+    // 没点中具体物件，但点在水面/冰面：激起白色涟漪并惊动鱼群加速游开！
+    if (!best) {
+      if (this.state && (this.state.medium === 'water' || this.state.medium === 'coast' || this.state.medium === 'ice')) {
+        for (let i = 0; i < 10; i++) {
+          const ang = (i / 10) * Math.PI * 2;
+          this.fxParticles.push({
+            x: mx, y: my, vx: Math.cos(ang) * 0.65, vy: Math.sin(ang) * 0.32,
+            life: 0, maxLife: 0.7, c: pack([225, 248, 255]), gravity: 0,
+          });
+        }
+        for (const f of this.fish) f.spd = Math.min(0.16, f.spd + 0.05);
       }
+      return false;
+    }
+
+    const dir = mx < best.bx + best.cx ? 1 : -1;
+    best.shakeVel += dir * 2.6;
+    const sp = best.species;
+
+    // 1. 树木：弹性摇树 + 落叶（1.5~2.7秒自动复原）
+    if (best.sheddable) {
+      best.shakes += 1;
+      const thr = Math.max(0, 1 - best.shakes * 0.14);
+      for (let i = 0; i < best.n; i++) {
+        if (!best.alive[i] || !best.leaf[i]) continue;
+        const dist = Math.hypot(best.px[i]! - best.cx, best.py[i]! - best.cy) / best.maxD;
+        if (dist > thr * 0.85 && Math.random() < 0.22 + (dist - thr) * 0.8) {
+          this.detachLeaf(best, i, best.bx + best.px[i]!, best.by + best.py[i]!, dir * 0.55);
+        }
+      }
+      return true;
+    }
+
+    // 2. 火山 / 熔岩喷泉 / 岩浆池 / 熔岩巨像：喷发一簇冲天火球！
+    if (['volcanoMount', 'eruptionPillar', 'lavaGeyser', 'magmaPool', 'magmaColossus', 'sulfurVent'].includes(sp)) {
+      best.jumpVel = -1.2;
+      for (let i = 0; i < 16; i++) {
+        this.fxParticles.push({
+          x: best.bx + (Math.random() - 0.5) * 6,
+          y: best.by - best.height * 0.85,
+          vx: (Math.random() - 0.5) * 1.4,
+          vy: -(0.9 + Math.random() * 1.2),
+          life: 0, maxLife: 0.9 + Math.random() * 0.5,
+          c: pack(i % 2 === 0 ? [255, 232, 110] : [250, 98, 35]),
+          gravity: 0.04,
+        });
+      }
+      return true;
+    }
+
+    // 3. 毒沼触手 / 毒洼 / 炼金大锅：冒出一连串上升荧光绿毒泡！
+    if (['tentacle', 'tentacleKing', 'toxicPool', 'alchemyCauldron', 'giantShroom'].includes(sp)) {
+      best.jumpVel = -1.4;
+      for (let i = 0; i < 12; i++) {
+        this.fxParticles.push({
+          x: best.bx + (Math.random() - 0.5) * 10,
+          y: best.by - best.height * 0.5,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: -(0.35 + Math.random() * 0.5),
+          life: 0, maxLife: 1.1 + Math.random() * 0.5,
+          c: pack(i % 2 === 0 ? [175, 255, 110] : [205, 145, 255]),
+          gravity: -0.004,
+        });
+      }
+      return true;
+    }
+
+    // 4. 生物（蓝鲸/乌贼/海龟/白鹿/企鹅/北极熊/独角鲸/骆驼）：弹跳 + 冒粉色像素爱心 + 水花！
+    if (['giantWhale', 'giantSquid', 'giantTurtle', 'whiteDeer', 'penguins', 'polarBear', 'narwhal', 'camelCaravan', 'astralJelly'].includes(sp)) {
+      best.jumpVel = -2.0;
+      this.fxParticles.push({
+        x: best.bx, y: best.by - best.height - 3, vx: 0, vy: -0.35,
+        life: 0, maxLife: 1.3, c: pack([255, 110, 150]), gravity: 0, shape: 'heart',
+      });
+      for (let i = 0; i < 10; i++) {
+        this.fxParticles.push({
+          x: best.bx + (Math.random() - 0.5) * 10, y: best.by - 2,
+          vx: (Math.random() - 0.5) * 1.1, vy: -(0.5 + Math.random() * 0.8),
+          life: 0, maxLife: 0.7, c: pack([225, 248, 255]), gravity: 0.04,
+        });
+      }
+      return true;
+    }
+
+    // 5. 建筑/灯塔/石灯笼/浑天仪/帆船：开关暖灯 + 星光闪烁或帆船溅水！
+    best.jumpVel = -1.1;
+    if (best.glows.length > 0) best.lightOn = !best.lightOn;
+    const isBoat = sp === 'sailboat' || sp === 'frozenShip';
+    for (let i = 0; i < 10; i++) {
+      this.fxParticles.push({
+        x: best.bx + (Math.random() - 0.5) * 10,
+        y: best.by - (isBoat ? 1 : best.height * 0.7),
+        vx: (Math.random() - 0.5) * 1.0,
+        vy: -(0.4 + Math.random() * 0.7),
+        life: 0, maxLife: 0.8,
+        c: pack(isBoat ? [220, 248, 255] : [255, 236, 145]),
+        gravity: isBoat ? 0.035 : -0.005,
+      });
     }
     return true;
   }
@@ -665,10 +777,16 @@ export class DioramaRenderer {
     const isNight = AMBIENCE_REGISTRY[st.ambience].isDark;
 
     for (const o of this.sprites) {
-      // 弹簧阻尼物理更新
+      // 弹簧阻尼摇摆 + 点击弹跳物理更新
       const acc = -0.22 * o.shakePos - 0.18 * o.shakeVel;
       o.shakeVel += acc * dt;
       o.shakePos += o.shakeVel * dt;
+      if (o.jumpY !== 0 || o.jumpVel !== 0) {
+        o.jumpVel += 0.18 * dt;
+        o.jumpY += o.jumpVel * dt;
+        if (o.jumpY > 0) { o.jumpY = 0; o.jumpVel = 0; }
+      }
+      const jOff = Math.round(o.jumpY);
 
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
       for (let i = 0; i < o.n; i++) {
@@ -686,17 +804,17 @@ export class DioramaRenderer {
           dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
         }
         const x = o.bx + o.px[i]! + Math.round(dx);
-        const y = o.by + o.py[i]!;
+        const y = o.by + o.py[i]! + jOff;
         this.setPx(x, y, o.col[i]!);
         if (o.sheddable && o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
           this.detachLeaf(o, i, x, y, 0);
         }
       }
 
-      // 暖灯辉光 & 灯塔旋转扫海光束
-      for (const g of o.glows) {
+      // 暖灯辉光 & 灯塔旋转扫海光束（支持点击开关灯！）
+      if (o.lightOn) for (const g of o.glows) {
         const gx = o.bx + g.x;
-        const gy = o.by + g.y;
+        const gy = o.by + g.y + jOff;
         const rad = isNight ? 7 : 4;
         for (let dy = -rad; dy <= rad; dy++) {
           for (let dx = -rad; dx <= rad; dx++) {
@@ -752,6 +870,24 @@ export class DioramaRenderer {
       }
       this.setPx(Math.round(p.x), Math.round(p.y), p.c);
     }
+    // 4.5 互动特效粒子（火山喷火球 / 荧光毒泡 / 水花 / 像素爱心）
+    for (let i = this.fxParticles.length - 1; i >= 0; i--) {
+      const p = this.fxParticles[i]!;
+      p.life += dt / 60;
+      if (p.life >= p.maxLife) { this.fxParticles.splice(i, 1); continue; }
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      const px = Math.round(p.x), py = Math.round(p.y);
+      if (p.shape === 'heart') {
+        const pts = [[-1, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]];
+        for (const [dx, dy] of pts) this.setPx(px + dx!, py + dy!, p.c);
+      } else {
+        this.setPx(px, py, p.c);
+      }
+    }
+
+    // 5. 飞鸟 & 萤火
     for (const b of this.birds) {
       b.x = (b.x + b.v * dt * dir + DIORAMA_W) % DIORAMA_W;
       const up = Math.sin(time * 8 + b.ph) > 0;

@@ -77,9 +77,10 @@ export class PlanetRenderer {
       return { x: x1, y: y * cosX - z1 * sinX, z: y * sinX + z1 * cosX };
     });
 
-    const ringCol = hex(planet.liquid === 'lava' ? '#d9885b' : planet.liquid === 'starlight' ? '#8899e0' : '#d6cbb8');
+    const ringCol = hex(planet.theme === 'volcanic' ? '#d9885b' : planet.theme === 'astral_sea' ? '#8899e0' : '#d6cbb8');
     const drawRing = (frontPass: boolean) => {
       if (planet.ring === 'none') return;
+      const isBelt = planet.ring === 'asteroid_belt';
       for (let y = -R * 1.6; y <= R * 1.6; y++) {
         for (let x = -R * 1.65; x <= R * 1.65; x++) {
           const rxp = x * 0.94 + y * 0.34;
@@ -87,12 +88,13 @@ export class PlanetRenderer {
           const d = Math.hypot(rxp, ryp);
           if (d < R * 1.24 || d > R * 1.62 || (ryp > 0) !== frontPass) continue;
           if (!frontPass && x * x + y * y < R * R) continue;
+          if (isBelt && valueNoise2(Math.floor(rxp * 0.5 + time * 4), Math.floor(ryp * 0.5), 19) < 0.76) continue;
           const px = Math.round(cx + x);
           const py = Math.round(cy + y);
           if (px < 0 || px >= PLANET_W || py < 0 || py >= PLANET_H) continue;
           const band = (Math.floor(d) % 4) === 0 ? 0.72 : 1.0;
           const s = (rxp > 0 ? 1.08 : 0.85) * band;
-          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, [ringCol[0] * s, ringCol[1] * s, ringCol[2] * s], 0.78));
+          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, [ringCol[0] * s, ringCol[1] * s, ringCol[2] * s], isBelt ? 0.92 : 0.78));
         }
       }
     };
@@ -104,12 +106,22 @@ export class PlanetRenderer {
         const mz = Math.sin(a) * m.distance;
         const my = Math.sin(a) * m.distance * m.tilt * 0.45;
         if ((mz > 0) !== frontPass) continue;
+        const sx = Math.round(cx + mx), sy = Math.round(cy + my);
+        if (m.isStation) {
+          // 像素轨道空间站（参考 Helianthus Pixel Art Planets）
+          const metal = hex('#cfd6e0'), panel = hex('#4b79b8'), light = hex('#ffe47a');
+          for (let dx = -5; dx <= 5; dx++) this.setPx(sx + dx, sy, metal);
+          for (let dy = -2; dy <= 2; dy++) { this.setPx(sx - 4, sy + dy, panel); this.setPx(sx + 4, sy + dy, panel); }
+          this.setPx(sx, sy - 1, metal); this.setPx(sx, sy + 1, metal);
+          this.setPx(sx, sy, light);
+          continue;
+        }
         const mc = hex(m.colorHex);
         for (let dy = -Math.ceil(m.radius); dy <= Math.ceil(m.radius); dy++) {
           for (let dx = -Math.ceil(m.radius); dx <= Math.ceil(m.radius); dx++) {
             if (dx * dx + dy * dy > m.radius * m.radius) continue;
             const l = clamp(0.6 + (dx - dy) / (m.radius * 2.2), 0.35, 1.15);
-            this.setPx(Math.round(cx + mx + dx), Math.round(cy + my + dy), [mc[0] * l, mc[1] * l, mc[2] * l]);
+            this.setPx(sx + dx, sy + dy, [mc[0] * l, mc[1] * l, mc[2] * l]);
           }
         }
       }
@@ -118,7 +130,7 @@ export class PlanetRenderer {
     drawMoons(false);
     drawRing(false);
 
-    const atmoCol = hex(planet.liquid === 'lava' ? '#f08a5d' : planet.liquid === 'starlight' ? '#7c8fe8' : '#9ccbe0');
+    const atmoCol = hex(planet.theme === 'volcanic' ? '#f08a5d' : planet.theme === 'astral_sea' ? '#7c8fe8' : '#9ccbe0');
     const R2 = R * R;
     const haloR2 = (R + 7) * (R + 7);
     const lx = 0.56;
@@ -272,8 +284,29 @@ export class PlanetRenderer {
     const bump = (c: RGB): RGB => (hi ? mix(c, [255, 255, 255], 0.25) : c);
     for (let dx = -3; dx <= 3; dx++) this.blendPx(bx + dx, by + 1, [20, 24, 30], 0.35);
 
-    if (hero === 'sakura' || hero === 'oak' || hero === 'maple' || hero === 'fireMaple' || hero === 'starWillow') {
-      const pal = hero === 'sakura' ? PALETTES.sakura : hero === 'maple' ? PALETTES.maple : hero === 'fireMaple' ? PALETTES.fireLeaf : hero === 'starWillow' ? PALETTES.starLeaf : PALETTES.oak;
+    if (hero === 'pyramid' || hero === 'desertPalace' || hero === 'goldenSphinx') {
+      for (let y = 0; y <= 5 + big; y++) {
+        const hw = Math.max(0, 4 + big - y);
+        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.sandB[dx > 0 ? 3 : 1]!));
+      }
+      this.setPx(bx, by - 6 - big, [255, 232, 130]);
+    } else if (hero === 'volcanoMount' || hero === 'eruptionPillar' || hero === 'magmaColossus') {
+      for (let y = 0; y <= 5 + big; y++) {
+        const hw = Math.max(1, 4 + big - y);
+        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.basalt[dx > 0 ? 2 : 0]!));
+      }
+      this.setPx(bx, by - 6 - big, [255, 210, 95]); this.setPx(bx, by - 5 - big, [245, 100, 35]);
+    } else if (hero === 'iceberg' || hero === 'iceArch' || hero === 'glacierWall') {
+      for (let y = 0; y <= 6 + big; y++) {
+        const hw = Math.max(0, 3 + big - (y >> 1));
+        for (let dx = -hw; dx <= hw; dx++) this.setPx(bx + dx, by - y, bump(PALETTES.iceCrys[dx > 0 ? 4 : 2]!));
+      }
+    } else if (hero === 'giantWhale' || hero === 'giantSquid' || hero === 'giantTurtle') {
+      const col = hero === 'giantSquid' ? hex('#d94872') : hero === 'giantTurtle' ? hex('#4d9456') : hex('#3c72ad');
+      for (let dx = -3; dx <= 3; dx++) for (let dy = -2; dy <= 0; dy++) this.setPx(bx + dx, by + dy, bump(col));
+      this.setPx(bx, by - 3, [235, 248, 255]);
+    } else if (hero === 'sakura' || hero === 'oak' || hero === 'maple' || hero === 'ancient' || hero === 'goldenTree') {
+      const pal = hero === 'sakura' ? PALETTES.sakura : hero === 'maple' ? PALETTES.maple : hero === 'goldenTree' ? PALETTES.gold : PALETTES.oak;
       this.setPx(bx, by, PALETTES.bark[1]!);
       this.setPx(bx, by - 1, PALETTES.bark[2]!);
       this.setPx(bx, by - 2, PALETTES.bark[2]!);
@@ -284,7 +317,7 @@ export class PlanetRenderer {
           this.setPx(bx + dx, by - 4 + dy, bump(pal[dx - dy > 1 ? 4 : dx - dy > -1 ? 3 : 1]!));
         }
       }
-    } else if (hero === 'sailboat') {
+    } else if (hero === 'sailboat' || hero === 'frozenShip') {
       for (let dx = -3; dx <= 3; dx++) this.setPx(bx + dx, by, bump(PALETTES.wood[2]!));
       for (let dy = 1; dy <= 5 + big; dy++) {
         this.setPx(bx, by - dy, bump(PALETTES.whiteW[3]!));

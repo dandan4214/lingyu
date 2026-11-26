@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "next dev -p 3840",
-    "build": "next build",
-    "start": "next start -p 3840",
+    "build": "NEXT_DIST_DIR=.next-build next build",
+    "start": "NEXT_DIST_DIR=.next-build next start -p 3840",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.ts"
   },

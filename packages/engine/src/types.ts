@@ -1,4 +1,4 @@
-export const ENGINE_VERSION = '1.0.0' as const;
+export const ENGINE_VERSION = '2.0.0' as const;
 
 export type MediumType =
   | 'land'
@@ -10,12 +10,17 @@ export type MediumType =
   | 'starlight'
   | 'ice';
 
-export type LiquidType = 'water' | 'ice' | 'lava' | 'swamp' | 'sand' | 'starlight';
+export type PlanetTheme =
+  | 'terran'       // 类地生态星：陆地 + 滨海 + 海洋 + 极地冰盖
+  | 'archipelago'  // 深海群岛星：大片海域 + 滨海 + 零星绿岛
+  | 'desert_oasis' // 沙海绿洲星：沙漠 + 绿洲陆地 + 少量干涸海岸
+  | 'frost_tundra' // 冰雪冻原星：冰海 + 极地冰盖 + 少量雪林陆地
+  | 'volcanic'     // 熔岩炼狱星：火山岩浆 + 少量焦黑流沙
+  | 'ice_fire'     // 冰火双面星：北半球冰海极地，南半球火山熔岩！
+  | 'toxic_mire'   // 迷雾菌泽星：毒沼 + 暗林陆地 + 浅水
+  | 'astral_sea';  // 星尘秘境星：液态星光 + 水晶冰原 + 少量陆地
 
-export type BaseCivStyle = 'forest' | 'lantern' | 'tide' | 'clockwork' | 'crystal' | 'nocturne';
-export type MvpCivStyle = 'forest' | 'lantern';
-
-export type PlanetShape = 'sphere' | 'oblate' | 'rocky' | 'rounded_cube' | 'bilobed' | 'cube';
+export type PlanetShape = 'sphere' | 'oblate' | 'rocky' | 'rounded_cube';
 
 export type AmbienceType = 'morning' | 'noon' | 'dusk' | 'night';
 
@@ -37,9 +42,7 @@ export interface TierSpec {
 }
 
 export interface HourlyTokenBucket {
-  /** 本地小时 0..23 */
   hour: number;
-  /** 不含 cache read 的有效 Token 增量 */
   tokens: number;
 }
 
@@ -50,6 +53,8 @@ export interface PlanetMoon {
   tilt: number;
   radius: number;
   colorHex: string;
+  /** 可选像素空间站（参考 Helianthus Pixel Art Planets） */
+  isStation?: boolean;
 }
 
 export interface PlanetTileMeta {
@@ -57,11 +62,8 @@ export interface PlanetTileMeta {
   seed: string;
   center: Vec3;
   medium: MediumType;
-  /** 相邻区块明度微差，用于球面轻微辨识区域 */
   shadeShift: number;
-  /** 破土顺序（0..29），由星球种子预先随机洗牌 */
   revealOrder: number;
-  /** 是否埋藏星球级隐藏奇观（全星最多 1 块，8% 概率星球拥有） */
   hasHiddenWonder: boolean;
 }
 
@@ -70,17 +72,15 @@ export interface PlanetConfig {
   seed: string;
   name: string;
   shape: PlanetShape;
-  liquid: LiquidType;
+  theme: PlanetTheme;
   landRatio: number;
   terrainStyle: 'continent' | 'archipelago' | 'shattered' | 'ring_belt' | 'supercontinent';
   polarCap: 'none' | 'small' | 'large';
   atmosphere: 'none' | 'thin' | 'thick' | 'nebula';
-  ring: 'none' | 'single' | 'double';
+  ring: 'none' | 'single' | 'double' | 'asteroid_belt';
   starLight: 'yellow' | 'red' | 'blue' | 'white' | 'binary';
   axialTiltDeg: number;
   rotationSpeed: number;
-  civMain: MvpCivStyle;
-  civSub: MvpCivStyle;
   noiseSeed: number;
   moons: PlanetMoon[];
   tiles: PlanetTileMeta[];
@@ -91,16 +91,12 @@ export type SlotRole = 'hero' | 'plant' | 'building' | 'landmark' | 'tuft';
 export interface BlueprintSlot {
   id: number;
   role: SlotRole;
-  /** 规范化等距台面坐标 [0.12, 0.88] */
   u: number;
   v: number;
   species: string;
-  /** 解锁阈值 R ∈ [0, 1] */
   unlockR: number;
-  /** 从幼态长到满态所需的 R 跨度 */
   growSpan: number;
   maxSize: number;
-  /** 该物件专属子种子，确保生长过程枝干结构连贯不跳变 */
   subSeed: number;
 }
 
@@ -108,8 +104,6 @@ export interface TileBlueprint {
   engineVersion: typeof ENGINE_VERSION;
   tileSeed: string;
   medium: MediumType;
-  civMain: MvpCivStyle;
-  civSub: MvpCivStyle;
   slots: BlueprintSlot[];
   surpriseRoll: number;
   surprisePos: { u: number; v: number };
@@ -117,15 +111,12 @@ export interface TileBlueprint {
 }
 
 export interface ResolvedSlot extends BlueprintSlot {
-  /** 当前生长进度 [0.16, 1.0] */
   growth: number;
-  /** 当前尺寸 */
   currentSize: number;
 }
 
 export interface SubsurfaceState {
   medium: MediumType;
-  /** 像素剖面厚度（默认 46px 对应深层生态箱） */
   depthThickness: number;
   fishCount: number;
   jellyfishCount: number;
@@ -152,6 +143,8 @@ export interface ResolvedTileState {
   era: CivilizationEra;
   ambience: AmbienceType;
   activeSlots: ResolvedSlot[];
+  /** 该地皮最具代表性的视觉物种，直接同步显示在星球总览的对应区块上！ */
+  heroSpecies: string;
   hasOasis: boolean;
   hasShootingStar: boolean;
   hiddenDiscovery: string | null;
