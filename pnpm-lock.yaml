@@ -1,0 +1,19 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  apps/web:
+    dependencies:
+      '@lingyu/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+
+  packages/collector: {}
+
+  packages/engine: {}

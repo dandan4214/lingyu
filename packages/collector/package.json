@@ -1,0 +1,11 @@
+{
+  "name": "@lingyu/collector",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/parser.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.ts"
+  }
+}

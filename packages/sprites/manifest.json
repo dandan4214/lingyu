@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "note": "PNG 精灵图热替换清单：将同名透明 PNG 放入 packages/sprites/assets/ 即可自动覆盖默认程序像素图集。",
+  "anchorConvention": "底部中心 (0.5, 1.0)",
+  "sprites": {
+    "cabin": { "size": [32, 32], "frames": 1, "category": "building", "civ": "forest" },
+    "teahouse": { "size": [36, 36], "frames": 2, "category": "building", "civ": "lantern" },
+    "pagoda": { "size": [40, 64], "frames": 2, "category": "landmark", "civ": "lantern" },
+    "lighthouse": { "size": [24, 48], "frames": 4, "category": "landmark", "civ": "shared" },
+    "sailboat": { "size": [24, 24], "frames": 2, "category": "water", "civ": "shared" },
+    "fish_clown": { "size": [8, 6], "frames": 2, "category": "subsurface", "civ": "shared" },
+    "jellyfish": { "size": [8, 10], "frames": 2, "category": "subsurface", "civ": "shared" },
+    "sunken_ship": { "size": [20, 14], "frames": 1, "category": "subsurface", "civ": "shared" }
+  }
+}

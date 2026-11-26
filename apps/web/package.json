@@ -1,0 +1,15 @@
+{
+  "name": "@lingyu/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node -e \"console.log('@lingyu/web M2 渲染与应用层待接入')\""
+  },
+  "dependencies": {
+    "@lingyu/engine": "workspace:*"
+  }
+}

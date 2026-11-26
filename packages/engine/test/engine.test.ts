@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  aggregateHourlyBuckets,
+  buildTileBlueprint,
+  computeRichness,
+  findNearestTile,
+  generatePlanet,
+  getEraForDay,
+  getTierForTokens,
+  HOURLY_HARD_CAP,
+  inferAmbienceFromHours,
+  resolveTileState,
+  TILES_PER_PLANET,
+  warpedFbm2,
+} from '../src/index.ts';
+
+test('7 级对数档位与 6M 顶满线标定正确', () => {
+  assert.equal(getTierForTokens(0).code, 'L0');
+  assert.equal(getTierForTokens(999).code, 'L0');
+  assert.equal(computeRichness(999), 0);
+
+  assert.equal(getTierForTokens(1_000).code, 'L1');
+  assert.equal(getTierForTokens(10_000).code, 'L2');
+  assert.equal(getTierForTokens(50_000).code, 'L3');
+  assert.equal(getTierForTokens(200_000).code, 'L4');
+
+  // 用户实测 Codex 中位数 1.03M 应落入 L5 盛景，R ≈ 0.798
+  assert.equal(getTierForTokens(1_030_000).code, 'L5');
+  const rMedian = computeRichness(1_030_000);
+  assert.ok(rMedian > 0.79 && rMedian < 0.81, `unexpected median R: ${rMedian}`);
+
+  assert.equal(getTierForTokens(2_000_000).code, 'L6');
+  assert.equal(getTierForTokens(6_000_000).code, 'L7');
+  assert.equal(computeRichness(6_000_000), 1);
+  // 超过 6M 后收益封顶为 1.0
+  assert.equal(computeRichness(50_000_000), 1);
+  assert.equal(getTierForTokens(50_000_000).code, 'L7');
+});
+
+test('小时防刷硬截断与作息重心氛围推导正确', () => {
+  const total = aggregateHourlyBuckets([
+    { hour: 10, tokens: 500_000 },
+    { hour: 23, tokens: 99_000_000 }, // 超过单小时 20M 硬截断
+  ]);
+  assert.equal(total, 500_000 + HOURLY_HARD_CAP);
+
+  assert.equal(
+    inferAmbienceFromHours([
+      { hour: 22, tokens: 300_000 },
+      { hour: 1, tokens: 400_000 },
+      { hour: 14, tokens: 100_000 },
+    ]),
+    'night',
+  );
+  assert.equal(inferAmbienceFromHours([{ hour: 8, tokens: 20_000 }]), 'morning');
+  assert.equal(inferAmbienceFromHours([{ hour: 18, tokens: 20_000 }]), 'dusk');
+  assert.equal(getEraForDay(1), 'wilderness');
+  assert.equal(getEraForDay(12), 'settlement');
+  assert.equal(getEraForDay(20), 'town');
+  assert.equal(getEraForDay(30), 'starlight_era');
+});
+
+test('星球生成完全确定性且 30 块 Voronoi 结构合法', () => {
+  const p1 = generatePlanet('anon-user-01:1:salt');
+  const p2 = generatePlanet('anon-user-01:1:salt');
+  assert.deepEqual(p1, p2);
+  assert.equal(p1.tiles.length, TILES_PER_PLANET);
+
+  // revealOrder 必须是 0..29 的完整排列
+  const orders = p1.tiles.map((t) => t.revealOrder).sort((a, b) => a - b);
+  assert.deepEqual(
+    orders,
+    Array.from({ length: TILES_PER_PLANET }, (_, i) => i),
+  );
+
+  // 每块地皮中心必须是单位向量且 Voronoi 最近点命中自身
+  for (const tile of p1.tiles) {
+    const len = Math.hypot(tile.center.x, tile.center.y, tile.center.z);
+    assert.ok(Math.abs(len - 1) < 1e-6);
+    const hit = findNearestTile(p1.tiles, tile.center);
+    assert.equal(hit.index, tile.index);
+    assert.ok(hit.edgeGap > 0);
+  }
+});
+
+test('核心不变量：L1 → L7 生长过程中已出现元素位置与物种严格锁定、尺寸单调递增', () => {
+  const bp = buildTileBlueprint('LY-2026-A7/T12', 'land', 'forest', 'lantern');
+  const steps = [2_000, 20_000, 100_000, 400_000, 1_200_000, 3_500_000, 8_000_000];
+  let prevMap = new Map<number, { u: number; v: number; species: string; subSeed: number; currentSize: number }>();
+
+  for (const tokens of steps) {
+    const st = resolveTileState(bp, tokens, 15, 'noon');
+    assert.equal(st.isLit, true);
+    const curMap = new Map(st.activeSlots.map((s) => [s.id, s]));
+
+    // 上一步解锁的所有槽位必须继续存在，且坐标/物种/子种子纹丝不动，尺寸只增不减
+    for (const [id, prev] of prevMap) {
+      const cur = curMap.get(id);
+      assert.ok(cur, `slot ${id} disappeared at tokens=${tokens}`);
+      assert.equal(cur.u, prev.u);
+      assert.equal(cur.v, prev.v);
+      assert.equal(cur.species, prev.species);
+      assert.equal(cur.subSeed, prev.subSeed);
+      assert.ok(cur.currentSize >= prev.currentSize, `slot ${id} shrank from ${prev.currentSize} to ${cur.currentSize}`);
+    }
+    prevMap = curMap;
+  }
+  // 满级时应解锁蓝图内全部槽位
+  const full = resolveTileState(bp, 6_000_000, 30, 'night');
+  assert.equal(full.activeSlots.length, bp.slots.length);
+  assert.equal(full.hasShootingStar, true);
+});
+
+test('纯水域严格禁止生成任何陆地树，并正确演化水下鱼群/水母/沉船剖面', () => {
+  const forbiddenTrees = new Set(['oak', 'sakura', 'maple', 'pine', 'willow', 'palm', 'floatBonsai', 'ancient', 'snowPine', 'desertTree']);
+  for (let i = 0; i < 100; i++) {
+    const bp = buildTileBlueprint(`WATER-CHECK-${i}`, 'water', i % 2 === 0 ? 'forest' : 'lantern', 'forest');
+    for (const sl of bp.slots) {
+      assert.ok(!forbiddenTrees.has(sl.species), `water tile unexpectedly generated tree: ${sl.species}`);
+    }
+  }
+  const bp = buildTileBlueprint('WATER-SUBSURFACE', 'water', 'forest', 'lantern');
+  const low = resolveTileState(bp, 15_000, 5, 'noon');
+  const high = resolveTileState(bp, 6_500_000, 28, 'dusk');
+  assert.ok(high.subsurface.fishCount > low.subsurface.fishCount);
+  assert.ok(high.subsurface.jellyfishCount > 0);
+  assert.equal(low.subsurface.hasSunkenShip, false);
+  assert.equal(high.subsurface.hasSunkenShip, true);
+});
+
+test('流沙绿洲与岩浆域扭曲噪声输出合法', () => {
+  const sandBp = buildTileBlueprint('SAND-01', 'sand', 'forest', 'lantern');
+  const sLow = resolveTileState(sandBp, 30_000, 3, 'noon');
+  const sHigh = resolveTileState(sandBp, 3_000_000, 22, 'noon');
+  assert.equal(sLow.hasOasis, false);
+  assert.equal(sHigh.hasOasis, true);
+  assert.equal(sHigh.subsurface.hasFossilSkeleton, true);
+  assert.ok(sHigh.subsurface.aquiferLevel > sLow.subsurface.aquiferLevel);
+
+  const w = warpedFbm2(1.5, 2.3, 42);
+  assert.ok(Number.isFinite(w) && w >= 0 && w <= 1);
+});
