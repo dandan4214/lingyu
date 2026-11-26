@@ -235,7 +235,10 @@ export class PlanetRenderer {
         }
       }
 
-      this.drawMiniHero(sx, sy, rp.x, rp.y, rt.heroSpecies, rv, meta.index === hoverTile);
+      // 避免星球上堆满零散小件：仅中高档位地皮（R >= 0.52）立起高辨识度宏大地标，低档位以连片生态色带呈现
+      if (rv >= 0.52) {
+        this.drawMiniHero(sx, sy, rp.x, rp.y, rt.heroSpecies, rv, meta.index === hoverTile);
+      }
 
       const nPart = rv >= 0.75 ? 4 : rv >= 0.45 ? 2 : 1;
       const pCol: RGB =

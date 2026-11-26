@@ -71,6 +71,21 @@ interface LeafParticle {
   f: number;
 }
 
+interface SubBeast {
+  kind: 'whale' | 'squid';
+  side: 0 | 1;
+  t: number;
+  dir: 1 | -1;
+  depth: number;
+  spd: number;
+  ph: number;
+}
+
+/** 滨海统一海岸线函数（顶面与左右切面共用，确保海陆交界 100% 像素级对齐） */
+function coastShoreV(u: number, seedNum: number): number {
+  return 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
+}
+
 export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
   const du = u - 0.5;
   const dv = v - 0.5;
@@ -99,11 +114,13 @@ export class DioramaRenderer {
   private particles: LeafParticle[] = [];
   private fish: Fish[] = [];
   private jellies: Jellyfish[] = [];
+  private subBeasts: SubBeast[] = [];
   private bubbles: Bubble[] = [];
   private embers: Ember[] = [];
   private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
   private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
   private state: ResolvedTileState | null = null;
+  private curTime = 0;
 
   public loadState(state: ResolvedTileState): void {
     this.state = state;
@@ -135,13 +152,14 @@ export class DioramaRenderer {
       state.medium === 'ice'
         ? [[180, 235, 255], [220, 245, 255]]
         : [[255, 140, 75], [255, 215, 95], [165, 235, 255], [255, 155, 190]];
+    const coastRightSeaMax = clamp(1 - coastShoreV(1, seedNum) - 0.04, 0.15, 0.88);
     for (let i = 0; i < sub.fishCount; i++) {
-      const side: 0 | 1 = state.medium === 'coast' ? (i % 3 === 0 ? 0 : 1) : ((i % 2) as 0 | 1);
-      const tMin = state.medium === 'coast' && side === 0 ? 0.56 : 0.12;
-      const tMax = 0.88;
+      const side: 0 | 1 = state.medium === 'coast' ? (i % 3 === 0 ? 1 : 0) : ((i % 2) as 0 | 1);
+      const tMin = 0.1;
+      const tMax = state.medium === 'coast' && side === 1 ? coastRightSeaMax : 0.88;
       this.fish.push({
         side,
-        t: tMin + rng() * (tMax - tMin),
+        t: tMin + rng() * Math.max(0.08, tMax - tMin),
         tMin,
         tMax,
         depth: 0.22 + rng() * 0.48,
@@ -157,12 +175,28 @@ export class DioramaRenderer {
       this.jellies.push({ side: (i % 2) as 0 | 1, t: 0.2 + rng() * 0.6, depth: 0.24 + rng() * 0.36, ph: rng() * 6.28 });
     }
 
+    // 纯水域水下巨兽（随机在水下切面巡游蓝鲸或潜伏巨型乌贼，水上+水下双重随机！）
+    this.subBeasts = [];
+    if (state.medium === 'water' && state.isLit && state.richness >= 0.35) {
+      const kind: 'whale' | 'squid' = rng() < 0.5 ? 'whale' : 'squid';
+      this.subBeasts.push({
+        kind,
+        side: rng() < 0.5 ? 0 : 1,
+        t: 0.25 + rng() * 0.5,
+        dir: rng() < 0.5 ? 1 : -1,
+        depth: 0.36 + rng() * 0.22,
+        spd: kind === 'whale' ? 0.025 : 0.018,
+        ph: rng() * 6.28,
+      });
+    }
+
     this.bubbles = [];
     for (let i = 0; i < sub.bubbleCount; i++) {
-      const side: 0 | 1 = state.medium === 'coast' ? 0 : (i % 2 as 0 | 1);
+      const side: 0 | 1 = state.medium === 'coast' ? (i % 3 === 0 ? 1 : 0) : ((i % 2) as 0 | 1);
+      const maxT = state.medium === 'coast' && side === 1 ? coastRightSeaMax : 0.86;
       this.bubbles.push({
         side,
-        t: (state.medium === 'coast' ? 0.55 : 0.12) + rng() * 0.72,
+        t: 0.12 + rng() * Math.max(0.08, maxT - 0.12),
         depth: 0.18 + rng() * 0.62,
         spd: 0.12 + rng() * 0.12,
       });
@@ -224,7 +258,7 @@ export class DioramaRenderer {
         let wave: 0 | 1 | 2 | 3 | 4 = 0;
 
         if (medium === 'coast') {
-          const shore = 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
+          const shore = coastShoreV(u, seedNum);
           if (v < shore - 0.07) col = n > 0.6 ? topA : mix(topA, hex('#5d8c42'), 0.35);
           else if (v < shore) col = mix(topB, hex('#ebd7a7'), n * 0.3);
           else {
@@ -298,9 +332,25 @@ export class DioramaRenderer {
           let wave: 0 | 2 | 3 = 0;
 
           if (medium === 'water') {
-            const bedH = 0.8 + Math.sin(t * 7 + side * 2) * 0.06;
-            if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
-            else {
+            // 透明深海水族箱：随机起伏海床 + 靠近岛屿/礁石下方海床自然向上隆起扎根（水上水下整体化！）
+            const uSide = side === 0 ? t : 1;
+            const vSide = side === 0 ? 1 : 1 - t;
+            let islandLift = 0;
+            if (this.state) {
+              for (const sl of this.state.activeSlots) {
+                if (sl.species === 'irregularIsland' || sl.species === 'bigTreeIsland' || sl.species === 'reefRock' || sl.species === 'seaArch') {
+                  const dEdge = Math.hypot(sl.u - uSide, sl.v - vSide);
+                  if (dEdge < 0.38) islandLift = Math.max(islandLift, (1 - dEdge / 0.38) * 0.42);
+                }
+              }
+            }
+            const bedH = clamp(0.76 + (fbm2(t * 4.5 + side * 3, seedNum * 0.01, seedNum) - 0.5) * 0.22 - islandLift, 0.25, 0.9);
+            if (f > bedH) {
+              const rockBase = islandLift > 0.14 && f < bedH + 0.18;
+              col = rockBase
+                ? mix(hex('#5e5b61'), hex('#45434a'), (f - bedH) * 4)
+                : mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), clamp((f - bedH) * 3.5, 0, 1));
+            } else {
               col = mix(c0, c1, clamp(f * 1.15 + (n - 0.5) * 0.15, 0, 1));
               if (d <= 2) col = mix(col, [220, 245, 255], 0.38);
             }
@@ -325,9 +375,12 @@ export class DioramaRenderer {
               col = [base[0] * band, base[1] * band, base[2] * band];
             }
           } else if (medium === 'coast') {
-            // 滨海严格按海岸线切分左右地下：side=0 前半是陆地沙岩、后半是浅海；side=1 全是浅海切面！
-            const shore = 0.52 + Math.sin(seedNum) * 0.06;
-            const isSeaSide = side === 1 || t >= shore;
+            // 严格使用与顶面完全一致的 (u, v) 投影：
+            // side=0 对应 (u=t, v=1) → 整条边都在海侧；
+            // side=1 对应 (u=1, v=1-t) → 前半靠近前尖角(v=1)是海，后半靠近右角(v=0)是陆地！
+            const uSide = side === 0 ? t : 1;
+            const vSide = side === 0 ? 1 : 1 - t;
+            const isSeaSide = vSide >= coastShoreV(uSide, seedNum);
             if (isSeaSide) {
               const bedH = 0.78 + Math.sin(t * 8 + side * 2) * 0.05;
               if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
@@ -394,13 +447,13 @@ export class DioramaRenderer {
         stamp(p.x, p.y - 1, [255, 255, 255], true);
       }
     } else if (medium === 'coast') {
-      // 滨海右侧浅海海底珊瑚与海草
+      // 滨海左侧（全海面）海底珊瑚与海草
       for (let k = 0; k < 5 + Math.round(R * 4); k++) {
         const t = 0.12 + rng() * 0.76;
         const h = 3 + Math.round(rng() * 5);
         const col = k % 2 === 0 ? PALETTES.sakura[3]! : PALETTES.oak[3]!;
         for (let s = 0; s < h; s++) {
-          const p = sideToXY(1, t, 0.78 - s / BLOCK_THICK);
+          const p = sideToXY(0, t, 0.78 - s / BLOCK_THICK);
           stamp(p.x, p.y, col);
         }
       }
@@ -460,6 +513,8 @@ export class DioramaRenderer {
     if (!best) return false;
     const dir = mx < best.bx + best.cx ? 1 : -1;
     best.shakeVel += dir * 2.8;
+    // 只有真正带叶子的树木才允许掉叶；章鱼、毒沼触须等生物只受惊扭动，绝不消散！
+    if (!best.sheddable) return true;
     best.shakes += 1;
     const thr = Math.max(0, 1 - best.shakes * 0.14);
     for (let i = 0; i < best.n; i++) {
@@ -474,6 +529,8 @@ export class DioramaRenderer {
 
   private detachLeaf(o: PixelSprite, i: number, x: number, y: number, impulse: number): void {
     o.alive[i] = 0;
+    // 1.5 ~ 2.7 秒后自动重新长回枝头，绝不一直秃着！
+    o.regrowAt[i] = this.curTime + 1.5 + Math.random() * 1.2;
     if (this.particles.length > 1800) return;
     this.particles.push({
       x,
@@ -493,6 +550,7 @@ export class DioramaRenderer {
   }
 
   public renderFrame(ctx: CanvasRenderingContext2D, imgData: ImageData, time: number, dt: number, wind: WindMode, dir: 1 | -1): void {
+    this.curTime = time;
     const st = this.state;
     if (!st) return;
     const out = new Uint32Array(imgData.data.buffer);
@@ -544,6 +602,36 @@ export class DioramaRenderer {
       this.setPx(pos.x + 1, pos.y + 1, c2);
       this.setPx(pos.x, pos.y + 2, c2);
     }
+    // 2.5 水下深海巨兽（巡游蓝鲸 / 潜伏巨型乌贼）
+    for (const sb of this.subBeasts) {
+      sb.t += sb.dir * sb.spd * dt * 0.016;
+      if (sb.t > 0.82) { sb.t = 0.82; sb.dir = -1; }
+      if (sb.t < 0.18) { sb.t = 0.18; sb.dir = 1; }
+      const pos = sideToXY(sb.side, sb.t, sb.depth + Math.sin(time * 1.4 + sb.ph) * 0.03);
+      if (sb.kind === 'whale') {
+        const body = pack([32, 66, 108]), belly = pack([135, 185, 220]);
+        for (let dx = -7; dx <= 7; dx++) {
+          this.setPx(pos.x + dx, pos.y, body);
+          if (Math.abs(dx) <= 5) this.setPx(pos.x + dx, pos.y - 1, body);
+          if (Math.abs(dx) <= 4) this.setPx(pos.x + dx, pos.y + 1, belly);
+        }
+        const tailX = pos.x - sb.dir * 8;
+        const flap = Math.sin(time * 4 + sb.ph) > 0 ? -1 : 1;
+        this.setPx(tailX, pos.y + flap, body);
+        this.setPx(tailX - sb.dir, pos.y + flap * 2, body);
+      } else {
+        // 水下巨型乌贼（圆头 + 摆动触手）
+        const c1 = pack([175, 58, 92]), c2 = pack([235, 115, 145]), eye = pack([255, 228, 110]);
+        for (let dx = -3; dx <= 3; dx++) for (let dy = -2; dy <= 1; dy++) this.setPx(pos.x + dx, pos.y + dy, dy < 0 ? c2 : c1);
+        this.setPx(pos.x + sb.dir * 2, pos.y, eye);
+        for (let k = -2; k <= 2; k += 2) {
+          for (let s = 1; s <= 5; s++) {
+            const wy = Math.round(Math.sin(time * 5 + s + k) * 1.1);
+            this.setPx(pos.x - sb.dir * (3 + s), pos.y + k + wy, c1);
+          }
+        }
+      }
+    }
     for (const b of this.bubbles) {
       b.depth -= b.spd * dt * 0.016;
       if (b.depth < 0.08) b.depth = 0.76;
@@ -584,7 +672,15 @@ export class DioramaRenderer {
 
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
       for (let i = 0; i < o.n; i++) {
-        if (!o.alive[i]) continue;
+        if (!o.alive[i]) {
+          // 落叶 1.5~2.7 秒后自动复原回枝头
+          if (o.regrowAt[i]! > 0 && time >= o.regrowAt[i]!) {
+            o.alive[i] = 1;
+            o.regrowAt[i] = 0;
+          } else {
+            continue;
+          }
+        }
         let dx = sway * o.hf[i]!;
         if (o.edge[i]) {
           dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
@@ -592,7 +688,7 @@ export class DioramaRenderer {
         const x = o.bx + o.px[i]! + Math.round(dx);
         const y = o.by + o.py[i]!;
         this.setPx(x, y, o.col[i]!);
-        if (o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
+        if (o.sheddable && o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
           this.detachLeaf(o, i, x, y, 0);
         }
       }

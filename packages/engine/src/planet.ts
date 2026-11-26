@@ -164,18 +164,30 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   const wonderTileIdx = rng() < 0.08 ? Math.floor(rng() * TILES_PER_PLANET) : -1;
 
   const freq = terrainStyle === 'archipelago' ? 2.1 : terrainStyle === 'shattered' ? 2.8 : 1.4;
+  // 星球气候母题防割裂：每颗星球围绕其 liquid 母题形成连贯的地形过渡，绝不把毫不相干的极端介质乱炖在一起
   const tiles: PlanetTileMeta[] = centers.map((center, index) => {
     const elev = fbm3(center.x * freq, center.y * freq, center.z * freq, noiseSeed);
     let medium: MediumType;
     const polarLat = polarCap === 'large' ? 0.72 : polarCap === 'small' ? 0.85 : 1.1;
-    if (Math.abs(center.y) > polarLat && (liquid === 'water' || liquid === 'ice')) {
-      medium = 'ice';
-    } else if (elev > 1 - landRatio) {
-      medium = 'land';
-    } else if (elev > 1 - landRatio - 0.11 && liquid === 'water') {
-      medium = 'coast';
+
+    if (liquid === 'water') {
+      if (Math.abs(center.y) > polarLat) medium = 'ice';
+      else if (elev > 1 - landRatio) medium = 'land';
+      else if (elev > 1 - landRatio - 0.13) medium = 'coast';
+      else medium = 'water';
+    } else if (liquid === 'ice') {
+      medium = elev > 1 - landRatio * 0.65 ? 'land' : 'ice';
+    } else if (liquid === 'sand') {
+      // 沙海星球：大面积流沙 + 少量绿洲陆地
+      medium = elev > 1 - landRatio * 0.38 ? 'land' : 'sand';
+    } else if (liquid === 'lava') {
+      // 熔岩星球：纯火山岩浆地貌，保持视觉高度统一
+      medium = 'lava';
+    } else if (liquid === 'swamp') {
+      medium = elev > 1 - landRatio * 0.45 ? 'land' : 'swamp';
     } else {
-      medium = liquid;
+      // 星尘秘境星球：液态星光为主，高地少量结晶陆地
+      medium = elev > 1 - landRatio * 0.3 ? 'land' : 'starlight';
     }
 
     return {

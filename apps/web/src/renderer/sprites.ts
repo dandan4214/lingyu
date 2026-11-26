@@ -14,6 +14,8 @@ export interface PixelSprite {
   depth: number;
   kind: 'plant' | 'building' | 'tuft';
   species: string;
+  /** 仅真正带叶树木允许点击落叶，章鱼/鲸鱼/毒沼触须绝不消散！ */
+  sheddable: boolean;
   flex: number;
   shakePos: number;
   shakeVel: number;
@@ -29,6 +31,8 @@ export interface PixelSprite {
   hf: Float32Array;
   leaf: Uint8Array;
   alive: Uint8Array;
+  /** 脱落叶子复原时间戳（秒），0 表示无需复原 */
+  regrowAt: Float32Array;
   edge: Uint8Array;
   glows: Array<{ x: number; y: number; c: RGB; isBeacon?: boolean }>;
 }
@@ -686,6 +690,123 @@ function genBeachUmbrella(d: DraftSprite): number {
   return 5;
 }
 
+function genBigTreeIsland(rng: () => number, d: DraftSprite, size: number): number {
+  // 巨大不规则海心岛 + 岛上长出 1~2 棵棕榈或海岛树，层次自然不突兀
+  const r = genIrregularIsland(rng, d, Math.max(0.95, size * 1.25));
+  const palmDraft: DraftSprite = { map: new Map(), glows: [] };
+  genPalm(rng, palmDraft, 0.55 + size * 0.35);
+  for (const p of palmDraft.map.values()) put(d, p.x - 2, p.y - 2, p.c, p.tag);
+  if (size > 0.6) {
+    const bushDraft: DraftSprite = { map: new Map(), glows: [] };
+    genBush(rng, bushDraft, 0.45, PALETTES.bush);
+    for (const p of bushDraft.map.values()) put(d, p.x + 5, p.y - 1, p.c, p.tag);
+  }
+  return r;
+}
+
+function genObsidianArch(d: DraftSprite, size: number): void {
+  const rx = Math.round(9 + size * 6), h = Math.round(10 + size * 7);
+  for (let x = -rx; x <= rx; x++) for (let y = 0; y <= h; y++) {
+    const hole = Math.abs(x) < rx * 0.48 && y < h * 0.58;
+    const outer = (x * x) / (rx * rx) + (y * y) / (h * h * 1.1) <= 1;
+    if (!outer || hole) continue;
+    put(d, x, -y, PALETTES.obsidian[x > 2 ? 3 : y > h * 0.65 ? 2 : 0]!, 2);
+  }
+  put(d, 0, -h, hex('#d1b5ff'), 3);
+  d.glows.push({ x: 0, y: -h, c: hex('#b48cff') });
+}
+
+function genSulfurVent(d: DraftSprite, size: number): number {
+  const w = Math.round(4 + size * 4), h = Math.round(4 + size * 5);
+  for (let y = 0; y <= h; y++) {
+    const hw = Math.max(2, Math.round(w * (1 - (y / h) * 0.5)));
+    for (let x = -hw; x <= hw; x++) put(d, x, -y, y === h ? hex('#e6d94c') : PALETTES.basalt[x > 0 ? 2 : 0]!, y === h ? 3 : 2);
+  }
+  // 升腾硫磺黄烟
+  for (let y = 1; y <= 6; y++) put(d, Math.round(Math.sin(y) * 1.5), -h - y, hex('#f0e68c'), 3);
+  return w;
+}
+
+function genMagmaPool(d: DraftSprite, size: number): number {
+  const rx = Math.round(6 + size * 7), ry = Math.round(rx * 0.45);
+  for (let dy = -ry; dy <= ry; dy++) for (let dx = -rx; dx <= rx; dx++) {
+    const dist = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
+    if (dist > 1.15) continue;
+    if (dist > 0.88) put(d, dx, dy, PALETTES.basalt[1]!, 2);
+    else put(d, dx, dy, dist < 0.35 ? hex('#fff099') : hex('#f56b22'), 3);
+  }
+  d.glows.push({ x: 0, y: 0, c: hex('#ff8a3d') });
+  return rx;
+}
+
+function genCamelCaravan(d: DraftSprite): number {
+  const c = PALETTES.sandB;
+  for (const ox of [-6, 4]) {
+    for (let x = -2; x <= 2; x++) for (let y = -4; y <= -2; y++) put(d, ox + x, y, c[x > 0 ? 2 : 1]!, 2);
+    put(d, ox, -5, c[2]!, 2); // 驼峰
+    put(d, ox - 2, -1, c[0]!, 2); put(d, ox - 2, 0, c[0]!, 2);
+    put(d, ox + 2, -1, c[1]!, 2); put(d, ox + 2, 0, c[1]!, 2);
+    put(d, ox + 3, -4, c[2]!, 2); put(d, ox + 4, -5, c[3]!, 2); // 驼颈与头
+  }
+  return 9;
+}
+
+function genSandCastle(d: DraftSprite, size: number): void {
+  const w = Math.round(9 + size * 6), h = Math.round(7 + size * 5);
+  for (let x = -w; x <= w; x++) for (let y = 0; y <= h; y++) {
+    if (y === h && Math.abs(x) % 2 === 1) continue; // 城垛
+    put(d, x, -y, PALETTES.sandB[x > 2 ? 3 : 1]!, 2);
+  }
+  for (let x = -2; x <= 2; x++) for (let y = 0; y <= 3; y++) put(d, x, -y, hex('#593e24'), 2);
+}
+
+function genSandstoneArch(d: DraftSprite, size: number): void {
+  const rx = Math.round(9 + size * 6), h = Math.round(9 + size * 6);
+  for (let x = -rx; x <= rx; x++) for (let y = 0; y <= h; y++) {
+    const hole = Math.abs(x) < rx * 0.5 && y < h * 0.6;
+    const outer = (x * x) / (rx * rx) + (y * y) / (h * h * 1.1) <= 1;
+    if (!outer || hole) continue;
+    put(d, x, -y, PALETTES.maple[x > 1 ? 3 : 1]!, 2);
+  }
+}
+
+function genSunDial(d: DraftSprite): number {
+  for (let x = -5; x <= 5; x++) for (let y = -1; y <= 1; y++) put(d, x, y, PALETTES.sandB[x > 0 ? 3 : 1]!, 2);
+  for (let y = 1; y <= 5; y++) put(d, Math.round(y * 0.4), -y, PALETTES.gold[3]!, 3);
+  return 5;
+}
+
+function genPolarBear(d: DraftSprite): number {
+  const w = PALETTES.whiteW;
+  for (let x = -4; x <= 4; x++) for (let y = -4; y <= -1; y++) put(d, x, y, w[y < -2 ? 3 : 2]!, 2);
+  put(d, -3, 0, w[1]!, 2); put(d, 3, 0, w[2]!, 2);
+  put(d, 5, -3, w[3]!, 2); put(d, 5, -2, hex('#18181b'), 2); // 黑鼻子
+  return 6;
+}
+
+function genFrozenShip(d: DraftSprite, size: number): void {
+  const w = Math.round(8 + size * 6);
+  // 倾斜冰封船体
+  for (let x = -w; x <= w; x++) {
+    const tilt = Math.round(x * 0.15);
+    put(d, x, tilt, PALETTES.wood[0]!, 2);
+    put(d, x, tilt - 1, PALETTES.wood[1]!, 2);
+    put(d, x, tilt - 2, PALETTES.iceCrys[3]!, 2); // 覆冰
+  }
+  for (let y = 1; y <= 11; y++) put(d, -1, -y, PALETTES.wood[1]!, 2);
+  for (let x = -5; x <= 4; x++) put(d, x, -7, PALETTES.iceCrys[4]!, 2); // 结冰帆桁
+}
+
+function genGlacierWall(d: DraftSprite, size: number): void {
+  const w = Math.round(10 + size * 7), h = Math.round(10 + size * 8);
+  for (let x = -w; x <= w; x++) {
+    const stepH = Math.round(h * (0.55 + 0.45 * Math.cos((x / w) * 1.4)));
+    for (let y = 0; y <= stepH; y++) {
+      put(d, x, -y, PALETTES.iceCrys[y > stepH - 2 ? 4 : x > 1 ? 3 : 1]!, 2);
+    }
+  }
+}
+
 function genTuft(rng: () => number, d: DraftSprite, kind: string): void {
   if (kind === 'flower') { const c = [PALETTES.sakura[3]!, PALETTES.maple[4]!, hex('#ffffff'), hex('#c8b6ff')][Math.floor(rng() * 4)]!; for (let i = 0; i < 2; i++) { put(d, i * 2 - 1, -1, PALETTES.oak[2]!, 2); put(d, i * 2 - 1, -2, c, 2); } }
   else if (kind === 'mushroom') { put(d, 0, -1, hex('#efe6d6'), 2); for (let x = -1; x <= 1; x++) put(d, x, -2, hex('#d95b43'), 2); }
@@ -736,6 +857,7 @@ export function buildSpriteFromSlot(
       case 'beachUmbrella': kind = 'building'; crownR = genBeachUmbrella(draft); break;
       case 'coastalRock': case 'reefRock': kind = 'building'; crownR = genReefRock(rng, draft, sz); break;
       case 'irregularIsland': kind = 'building'; crownR = genIrregularIsland(rng, draft, sz); break;
+      case 'bigTreeIsland': kind = 'plant'; crownR = genBigTreeIsland(rng, draft, sz); break;
       case 'seaArch': kind = 'building'; genSeaArch(draft, sz); break;
       case 'sailboat': crownR = genSailboat(draft, sz); break;
       case 'buoy': kind = 'building'; crownR = genBuoy(draft); break;
@@ -746,8 +868,12 @@ export function buildSpriteFromSlot(
       case 'treasureReef': kind = 'building'; genGoldOreRock(draft, sz); break;
       // 岩浆
       case 'obsidian': kind = 'building'; crownR = genCrystal(draft, sz, PALETTES.obsidian, false); break;
+      case 'fireCrystal': kind = 'building'; crownR = genCrystal(draft, sz, PALETTES.fireLeaf, true); break;
       case 'goldOreRock': kind = 'building'; crownR = genGoldOreRock(draft, sz); break;
       case 'basaltSpire': kind = 'building'; crownR = genBasaltSpire(draft, sz); break;
+      case 'obsidianArch': kind = 'building'; genObsidianArch(draft, sz); break;
+      case 'sulfurVent': kind = 'building'; crownR = genSulfurVent(draft, sz); break;
+      case 'magmaPool': kind = 'building'; crownR = genMagmaPool(draft, sz); break;
       case 'lavaGeyser': kind = 'building'; crownR = genLavaGeyser(draft, sz); break;
       case 'volcanoMount': kind = 'building'; genVolcanoMount(draft, sz); break;
       case 'eruptionPillar': case 'superVolcano': kind = 'building'; genEruptionPillar(draft, sz); break;
@@ -757,6 +883,10 @@ export function buildSpriteFromSlot(
       case 'sandDune': kind = 'building'; crownR = genSandDune(draft, sz); break;
       case 'desertSkull': kind = 'building'; crownR = genDesertSkull(draft); break;
       case 'windRock': kind = 'building'; crownR = genWindRock(draft, sz); break;
+      case 'camelCaravan': kind = 'building'; crownR = genCamelCaravan(draft); break;
+      case 'sandCastle': kind = 'building'; genSandCastle(draft, sz); break;
+      case 'sandstoneArch': kind = 'building'; genSandstoneArch(draft, sz); break;
+      case 'sunDial': kind = 'building'; crownR = genSunDial(draft); break;
       case 'pyramid': kind = 'building'; genPyramid(draft, sz); break;
       case 'desertPalace': kind = 'building'; genDesertPalace(draft, sz); break;
       case 'goldenSphinx': case 'sunObelisk': kind = 'building'; genGoldenSphinx(draft); break;
@@ -771,8 +901,11 @@ export function buildSpriteFromSlot(
       // 冰海
       case 'iceberg': kind = 'building'; crownR = genIceberg(draft, sz); break;
       case 'iceFloe': kind = 'building'; crownR = genIceFloe(draft, sz); break;
-      case 'iceCrystal': case 'auroraCrown': kind = 'building'; crownR = genCrystal(draft, sz, PALETTES.iceCrys, true); break;
+      case 'iceCrystal': case 'iceSpire': case 'auroraCrown': kind = 'building'; crownR = genCrystal(draft, sz, PALETTES.iceCrys, true); break;
       case 'penguins': kind = 'building'; crownR = genPenguins(draft); break;
+      case 'polarBear': kind = 'building'; crownR = genPolarBear(draft); break;
+      case 'frozenShip': kind = 'building'; genFrozenShip(draft, sz); break;
+      case 'glacierWall': kind = 'building'; genGlacierWall(draft, sz); break;
       case 'igloo': kind = 'building'; genHut(draft, sz, 'igloo'); break;
       case 'iceArch': kind = 'building'; genIceArch(draft, sz); break;
       case 'narwhal': kind = 'building'; genNarwhal(draft); break;
@@ -807,10 +940,16 @@ export function buildSpriteFromSlot(
     if (p.tag === 1 && (!draft.map.has(`${p.x + 1},${p.y}`) || !draft.map.has(`${p.x - 1},${p.y}`) || !draft.map.has(`${p.x},${p.y - 1}`))) edge[i] = 1;
   });
 
+  const SHEDDABLE_TREES = new Set([
+    'oak', 'sakura', 'maple', 'pine', 'bush', 'tea', 'palm', 'goldenTree', 'ancient', 'bigTreeIsland',
+  ]);
+  const regrowAt = new Float32Array(n);
+
   return {
     bx, by, depth, kind, species: slot.species,
+    sheddable: SHEDDABLE_TREES.has(slot.species),
     flex: kind === 'plant' ? 0.35 + crownR * 0.05 : 0,
     shakePos: 0, shakeVel: 0, shakes: 0,
-    cx: fcx, cy: fcy, maxD, height: hgt, n, px, py, col, hf, leaf, alive, edge, glows: draft.glows,
+    cx: fcx, cy: fcy, maxD, height: hgt, n, px, py, col, hf, leaf, alive, regrowAt, edge, glows: draft.glows,
   };
 }
