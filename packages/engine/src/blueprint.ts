@@ -144,11 +144,13 @@ export function buildTileBlueprint(tileSeed: string, medium: MediumType): TileBl
 
   const pickUV = (species: string, baseMinDist: number, filterFn?: (u: number, v: number) => boolean) => {
     const myR = SPECIES_FOOTPRINT[species] ?? baseMinDist * 0.5;
-    let best = { u: 0.5, v: 0.5 };
+    let best = { u: 0.25, v: 0.25 };
     let bestClearance = -1;
     for (let k = 0; k < 80; k++) {
       const u = 0.14 + rng() * 0.72;
       const v = 0.14 + rng() * 0.72;
+      // 流沙介质强制预留中央 (0.5, 0.5) 绿洲禁区，绝不让仙人掌/金字塔/沙丘压在绿洲水上！
+      if (medium === 'sand' && Math.hypot(u - 0.5, v - 0.5) < 0.22) continue;
       if (filterFn && !filterFn(u, v)) continue;
       let minClear = 999;
       for (const f of footprints) {

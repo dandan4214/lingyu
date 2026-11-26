@@ -104,6 +104,82 @@ function sideToXY(side: 0 | 1, t: number, depthFrac: number): { x: number; y: nu
   return { x, y: Math.round(yTop + depthFrac * BLOCK_THICK) };
 }
 
+export const THUMB_SIZE = 24;
+
+/**
+ * 为指定地皮实时生成 24×24 俯视表面微缩贴图，直接映射到星球总览的对应 Voronoi 区块上！
+ * 地皮里长了绿洲、大岛、金字塔、火山、樱花林还是巨型蓝鲸，星球表面全部真实同步贴图呈现。
+ */
+export function renderTileSurfaceThumbnail(state: ResolvedTileState): Uint32Array {
+  const thumb = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
+  const m = MEDIUM_REGISTRY[state.medium];
+  const seedNum = hashString(state.tileSeed);
+  const topA = hex(m.top[0]), topB = hex(m.top[1]), topC = hex(m.top[2]);
+
+  for (let py = 0; py < THUMB_SIZE; py++) {
+    const v = (py + 0.5) / THUMB_SIZE;
+    for (let px = 0; px < THUMB_SIZE; px++) {
+      const u = (px + 0.5) / THUMB_SIZE;
+      const n = valueNoise2(px, py, seedNum);
+      let col: RGB;
+      if (!state.isLit) {
+        col = mix(hex(m.sleep), topA, 0.16 + n * 0.08);
+      } else if (state.medium === 'coast') {
+        const shore = coastShoreV(u, seedNum);
+        col = v < shore - 0.08 ? topA : v < shore ? topB : topC;
+      } else if (state.medium === 'lava') {
+        const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
+        col = lv > 0.64 ? hex('#fff099') : lv > 0.57 ? hex('#f57424') : lv > 0.51 ? hex('#9e2518') : hex('#2c252b');
+      } else {
+        col = n > 0.66 ? topB : n < 0.28 ? topC : topA;
+      }
+      if (state.hasOasis && Math.hypot(u - 0.5, v - 0.5) < 0.16) {
+        col = hex('#4cb5cf');
+      }
+      thumb[py * THUMB_SIZE + px] = pack(col);
+    }
+  }
+
+  if (!state.isLit) return thumb;
+
+  // 把真实解锁的地表物件按 (u, v) 缩略色块印到 24×24 贴图上
+  const speciesColor = (sp: string): [RGB, number] => {
+    if (sp === 'sakura') return [PALETTES.sakura[3]!, 2];
+    if (sp === 'maple') return [PALETTES.maple[3]!, 2];
+    if (sp === 'oak' || sp === 'pine' || sp === 'ancient' || sp === 'palm') return [PALETTES.oak[3]!, 2];
+    if (sp === 'goldenTree' || sp === 'goldenSphinx') return [PALETTES.gold[4]!, 2];
+    if (sp === 'irregularIsland' || sp === 'bigTreeIsland') return [PALETTES.sandB[2]!, sp === 'bigTreeIsland' ? 3 : 2];
+    if (sp === 'pyramid' || sp === 'desertPalace') return [PALETTES.sandB[3]!, 2];
+    if (sp === 'volcanoMount' || sp === 'eruptionPillar' || sp === 'magmaColossus') return [hex('#ff7426'), 2];
+    if (sp === 'iceberg' || sp === 'glacierWall' || sp === 'igloo') return [PALETTES.iceCrys[4]!, 2];
+    if (sp === 'giantSquid' || sp === 'tentacle' || sp === 'tentacleKing') return [hex('#c94d78'), 2];
+    if (sp === 'giantWhale' || sp === 'narwhal') return [hex('#2d5c94'), 2];
+    if (sp === 'giantTurtle') return [hex('#4e9958'), 2];
+    if (sp === 'teahouse' || sp === 'pagoda' || sp === 'lighthouse') return [PALETTES.wallL[2]!, 2];
+    if (sp === 'windmill' || sp === 'sailboat' || sp === 'whiteDeer') return [PALETTES.whiteW[3]!, 1];
+    if (sp === 'obsidian' || sp === 'starCrystal' || sp === 'orrery') return [PALETTES.starLeaf[3]!, 2];
+    return [topB, 1];
+  };
+
+  for (const sl of state.activeSlots) {
+    if (sl.role === 'tuft') continue;
+    const [col, rad] = speciesColor(sl.species);
+    const cx = Math.floor(sl.u * THUMB_SIZE);
+    const cy = Math.floor(sl.v * THUMB_SIZE);
+    const packed = pack(col);
+    for (let dy = -rad; dy <= rad; dy++) {
+      for (let dx = -rad; dx <= rad; dx++) {
+        if (dx * dx + dy * dy > rad * rad + 0.5) continue;
+        const x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < THUMB_SIZE && y >= 0 && y < THUMB_SIZE) {
+          thumb[y * THUMB_SIZE + x] = packed;
+        }
+      }
+    }
+  }
+  return thumb;
+}
+
 /**
  * 产品级 2.5D 深层剖面生态箱渲染器（分层离屏缓存）
  */
@@ -281,15 +357,12 @@ export class DioramaRenderer {
         } else if (medium === 'water' || medium === 'starlight') {
           const caustic = fbm2(u * 6, v * 6, seedNum + 3);
           col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
-          // 沙盒一体感：纯水域岛屿下方透过透明海水隐约可见向下延伸的浅青/金沙水下沙基！
           if (medium === 'water' && this.state) {
             for (const sl of this.state.activeSlots) {
               if (sl.species === 'irregularIsland' || sl.species === 'bigTreeIsland') {
                 const rad = sl.species === 'bigTreeIsland' ? 0.2 : 0.14;
                 const dIsl = Math.hypot(u - sl.u, v - sl.v);
-                if (dIsl < rad) {
-                  col = mix(col, hex('#92c7ba'), (1 - dIsl / rad) * 0.55);
-                }
+                if (dIsl < rad) col = mix(col, hex('#92c7ba'), (1 - dIsl / rad) * 0.55);
               }
             }
           }
@@ -319,7 +392,7 @@ export class DioramaRenderer {
       }
     }
 
-    // 流沙 L5+ 中央绿洲清泉
+    // 流沙 L5+ 中央绿洲清泉（蓝图已预留禁区，绝不与其他物件堆叠）
     if (hasOasis) {
       const oc = projectUV(0.5, 0.5);
       for (let dy = -9; dy <= 9; dy++) {
@@ -348,7 +421,6 @@ export class DioramaRenderer {
           let wave: 0 | 2 | 3 = 0;
 
           if (medium === 'water') {
-            // 透明深海水族箱：随机起伏海床 + 靠近岛屿/礁石下方海床自然向上隆起扎根（水上水下整体化！）
             const uSide = side === 0 ? t : 1;
             const vSide = side === 0 ? 1 : 1 - t;
             let islandLift = 0;
@@ -371,21 +443,25 @@ export class DioramaRenderer {
               if (d <= 2) col = mix(col, [220, 245, 255], 0.38);
             }
           } else if (medium === 'lava') {
-            const chamber = warpedFbm2(t * 3.8 + side * 3, f * 3.2, seedNum + 41);
-            const hotZone = chamber + (f > 0.55 ? (f - 0.55) * 0.65 : 0);
+            // 3D 顶面 ↔ 侧面无缝连通：顶面岩浆河流到边缘处，侧面直接接上向下垂流的发光熔岩裂隙！
+            const uSide = side === 0 ? t : 1;
+            const vSide = side === 0 ? 1 : 1 - t;
+            const topLava = warpedFbm2(uSide * 3.6, vSide * 3.6, seedNum);
+            const dripPath = topLava > 0.53 ? (topLava - 0.53) * 3.2 * (1 - f * 0.45) : 0;
+            const chamber = warpedFbm2(t * 3.4 + side * 3, f * 3.0, seedNum + 41);
+            const hotZone = Math.max(chamber + (f > 0.55 ? (f - 0.55) * 0.65 : 0), dripPath + 0.45);
             if (hotZone > 0.78) { col = hex('#ffe282'); wave = 2; }
             else if (hotZone > 0.68) { col = hex('#f26622'); wave = 2; }
-            else if (hotZone > 0.61) col = hex('#8c2216');
+            else if (hotZone > 0.61) { col = hex('#8c2216'); }
             else col = mix(c0, c1, clamp(f + (n - 0.5) * 0.35, 0, 1));
           } else if (medium === 'sand') {
-            // 沙漠考古地层：砂岩条纹 + 自然弯曲的地下溶洞暗河（绝不是直横杠！）
+            // 沙漠斜剖面：有机蜿蜒的地下溶洞蓄水脉（域扭曲分形河道，彻底告别死板横杠！）
             const band = Math.sin(f * 26 + n * 4) > 0.35 ? 1.07 : 0.94;
-            const riverCenter = 0.72 + Math.sin(t * 7.5 + side * 2.1 + seedNum * 0.1) * 0.08 + (n - 0.5) * 0.06;
-            const riverHalf = 0.05 + R * 0.05 + Math.cos(t * 5 + side) * 0.02;
-            const distRiver = Math.abs(f - riverCenter);
-            if (distRiver < riverHalf && t > 0.08 && t < 0.92) {
-              // 上半为暗色溶洞顶腔，下半为清澈蓝绿地下暗河
-              col = f < riverCenter - riverHalf * 0.2 ? hex('#4a3723') : mix(hex('#338ca8'), hex('#66c4db'), n);
+            const wFlow = warpedFbm2(t * 2.6 + side * 2.1, f * 2.2, seedNum + 53);
+            const inCaveBand = f > 0.36 && f < 0.88 && t > 0.08 && t < 0.92;
+            const riverMask = inCaveBand && wFlow > 0.64 - R * 0.06;
+            if (riverMask) {
+              col = wFlow < 0.66 - R * 0.05 ? hex('#4a3723') : mix(hex('#2d8ca8'), hex('#63c4db'), n);
             } else {
               const base = mix(c0, c1, clamp(f * 0.95, 0, 1));
               col = [base[0] * band, base[1] * band, base[2] * band];
@@ -481,7 +557,8 @@ export class DioramaRenderer {
         }
       }
     } else if (medium === 'sand') {
-      const p0 = sideToXY(1, 0.36, 0.42);
+      // 沙漠浅层砂岩里埋藏的远古巨兽肋骨化石骨架（已删除地下河里离谱的金字塔！）
+      const p0 = sideToXY(1, 0.32, 0.28);
       const bone = hex('#efe6d5');
       const boneD = hex('#cbbba0');
       for (let i = 0; i < 18; i++) {
@@ -489,10 +566,6 @@ export class DioramaRenderer {
         if (i % 3 === 1 && i < 15) {
           for (let r = 1; r <= 5; r++) stamp(p0.x + i, p0.y - Math.round(i * 0.48) + r, r > 3 ? boneD : bone);
         }
-      }
-      if (R >= 0.4) {
-        const pr = sideToXY(0, 0.32, 0.56);
-        for (let h = 0; h < 8; h++) for (let dx = -h; dx <= h; dx++) stamp(pr.x + dx, pr.y + h, dx > 0 ? PALETTES.sandB[3]! : PALETTES.sandB[1]!);
       }
     } else if (medium === 'water') {
       for (let k = 0; k < 6 + Math.round(R * 6); k++) {
@@ -553,11 +626,11 @@ export class DioramaRenderer {
     }
 
     const dir = mx < best.bx + best.cx ? 1 : -1;
-    best.shakeVel += dir * 2.6;
     const sp = best.species;
 
     // 1. 树木：弹性摇树 + 落叶（1.5~2.7秒自动复原）
     if (best.sheddable) {
+      best.shakeVel += dir * 2.4;
       best.shakes += 1;
       const thr = Math.max(0, 1 - best.shakes * 0.14);
       for (let i = 0; i < best.n; i++) {
@@ -570,16 +643,15 @@ export class DioramaRenderer {
       return true;
     }
 
-    // 2. 火山 / 熔岩喷泉 / 岩浆池 / 熔岩巨像：喷发一簇冲天火球！
-    if (['volcanoMount', 'eruptionPillar', 'lavaGeyser', 'magmaPool', 'magmaColossus', 'sulfurVent'].includes(sp)) {
-      best.jumpVel = -1.2;
-      for (let i = 0; i < 16; i++) {
+    // 2. 火山 / 熔岩喷泉 / 岩浆池 / 硫磺喷口：稳如泰山绝不跳起！只从喷口喷出一簇火星！
+    if (['volcanoMount', 'eruptionPillar', 'lavaGeyser', 'magmaPool', 'sulfurVent'].includes(sp)) {
+      for (let i = 0; i < 14; i++) {
         this.fxParticles.push({
-          x: best.bx + (Math.random() - 0.5) * 6,
-          y: best.by - best.height * 0.85,
-          vx: (Math.random() - 0.5) * 1.4,
-          vy: -(0.9 + Math.random() * 1.2),
-          life: 0, maxLife: 0.9 + Math.random() * 0.5,
+          x: best.bx + (Math.random() - 0.5) * 5,
+          y: best.by - best.height * 0.88,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: -(0.8 + Math.random() * 1.1),
+          life: 0, maxLife: 0.8 + Math.random() * 0.4,
           c: pack(i % 2 === 0 ? [255, 232, 110] : [250, 98, 35]),
           gravity: 0.04,
         });
@@ -587,16 +659,16 @@ export class DioramaRenderer {
       return true;
     }
 
-    // 3. 毒沼触手 / 毒洼 / 炼金大锅：冒出一连串上升荧光绿毒泡！
+    // 3. 毒沼触手 / 毒洼 / 炼金大锅：绝不跳起！触手受惊扭动 + 冒出上升荧光绿毒泡
     if (['tentacle', 'tentacleKing', 'toxicPool', 'alchemyCauldron', 'giantShroom'].includes(sp)) {
-      best.jumpVel = -1.4;
-      for (let i = 0; i < 12; i++) {
+      if (sp === 'tentacle' || sp === 'tentacleKing') best.shakeVel += dir * 2.8;
+      for (let i = 0; i < 10; i++) {
         this.fxParticles.push({
-          x: best.bx + (Math.random() - 0.5) * 10,
+          x: best.bx + (Math.random() - 0.5) * 8,
           y: best.by - best.height * 0.5,
-          vx: (Math.random() - 0.5) * 0.4,
-          vy: -(0.35 + Math.random() * 0.5),
-          life: 0, maxLife: 1.1 + Math.random() * 0.5,
+          vx: (Math.random() - 0.5) * 0.35,
+          vy: -(0.3 + Math.random() * 0.45),
+          life: 0, maxLife: 1.0 + Math.random() * 0.4,
           c: pack(i % 2 === 0 ? [175, 255, 110] : [205, 145, 255]),
           gravity: -0.004,
         });
@@ -604,36 +676,51 @@ export class DioramaRenderer {
       return true;
     }
 
-    // 4. 生物（蓝鲸/乌贼/海龟/白鹿/企鹅/北极熊/独角鲸/骆驼）：弹跳 + 冒粉色像素爱心 + 水花！
+    // 4. 活体动物（鲸鱼/乌贼/海龟/白鹿/企鹅/北极熊/独角鲸/骆驼/星海巨水母）：轻跳 + 爱心/水花
     if (['giantWhale', 'giantSquid', 'giantTurtle', 'whiteDeer', 'penguins', 'polarBear', 'narwhal', 'camelCaravan', 'astralJelly'].includes(sp)) {
-      best.jumpVel = -2.0;
+      best.jumpVel = -1.7;
       this.fxParticles.push({
-        x: best.bx, y: best.by - best.height - 3, vx: 0, vy: -0.35,
-        life: 0, maxLife: 1.3, c: pack([255, 110, 150]), gravity: 0, shape: 'heart',
+        x: best.bx, y: best.by - best.height - 3, vx: 0, vy: -0.32,
+        life: 0, maxLife: 1.2, c: pack([255, 110, 150]), gravity: 0, shape: 'heart',
       });
-      for (let i = 0; i < 10; i++) {
+      if (['giantWhale', 'giantSquid', 'giantTurtle', 'narwhal'].includes(sp)) {
+        for (let i = 0; i < 8; i++) {
+          this.fxParticles.push({
+            x: best.bx + (Math.random() - 0.5) * 10, y: best.by - 1,
+            vx: (Math.random() - 0.5) * 1.0, vy: -(0.45 + Math.random() * 0.65),
+            life: 0, maxLife: 0.65, c: pack([225, 248, 255]), gravity: 0.04,
+          });
+        }
+      }
+      return true;
+    }
+
+    // 5. 帆船 / 浮标：绝不跳起！仅轻轻左右摇晃 + 激起几颗白浪水花
+    if (sp === 'sailboat' || sp === 'buoy') {
+      best.shakeVel += dir * 1.8;
+      for (let i = 0; i < 7; i++) {
         this.fxParticles.push({
-          x: best.bx + (Math.random() - 0.5) * 10, y: best.by - 2,
-          vx: (Math.random() - 0.5) * 1.1, vy: -(0.5 + Math.random() * 0.8),
-          life: 0, maxLife: 0.7, c: pack([225, 248, 255]), gravity: 0.04,
+          x: best.bx + (Math.random() - 0.5) * 8, y: best.by,
+          vx: (Math.random() - 0.5) * 0.8, vy: -(0.35 + Math.random() * 0.45),
+          life: 0, maxLife: 0.6, c: pack([225, 248, 255]), gravity: 0.035,
         });
       }
       return true;
     }
 
-    // 5. 建筑/灯塔/石灯笼/浑天仪/帆船：开关暖灯 + 星光闪烁或帆船溅水！
-    best.jumpVel = -1.1;
-    if (best.glows.length > 0) best.lightOn = !best.lightOn;
-    const isBoat = sp === 'sailboat' || sp === 'frozenShip';
-    for (let i = 0; i < 10; i++) {
+    // 6. 带灯建筑（灯塔/茶楼/楼阁/风车/海滨木屋/高脚棚/冰屋/石灯笼/浑天仪）：绝不跳起、绝不撒金光！只开关暖灯/灯塔光束
+    if (best.glows.length > 0 && ['lighthouse', 'teahouse', 'pagoda', 'windmill', 'beachHut', 'stiltHouse', 'igloo', 'stoneLantern', 'orrery'].includes(sp)) {
+      best.lightOn = !best.lightOn;
+      return true;
+    }
+
+    // 7. 岛屿/礁石/拱门/山脉/金字塔/宫殿/冰山/岩石：稳如泰山，绝不跳起、绝不乱撒金光！只掉 3 颗极微小的石屑/沙粒/雪末
+    const dustCol = this.state?.medium === 'ice' ? [235, 250, 255] : this.state?.medium === 'sand' ? [235, 205, 145] : [165, 165, 175];
+    for (let i = 0; i < 3; i++) {
       this.fxParticles.push({
-        x: best.bx + (Math.random() - 0.5) * 10,
-        y: best.by - (isBoat ? 1 : best.height * 0.7),
-        vx: (Math.random() - 0.5) * 1.0,
-        vy: -(0.4 + Math.random() * 0.7),
-        life: 0, maxLife: 0.8,
-        c: pack(isBoat ? [220, 248, 255] : [255, 236, 145]),
-        gravity: isBoat ? 0.035 : -0.005,
+        x: mx + (Math.random() - 0.5) * 4, y: my,
+        vx: (Math.random() - 0.5) * 0.45, vy: -(0.2 + Math.random() * 0.3),
+        life: 0, maxLife: 0.45, c: pack(dustCol as RGB), gravity: 0.04,
       });
     }
     return true;

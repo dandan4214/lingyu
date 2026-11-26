@@ -151,8 +151,14 @@ test('各介质严格隔离违和元素，且稀有彩蛋绝不与原生池重�
   }
 });
 
-test('流沙绿洲与岩浆域扭曲噪声输出合法', () => {
+test('流沙绿洲禁区避让与岩浆域扭曲噪声输出合法', () => {
   const sandBp = buildTileBlueprint('SAND-01', 'sand');
+  // 所有非点缀物件必须避开中央 (0.5, 0.5) 绿洲水域
+  for (const sl of sandBp.slots) {
+    if (sl.role !== 'tuft') {
+      assert.ok(Math.hypot(sl.u - 0.5, sl.v - 0.5) >= 0.21, `sand slot ${sl.species} overlaps oasis`);
+    }
+  }
   const sLow = resolveTileState(sandBp, 30_000, 3, 'noon');
   const sHigh = resolveTileState(sandBp, 3_000_000, 22, 'noon');
   assert.equal(sLow.hasOasis, false);

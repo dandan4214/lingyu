@@ -13,7 +13,7 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 
 function fmtTokens(v: number): string {
@@ -79,7 +79,7 @@ export default function LingyuStudio() {
     });
   }, [planet, tileRecords, litCount]);
 
-  // 提供给星球总览的运行时数组：heroSpecies 直接来自真实地皮状态！
+  // 提供给星球总览的运行时数组：每块地皮实时生成 24×24 表面微缩贴图，直接映射到球面 Voronoi 区块！
   const runtimeTiles: PlanetTileRuntime[] = useMemo(
     () =>
       resolvedAll.map(({ meta, st, lit }) => ({
@@ -88,6 +88,7 @@ export default function LingyuStudio() {
         tokens: st.tokens,
         heroSpecies: st.heroSpecies,
         phase: (hashString(meta.seed) % 628) / 100,
+        thumb: renderTileSurfaceThumbnail(st),
       })),
     [resolvedAll],
   );

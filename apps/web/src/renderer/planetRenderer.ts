@@ -1,13 +1,14 @@
 import {
   clamp,
   computeRichness,
+  fbm3,
   findNearestTile,
   valueNoise2,
-  valueNoise3,
   warpedFbm2,
   type PlanetConfig,
 } from '@lingyu/engine';
-import { blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
+import { blendPixel, hex, mix, pack, PALETTES, type RGB } from './palettes';
+import { THUMB_SIZE } from './dioramaRenderer';
 
 export const PLANET_W = 230;
 export const PLANET_H = 230;
@@ -18,7 +19,15 @@ export interface PlanetTileRuntime {
   tokens: number;
   heroSpecies: string;
   phase: number;
+  /** 24×24 实时地皮表面微缩贴图，直接映射到球面 Voronoi 区块上！ */
+  thumb: Uint32Array;
 }
+
+// Helianthus 风格 2×2 棋盘格有序抖动矩阵（Bayer 2x2）
+const BAYER2 = [
+  [0.125, 0.625],
+  [0.875, 0.375],
+] as const;
 
 export class PlanetRenderer {
   private buf = new Uint32Array(PLANET_W * PLANET_H);
@@ -130,12 +139,18 @@ export class PlanetRenderer {
     drawMoons(false);
     drawRing(false);
 
-    const atmoCol = hex(planet.theme === 'volcanic' ? '#f08a5d' : planet.theme === 'astral_sea' ? '#7c8fe8' : '#9ccbe0');
+    const atmoCol = hex(planet.theme === 'volcanic' ? '#f08a5d' : planet.theme === 'astral_sea' ? '#7c8fe8' : '#7ec8e8');
+    // Helianthus 风格冷色阴影偏色（暗面偏深靛蓝/紫褐，不发脏灰）
+    const shadowTint = hex(
+      planet.theme === 'volcanic' ? '#2c1218' : planet.theme === 'desert_oasis' ? '#4a282b' : '#1b2247',
+    );
     const R2 = R * R;
     const haloR2 = (R + 7) * (R + 7);
-    const lx = 0.56;
-    const ly = -0.58;
+    // Helianthus 经典 10-11 点钟左上主光源
+    const lx = -0.58;
+    const ly = -0.56;
     const lz = 0.59;
+    const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
     for (let py = cy - R - 8; py <= cy + R + 8; py++) {
       if (py < 0 || py >= PLANET_H) continue;
@@ -147,8 +162,9 @@ export class PlanetRenderer {
         const d2 = dx * dx + dy * dy;
         if (d2 > haloR2) continue;
         if (d2 > R2) {
-          const a = clamp(1 - (Math.sqrt(d2) - R) / 7, 0, 1);
-          if (a > 0.12) this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, a * (darkBg ? 0.38 : 0.25)));
+          const distOut = Math.sqrt(d2) - R;
+          const stepA = distOut < 2.2 ? 0.36 : distOut < 4.5 ? 0.2 : 0.1;
+          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
           continue;
         }
         const nx = dx / R;
@@ -164,49 +180,68 @@ export class PlanetRenderer {
         this.hitMap[py * PLANET_W + px] = bestI;
         const meta = planet.tiles[bestI]!;
         const rt = runtimeTiles[bestI]!;
-        const m = MEDIUM_REGISTRY[meta.medium];
-        const texN = valueNoise3(Math.floor(sx * 14), Math.floor(sy * 14), Math.floor(sz * 14), planet.noiseSeed);
-        let baseCol: RGB;
+
+        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 24×24 地皮表面贴图！
+        const c = meta.center;
+        const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
+        const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
+        let t1x = upY * c.z;
+        let t1y = -upX * c.z;
+        let t1z = upX * c.y - upY * c.x;
+        const t1Len = Math.hypot(t1x, t1y, t1z) || 1;
+        t1x /= t1Len; t1y /= t1Len; t1z /= t1Len;
+        const t2x = c.y * t1z - c.z * t1y;
+        const t2y = c.z * t1x - c.x * t1z;
+        const t2z = c.x * t1y - c.y * t1x;
+        const rx = sx - c.x, ry = sy - c.y, rz = sz - c.z;
+        const lu = clamp(0.5 + (rx * t1x + ry * t1y + rz * t1z) * 1.45, 0, 0.999);
+        const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
+        const tx = Math.floor(lu * THUMB_SIZE);
+        const ty = Math.floor(lv * THUMB_SIZE);
+        const packedThumb = rt.thumb[ty * THUMB_SIZE + tx] ?? 0;
+        let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
         let selfLit = false;
 
-        if (!rt.lit) {
-          baseCol = mix(hex(m.sleep), hex(m.top[0]), 0.16 + texN * 0.08);
-        } else if (meta.medium === 'lava') {
-          const lv = warpedFbm2(sx * 3.8 + time * 0.06, sy * 3.8 + sz * 2.1, planet.noiseSeed);
-          if (lv > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
-          else if (lv > 0.54) { baseCol = hex('#f06224'); selfLit = true; }
-          else if (lv > 0.48) baseCol = hex('#8f2418');
-          else baseCol = texN > 0.55 ? hex('#3b323a') : hex('#272026');
-        } else {
-          const raw = hex(texN > 0.65 ? m.top[1] : texN < 0.25 ? m.top[2] : m.top[0]);
-          const f = 1 + meta.shadeShift;
-          baseCol = [raw[0] * f, raw[1] * f, raw[2] * f];
-          if ((meta.medium === 'water' || meta.medium === 'starlight') && valueNoise2(px, py, Math.floor(time * 3)) > 0.96) {
-            baseCol = mix(baseCol, [235, 248, 255], 0.7);
+        if (rt.lit && meta.medium === 'lava') {
+          const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
+          if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
+          else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
+        }
+
+        if (hasClouds && rt.lit) {
+          const cl = fbm3(sx * 2.2 + time * 0.04, sy * 2.8, sz * 2.2, planet.noiseSeed + 99);
+          if (cl > 0.64) {
+            baseCol = cl > 0.69 ? hex('#f5f9ff') : hex('#c8d8ed');
           }
         }
 
+        // Helianthus 2×2 棋盘格抖动弯月阴影 + 冷色暗面偏移 + 1px 亮面高光
         let col: RGB;
         if (selfLit) {
           col = baseCol;
         } else {
           const ndotl = nx * lx + ny * ly + nz * lz;
-          const quant = Math.floor(clamp((ndotl + 0.55) / 1.55, 0, 0.999) * 5) / 4;
-          const lf = 0.56 + quant * 0.56;
-          col = [baseCol[0] * lf, baseCol[1] * lf, baseCol[2] * lf];
-        }
-        col = mix(col, atmoCol, Math.pow(1 - nz, 2.6) * 0.28);
+          const bayer = BAYER2[py & 1]![px & 1]!;
+          const litLevel = clamp((ndotl + 0.42) / 1.42, 0, 0.999) * 3.6 + (bayer - 0.5) * 0.65;
+          const band = clamp(Math.floor(litLevel), 0, 3);
+          if (band === 3) col = [baseCol[0] * 1.12, baseCol[1] * 1.12, baseCol[2] * 1.12];
+          else if (band === 2) col = baseCol;
+          else if (band === 1) col = mix(baseCol, shadowTint, 0.36);
+          else col = mix(baseCol, shadowTint, 0.68);
 
-        // 轻微区块线
+          if (nz < 0.34 && ndotl > 0.25) {
+            col = mix(col, [245, 252, 255], 0.45);
+          }
+        }
+
         if (bestI === hoverTile && edgeGap < 0.055) col = mix(col, [255, 255, 255], 0.88);
         else if (bestI === selectedTile && edgeGap < 0.045) col = mix(col, [255, 232, 130], 0.8);
-        else if (edgeGap < 0.022) col = mix(col, rt.lit ? [255, 255, 255] : [30, 35, 45], rt.lit ? 0.11 : 0.16);
+        else if (edgeGap < 0.02) col = mix(col, rt.lit ? [255, 255, 255] : [30, 35, 45], rt.lit ? 0.1 : 0.15);
 
         this.buf[py * PLANET_W + px] = pack(col);
       }
     }
 
-    // 球面微型代表物 + 明显特效层（呼吸光晕 + 脉冲环 + 飘散微粒）
     const scaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
     const visible = planet.tiles
       .map((meta, idx) => ({ meta, rt: runtimeTiles[idx]!, rp: rotPts[idx]! }))
