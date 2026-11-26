@@ -149,8 +149,9 @@ export function buildTileBlueprint(tileSeed: string, medium: MediumType): TileBl
     for (let k = 0; k < 80; k++) {
       const u = 0.14 + rng() * 0.72;
       const v = 0.14 + rng() * 0.72;
-      // 流沙介质强制预留中央 (0.5, 0.5) 绿洲禁区，绝不让仙人掌/金字塔/沙丘压在绿洲水上！
-      if (medium === 'sand' && Math.hypot(u - 0.5, v - 0.5) < 0.22) continue;
+      // 流沙介质强制预留中央 (0.5, 0.5) 绿洲禁区（大建筑如金字塔/宫殿预留更大安全距 0.30），绝不压在绿洲水上！
+      const oasisClear = Math.max(0.24, myR + 0.14);
+      if (medium === 'sand' && Math.hypot(u - 0.5, v - 0.5) < oasisClear) continue;
       if (filterFn && !filterFn(u, v)) continue;
       let minClear = 999;
       for (const f of footprints) {

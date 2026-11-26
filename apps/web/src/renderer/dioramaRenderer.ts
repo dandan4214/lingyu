@@ -88,6 +88,80 @@ function coastShoreV(u: number, seedNum: number): number {
   return 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
 }
 
+/**
+ * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..12]
+ * 彻底告别平板贴纸感，让陆地山丘、纯水域立体海岛、火山高地、流沙沙丘、冰海冰丘拥有真实立体高差！
+ */
+function surfaceHeight(
+  medium: MediumType,
+  u: number,
+  v: number,
+  seedNum: number,
+  slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
+): number {
+  const n = fbm2(u * 3.1, v * 3.1, seedNum + 13);
+  if (medium === 'land') {
+    // 连绵起伏的小山丘与山谷（0 ~ 10px）
+    return clamp((n - 0.28) * 16, 0, 10);
+  }
+  if (medium === 'coast') {
+    const shore = coastShoreV(u, seedNum);
+    if (v >= shore) return 0; // 海面平齐
+    const inland = shore - v;
+    if (inland < 0.09) return clamp((inland / 0.09) * 2.2, 0, 2.2); // 缓坡沙滩
+    return clamp(2.2 + (inland - 0.09) * 14 + (n - 0.4) * 5, 2, 9); // 抬升的海岸陆地
+  }
+  if (medium === 'water') {
+    // 海平面为 0，但在岛屿/礁石位置直接从海面立体隆起真实高度！
+    let lift = 0;
+    for (const sl of slots) {
+      if (sl.species === 'bigTreeIsland' || sl.species === 'irregularIsland' || sl.species === 'reefRock') {
+        const rad = sl.species === 'bigTreeIsland' ? 0.17 : sl.species === 'irregularIsland' ? 0.12 : 0.07;
+        const maxH = sl.species === 'bigTreeIsland' ? 7 : sl.species === 'irregularIsland' ? 5 : 3;
+        const dist = Math.hypot(u - sl.u, v - sl.v);
+        if (dist < rad) {
+          const ang = Math.atan2(v - sl.v, u - sl.u);
+          const warp = 1 + Math.sin(ang * 3 + sl.u * 20) * 0.18;
+          const k = clamp(1 - dist / (rad * warp), 0, 1);
+          lift = Math.max(lift, Math.pow(k, 0.75) * maxH);
+        }
+      }
+    }
+    return lift;
+  }
+  if (medium === 'lava') {
+    const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
+    if (lv > 0.54) return 0; // 岩浆河谷处于低洼处
+    let h = clamp((0.54 - lv) * 22 + n * 4, 1, 9);
+    for (const sl of slots) {
+      if (sl.species === 'volcanoMount' || sl.species === 'eruptionPillar') {
+        const d = Math.hypot(u - sl.u, v - sl.v);
+        if (d < 0.16) h = Math.max(h, (1 - d / 0.16) * 10);
+      }
+    }
+    return h;
+  }
+  if (medium === 'sand') {
+    const dOasis = Math.hypot(u - 0.5, v - 0.5);
+    if (dOasis < 0.17) return 0; // 中央绿洲凹地
+    const rim = clamp((dOasis - 0.17) / 0.14, 0, 1);
+    const dune = (Math.sin(u * 14 + v * 5 + n * 3) * 0.5 + 0.5) * 4.5 + n * 4;
+    return clamp(dune * rim, 0, 8);
+  }
+  if (medium === 'ice') {
+    let h = clamp((n - 0.48) * 10, 0, 5);
+    for (const sl of slots) {
+      if (sl.species === 'iceberg' || sl.species === 'glacierWall') {
+        const d = Math.hypot(u - sl.u, v - sl.v);
+        if (d < 0.15) h = Math.max(h, (1 - d / 0.15) * 9);
+      }
+    }
+    return h;
+  }
+  if (medium === 'swamp') return clamp((n - 0.42) * 8, 0, 4);
+  return clamp((n - 0.45) * 7, 0, 4);
+}
+
 export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
   const du = u - 0.5;
   const dv = v - 0.5;
@@ -217,10 +291,11 @@ export class DioramaRenderer {
     this.animCells = [];
     this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, state.hasOasis);
 
-    // 2. 构建按等距深度排序的精灵对象
+    // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位！）
     this.sprites = state.activeSlots.map((slot) => {
       const pos = projectUV(slot.u, slot.v);
-      return buildSpriteFromSlot(slot, Math.round(pos.x), Math.round(pos.y), pos.depth, ambTone);
+      const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots));
+      return buildSpriteFromSlot(slot, Math.round(pos.x), Math.round(pos.y - elev), pos.depth, ambTone);
     });
     this.sprites.sort((a, b) => a.depth - b.depth);
 
@@ -325,7 +400,8 @@ export class DioramaRenderer {
     const sR0 = hex(m.sideR[0]);
     const sR1 = hex(m.sideR[1]);
 
-    // 1. 顶面菱形
+    // 1. 顶面等距体素高度场（从后往前按 py 扫描，画出真实立体起伏的小山丘、海岛、火山高地与沙丘！）
+    const activeSlots = this.state?.activeSlots ?? [];
     for (let py = ISO_CY - ISO_RY; py <= ISO_CY + ISO_RY; py++) {
       for (let px = ISO_CX - ISO_RX; px <= ISO_CX + ISO_RX; px++) {
         const dx = (px - ISO_CX) / ISO_RX;
@@ -334,6 +410,13 @@ export class DioramaRenderer {
         const u = (dx + dy) * 0.5 + 0.5;
         const v = (dy - dx) * 0.5 + 0.5;
         const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
+        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots);
+        const h = Math.round(hFloat);
+        // 计算坡面斜率光照（左上受光、右下背阴，立体起伏感立刻凸显！）
+        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots);
+        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots);
+        const slopeLight = clamp((hFloat - hu) * 0.06 + (hFloat - hv) * 0.06, -0.18, 0.22);
+
         let col: RGB;
         let wave: 0 | 1 | 2 | 3 | 4 = 0;
 
@@ -355,39 +438,57 @@ export class DioramaRenderer {
             col = rockN > 0.58 ? hex('#3c333b') : rockN < 0.35 ? hex('#211b21') : hex('#2e272e');
           }
         } else if (medium === 'water' || medium === 'starlight') {
-          const caustic = fbm2(u * 6, v * 6, seedNum + 3);
-          col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
-          if (medium === 'water' && this.state) {
-            for (const sl of this.state.activeSlots) {
-              if (sl.species === 'irregularIsland' || sl.species === 'bigTreeIsland') {
-                const rad = sl.species === 'bigTreeIsland' ? 0.2 : 0.14;
-                const dIsl = Math.hypot(u - sl.u, v - sl.v);
-                if (dIsl < rad) col = mix(col, hex('#92c7ba'), (1 - dIsl / rad) * 0.55);
+          if (medium === 'water' && h > 0) {
+            // 立体隆起的海岛：低处白浪金沙，高处礁石绿苔！
+            col = h <= 1 ? hex('#d8f4ff') : h <= 3 ? PALETTES.sandB[2]! : h <= 5 ? hex('#6c9e52') : PALETTES.stone[2]!;
+          } else {
+            const caustic = fbm2(u * 6, v * 6, seedNum + 3);
+            col = caustic > 0.62 ? topB : caustic < 0.36 ? topC : topA;
+            if (medium === 'water' && this.state) {
+              for (const sl of activeSlots) {
+                if (sl.species === 'irregularIsland' || sl.species === 'bigTreeIsland') {
+                  const rad = sl.species === 'bigTreeIsland' ? 0.22 : 0.15;
+                  const dIsl = Math.hypot(u - sl.u, v - sl.v);
+                  if (dIsl < rad) col = mix(col, hex('#92c7ba'), (1 - dIsl / rad) * 0.5);
+                }
               }
             }
+            wave = medium === 'starlight' ? 3 : 1;
           }
-          wave = medium === 'starlight' ? 3 : 1;
         } else if (medium === 'sand') {
           const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
           col = ripple ? topB : n < 0.3 ? topC : topA;
         } else if (medium === 'ice') {
           const crack = Math.abs(fbm2(u * 7, v * 7, seedNum) - 0.5) < 0.03;
-          col = crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
+          col = h >= 4 ? hex('#e8f8ff') : crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
         } else {
           col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
         }
 
         if (wave !== 2 && wave !== 4) {
-          const gl = clamp((dx - dy) * 0.12, -0.1, 0.1);
+          const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.22, 0.24);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
         if (Math.abs(dx) + Math.abs(dy) > 0.96) {
           col = mix(col, [255, 255, 255], medium === 'water' || medium === 'ice' ? 0.32 : 0.14);
         }
-        const idx = py * DIORAMA_W + px;
-        this.bakedBase[idx] = pack(wave === 2 ? col : ambTone(col));
-        if (wave === 1 || wave === 2 || wave === 3) {
-          this.animCells.push({ idx, x: px, y: py, wave });
+
+        // 画出从 py 到 py - h 的体素柱（立体山坡侧面 + 顶面）
+        const topPacked = pack(wave === 2 ? col : ambTone(col));
+        if (h > 0) {
+          const cliffBase = medium === 'water' ? hex('#b89a67') : medium === 'ice' ? hex('#79b0c7') : medium === 'lava' ? hex('#262028') : sL0;
+          const cliffPacked = pack(ambTone(mix(cliffBase, col, 0.25)));
+          for (let yy = py; yy > py - h; yy--) {
+            if (yy >= 0 && yy < DIORAMA_H) this.bakedBase[yy * DIORAMA_W + px] = cliffPacked;
+          }
+        }
+        const topY = py - h;
+        if (topY >= 0 && topY < DIORAMA_H) {
+          const idx = topY * DIORAMA_W + px;
+          this.bakedBase[idx] = topPacked;
+          if (wave === 1 || wave === 2 || wave === 3) {
+            this.animCells.push({ idx, x: px, y: topY, wave });
+          }
         }
       }
     }
@@ -404,16 +505,22 @@ export class DioramaRenderer {
       }
     }
 
-    // 2. 双侧 46px 深层剖面
+    // 2. 双侧 46px 深层剖面（顶边跟随体素高度场高低起伏，无缝衔接山丘与海岸高差！）
     for (let side = 0; side < 2; side++) {
       const xStart = side === 0 ? ISO_CX - ISO_RX : ISO_CX;
       const xEnd = side === 0 ? ISO_CX : ISO_CX + ISO_RX;
       for (let px = xStart; px <= xEnd; px++) {
         const t = side === 0 ? (px - (ISO_CX - ISO_RX)) / ISO_RX : (px - ISO_CX) / ISO_RX;
-        const yTop = Math.round(side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY);
-        for (let d = 1; d <= BLOCK_THICK; d++) {
+        const uEdge = side === 0 ? t : 1;
+        const vEdge = side === 0 ? 1 : 1 - t;
+        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots));
+        const yBaseTop = Math.round(side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY);
+        const yTop = yBaseTop - hEdge;
+        const totalDepth = BLOCK_THICK + hEdge;
+        for (let d = 1; d <= totalDepth; d++) {
           const py = yTop + d;
-          const f = d / BLOCK_THICK;
+          if (py < 0 || py >= DIORAMA_H) continue;
+          const f = d / totalDepth;
           const n = fbm2(t * 7 + side * 4, f * 5, seedNum + 9);
           const c0 = side === 0 ? sL0 : sR0;
           const c1 = side === 0 ? sL1 : sR1;
@@ -455,13 +562,17 @@ export class DioramaRenderer {
             else if (hotZone > 0.61) { col = hex('#8c2216'); }
             else col = mix(c0, c1, clamp(f + (n - 0.5) * 0.35, 0, 1));
           } else if (medium === 'sand') {
-            // 沙漠斜剖面：有机蜿蜒的地下溶洞蓄水脉（域扭曲分形河道，彻底告别死板横杠！）
+            // 沙漠斜剖面：高曲率 S 形蜿蜒地下溶洞暗河（随种子自由弯曲起伏，绝不死板！）
             const band = Math.sin(f * 26 + n * 4) > 0.35 ? 1.07 : 0.94;
-            const wFlow = warpedFbm2(t * 2.6 + side * 2.1, f * 2.2, seedNum + 53);
-            const inCaveBand = f > 0.36 && f < 0.88 && t > 0.08 && t < 0.92;
-            const riverMask = inCaveBand && wFlow > 0.64 - R * 0.06;
-            if (riverMask) {
-              col = wFlow < 0.66 - R * 0.05 ? hex('#4a3723') : mix(hex('#2d8ca8'), hex('#63c4db'), n);
+            const riverY =
+              0.62 +
+              Math.sin(t * 9.5 + side * 2.4 + seedNum * 0.3) * 0.14 +
+              Math.cos(t * 17 + seedNum * 0.7) * 0.05 +
+              (warpedFbm2(t * 2.5, f * 2.5, seedNum + 53) - 0.5) * 0.14;
+            const halfW = 0.045 + R * 0.045 + Math.sin(t * 13 + side) * 0.015;
+            const dist = Math.abs(f - riverY);
+            if (dist < halfW && t > 0.06 && t < 0.94 && f > 0.25 && f < 0.92) {
+              col = f < riverY - halfW * 0.25 ? hex('#4a3723') : mix(hex('#2d8ca8'), hex('#63c4db'), n);
             } else {
               const base = mix(c0, c1, clamp(f * 0.95, 0, 1));
               col = [base[0] * band, base[1] * band, base[2] * band];

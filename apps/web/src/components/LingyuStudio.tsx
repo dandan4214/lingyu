@@ -43,6 +43,10 @@ export default function LingyuStudio() {
   const [regrowKey, setRegrowKey] = useState(0);
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(1);
+  // 谷歌地图式降落过渡状态：idle | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
+  const [phase, setPhase] = useState<'idle' | 'diving' | 'landing' | 'ascending'>('idle');
+  const planetStageRef = useRef<HTMLDivElement | null>(null);
+  const tileStageRef = useRef<HTMLDivElement | null>(null);
 
   // 1. 生成确定性星球配置
   const planet = useMemo(
@@ -169,13 +173,57 @@ export default function LingyuStudio() {
     return () => cancelAnimationFrame(raf);
   }, [view, wind, windDir, curState]);
 
+  // 原生非被动 wheel / gesture 监听：100% 锁死只在画布区域内缩放，绝不触发整个 Web 页面缩放！
+  useEffect(() => {
+    const el = view === 'planet' ? planetStageRef.current : tileStageRef.current;
+    if (!el) return;
+    const setter = view === 'planet' ? setPlanetZoom : setTileZoom;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0018;
+      setter((z) => Math.max(0.6, Math.min(2.2, Number((z + step).toFixed(2)))));
+    };
+    const preventGesture = (e: Event) => e.preventDefault();
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', preventGesture, { passive: false } as AddEventListenerOptions);
+    el.addEventListener('gesturechange', preventGesture, { passive: false } as AddEventListenerOptions);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', preventGesture);
+      el.removeEventListener('gesturechange', preventGesture);
+    };
+  }, [view]);
+
   const openTile = (idx: number) => {
+    if (phase !== 'idle') return;
     setSelectedIdx(idx);
     if (!resolvedAll[idx]?.lit) {
-      // 点击未点亮地皮预览时，自动保证至少点亮查看
       setLitCount((c) => Math.max(c, (planet.tiles[idx]?.revealOrder ?? 0) + 1));
     }
-    setView('tile');
+    if (view === 'planet') {
+      // 阶段 1：太空急速拉近
+      setPhase('diving');
+      window.setTimeout(() => {
+        setView('tile');
+        // 阶段 2：从俯视平面平滑倾斜展开为 45° 立体生态箱
+        setPhase('landing');
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => setPhase('idle'));
+        });
+      }, 320);
+    } else {
+      setView('tile');
+    }
+  };
+
+  const backToPlanet = () => {
+    if (phase !== 'idle') return;
+    setPhase('ascending');
+    window.setTimeout(() => {
+      setView('planet');
+      setPhase('idle');
+    }, 240);
   };
 
   const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -214,13 +262,6 @@ export default function LingyuStudio() {
     dioramaRendererRef.current?.interactAt(mx, my);
   };
 
-  // 支持 Mac 触控板双指捏合（ctrlKey + wheel）与鼠标滚轮缩放
-  const makeWheelZoom = (setter: React.Dispatch<React.SetStateAction<number>>) => (e: React.WheelEvent) => {
-    e.preventDefault();
-    const step = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0015;
-    setter((z) => Math.max(0.6, Math.min(2.2, Number((z + step).toFixed(2)))));
-  };
-
   const medCfg = MEDIUM_REGISTRY[curState.medium];
 
   return (
@@ -248,22 +289,25 @@ export default function LingyuStudio() {
         </div>
       </header>
 
-      {/* 视图 1：星球总览 */}
+      {/* 视图 1：星球总览（固定 440px 视口框，内部 transform 缩放绝不挤压下方控制框） */}
       {view === 'planet' && (
         <section className="flex w-full flex-col items-center">
           <div
-            onWheel={makeWheelZoom(setPlanetZoom)}
-            className="relative flex min-h-[420px] w-full items-center justify-center overflow-hidden rounded-2xl"
+            ref={planetStageRef}
+            className="relative flex h-[440px] w-full touch-none items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)]/50"
           >
             <canvas
               ref={planetCanvasRef}
               width={PLANET_W}
               height={PLANET_H}
               style={{
-                width: Math.round(PLANET_W * 2.15 * planetZoom),
-                height: Math.round(PLANET_H * 2.15 * planetZoom),
+                width: Math.round(PLANET_W * 1.95),
+                height: Math.round(PLANET_H * 1.95),
+                transform: phase === 'diving' ? 'scale(2.6)' : `scale(${planetZoom})`,
+                opacity: phase === 'diving' ? 0 : 1,
+                transition: phase === 'diving' ? 'transform 320ms cubic-bezier(0.22,1,0.36,1), opacity 300ms ease-in' : 'transform 90ms ease-out',
               }}
-              className="pixel-canvas cursor-grab transition-[width,height] duration-75 active:cursor-grabbing"
+              className="pixel-canvas cursor-grab active:cursor-grabbing"
               onPointerDown={handlePlanetPointerDown}
               onPointerMove={handlePlanetPointerMove}
               onPointerUp={handlePlanetPointerUp}
@@ -367,22 +411,35 @@ export default function LingyuStudio() {
         </section>
       )}
 
-      {/* 视图 2：2.5D 深层剖面生态箱 */}
+      {/* 视图 2：2.5D 深层剖面生态箱（固定 460px 视口框 + 谷歌地图式着陆 45° 展开过渡） */}
       {view === 'tile' && (
         <section className="flex w-full flex-col items-center">
           <div
-            onWheel={makeWheelZoom(setTileZoom)}
-            className="relative flex min-h-[460px] w-full items-center justify-center overflow-hidden rounded-2xl"
+            ref={tileStageRef}
+            className="relative flex h-[460px] w-full touch-none items-center justify-center overflow-hidden rounded-2xl border border-[var(--line)]/50"
           >
             <canvas
               ref={tileCanvasRef}
               width={DIORAMA_W}
               height={DIORAMA_H}
               style={{
-                width: Math.round(DIORAMA_W * 2.25 * tileZoom),
-                height: Math.round(DIORAMA_H * 2.25 * tileZoom),
+                width: Math.round(DIORAMA_W * 1.95),
+                height: Math.round(DIORAMA_H * 1.95),
+                transform:
+                  phase === 'landing'
+                    ? 'perspective(950px) rotateX(48deg) rotateZ(-24deg) scale(1.28)'
+                    : phase === 'ascending'
+                      ? 'perspective(950px) rotateX(32deg) scale(0.72)'
+                      : `perspective(950px) rotateX(0deg) rotateZ(0deg) scale(${tileZoom})`,
+                opacity: phase === 'landing' || phase === 'ascending' ? 0.15 : 1,
+                transition:
+                  phase === 'landing'
+                    ? 'none'
+                    : phase === 'ascending'
+                      ? 'transform 240ms ease-in, opacity 220ms ease-in'
+                      : 'transform 520ms cubic-bezier(0.22,1,0.36,1), opacity 380ms ease-out',
               }}
-              className="pixel-canvas cursor-pointer transition-[width,height] duration-75"
+              className="pixel-canvas cursor-pointer"
               onClick={handleTileClick}
             />
             <div className="absolute right-3 bottom-3 inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--card)]/90 px-2 py-1 text-xs shadow-sm backdrop-blur">
@@ -493,8 +550,8 @@ export default function LingyuStudio() {
 
             <div className="flex flex-col gap-1.5">
               <label className="text-xs text-[var(--mute)]">返回星球查看同步变化</label>
-              <button onClick={() => setView('planet')} className="w-fit cursor-pointer rounded-full bg-[var(--fg)] px-4 py-1.5 text-xs font-medium text-[var(--bg)]">
-                ← 回星球总览
+              <button onClick={backToPlanet} className="w-fit cursor-pointer rounded-full bg-[var(--fg)] px-4 py-1.5 text-xs font-medium text-[var(--bg)]">
+                ← 升空回星球总览
               </button>
             </div>
           </div>

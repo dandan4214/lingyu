@@ -283,8 +283,11 @@ export class PlanetRenderer {
       }
 
       // 避免星球上堆满零散小件：仅中高档位地皮（R >= 0.52）立起高辨识度宏大地标，低档位以连片生态色带呈现
+      // 流沙地皮中央是绿洲湖泊，将金字塔/沙丘宫殿小地标向侧边偏移，避免压在绿洲水面上
       if (rv >= 0.52) {
-        this.drawMiniHero(sx, sy, rp.x, rp.y, rt.heroSpecies, rv, meta.index === hoverTile);
+        const heroOffsetX = meta.medium === 'sand' ? (meta.index % 2 === 0 ? 5 : -5) : 0;
+        const heroOffsetY = meta.medium === 'sand' ? -4 : 0;
+        this.drawMiniHero(sx + heroOffsetX, sy + heroOffsetY, rp.x, rp.y, rt.heroSpecies, rv, meta.index === hoverTile);
       }
 
       const nPart = rv >= 0.75 ? 4 : rv >= 0.45 ? 2 : 1;
