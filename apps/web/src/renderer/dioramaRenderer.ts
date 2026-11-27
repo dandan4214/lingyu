@@ -16,25 +16,24 @@ import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTE
 import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
 import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
 
-export const DIORAMA_W = 330;
-export const DIORAMA_H = 256;
+export const DIORAMA_W = 396;
+export const DIORAMA_H = 308;
 export const ISO_CX = DIORAMA_W >> 1;
-export const ISO_CY = 136;
-export const ISO_RX = 114;
-export const ISO_RY = 57;
-export const BLOCK_THICK = 44;
+export const ISO_CY = 164;
+export const ISO_RX = 136;
+export const ISO_RY = 68;
+export const BLOCK_THICK = 50;
 
 /**
- * 按生态介质差异化定制生态箱厚度：
- * 纯水域/滨海保留通透深海剖面（40–44px）；陆地/流沙/岩浆/毒沼/冰海/液态星光整体收窄至 24–28px，
- * 告别厚重砖块感，整体视觉更轻盈精致。
+ * 按生态介质差异化定制生态箱厚度（随 396×308 精细像素画布等比缩放）：
+ * 纯水域/滨海保留通透深海剖面（46–50px）；其余生态收窄至 28–32px，整体更精致锐利。
  */
 export function getBlockThick(medium: MediumType): number {
-  if (medium === 'water') return 44;
-  if (medium === 'coast') return 40;
-  if (medium === 'lava' || medium === 'ice') return 28;
-  if (medium === 'land' || medium === 'sand' || medium === 'starlight') return 26;
-  return 24; // swamp
+  if (medium === 'water') return 50;
+  if (medium === 'coast') return 46;
+  if (medium === 'lava' || medium === 'ice') return 32;
+  if (medium === 'land' || medium === 'sand' || medium === 'starlight') return 30;
+  return 28; // swamp
 }
 
 export type WindMode = 'calm' | 'breezy' | 'storm';
@@ -637,11 +636,11 @@ export class DioramaRenderer {
     }
   }
 
-  private pendingRocketLand = false;
+  private pendingRocketLand: { dirX: number; dirY: number } | null = null;
 
-  public launchRobotRocket(dirX: number): void {
-    this.robot.startRocketLaunch(dirX);
-    this.pendingRocketLand = true;
+  public launchRobotRocket(dirX: number, dirY: number): void {
+    this.robot.startRocketLaunch(dirX, dirY);
+    this.pendingRocketLand = { dirX, dirY };
   }
 
   public getRobotForm(): RobotBiomeForm {
@@ -681,8 +680,9 @@ export class DioramaRenderer {
     } else if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium || prev.isLit !== state.isLit) {
       this.robot.resetForTile(state);
       if (this.pendingRocketLand && state.isLit) {
-        this.pendingRocketLand = false;
-        this.robot.startRocketLand();
+        const { dirX, dirY } = this.pendingRocketLand;
+        this.pendingRocketLand = null;
+        this.robot.startRocketLand(dirX, dirY);
       }
     }
 
@@ -1126,13 +1126,14 @@ export class DioramaRenderer {
           const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
-        // 生态箱地皮内部：连续 1px 实线等距网格（不做虚化断点，与外围实线网格无缝衔接！）
+        // 生态箱地皮内部：整数格边界跨越判定，数学上保证海面/陆面每一条 1px 实线等距网格 100% 连续绝不断点！
         if (this.showGrid && wave !== 2) {
-          const gu = (u * 10) % 1;
-          const gv = (v * 10) % 1;
-          if (gu < 0.024 || gv < 0.024) {
+          const stepU = 0.5 / ISO_RX;
+          const onGridU = Math.floor(u * 10) !== Math.floor((u - stepU) * 10);
+          const onGridV = Math.floor(v * 10) !== Math.floor((v - stepU) * 10);
+          if (onGridU || onGridV) {
             const isLightBase = medium === 'ice' || medium === 'sand';
-            col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.11 : 0.13);
+            col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.12 : 0.16);
           }
         }
         // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶

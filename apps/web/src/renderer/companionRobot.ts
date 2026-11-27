@@ -310,16 +310,18 @@ export class CompanionRobot {
   private pendingWorkSlot: ResolvedSlot | null = null;
   private rocketProgress = 0;
   private rocketDirX = 0;
+  private rocketDirY = 0;
   private rocketOffsetX = 0;
   private rocketOffsetY = 0;
 
-  /** 原地变身像素火箭点火升空（飞向被点击的周边邻地方向） */
-  public startRocketLaunch(dirX = 0): void {
+  /** 原地变身像素火箭点火，沿中空抛物线（不飞到屏幕顶部）飞向被点击的周边邻地方向 */
+  public startRocketLaunch(dirX = 0, dirY = 0): void {
     this.inSubsurface = false;
     this.forcedMode = null;
     this.state = 'rocketLaunch';
     this.rocketProgress = 0;
     this.rocketDirX = clamp(dirX, -1, 1);
+    this.rocketDirY = clamp(dirY, -1, 1);
     this.rocketOffsetX = 0;
     this.rocketOffsetY = 0;
     this.facing = dirX >= 0 ? 1 : -1;
@@ -339,8 +341,8 @@ export class CompanionRobot {
     }
   }
 
-  /** 在新地皮高空以火箭形态反推减速降落并展开回当地生态形态 */
-  public startRocketLand(): void {
+  /** 在新地皮接续前半段抛物线，从对应来向的中空（非正顶）反推减速着陆并展开回当地生态形态 */
+  public startRocketLand(fromDirX = 0, fromDirY = 0): void {
     this.inSubsurface = false;
     this.forcedMode = null;
     this.u = 0.5;
@@ -349,8 +351,10 @@ export class CompanionRobot {
     this.targetV = 0.52;
     this.state = 'rocketLand';
     this.rocketProgress = 0;
-    this.rocketOffsetX = 0;
-    this.rocketOffsetY = -132;
+    this.rocketDirX = clamp(fromDirX, -1, 1);
+    this.rocketDirY = clamp(fromDirY, -1, 1);
+    this.rocketOffsetX = -this.rocketDirX * 74;
+    this.rocketOffsetY = -this.rocketDirY * 26 - 52;
   }
   private stateTimer = 0;
   private animTime = 0;
@@ -627,15 +631,17 @@ export class CompanionRobot {
       this.screenX = Math.round(pos.x);
       this.screenY = Math.round(pos.y);
       if (this.state === 'rocketLaunch') {
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.46);
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.42);
         const p = this.rocketProgress;
-        if (p < 0.2) {
-          this.rocketOffsetX = Math.sin(p * 140) * 1.2;
+        if (p < 0.16) {
+          this.rocketOffsetX = Math.sin(p * 150) * 1.1;
           this.rocketOffsetY = 1;
         } else {
-          const f = (p - 0.2) / 0.8;
-          this.rocketOffsetY = -Math.pow(f, 2.1) * 168;
-          this.rocketOffsetX = Math.pow(f, 1.7) * this.rocketDirX * 64;
+          // 中空抛物线前半段：只抬升到约 52px 中空并向目标邻地方向斜飞过去，绝不直冲画布顶部
+          const f = (p - 0.16) / 0.84;
+          const arcLift = Math.sin(f * Math.PI * 0.55) * 52;
+          this.rocketOffsetX = Math.pow(f, 1.15) * this.rocketDirX * 86;
+          this.rocketOffsetY = Math.pow(f, 1.15) * this.rocketDirY * 32 - arcLift;
         }
         if (this.particles.length < 36) {
           const rx = this.screenX + this.rocketOffsetX;
@@ -643,19 +649,22 @@ export class CompanionRobot {
           this.particles.push({
             x: rx + (Math.random() - 0.5) * 3,
             y: ry + 2,
-            vx: -this.rocketDirX * 0.25 + (Math.random() - 0.5) * 0.35,
-            vy: 0.65 + Math.random() * 0.55,
+            vx: -this.rocketDirX * 0.35 + (Math.random() - 0.5) * 0.35,
+            vy: 0.45 + Math.random() * 0.45,
             life: 0,
-            maxLife: 0.45,
+            maxLife: 0.42,
             col: Math.random() < 0.55 ? [255, 196, 82] : [235, 240, 248],
             kind: 'px',
           });
         }
       } else {
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.44);
-        const ease = 1 - Math.pow(1 - this.rocketProgress, 2.6);
-        this.rocketOffsetX = 0;
-        this.rocketOffsetY = -(1 - ease) * 132;
+        // rocketLand：接续中空抛物线后半段，从来向半空平滑降落到新地皮中心
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.4);
+        const ease = 1 - Math.pow(1 - this.rocketProgress, 2.3);
+        const rem = 1 - ease;
+        const arcTail = Math.sin(rem * Math.PI * 0.55) * 52;
+        this.rocketOffsetX = -this.rocketDirX * 74 * rem;
+        this.rocketOffsetY = -this.rocketDirY * 26 * rem - arcTail;
         if (this.rocketProgress < 0.92 && this.particles.length < 32) {
           this.particles.push({
             x: this.screenX + (Math.random() - 0.5) * 3,

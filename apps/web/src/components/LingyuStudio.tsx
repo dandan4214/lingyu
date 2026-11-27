@@ -14,7 +14,7 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, THUMB_SIZE, type TileSurfaceThumb, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -37,11 +37,12 @@ const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
 
 /**
- * 1:1 同尺寸《跳一跳 / 纪念碑谷》风格纯白 2.5D 等距空白地块：
- * 严格复用生态箱的 330×256 等距坐标系（ISO_CX=165, ISO_CY=136, ISO_RX=114, ISO_RY=57, thick=28），
- * 带柔和地面斜投影，与中心生态箱严丝合缝对齐构成 3×3 九宫格阵列。
+ * 像素风灰度模糊邻地沙箱：
+ * 在 132×102 像素画布上实时绘制邻地的 2:1 等距地形与 2.5D 侧壁剖面，再叠加低饱和灰度与轻微像素雾化，
+ * 看不清具体建筑细节，但一眼就能认出是与主生态箱同风格的像素风邻地沙箱；点击可触发小机器人火箭跳转。
  */
-function BlankIsoNeighborBlock({
+function PixelMistNeighborBlock({
+  thumb,
   label,
   shiftX,
   shiftY,
@@ -50,6 +51,7 @@ function BlankIsoNeighborBlock({
   isDark,
   onClick,
 }: {
+  thumb: TileSurfaceThumb;
   label: string;
   shiftX: number;
   shiftY: number;
@@ -58,11 +60,80 @@ function BlankIsoNeighborBlock({
   isDark: boolean;
   onClick: () => void;
 }) {
-  const topFill = isDark ? 'rgba(226, 232, 240, 0.14)' : '#ffffff';
-  const sideLFill = isDark ? 'rgba(148, 163, 184, 0.16)' : '#eef2f6';
-  const sideRFill = isDark ? 'rgba(100, 116, 139, 0.24)' : '#e1e7ef';
-  const strokeCol = isDark ? 'rgba(148, 163, 184, 0.34)' : '#d2dae5';
-  const shadowFill = isDark ? 'rgba(0, 0, 0, 0.26)' : 'rgba(15, 23, 42, 0.065)';
+  const cvRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const W = 132;
+    const H = 102;
+    const CX = 66;
+    const CY = 54;
+    const RX = 45;
+    const RY = 22.5;
+    const THICK = 10;
+
+    const img = ctx.createImageData(W, H);
+    const buf = new Uint32Array(img.data.buffer);
+    const put = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
+      if (x < 0 || x >= W || y < 0 || y >= H) return;
+      buf[y * W + x] = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
+    };
+
+    // 1. 跳一跳风像素斜向地面投影
+    for (let y = CY + 4; y <= CY + RY + THICK + 7; y++) {
+      for (let x = CX - RX - 14; x <= CX + 4; x++) {
+        const sx = x + 10;
+        const sy = y - THICK - 4;
+        const dx = (sx - CX) / RX;
+        const dy = (sy - CY) / RY;
+        if (Math.abs(dx) + Math.abs(dy) <= 1.0) {
+          put(x, y, 20, 26, 36, isDark ? 68 : 26);
+        }
+      }
+    }
+
+    // 2. 真实 48×48 邻地地表等距体素投影 + 起伏高度（天然像素风轮廓）
+    for (let py = Math.floor(CY - RY); py <= Math.ceil(CY + RY); py++) {
+      for (let px = Math.floor(CX - RX); px <= Math.ceil(CX + RX); px++) {
+        const dx = (px - CX) / RX;
+        const dy = (py - CY) / RY;
+        if (Math.abs(dx) + Math.abs(dy) > 1.0) continue;
+        const u = (dx + dy) * 0.5 + 0.5;
+        const v = (dy - dx) * 0.5 + 0.5;
+        const tx = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(u * THUMB_SIZE)));
+        const ty = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(v * THUMB_SIZE)));
+        const idx = ty * THUMB_SIZE + tx;
+        const c = thumb.color[idx] ?? 0xffcccccc;
+        const hVal = Math.round(((thumb.height[idx] ?? 128) / 255) * 4);
+        const r = c & 255;
+        const g = (c >> 8) & 255;
+        const b = (c >> 16) & 255;
+        const luma = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
+        const soft = isDark ? Math.round(luma * 0.55 + 24) : Math.round(luma * 0.52 + 112);
+        for (let k = 0; k <= hVal; k++) {
+          const shade = k === hVal ? soft : Math.max(0, soft - 18);
+          put(px, py - k, shade, shade, Math.min(255, shade + 3), 255);
+        }
+      }
+    }
+
+    // 3. 左右像素地层侧壁（带 2 层地质条纹，一眼认出是 2.5D 像素生态箱）
+    for (let px = CX - RX; px <= CX + RX; px++) {
+      const side = px < CX ? 0 : 1;
+      const edgeY = Math.round(CY + (1 - Math.abs(px - CX) / RX) * RY);
+      for (let d = 1; d <= THICK; d++) {
+        const band = d > THICK * 0.55 ? -14 : 0;
+        const base = isDark ? (side === 0 ? 74 : 58) : (side === 0 ? 196 : 176);
+        const v = Math.max(0, Math.min(255, base + band));
+        put(px, edgeY + d, v, v, Math.min(255, v + 5), 255);
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }, [thumb, isDark]);
 
   return (
     <div
@@ -73,29 +144,30 @@ function BlankIsoNeighborBlock({
       }}
       className="pointer-events-none absolute inset-0 transition-opacity duration-200"
     >
-      <svg
-        viewBox={`0 0 ${DIORAMA_W} ${DIORAMA_H}`}
-        className="h-full w-full overflow-visible"
-        shapeRendering="crispEdges"
+      <button
+        type="button"
+        onClick={onClick}
+        title={`点击发射小机器人前往 ${label}`}
+        style={{
+          clipPath: 'polygon(50% 24%, 86% 52%, 86% 66%, 50% 90%, 14% 66%, 14% 52%)',
+        }}
+        className="group pointer-events-auto relative h-full w-full cursor-pointer transition-transform duration-200 hover:-translate-y-1.5"
       >
-        {/* 跳一跳同款斜向地面投影 */}
-        <polygon points="51,164 165,221 124,239 10,182" fill={shadowFill} />
-        <g
-          onClick={onClick}
-          className="group pointer-events-auto cursor-pointer transition-transform duration-150 hover:-translate-y-1"
-        >
-          <title>{`点击发射小机器人前往 ${label}`}</title>
-          {/* 顶面纯白 2:1 等距菱形（与中心生态箱 1:1 同尺寸） */}
-          <polygon points="165,79 279,136 165,193 51,136" fill={topFill} stroke={strokeCol} strokeWidth="1" />
-          {/* 左侧轻灰立面 */}
-          <polygon points="51,136 165,193 165,221 51,164" fill={sideLFill} stroke={strokeCol} strokeWidth="1" />
-          {/* 右侧柔灰立面 */}
-          <polygon points="165,193 279,136 279,164 165,221" fill={sideRFill} stroke={strokeCol} strokeWidth="1" />
-          {/* 极简淡灰等距建筑线 */}
-          <line x1="108" y1="107.5" x2="222" y2="164.5" stroke={strokeCol} strokeWidth="0.6" strokeOpacity="0.4" />
-          <line x1="222" y1="107.5" x2="108" y2="164.5" stroke={strokeCol} strokeWidth="0.6" strokeOpacity="0.4" />
-        </g>
-      </svg>
+        <canvas
+          ref={cvRef}
+          width={132}
+          height={102}
+          style={{
+            filter: isDark
+              ? 'grayscale(100%) blur(1.4px) contrast(0.8) brightness(0.9)'
+              : 'grayscale(100%) blur(1.4px) contrast(0.76) brightness(1.06)',
+          }}
+          className="pixel-canvas h-full w-full transition-[filter] duration-200 group-hover:![filter:grayscale(85%)_blur(0.4px)_contrast(0.92)_brightness(1.04)]"
+        />
+        <span className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
+          {label}
+        </span>
+      </button>
     </div>
   );
 }
@@ -239,14 +311,13 @@ export default function LingyuStudio() {
   const curState = curEntry.st;
   const curRec = curEntry.rec;
 
-  // 计算球面上与当前地皮最近的 8 块邻地：与中心生态箱严格 1:1 同尺寸对齐，排成《跳一跳 / 纪念碑谷》3×3 九宫格！
+  // 计算球面上与当前地皮最近的 8 块邻地：与中心生态箱同比例 2:1 排布，间距拉大至 1.38× 彻底避免遮挡主生态箱
   const neighborTiles = useMemo(() => {
     const cur = planet.tiles[selectedIdx];
     if (!cur) return [];
     const { x: cx, y: cy, z: cz } = cur.center;
-    // 严格按 2:1 等距网格步距排布（留 7% 极简呼吸缝隙，完全零错位零裁切）
-    const stepX = (114 * 1.07 / DIORAMA_W) * 100;
-    const stepY = (57 * 1.07 / DIORAMA_H) * 100;
+    const stepX = ((ISO_RX * 1.38) / DIORAMA_W) * 100;
+    const stepY = ((ISO_RY * 1.38) / DIORAMA_H) * 100;
     const coords: Array<{ du: number; dv: number; zIndex: number }> = [
       { du: -1, dv: -1, zIndex: 1 },  // 正后
       { du: -1, dv: 0, zIndex: 2 },   // 左后
@@ -267,6 +338,7 @@ export default function LingyuStudio() {
       .slice(0, 8)
       .map((item, i) => {
         const entry = resolvedAll[item.index]!;
+        const rt = runtimeTiles[item.index]!;
         const c = coords[i]!;
         return {
           index: item.index,
@@ -275,10 +347,11 @@ export default function LingyuStudio() {
           shiftX: (c.du - c.dv) * stepX,
           shiftY: (c.du + c.dv) * stepY,
           zIndex: c.zIndex,
+          thumb: rt.thumb,
           label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
         };
       });
-  }, [planet.tiles, selectedIdx, resolvedAll]);
+  }, [planet.tiles, selectedIdx, resolvedAll, runtimeTiles]);
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
@@ -482,18 +555,19 @@ export default function LingyuStudio() {
     }, 590);
   };
 
-  /** 点击周边 1:1 纯白空白地块：生态箱内原本的小机器人原地变身火箭点火升空 → 舞台滑移至目标块 → 新地皮上小机器人反推着陆！ */
+  /** 点击周边像素风灰度模糊邻地：生态箱内原本的小机器人原地变身火箭，沿中空抛物线弧飞向目标邻地并平滑着陆！ */
   const hopToNeighbor = (nb: { index: number; du: number; dv: number; shiftX: number; shiftY: number }) => {
     if (phase !== 'idle') return;
     setPhase('hopping');
     const dirX = Math.sign(nb.du - nb.dv);
-    // 1. 触发生态箱内真实小机器人原地变身像素火箭点火升空！
-    dioramaRendererRef.current?.launchRobotRocket(dirX);
-    // 2. 点火蓄力 120ms 后，整个 3×3 九宫格舞台朝目标邻地平滑滑移
+    const dirY = Math.sign(nb.du + nb.dv);
+    // 1. 触发生态箱内真实小机器人原地变身像素火箭，沿中空抛物线朝目标邻地方向斜飞
+    dioramaRendererRef.current?.launchRobotRocket(dirX, dirY);
+    // 2. 点火蓄力 90ms 后，整个 3×3 九宫格舞台朝目标邻地平滑滑移
     window.setTimeout(() => {
-      setStagePan({ x: -nb.shiftX * 0.55, y: -nb.shiftY * 0.55, animate: true });
-    }, 120);
-    // 3. 火箭冲出画布后（460ms），切入目标地皮并自动触发新地皮上小机器人的高空反推着陆！
+      setStagePan({ x: -nb.shiftX * 0.48, y: -nb.shiftY * 0.48, animate: true });
+    }, 90);
+    // 3. 飞到抛物线中点（410ms）时切入目标地皮，由新地皮接续后半段弧线平稳着陆！
     window.setTimeout(() => {
       setStagePan({ x: 0, y: 0, animate: false });
       setSelectedIdx(nb.index);
@@ -501,7 +575,7 @@ export default function LingyuStudio() {
         setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
       }
       setPhase('idle');
-    }, 460);
+    }, 410);
   };
 
   const openTile = (idx: number) => {
@@ -679,12 +753,13 @@ export default function LingyuStudio() {
               transition: stagePan.animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'transform 90ms ease-out',
             }}
           >
-            {/* 周边 8 块 1:1 同尺寸《跳一跳 / 纪念碑谷》纯白立体空白地块：严丝合缝构成 3×3 九宫格，点击发射小机器人火箭切换 */}
+            {/* 周边 8 块像素风灰度模糊邻地沙箱：间距 1.38× 绝不遮挡主生态箱，全部 8 块（含顶部 3 块）均可点击触发火箭抛物线跳转 */}
             {neighborTiles.map((nb) => {
-              const nbOpacity = Math.min(0.96, Math.max(0.58, 0.64 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.55));
+              const nbOpacity = Math.min(0.92, Math.max(0.56, 0.62 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.5));
               return (
-                <BlankIsoNeighborBlock
+                <PixelMistNeighborBlock
                   key={nb.index}
+                  thumb={nb.thumb}
                   label={nb.label}
                   shiftX={nb.shiftX}
                   shiftY={nb.shiftY}
@@ -699,6 +774,10 @@ export default function LingyuStudio() {
               ref={tileCanvasRef}
               width={DIORAMA_W}
               height={DIORAMA_H}
+              style={{
+                // 精准等距六边形命中裁切：释放画布四周透明区域的点击穿透，彻底修复顶部 3 块邻地无法交互！
+                clipPath: 'polygon(50% 6%, 88% 42%, 88% 76%, 50% 98%, 12% 76%, 12% 42%)',
+              }}
               className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
               onClick={handleTileClick}
             />
