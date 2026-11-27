@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
+import { buildTileBlueprint, MEDIUM_TAXONOMY, resolveTileState, type MediumType } from '@lingyu/engine';
 import { CompanionRobot, type RobotTerrainContext } from '../src/renderer/companionRobot.ts';
 
 function makeCtx(medium: MediumType, isWaterSurface = false): RobotTerrainContext {
+  const allowDive = MEDIUM_TAXONOMY[medium].allowSubsurfaceDive;
   return {
     medium,
     isWaterSurface,
-    canDiveSubsurface: medium === 'water' || medium === 'coast' || medium === 'ice' || medium === 'starlight',
-    coastRightSeaMax: 0.45,
+    canDiveSubsurface: allowDive,
+    isSubsurfaceWaterAt: () => allowDive,
     isInside: () => true,
   };
 }
@@ -61,13 +62,21 @@ test('CompanionRobot：8 种生态专属形态、双地形实时切换与水下�
   assert.equal(robot.resolveBiomeForm(makeCtx('swamp', false)), 'swamp_hazmat');
   assert.equal(robot.resolveBiomeForm(makeCtx('starlight', false)), 'astral_float');
 
+  // 固态岩层/熔岩/毒沼介质严格禁止潜入剖面（彻底杜绝在岩质层里游泳！）
+  for (const solidMed of ['land', 'sand', 'lava', 'swamp'] as const) {
+    assert.equal(MEDIUM_TAXONOMY[solidMed].allowSubsurfaceDive, false);
+    assert.equal(robot.enterSubsurface(solidMed), false);
+    robot.planDiveToEdge(solidMed);
+    assert.equal(robot.inSubsurface, false);
+  }
+
   // 潜入海水剖面：验证连贯过渡 approachEdgeToDive → divingIn → swimSubsurface → surfacingOut（绝不闪现）
   const bp = buildTileBlueprint('ROBOT-DIVE-01', 'water');
   const st = resolveTileState(bp, 900_000, 10, 'noon');
   const waterCtx = makeCtx('water', true);
   robot.u = 0.5;
   robot.v = 0.5;
-  robot.planDiveToEdge('water', 0.45);
+  robot.planDiveToEdge('water', waterCtx.isSubsurfaceWaterAt);
   assert.equal(robot.state, 'approachEdgeToDive');
   assert.equal(robot.inSubsurface, false);
 

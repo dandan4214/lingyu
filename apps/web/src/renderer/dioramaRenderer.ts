@@ -4,6 +4,7 @@ import {
   fbm2,
   getSandOasisLayout,
   hashString,
+  MEDIUM_TAXONOMY,
   sandOasisNormDist,
   valueNoise2,
   warpedFbm2,
@@ -1981,15 +1982,24 @@ export class DioramaRenderer {
       if (st.medium === 'ice') return surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.3;
       return false;
     };
-    const coastRightSeaMax = clamp(1 - coastShoreV(1, seedNumCur) - 0.04, 0.15, 0.88);
+    const isSubWaterAt = (side: 0 | 1, t: number): boolean => {
+      if (!MEDIUM_TAXONOMY[st.medium].allowSubsurfaceDive) return false;
+      if (st.medium === 'coast') {
+        const uSide = side === 0 ? t : 1;
+        const vSide = side === 0 ? 1 : 1 - t;
+        // 滨海严格检查剖面该处是否真为海水（>0.03 安全边距），彻底杜绝游进岩质层！
+        return coastSeaSigned(uSide, vSide, seedNumCur) > 0.03;
+      }
+      return true;
+    };
     this.robot.update(
       dt,
       st,
       {
         medium: st.medium,
         isWaterSurface: isWaterAt(this.robot.u, this.robot.v),
-        canDiveSubsurface: st.medium === 'water' || st.medium === 'coast' || st.medium === 'ice' || st.medium === 'starlight',
-        coastRightSeaMax,
+        canDiveSubsurface: MEDIUM_TAXONOMY[st.medium].allowSubsurfaceDive,
+        isSubsurfaceWaterAt: isSubWaterAt,
         isInside: (u, v) => isInsideFootprint(u, v, seedNumCur, st.medium),
       },
       (u, v) => {

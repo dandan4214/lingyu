@@ -1,4 +1,12 @@
-import { clamp, type MediumType, type ResolvedSlot, type ResolvedTileState } from '@lingyu/engine';
+import {
+  clamp,
+  MEDIUM_TAXONOMY,
+  resolveRobotFormForMedium,
+  type MediumType,
+  type ResolvedSlot,
+  type ResolvedTileState,
+  type RobotFormId,
+} from '@lingyu/engine';
 import { blendPixel, hex, mix, pack, type RGB } from './palettes.ts';
 
 export type RobotState =
@@ -13,17 +21,8 @@ export type RobotState =
   | 'surfacingOut';
 export type RobotAnimRow = 0 | 1 | 2 | 3 | 4 | 5; // 0:idle 1:walk 2:hover/swim 3:work 4:happy 5:sleep
 
-/** 8 种地皮 + 双地形动态切换对应的专属视觉形态 */
-export type RobotBiomeForm =
-  | 'gardener'      // 陆地/山体：园丁小嫩芽 + 徒步
-  | 'beach_walker'  // 滨海陆地/沙滩：草帽墨镜漫步
-  | 'swimmer'       // 纯水域/滨海/绿洲水面：救生浮圈漂浮划水
-  | 'diver'         // 海水/冰海/星海剖面水下：透明潜水头盔 + 气泡潜游
-  | 'magma_shield'  // 岩浆：耐热橘金护盾悬浮
-  | 'desert_rover'  // 流沙：防风护目镜 + 沙地履带
-  | 'swamp_hazmat'  // 毒沼：荧光防毒滤镜 + 沼泽气垫
-  | 'ice_skater'    // 冰海冰面/冰山：暖耳罩 + 冰刀滑行
-  | 'astral_float'; // 液态星光：旋转星环零重力漂浮
+/** 8 种地皮 + 双地形动态切换对应的专属视觉形态（与 @lingyu/engine MEDIUM_TAXONOMY 共用单一类型） */
+export type RobotBiomeForm = RobotFormId;
 
 export const ROBOT_FORM_LABELS: Record<RobotBiomeForm, string> = {
   gardener: '🌿 园丁徒步',
@@ -59,10 +58,10 @@ export interface RobotTerrainContext {
   medium: MediumType;
   /** 当前 (u, v) 是否处于开阔水面（含滨海海面、纯水域非岛屿区、流沙绿洲） */
   isWaterSurface: boolean;
-  /** 当前地皮是否允许潜入透明深层剖面（纯水域 / 滨海海水侧 / 冰海 / 液态星光） */
+  /** 严格按 MEDIUM_TAXONOMY 判定当前地皮是否允许潜入剖面（固态岩层/熔岩/毒沼严格为 false） */
   canDiveSubsurface: boolean;
-  /** 滨海右侧海水在剖面上的最大 t 范围 */
-  coastRightSeaMax: number;
+  /** 判断剖面指定侧 (side, t) 是否属于合法可游动水体（彻底禁止游进滨海的岩质/沙滩层！） */
+  isSubsurfaceWaterAt: (side: 0 | 1, t: number) => boolean;
   /** 判断某 (u, v) 是否在当前地皮随机不规则轮廓内 */
   isInside: (u: number, v: number) => boolean;
 }
@@ -335,29 +334,64 @@ export class CompanionRobot {
     }
   }
 
-  /** 规划连贯潜入路径：先游/走到前缘水面，再从水面平滑下潜，绝不闪现！ */
-  public planDiveToEdge(medium: MediumType, coastRightSeaMax = 0.4): void {
-    if (this.inSubsurface) return;
-    this.subSide = medium === 'coast' ? 0 : (Math.random() < 0.5 ? 0 : 1);
-    const maxT = medium === 'coast' && this.subSide === 1 ? Math.max(0.2, coastRightSeaMax) : 0.82;
-    this.subT = 0.18 + Math.random() * Math.max(0.1, maxT - 0.18);
-    // 对应的顶面前缘坐标（side 0 对应 v=0.93, u=subT；side 1 对应 u=0.93, v=1-subT）
+  /** 规划连贯潜入路径：严格受 MEDIUM_TAXONOMY.allowSubsurfaceDive 约束，且只瞄准合法水域边缘（绝不潜入岩质层！） */
+  public planDiveToEdge(medium: MediumType, isSubWaterAt?: (side: 0 | 1, t: number) => boolean): void {
+    if (this.inSubsurface || !MEDIUM_TAXONOMY[medium].allowSubsurfaceDive) return;
+    // 在左右两个前缘寻找一个真正属于水体的入水点
+    let chosenSide: 0 | 1 | null = null;
+    let chosenT = 0.5;
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const s: 0 | 1 = Math.random() < 0.5 ? 0 : 1;
+      const t = 0.18 + Math.random() * 0.64;
+      if (!isSubWaterAt || isSubWaterAt(s, t)) {
+        chosenSide = s;
+        chosenT = t;
+        break;
+      }
+    }
+    if (chosenSide === null) return;
+    this.subSide = chosenSide;
+    this.subT = chosenT;
     this.targetU = this.subSide === 0 ? this.subT : 0.92;
     this.targetV = this.subSide === 0 ? 0.92 : 1 - this.subT;
     this.state = 'approachEdgeToDive';
     this.stateTimer = 8.0;
   }
 
-  /** 仅用于强制点击「🤿 潜入海水剖面」预览按钮或单元测试时直接进入水下 */
-  public enterSubsurface(medium: MediumType): void {
+  /** 仅用于允许潜水的介质强制预览或测试：固态岩层介质严格拒绝潜入！ */
+  public enterSubsurface(medium: MediumType, isSubWaterAt?: (side: 0 | 1, t: number) => boolean): boolean {
+    if (!MEDIUM_TAXONOMY[medium].allowSubsurfaceDive) {
+      this.inSubsurface = false;
+      return false;
+    }
+    let chosenSide: 0 | 1 = 0;
+    let chosenT = 0.45;
+    if (isSubWaterAt) {
+      let found = false;
+      for (let attempt = 0; attempt < 28; attempt++) {
+        const s: 0 | 1 = attempt < 14 ? 0 : 1;
+        const t = 0.18 + Math.random() * 0.64;
+        if (isSubWaterAt(s, t)) {
+          chosenSide = s;
+          chosenT = t;
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        this.inSubsurface = false;
+        return false;
+      }
+    }
     this.inSubsurface = true;
     this.state = 'swimSubsurface';
-    this.subSide = medium === 'coast' ? 0 : (Math.random() < 0.5 ? 0 : 1);
-    this.subT = 0.2 + Math.random() * 0.6;
+    this.subSide = chosenSide;
+    this.subT = chosenT;
     this.subDepth = 0.28 + Math.random() * 0.34;
     this.subDir = Math.random() < 0.5 ? 1 : -1;
     this.facing = this.subDir;
     this.stateTimer = 6.0 + Math.random() * 5.0;
+    return true;
   }
 
   /** Token 增长/变化时派发施工工单：若正在水下则先平滑上浮到水面边缘，再走去工地，绝不闪现！ */
@@ -434,17 +468,12 @@ export class CompanionRobot {
     return candidates[idx] ?? candidates[0] ?? null;
   }
 
-  /** 根据所在介质与脚下实时地形（双地形自动切换）解析专属形态！ */
+  /** 严格按 @lingyu/engine 的 MEDIUM_TAXONOMY 单一真相源推导专属生态形态 */
   public resolveBiomeForm(ctx: RobotTerrainContext): RobotBiomeForm {
-    if (this.inSubsurface) return ctx.medium === 'starlight' ? 'astral_float' : 'diver';
-    if (ctx.medium === 'lava') return 'magma_shield';
-    if (ctx.medium === 'swamp') return 'swamp_hazmat';
-    if (ctx.medium === 'starlight') return 'astral_float';
-    if (ctx.medium === 'ice') return ctx.isWaterSurface ? 'swimmer' : 'ice_skater';
-    if (ctx.medium === 'sand') return ctx.isWaterSurface ? 'swimmer' : 'desert_rover';
-    if (ctx.medium === 'water') return ctx.isWaterSurface ? 'swimmer' : 'gardener';
-    if (ctx.medium === 'coast') return ctx.isWaterSurface ? 'swimmer' : 'beach_walker';
-    return 'gardener';
+    return resolveRobotFormForMedium(ctx.medium, {
+      inSubsurface: this.inSubsurface,
+      isWaterSurface: ctx.isWaterSurface,
+    });
   }
 
   private pickRandomSpot(isInside: (u: number, v: number) => boolean): { u: number; v: number } {
@@ -468,10 +497,23 @@ export class CompanionRobot {
     this.stateTimer -= dtSec;
     this.particleCd -= dtSec;
 
+    const allowDive = MEDIUM_TAXONOMY[state.medium].allowSubsurfaceDive && ctx.canDiveSubsurface;
+    if (!allowDive && this.inSubsurface) {
+      // 防御兜底：一旦切换到固态岩层/熔岩/毒沼等禁止潜游的介质，立刻强制回到地表！
+      this.inSubsurface = false;
+      this.state = 'patrol';
+    }
+
     if (this.forcedMode === 'dive') {
-      if (!this.inSubsurface) this.enterSubsurface(state.medium);
-      this.state = 'swimSubsurface';
-      this.stateTimer = 10;
+      if (allowDive) {
+        if (!this.inSubsurface) this.enterSubsurface(state.medium, ctx.isSubsurfaceWaterAt);
+        if (this.inSubsurface) {
+          this.state = 'swimSubsurface';
+          this.stateTimer = 10;
+        }
+      } else {
+        this.inSubsurface = false;
+      }
     } else if (this.forcedMode !== null) {
       this.inSubsurface = false;
     }
@@ -617,12 +659,19 @@ export class CompanionRobot {
         }
       }
     } else if (this.inSubsurface) {
-      // 在透明海水 / 冰下 / 深空星海剖面中自由潜游！
-      const maxT = ctx.medium === 'coast' && this.subSide === 1 ? Math.max(0.22, ctx.coastRightSeaMax) : 0.86;
-      this.subT += this.subDir * 0.08 * dtSec;
+      // 在透明海水 / 冰下 / 深空星海剖面中自由潜游，并实时检测前方是否为岩质层，遇岩壁立刻调头，绝不穿进岩石里游泳！
+      const nextT = this.subT + this.subDir * 0.08 * dtSec;
+      if (nextT > 0.86 || nextT < 0.14 || !ctx.isSubsurfaceWaterAt(this.subSide, nextT)) {
+        this.subDir = (this.subDir * -1) as 1 | -1;
+        // 如果连当前点都不是水体（例如海岸变化），立刻平滑上浮离开
+        if (!ctx.isSubsurfaceWaterAt(this.subSide, this.subT)) {
+          this.state = 'surfacingOut';
+          this.stateTimer = 2.0;
+        }
+      } else {
+        this.subT = nextT;
+      }
       this.subDepth = clamp(this.subDepth + Math.sin(this.animTime * 1.6) * 0.04 * dtSec, 0.2, 0.72);
-      if (this.subT > maxT) { this.subT = maxT; this.subDir = -1; }
-      if (this.subT < 0.14) { this.subT = 0.14; this.subDir = 1; }
       this.facing = this.subDir;
       if (this.particleCd <= 0) {
         this.particleCd = 0.45;
@@ -689,9 +738,9 @@ export class CompanionRobot {
         });
       }
       if (this.stateTimer <= 0) {
-        // 完成施工后：如果支持潜水，有 26% 概率先平滑走到前缘再入水，否则去任意角落巡逻！
-        if (ctx.canDiveSubsurface && Math.random() < 0.26) {
-          this.planDiveToEdge(ctx.medium, ctx.coastRightSeaMax);
+        // 完成施工后：严格按 MEDIUM_TAXONOMY 判断是否允许潜水，绝不在岩层潜水
+        if (allowDive && Math.random() < 0.26) {
+          this.planDiveToEdge(ctx.medium, ctx.isSubsurfaceWaterAt);
         } else {
           this.state = 'patrol';
           this.stateTimer = 2.2 + Math.random() * 2.4;
@@ -716,8 +765,8 @@ export class CompanionRobot {
         this.stateTimer = 0.9;
       }
       if (this.stateTimer <= 0) {
-        if (ctx.canDiveSubsurface && Math.random() < 0.24) {
-          this.planDiveToEdge(ctx.medium, ctx.coastRightSeaMax);
+        if (allowDive && Math.random() < 0.24) {
+          this.planDiveToEdge(ctx.medium, ctx.isSubsurfaceWaterAt);
         } else {
           const slot = this.pickInterestingSlot(state);
           if (slot && Math.random() < 0.62) {

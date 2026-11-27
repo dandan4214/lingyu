@@ -6,6 +6,7 @@ import {
   createRng,
   generatePlanet,
   hashString,
+  MEDIUM_TAXONOMY,
   PLANET_THEME_LABELS,
   resolveTileState,
   type AmbienceType,
@@ -205,6 +206,13 @@ export default function LingyuStudio() {
     if (!dioramaRendererRef.current) dioramaRendererRef.current = new DioramaRenderer();
     dioramaRendererRef.current.loadState(curState);
   }, [curState, regrowKey]);
+
+  const canDiveHere = MEDIUM_TAXONOMY[curState.medium].allowSubsurfaceDive;
+  useEffect(() => {
+    if (robotPreview === 'dive' && !canDiveHere) {
+      setRobotPreview(null);
+    }
+  }, [canDiveHere, robotPreview]);
 
   useEffect(() => {
     dioramaRendererRef.current?.setRobotActionPreview(robotPreview);
@@ -804,19 +812,26 @@ export default function LingyuStudio() {
                       [3, '🔨 施工/照料 (work)'],
                       [4, '💖 开心 (happy)'],
                       [5, '💤 休眠 (sleep)'],
-                    ] as const).map(([mode, label]) => (
-                      <button
-                        key={String(mode)}
-                        onClick={() => setRobotPreview(mode)}
-                        className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-left transition ${
-                          robotPreview === mode
-                            ? 'border-[var(--fg)] bg-[var(--fg)] font-medium text-[var(--bg)]'
-                            : 'border-[var(--line)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--pill)]'
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    ))}
+                    ] as const).map(([mode, label]) => {
+                      const disabled = mode === 'dive' && !canDiveHere;
+                      return (
+                        <button
+                          key={String(mode)}
+                          disabled={disabled}
+                          title={disabled ? '当前地皮为固态岩层/高危地壳，禁止水下潜游' : undefined}
+                          onClick={() => !disabled && setRobotPreview(mode)}
+                          className={`rounded-lg border px-2.5 py-1.5 text-left transition ${
+                            disabled
+                              ? 'cursor-not-allowed border-[var(--line)]/50 bg-[var(--bg)]/40 text-[var(--mute)]/50 line-through'
+                              : robotPreview === mode
+                                ? 'cursor-pointer border-[var(--fg)] bg-[var(--fg)] font-medium text-[var(--bg)]'
+                                : 'cursor-pointer border-[var(--line)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--pill)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
