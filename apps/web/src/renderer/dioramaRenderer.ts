@@ -110,6 +110,32 @@ interface WaveCrest {
   amp: number;
 }
 
+interface StarPoint {
+  x: number;
+  y: number;
+  spd: number;
+  ph: number;
+  big: boolean;
+  col: RGB;
+}
+
+interface EdgeDrip {
+  side: 0 | 1;
+  t: number;
+  fall: number; // 0..1 坠落进度
+  maxDrop: number; // 最大垂落像素长度 (12..34px)
+  spd: number;
+  ph: number;
+  kind: 'sand' | 'water' | 'ice' | 'star' | 'venom' | 'lava' | 'gem' | 'leaf';
+}
+
+interface SandVortex {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+}
+
 interface TerrainDNA {
   reliefScale: number;
   freqScale: number;
@@ -508,6 +534,9 @@ export class DioramaRenderer {
   private bubbles: Bubble[] = [];
   private embers: Ember[] = [];
   private waveCrests: WaveCrest[] = [];
+  private starPoints: StarPoint[] = [];
+  private edgeDrips: EdgeDrip[] = [];
+  private sandVortex: SandVortex | null = null;
   private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
   private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
   private state: ResolvedTileState | null = null;
@@ -681,9 +710,78 @@ export class DioramaRenderer {
 
     this.fireflies = [];
     if (state.isLit && (amb.isDark || state.medium === 'starlight' || state.medium === 'swamp')) {
-      for (let i = 0; i < 6 + state.richness * 16; i++) {
-        this.fireflies.push({ x: 50 + rng() * (DIORAMA_W - 100), y: 45 + rng() * 110, ph: rng() * 6.28, s: 0.5 + rng() });
+      const count = state.medium === 'starlight' ? 5 + Math.round(state.richness * 6) : 6 + state.richness * 14;
+      for (let i = 0; i < count; i++) {
+        this.fireflies.push({ x: 50 + rng() * (DIORAMA_W - 100), y: 45 + rng() * 110, ph: rng() * 6.28, s: 0.45 + rng() * 0.65 });
       }
+    }
+
+    // 液态星光：稀疏且错落有致的柔和呼吸星点（彻底告别高频密集噪点闪烁！）
+    this.starPoints = [];
+    if (state.medium === 'starlight') {
+      const starCols: RGB[] = [[255, 248, 215], [195, 224, 255], [225, 205, 255]];
+      const count = 14 + Math.floor(rng() * 7);
+      for (let i = 0; i < count; i++) {
+        const u = 0.1 + rng() * 0.8;
+        const v = 0.1 + rng() * 0.8;
+        if (!isInsideFootprint(u, v, seedNum, 'starlight')) continue;
+        const p = projectUV(u, v);
+        const elev = Math.round(surfaceHeight('starlight', u, v, seedNum, state.activeSlots, null));
+        this.starPoints.push({
+          x: Math.round(p.x),
+          y: Math.round(p.y - elev),
+          spd: 0.7 + rng() * 0.9,
+          ph: rng() * 6.28,
+          big: i % 3 === 0,
+          col: starCols[i % starCols.length]!,
+        });
+      }
+    }
+
+    // 流沙：随机找一处开阔空沙地放置旋转流沙漩涡（绝不压到绿洲或建筑）
+    this.sandVortex = null;
+    if (state.medium === 'sand' && state.isLit) {
+      for (let k = 0; k < 30; k++) {
+        const vu = 0.22 + rng() * 0.56;
+        const vv = 0.22 + rng() * 0.56;
+        if (sandOasis && sandOasisNormDist(sandOasis, vu, vv, 0.12) < 1) continue;
+        if (state.activeSlots.some((s) => s.role !== 'tuft' && Math.hypot(s.u - vu, s.v - vv) < 0.16)) continue;
+        const vp = projectUV(vu, vv);
+        const ve = Math.round(surfaceHeight('sand', vu, vv, seedNum, state.activeSlots, sandOasis));
+        this.sandVortex = { x: Math.round(vp.x), y: Math.round(vp.y - ve), rx: 11, ry: 5 };
+        break;
+      }
+    }
+
+    // 8 种生态箱体边缘垂落奇观（流沙漏沙 / 冰海掉bling小冰块 / 星光掉小流星 / 毒沼滴绿毒液 / 岩浆滴熔岩 / 水域水丝 / 陆地落叶与小宝石）
+    this.edgeDrips = [];
+    const dripCount = state.medium === 'sand' ? 22 : state.medium === 'water' ? 16 : 12;
+    for (let i = 0; i < dripCount; i++) {
+      const side: 0 | 1 = (i % 2) as 0 | 1;
+      const t = 0.12 + rng() * 0.76;
+      let kind: EdgeDrip['kind'] = 'leaf';
+      if (state.medium === 'sand') kind = 'sand';
+      else if (state.medium === 'water') kind = 'water';
+      else if (state.medium === 'ice') kind = 'ice';
+      else if (state.medium === 'starlight') kind = 'star';
+      else if (state.medium === 'swamp') kind = 'venom';
+      else if (state.medium === 'lava') kind = 'lava';
+      else if (state.medium === 'coast') {
+        // 滨海左侧海水滴水珠，右侧靠陆地/沙滩边漏金沙！
+        kind = side === 0 ? 'water' : t > 0.45 ? 'sand' : 'water';
+      } else {
+        // 陆地：交替飘落绿叶与地下矿层掉落的闪烁小宝石
+        kind = i % 3 === 0 ? 'gem' : 'leaf';
+      }
+      this.edgeDrips.push({
+        side,
+        t,
+        fall: rng(),
+        maxDrop: kind === 'sand' ? 20 + rng() * 14 : kind === 'star' ? 24 + rng() * 14 : 15 + rng() * 14,
+        spd: kind === 'venom' ? 0.18 + rng() * 0.14 : kind === 'sand' ? 0.42 + rng() * 0.25 : 0.28 + rng() * 0.22,
+        ph: rng() * 6.28,
+        kind,
+      });
     }
   }
 
@@ -708,6 +806,34 @@ export class DioramaRenderer {
     const sL1 = hex(m.sideL[1]);
     const sR0 = hex(m.sideR[0]);
     const sR1 = hex(m.sideR[1]);
+    const blockThick = getBlockThick(medium);
+
+    // 0. 生态箱外围延伸 2~3 格的渐隐等距测量网格（铺在生态箱外缘底座平面，越往外越淡化，极具收藏标本与戴森球规划感！）
+    if (this.showGrid) {
+      const isDarkAmb = this.state ? AMBIENCE_REGISTRY[this.state.ambience].isDark : false;
+      const gridRgb: RGB = isDarkAmb ? [155, 205, 235] : [80, 105, 128];
+      const baseOffY = Math.round(blockThick * 0.85);
+      for (let py = 0; py < DIORAMA_H; py++) {
+        for (let px = 0; px < DIORAMA_W; px++) {
+          const dx = (px - ISO_CX) / ISO_RX;
+          const dy = (py - (ISO_CY + baseOffY)) / ISO_RY;
+          const u = (dx + dy) * 0.5 + 0.5;
+          const v = (dy - dx) * 0.5 + 0.5;
+          // 仅在外围延伸 2.5 格范围 [-0.22, 1.22]² 内绘制
+          if (u < -0.22 || u > 1.22 || v < -0.22 || v > 1.22) continue;
+          const outU = Math.max(0, -u, u - 1);
+          const outV = Math.max(0, -v, v - 1);
+          const outDist = Math.hypot(outU, outV);
+          if (outDist <= 0.005 || outDist > 0.22) continue;
+          const gu = ((u * 12) % 1 + 1) % 1;
+          const gv = ((v * 12) % 1 + 1) % 1;
+          if (gu < 0.065 || gv < 0.065) {
+            const fade = clamp(1 - outDist / 0.22, 0, 1);
+            blendPixel(this.bakedBase, py * DIORAMA_W + px, gridRgb, fade * fade * (isDarkAmb ? 0.34 : 0.24));
+          }
+        }
+      }
+    }
 
     // 1. 顶面等距体素高度场（随机不规则轮廓 + 从后往前按 py 扫描，画出强立体凹凸山丘、海岛、阶地、火山与沙丘！）
     const activeSlots = this.state?.activeSlots ?? [];
@@ -1036,7 +1162,6 @@ export class DioramaRenderer {
 
     // 3. 烘焙静态地下/水下奇观（树根/矿脉/化石骨架/沉船/海底珊瑚/紫晶洞）
     const rng = createRng(seedNum ^ 0xbeef);
-    const blockThick = getBlockThick(medium);
     const stamp = (x: number, y: number, c: RGB, glow = false) => this.setBasePx(x, y, pack(glow ? c : ambTone(c)));
 
     if (medium === 'land') {
@@ -1275,9 +1400,8 @@ export class DioramaRenderer {
     const out = new Uint32Array(imgData.data.buffer);
     this.frameBuf.set(this.bakedBase);
 
-    // 1. 仅更新动态表面像素（水体焦散 / 原地柔和岩浆呼吸 / 星光与孢子原地闪烁——彻底告别竖条滑块！）
+    // 1. 仅更新动态表面像素（水体焦散 / 原地柔和岩浆呼吸；液态星光已升级为下方独立稀疏呼吸星点！）
     const tShift = Math.floor(time * 5);
-    const tStar = Math.floor(time * 2);
     for (let i = 0; i < this.animCells.length; i++) {
       const cell = this.animCells[i]!;
       if (cell.wave === 1) {
@@ -1285,13 +1409,41 @@ export class DioramaRenderer {
           this.frameBuf[cell.idx] = pack([192, 234, 248]);
         }
       } else if (cell.wave === 2) {
-        // 用像素自身的静态噪声相位做原地柔和呼吸，不再出现斜向/竖向滑块波！
         const ph = valueNoise2(cell.x >> 2, cell.y >> 2, 17) * 6.28;
         if (Math.sin(time * 1.8 + ph) > 0.72) {
           this.frameBuf[cell.idx] = pack([255, 242, 165]);
         }
-      } else if (cell.wave === 3 && valueNoise2(cell.x, cell.y, tStar) > 0.975) {
-        this.frameBuf[cell.idx] = pack([235, 250, 225]);
+      }
+    }
+
+    // 1.5 液态星光：稀疏且错落有致的呼吸星点（缓慢一闪一亮，静谧优雅）
+    for (const sp of this.starPoints) {
+      const breath = Math.pow(0.5 + 0.5 * Math.sin(time * sp.spd + sp.ph), 2.8);
+      if (breath < 0.08) continue;
+      blendPixel(this.frameBuf, sp.y * DIORAMA_W + sp.x, sp.col, breath);
+      if (sp.big && breath > 0.45) {
+        const arm = (breath - 0.35) * 0.75;
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+          const sx = sp.x + dx, sy = sp.y + dy;
+          if (sx >= 0 && sx < DIORAMA_W && sy >= 0 && sy < DIORAMA_H) {
+            blendPixel(this.frameBuf, sy * DIORAMA_W + sx, sp.col, arm);
+          }
+        }
+      }
+    }
+
+    // 1.6 流沙漩涡（旋转吸入的金沙波纹）
+    if (this.sandVortex) {
+      const v = this.sandVortex;
+      for (let k = 0; k < 24; k++) {
+        const ang = (k / 24) * Math.PI * 2 - time * 1.6;
+        const spiral = ((k / 24 + time * 0.25) % 1);
+        const px = Math.round(v.x + Math.cos(ang) * v.rx * spiral);
+        const py = Math.round(v.y + Math.sin(ang) * v.ry * spiral);
+        if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+          const col: RGB = spiral < 0.35 ? [112, 82, 46] : spiral < 0.7 ? [184, 142, 86] : [238, 206, 148];
+          blendPixel(this.frameBuf, py * DIORAMA_W + px, col, 0.72);
+        }
       }
     }
 
@@ -1357,6 +1509,85 @@ export class DioramaRenderer {
       if (b.depth < 0.08) b.depth = 0.76;
       const pos = sideToXY(b.side, b.t + Math.sin(time * 5 + b.depth * 10) * 0.008, b.depth, blockThick);
       this.setPx(pos.x, pos.y, pack([210, 245, 255]));
+    }
+
+    // 2.55 8 种生态箱体边缘垂落奇观（往下漏沙子 / bling小冰块 / 像素小流星 / 荧光绿毒液 / 熔岩滴 / 水丝 / 落叶与小宝石）
+    for (const dr of this.edgeDrips) {
+      dr.fall += dr.spd * dt * 0.016;
+      if (dr.fall >= 1) dr.fall -= 1;
+      const basePos = sideToXY(dr.side, dr.t, 0.98, blockThick);
+      const dropY = Math.round(basePos.y + dr.fall * dr.maxDrop);
+      const fade = dr.fall < 0.7 ? 1 : clamp(1 - (dr.fall - 0.7) / 0.3, 0, 1);
+
+      if (dr.kind === 'sand') {
+        // 细密流沙持续向下漏出 + 底部微微飘散
+        const swayX = Math.round(Math.sin(time * 4 + dr.ph + dr.fall * 5) * (dr.fall * 1.8));
+        const sx = basePos.x + swayX;
+        if (sx >= 0 && sx < DIORAMA_W && dropY >= 0 && dropY < DIORAMA_H) {
+          blendPixel(this.frameBuf, dropY * DIORAMA_W + sx, [226, 190, 130], fade * 0.9);
+          if (dropY - 2 >= 0) blendPixel(this.frameBuf, (dropY - 2) * DIORAMA_W + sx, [196, 158, 102], fade * 0.55);
+        }
+      } else if (dr.kind === 'water') {
+        // 悬空水箱垂落的透明水丝与闪烁水滴
+        const sx = basePos.x;
+        if (sx >= 0 && sx < DIORAMA_W && dropY >= 0 && dropY < DIORAMA_H) {
+          blendPixel(this.frameBuf, dropY * DIORAMA_W + sx, [215, 246, 255], fade * 0.9);
+          if (dropY - 1 >= 0) blendPixel(this.frameBuf, (dropY - 1) * DIORAMA_W + sx, [120, 205, 232], fade * 0.65);
+        }
+      } else if (dr.kind === 'ice') {
+        // bling-bling 闪烁的小冰块（菱形微光冰晶）
+        const bling = 0.55 + 0.45 * Math.sin(time * 9 + dr.ph);
+        const sx = basePos.x + Math.round(Math.sin(dr.fall * 4 + dr.ph) * 1.2);
+        for (const [ox, oy, c] of [[0, 0, [245, 253, 255]], [1, 0, [160, 224, 245]], [0, 1, [160, 224, 245]], [1, 1, [215, 246, 255]]] as [number, number, RGB][]) {
+          const px = sx + ox, py = dropY + oy;
+          if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+            blendPixel(this.frameBuf, py * DIORAMA_W + px, c, fade * bling);
+          }
+        }
+      } else if (dr.kind === 'star') {
+        // 液态星光下坠的微缩像素流星 / 十字星形
+        const sx = basePos.x + Math.round(dr.fall * (dr.side === 0 ? -5 : 5));
+        const twinkle = 0.6 + 0.4 * Math.sin(time * 6 + dr.ph);
+        for (const [ox, oy] of [[0, 0], [-1, 0], [1, 0], [0, -1], [0, 1]] as const) {
+          const px = sx + ox, py = dropY + oy;
+          if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+            blendPixel(this.frameBuf, py * DIORAMA_W + px, ox === 0 && oy === 0 ? [255, 248, 210] : [180, 210, 255], fade * twinkle * (ox === 0 && oy === 0 ? 1 : 0.65));
+          }
+        }
+      } else if (dr.kind === 'venom') {
+        // 毒沼边缘黏稠拉丝滴落的荧光绿毒液
+        const sx = basePos.x;
+        const stretch = dr.fall < 0.28 ? Math.round(dr.fall * 14) : 2;
+        for (let k = 0; k <= stretch; k++) {
+          const py = dropY - k;
+          if (sx >= 0 && sx < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+            blendPixel(this.frameBuf, py * DIORAMA_W + sx, k === 0 ? [185, 255, 110] : [115, 215, 78], fade * (k === 0 ? 0.95 : 0.55));
+          }
+        }
+      } else if (dr.kind === 'lava') {
+        // 岩浆边缘滴落的炽热熔岩滴 + 火星尾
+        const sx = basePos.x;
+        if (sx >= 0 && sx < DIORAMA_W && dropY >= 0 && dropY < DIORAMA_H) {
+          blendPixel(this.frameBuf, dropY * DIORAMA_W + sx, [255, 224, 110], fade);
+          if (dropY - 1 >= 0) blendPixel(this.frameBuf, (dropY - 1) * DIORAMA_W + sx, [245, 95, 32], fade * 0.85);
+          if (dropY - 2 >= 0) blendPixel(this.frameBuf, (dropY - 2) * DIORAMA_W + sx, [160, 42, 24], fade * 0.5);
+        }
+      } else if (dr.kind === 'gem') {
+        // 陆地地下矿层掉落的闪烁小宝石碎屑
+        const sx = basePos.x;
+        const gCol: RGB = dr.side === 0 ? [125, 225, 250] : [235, 155, 245];
+        if (sx >= 0 && sx < DIORAMA_W && dropY >= 0 && dropY < DIORAMA_H) {
+          blendPixel(this.frameBuf, dropY * DIORAMA_W + sx, [255, 255, 255], fade * 0.95);
+          if (sx + 1 < DIORAMA_W) blendPixel(this.frameBuf, dropY * DIORAMA_W + sx + 1, gCol, fade * 0.85);
+        }
+      } else {
+        // 陆地边缘打着旋儿飘落的像素绿叶
+        const sx = basePos.x + Math.round(Math.sin(time * 3.2 + dr.ph + dr.fall * 6) * 4);
+        if (sx >= 0 && sx < DIORAMA_W && dropY >= 0 && dropY < DIORAMA_H) {
+          blendPixel(this.frameBuf, dropY * DIORAMA_W + sx, [132, 204, 88], fade * 0.9);
+          if (sx + 1 < DIORAMA_W) blendPixel(this.frameBuf, dropY * DIORAMA_W + sx + 1, [92, 162, 62], fade * 0.7);
+        }
+      }
     }
 
     // 2.6 纯水域 / 滨海动态随机白色海浪（随风向飘移、涌起又消散的不规则白浪花）
