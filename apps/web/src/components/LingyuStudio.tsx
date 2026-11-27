@@ -37,11 +37,11 @@ const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
 
 /**
- * 像素风灰度模糊邻地沙箱：
- * 在 132×102 像素画布上实时绘制邻地的 2:1 等距地形与 2.5D 侧壁剖面，再叠加低饱和灰度与轻微像素雾化，
- * 看不清具体建筑细节，但一眼就能认出是与主生态箱同风格的像素风邻地沙箱；点击可触发小机器人火箭跳转。
+ * 外缘「对半封角」锐利像素素白邻地沙箱：
+ * 取消 CSS 模糊滤镜，以与主生态箱完全一致的 1px 锐利像素语言（198×154 等比画布）绘制素雅灰白等距沙箱与地质层理，
+ * 仅在舞台最外缘四个斜角优雅露出一角，完全不遮挡主生态箱；点击即可发射小机器人火箭跳转。
  */
-function PixelMistNeighborBlock({
+function PixelCornerNeighborBlock({
   thumb,
   label,
   shiftX,
@@ -67,13 +67,13 @@ function PixelMistNeighborBlock({
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
-    const W = 132;
-    const H = 102;
-    const CX = 66;
-    const CY = 54;
-    const RX = 45;
-    const RY = 22.5;
-    const THICK = 10;
+    const W = 198;
+    const H = 154;
+    const CX = 99;
+    const CY = 82;
+    const RX = 68;
+    const RY = 34;
+    const THICK = 15;
 
     const img = ctx.createImageData(W, H);
     const buf = new Uint32Array(img.data.buffer);
@@ -82,52 +82,57 @@ function PixelMistNeighborBlock({
       buf[y * W + x] = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
     };
 
-    // 1. 跳一跳风像素斜向地面投影
-    for (let y = CY + 4; y <= CY + RY + THICK + 7; y++) {
-      for (let x = CX - RX - 14; x <= CX + 4; x++) {
-        const sx = x + 10;
-        const sy = y - THICK - 4;
+    // 1. 柔和像素斜向地面投影
+    for (let y = CY + 6; y <= CY + RY + THICK + 9; y++) {
+      for (let x = CX - RX - 18; x <= CX + 6; x++) {
+        const sx = x + 13;
+        const sy = y - THICK - 5;
         const dx = (sx - CX) / RX;
         const dy = (sy - CY) / RY;
         if (Math.abs(dx) + Math.abs(dy) <= 1.0) {
-          put(x, y, 20, 26, 36, isDark ? 68 : 26);
+          put(x, y, 18, 24, 34, isDark ? 64 : 22);
         }
       }
     }
 
-    // 2. 真实 48×48 邻地地表等距体素投影 + 起伏高度（天然像素风轮廓）
+    // 2. 锐利像素素白顶面（保留轻微真实高度起伏与极淡灰阶质感，不糊不脏）
     for (let py = Math.floor(CY - RY); py <= Math.ceil(CY + RY); py++) {
       for (let px = Math.floor(CX - RX); px <= Math.ceil(CX + RX); px++) {
         const dx = (px - CX) / RX;
         const dy = (py - CY) / RY;
-        if (Math.abs(dx) + Math.abs(dy) > 1.0) continue;
+        const manh = Math.abs(dx) + Math.abs(dy);
+        if (manh > 1.0) continue;
         const u = (dx + dy) * 0.5 + 0.5;
         const v = (dy - dx) * 0.5 + 0.5;
         const tx = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(u * THUMB_SIZE)));
         const ty = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(v * THUMB_SIZE)));
         const idx = ty * THUMB_SIZE + tx;
-        const c = thumb.color[idx] ?? 0xffcccccc;
-        const hVal = Math.round(((thumb.height[idx] ?? 128) / 255) * 4);
-        const r = c & 255;
-        const g = (c >> 8) & 255;
-        const b = (c >> 16) & 255;
-        const luma = Math.round(r * 0.299 + g * 0.587 + b * 0.114);
-        const soft = isDark ? Math.round(luma * 0.55 + 24) : Math.round(luma * 0.52 + 112);
+        const hVal = Math.round(((thumb.height[idx] ?? 128) / 255) * 3);
+        const isEdge = manh > 0.965;
+        const stepU = 0.5 / RX;
+        const onGrid = Math.floor(u * 5) !== Math.floor((u - stepU) * 5) || Math.floor(v * 5) !== Math.floor((v - stepU) * 5);
+        const base = isDark
+          ? (isEdge ? 112 : onGrid ? 82 : 68 + hVal * 5)
+          : (isEdge ? 204 : onGrid ? 232 : 243 + hVal * 3);
+        const vClamped = Math.max(0, Math.min(255, base));
         for (let k = 0; k <= hVal; k++) {
-          const shade = k === hVal ? soft : Math.max(0, soft - 18);
-          put(px, py - k, shade, shade, Math.min(255, shade + 3), 255);
+          const s = k === hVal ? vClamped : Math.max(0, vClamped - 14);
+          put(px, py - k, s, s, Math.min(255, s + 3), 255);
         }
       }
     }
 
-    // 3. 左右像素地层侧壁（带 2 层地质条纹，一眼认出是 2.5D 像素生态箱）
+    // 3. 锐利 1px 像素 2.5D 素白地质侧壁（与主生态箱同等距厚度与双层条理）
     for (let px = CX - RX; px <= CX + RX; px++) {
       const side = px < CX ? 0 : 1;
       const edgeY = Math.round(CY + (1 - Math.abs(px - CX) / RX) * RY);
       for (let d = 1; d <= THICK; d++) {
-        const band = d > THICK * 0.55 ? -14 : 0;
-        const base = isDark ? (side === 0 ? 74 : 58) : (side === 0 ? 196 : 176);
-        const v = Math.max(0, Math.min(255, base + band));
+        const isBottom = d === THICK;
+        const band = d > THICK * 0.56 ? -10 : 0;
+        const base = isDark
+          ? (side === 0 ? 64 : 52)
+          : (side === 0 ? 228 : 212);
+        const v = Math.max(0, Math.min(255, base + band + (isBottom ? -12 : 0)));
         put(px, edgeY + d, v, v, Math.min(255, v + 5), 255);
       }
     }
@@ -155,17 +160,12 @@ function PixelMistNeighborBlock({
       >
         <canvas
           ref={cvRef}
-          width={132}
-          height={102}
-          style={{
-            filter: isDark
-              ? 'grayscale(100%) blur(1.4px) contrast(0.8) brightness(0.9)'
-              : 'grayscale(100%) blur(1.4px) contrast(0.76) brightness(1.06)',
-          }}
-          className="pixel-canvas h-full w-full transition-[filter] duration-200 group-hover:![filter:grayscale(85%)_blur(0.4px)_contrast(0.92)_brightness(1.04)]"
+          width={198}
+          height={154}
+          className="pixel-canvas h-full w-full"
         />
-        <span className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
-          {label}
+        <span className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
+          🚀 {label}
         </span>
       </button>
     </div>
@@ -311,22 +311,18 @@ export default function LingyuStudio() {
   const curState = curEntry.st;
   const curRec = curEntry.rec;
 
-  // 计算球面上与当前地皮最近的 8 块邻地：与中心生态箱同比例 2:1 排布，间距拉大至 1.38× 彻底避免遮挡主生态箱
+  // 仅取球面上最近的 4 块邻地做「外缘对半封角」排布（距离拉远至 1.76×，仅在画面四角优雅露角，绝不干扰主生态箱）
   const neighborTiles = useMemo(() => {
     const cur = planet.tiles[selectedIdx];
     if (!cur) return [];
     const { x: cx, y: cy, z: cz } = cur.center;
-    const stepX = ((ISO_RX * 1.38) / DIORAMA_W) * 100;
-    const stepY = ((ISO_RY * 1.38) / DIORAMA_H) * 100;
+    const stepX = ((ISO_RX * 1.76) / DIORAMA_W) * 100;
+    const stepY = ((ISO_RY * 1.76) / DIORAMA_H) * 100;
     const coords: Array<{ du: number; dv: number; zIndex: number }> = [
-      { du: -1, dv: -1, zIndex: 1 },  // 正后
-      { du: -1, dv: 0, zIndex: 2 },   // 左后
-      { du: 0, dv: -1, zIndex: 2 },   // 右后
-      { du: -1, dv: 1, zIndex: 5 },   // 正左
-      { du: 1, dv: -1, zIndex: 5 },   // 正右
-      { du: 0, dv: 1, zIndex: 14 },   // 左前
-      { du: 1, dv: 0, zIndex: 14 },   // 右前
-      { du: 1, dv: 1, zIndex: 16 },   // 正前
+      { du: -1, dv: 0, zIndex: 2 },   // 左上封角
+      { du: 0, dv: -1, zIndex: 2 },   // 右上封角
+      { du: 0, dv: 1, zIndex: 14 },   // 左下封角
+      { du: 1, dv: 0, zIndex: 14 },   // 右下封角
     ];
     return planet.tiles
       .filter((t) => t.index !== selectedIdx)
@@ -335,7 +331,7 @@ export default function LingyuStudio() {
         dot: t.center.x * cx + t.center.y * cy + t.center.z * cz,
       }))
       .sort((a, b) => b.dot - a.dot)
-      .slice(0, 8)
+      .slice(0, 4)
       .map((item, i) => {
         const entry = resolvedAll[item.index]!;
         const rt = runtimeTiles[item.index]!;
@@ -555,27 +551,34 @@ export default function LingyuStudio() {
     }, 590);
   };
 
-  /** 点击周边像素风灰度模糊邻地：生态箱内原本的小机器人原地变身火箭，沿中空抛物线弧飞向目标邻地并平滑着陆！ */
+  /** 点击外缘封角邻地：小机器人原地变身火箭在画布内清晰可见地飞至中空顶点 → 舞台无缝滑入新地皮 → 肉眼全程连贯看见火箭反推落到新地皮地面！ */
   const hopToNeighbor = (nb: { index: number; du: number; dv: number; shiftX: number; shiftY: number }) => {
     if (phase !== 'idle') return;
     setPhase('hopping');
     const dirX = Math.sign(nb.du - nb.dv);
     const dirY = Math.sign(nb.du + nb.dv);
-    // 1. 触发生态箱内真实小机器人原地变身像素火箭，沿中空抛物线朝目标邻地方向斜飞
+    // 1. 触发生态箱内真实小机器人原地变身像素火箭，飞向中空顶点（绝不飞出画面消失）
     dioramaRendererRef.current?.launchRobotRocket(dirX, dirY);
-    // 2. 点火蓄力 90ms 后，整个 3×3 九宫格舞台朝目标邻地平滑滑移
+    // 2. 舞台随起飞朝目标方向轻盈推进
     window.setTimeout(() => {
-      setStagePan({ x: -nb.shiftX * 0.48, y: -nb.shiftY * 0.48, animate: true });
-    }, 90);
-    // 3. 飞到抛物线中点（410ms）时切入目标地皮，由新地皮接续后半段弧线平稳着陆！
+      setStagePan({ x: -nb.shiftX * 0.24, y: -nb.shiftY * 0.24, animate: true });
+    }, 60);
+    // 3. 在空中最高点（320ms）无缝切换至新地皮，同时将新地皮从未落位一侧滑入居中，配合小机器人从同一半空顶点反推落地！
     window.setTimeout(() => {
-      setStagePan({ x: 0, y: 0, animate: false });
+      setStagePan({ x: nb.shiftX * 0.18, y: nb.shiftY * 0.18, animate: false });
       setSelectedIdx(nb.index);
       if (!resolvedAll[nb.index]?.lit) {
         setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
       }
-      setPhase('idle');
-    }, 410);
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setStagePan({ x: 0, y: 0, animate: true });
+        });
+      });
+      window.setTimeout(() => {
+        setPhase('idle');
+      }, 360);
+    }, 320);
   };
 
   const openTile = (idx: number) => {
@@ -753,11 +756,11 @@ export default function LingyuStudio() {
               transition: stagePan.animate ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)' : 'transform 90ms ease-out',
             }}
           >
-            {/* 周边 8 块像素风灰度模糊邻地沙箱：间距 1.38× 绝不遮挡主生态箱，全部 8 块（含顶部 3 块）均可点击触发火箭抛物线跳转 */}
+            {/* 4 块外缘「对半封角」锐利像素素白邻地：位于画面远端四角（1.76×），绝不遮挡主生态箱且 4 角 100% 可点击 */}
             {neighborTiles.map((nb) => {
-              const nbOpacity = Math.min(0.92, Math.max(0.56, 0.62 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.5));
+              const nbOpacity = Math.min(0.95, Math.max(0.72, 0.78 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.3));
               return (
-                <PixelMistNeighborBlock
+                <PixelCornerNeighborBlock
                   key={nb.index}
                   thumb={nb.thumb}
                   label={nb.label}
@@ -774,10 +777,6 @@ export default function LingyuStudio() {
               ref={tileCanvasRef}
               width={DIORAMA_W}
               height={DIORAMA_H}
-              style={{
-                // 精准等距六边形命中裁切：释放画布四周透明区域的点击穿透，彻底修复顶部 3 块邻地无法交互！
-                clipPath: 'polygon(50% 6%, 88% 42%, 88% 76%, 50% 98%, 12% 76%, 12% 42%)',
-              }}
               className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
               onClick={handleTileClick}
             />

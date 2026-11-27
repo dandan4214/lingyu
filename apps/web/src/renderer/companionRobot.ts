@@ -341,7 +341,7 @@ export class CompanionRobot {
     }
   }
 
-  /** 在新地皮接续前半段抛物线，从对应来向的中空（非正顶）反推减速着陆并展开回当地生态形态 */
+  /** 在新地皮从完全对齐的中空最高点接力，全程可见地反推减速并稳稳落在新地皮地面上！ */
   public startRocketLand(fromDirX = 0, fromDirY = 0): void {
     this.inSubsurface = false;
     this.forcedMode = null;
@@ -353,8 +353,8 @@ export class CompanionRobot {
     this.rocketProgress = 0;
     this.rocketDirX = clamp(fromDirX, -1, 1);
     this.rocketDirY = clamp(fromDirY, -1, 1);
-    this.rocketOffsetX = -this.rocketDirX * 74;
-    this.rocketOffsetY = -this.rocketDirY * 26 - 52;
+    this.rocketOffsetX = -this.rocketDirX * 36;
+    this.rocketOffsetY = -this.rocketDirY * 14 - 54;
   }
   private stateTimer = 0;
   private animTime = 0;
@@ -631,17 +631,17 @@ export class CompanionRobot {
       this.screenX = Math.round(pos.x);
       this.screenY = Math.round(pos.y);
       if (this.state === 'rocketLaunch') {
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.42);
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.34);
         const p = this.rocketProgress;
         if (p < 0.16) {
-          this.rocketOffsetX = Math.sin(p * 150) * 1.1;
+          this.rocketOffsetX = Math.sin(p * 150) * 1.0;
           this.rocketOffsetY = 1;
         } else {
-          // 中空抛物线前半段：只抬升到约 52px 中空并向目标邻地方向斜飞过去，绝不直冲画布顶部
+          // 前半段抛物线：始终保持在画布清晰可见范围内，飞到约 54px 中空顶点完成无缝交接，绝不飞出画面消失！
           const f = (p - 0.16) / 0.84;
-          const arcLift = Math.sin(f * Math.PI * 0.55) * 52;
-          this.rocketOffsetX = Math.pow(f, 1.15) * this.rocketDirX * 86;
-          this.rocketOffsetY = Math.pow(f, 1.15) * this.rocketDirY * 32 - arcLift;
+          const easeOut = 1 - Math.pow(1 - f, 2.0);
+          this.rocketOffsetX = easeOut * this.rocketDirX * 36;
+          this.rocketOffsetY = easeOut * this.rocketDirY * 14 - Math.sin(f * Math.PI * 0.5) * 54;
         }
         if (this.particles.length < 36) {
           const rx = this.screenX + this.rocketOffsetX;
@@ -652,19 +652,18 @@ export class CompanionRobot {
             vx: -this.rocketDirX * 0.35 + (Math.random() - 0.5) * 0.35,
             vy: 0.45 + Math.random() * 0.45,
             life: 0,
-            maxLife: 0.42,
+            maxLife: 0.4,
             col: Math.random() < 0.55 ? [255, 196, 82] : [235, 240, 248],
             kind: 'px',
           });
         }
       } else {
-        // rocketLand：接续中空抛物线后半段，从来向半空平滑降落到新地皮中心
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.4);
-        const ease = 1 - Math.pow(1 - this.rocketProgress, 2.3);
+        // rocketLand：从同一中空顶点接力下降，肉眼连贯看见火箭反推减速并稳稳落在新地皮地面上！
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.42);
+        const ease = 1 - Math.pow(1 - this.rocketProgress, 2.4);
         const rem = 1 - ease;
-        const arcTail = Math.sin(rem * Math.PI * 0.55) * 52;
-        this.rocketOffsetX = -this.rocketDirX * 74 * rem;
-        this.rocketOffsetY = -this.rocketDirY * 26 * rem - arcTail;
+        this.rocketOffsetX = -this.rocketDirX * 36 * rem;
+        this.rocketOffsetY = -this.rocketDirY * 14 * rem - Math.sin(rem * Math.PI * 0.5) * 54;
         if (this.rocketProgress < 0.92 && this.particles.length < 32) {
           this.particles.push({
             x: this.screenX + (Math.random() - 0.5) * 3,
