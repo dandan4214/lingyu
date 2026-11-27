@@ -23,6 +23,7 @@ import {
   type PlanetLandmarkAnchor,
   type PlanetTileRuntime,
 } from '@/renderer/planetRenderer';
+import { PixelLaneTransition } from '@/components/PixelLaneTransition';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -53,11 +54,11 @@ export default function LingyuStudio() {
   const [tileZoom, setTileZoom] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
-  const [sweepKey, setSweepKey] = useState(0);
+  const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
-  // 戴森球 + 谷歌地图式着陆过渡状态：idle | aligning(正向转正对准镜头) | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
-  const [phase, setPhase] = useState<'idle' | 'aligning' | 'diving' | 'landing' | 'ascending'>('idle');
+  // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏)
+  const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   // 1. 生成确定性星球配置
@@ -312,29 +313,30 @@ export default function LingyuStudio() {
     };
   }, [view]);
 
+  const triggerPixelWipe = (medium: MediumType, onMidpoint: () => void) => {
+    setPhase('wiping');
+    setLaneWipe((prev) => ({ runId: prev.runId + 1, medium }));
+    // 第 415ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图，零闪烁零跳变！
+    window.setTimeout(() => {
+      onMidpoint();
+    }, 415);
+    window.setTimeout(() => {
+      setPhase('idle');
+    }, 880);
+  };
+
   const openTile = (idx: number) => {
     if (phase !== 'idle') return;
     setSelectedIdx(idx);
     if (!resolvedAll[idx]?.lit) {
       setLitCount((c) => Math.max(c, (planet.tiles[idx]?.revealOrder ?? 0) + 1));
     }
+    const targetMedium = tileRecords[idx]?.mediumOverride ?? planet.tiles[idx]?.medium ?? 'land';
     if (view === 'planet') {
       const targetMeta = planet.tiles[idx];
-      const startDive = () => {
-        // 阶段 2：对准正中后，太空急速俯冲拉近
-        setPhase('diving');
-        window.setTimeout(() => {
-          setView('tile');
-          setSweepKey((k) => k + 1);
-          // 阶段 3：按地皮生态介质执行专属着陆展开动效
-          setPhase('landing');
-          requestAnimationFrame(() => {
-            requestAnimationFrame(() => setPhase('idle'));
-          });
-        }, 300);
-      };
+      const launchWipe = () => triggerPixelWipe(targetMedium, () => setView('tile'));
       if (targetMeta) {
-        // 阶段 1：戴森球式正向转正——沿最短球面角路径将目标地皮平滑转到镜头正中央 (0, 0, +1)
+        // 阶段 1：先正向转正将目标地皮对准镜头，再拉起 14 泳道像素错落刷屏切入生态箱
         const { targetY, targetX } = computeAlignAngles(targetMeta.center, rotRef.current.y);
         const angDist = Math.hypot(targetY - rotRef.current.y, targetX - rotRef.current.x);
         if (angDist > 0.08) {
@@ -347,13 +349,13 @@ export default function LingyuStudio() {
             targetY,
             targetX,
             startMs: performance.now(),
-            durMs: Math.round(240 + Math.min(240, angDist * 130)),
-            onDone: startDive,
+            durMs: Math.round(220 + Math.min(200, angDist * 110)),
+            onDone: launchWipe,
           };
           return;
         }
       }
-      startDive();
+      launchWipe();
     } else {
       setView('tile');
     }
@@ -361,11 +363,7 @@ export default function LingyuStudio() {
 
   const backToPlanet = () => {
     if (phase !== 'idle') return;
-    setPhase('ascending');
-    window.setTimeout(() => {
-      setView('planet');
-      setPhase('idle');
-    }, 240);
+    triggerPixelWipe(curState.medium, () => setView('planet'));
   };
 
   const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -418,17 +416,6 @@ export default function LingyuStudio() {
   const curZoom = view === 'planet' ? planetZoom : tileZoom;
   const setCurZoom = view === 'planet' ? setPlanetZoom : setTileZoom;
 
-  // 8 种生态介质专属入场初始姿态（岩浆右→左滚流滑入、海洋下→上涌升、流沙左→右风沙横扫、冰海凝结、星光星门旋转等）
-  const landingTransform = (m: MediumType): string => {
-    if (m === 'lava') return 'perspective(950px) translateX(110px) skewX(-7deg) scale(1.06)';
-    if (m === 'water' || m === 'coast') return 'perspective(950px) translateY(82px) scale(0.9)';
-    if (m === 'sand') return 'perspective(950px) translateX(-100px) skewX(6deg) scale(1.05)';
-    if (m === 'ice') return 'perspective(950px) rotateX(24deg) scale(0.82)';
-    if (m === 'swamp') return 'perspective(950px) translateY(-54px) scale(1.08)';
-    if (m === 'starlight') return 'perspective(950px) rotateZ(18deg) scale(0.76)';
-    return 'perspective(950px) rotateX(48deg) rotateZ(-20deg) scale(1.24)';
-  };
-
   return (
     <main className="flex h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       {/* 中央全屏大舞台：星球与地皮放大居中显示，缩放严格锁定在舞台内部 */}
@@ -474,9 +461,8 @@ export default function LingyuStudio() {
             style={{
               width: 'min(78vh, 72vw)',
               height: 'min(78vh, 72vw)',
-              transform: phase === 'diving' ? 'scale(2.6)' : `scale(${planetZoom})`,
-              opacity: phase === 'diving' ? 0 : 1,
-              transition: phase === 'diving' ? 'transform 320ms cubic-bezier(0.22,1,0.36,1), opacity 300ms ease-in' : 'transform 90ms ease-out',
+              transform: `scale(${planetZoom})`,
+              transition: 'transform 90ms ease-out',
             }}
             className="pixel-canvas cursor-grab active:cursor-grabbing"
             onPointerDown={handlePlanetPointerDown}
@@ -492,57 +478,21 @@ export default function LingyuStudio() {
             style={{
               width: 'min(84vh, 76vw)',
               aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
-              transform:
-                phase === 'landing'
-                  ? landingTransform(curState.medium)
-                  : phase === 'ascending'
-                    ? 'perspective(950px) rotateX(32deg) scale(0.72)'
-                    : `perspective(950px) translateX(0px) translateY(0px) skewX(0deg) rotateX(0deg) rotateZ(0deg) scale(${tileZoom})`,
-              opacity: phase === 'landing' || phase === 'ascending' ? 0.12 : 1,
-              transition:
-                phase === 'landing'
-                  ? 'none'
-                  : phase === 'ascending'
-                    ? 'transform 240ms ease-in, opacity 220ms ease-in'
-                    : 'transform 540ms cubic-bezier(0.22,1,0.36,1), opacity 380ms ease-out',
+              transform: `scale(${tileZoom})`,
+              transition: 'transform 90ms ease-out',
             }}
             className="pixel-canvas cursor-pointer"
             onClick={handleTileClick}
           />
         )}
 
-        {/* 8 种生态介质专属入场滚动扫幕（如岩浆右→左滚刷、海浪下→上涌升、流沙左→右风扫、星光脉冲） */}
-        {view === 'tile' && sweepKey > 0 && (
-          <div key={sweepKey} className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
-            {curState.medium === 'lava' && (
-              <div className="biome-sweep-rtl h-full w-full bg-gradient-to-l from-orange-500/75 via-amber-400/50 to-transparent" />
-            )}
-            {(curState.medium === 'water' || curState.medium === 'coast') && (
-              <div className="biome-sweep-btt h-full w-full bg-gradient-to-t from-sky-400/60 via-cyan-200/35 to-transparent" />
-            )}
-            {curState.medium === 'sand' && (
-              <div className="biome-sweep-ltr h-full w-full bg-gradient-to-r from-amber-300/65 via-yellow-200/35 to-transparent" />
-            )}
-            {curState.medium === 'ice' && (
-              <div className="biome-sweep-rtl h-full w-full bg-gradient-to-l from-cyan-200/70 via-sky-100/40 to-transparent" />
-            )}
-            {curState.medium === 'swamp' && (
-              <div className="biome-pulse-out mx-auto my-auto h-full w-full rounded-full bg-radial from-purple-500/45 via-emerald-400/20 to-transparent" />
-            )}
-            {curState.medium === 'starlight' && (
-              <div className="biome-pulse-out mx-auto my-auto h-full w-full rounded-full bg-radial from-indigo-400/55 via-sky-300/25 to-transparent" />
-            )}
-          </div>
-        )}
+        {/* 星穹铁道风格：14 条像素泳道错落右→左刷屏转场 */}
+        <PixelLaneTransition runId={laneWipe.runId} medium={laneWipe.medium} />
 
-        {/* 戴森球式轨道锁定准星（正向转正阶段短暂亮起，随后俯冲着陆） */}
-        {view === 'planet' && (phase === 'aligning' || phase === 'diving') && (
+        {/* 戴森球式轨道锁定准星（正向转正阶段短暂亮起） */}
+        {view === 'planet' && phase === 'aligning' && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-            <div
-              className={`h-24 w-24 rounded-full border border-sky-300/80 shadow-[0_0_24px_rgba(125,211,252,0.45)] transition-all duration-300 ${
-                phase === 'diving' ? 'scale-150 opacity-0' : 'scale-100 opacity-100'
-              }`}
-            />
+            <div className="h-24 w-24 rounded-full border border-sky-300/80 shadow-[0_0_24px_rgba(125,211,252,0.45)] transition-all duration-200" />
           </div>
         )}
 
