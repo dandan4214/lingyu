@@ -123,7 +123,8 @@ interface EdgeDrip {
   side: 0 | 1;
   t: number;
   fall: number; // 0..1 坠落进度
-  maxDrop: number; // 最大垂落像素长度 (12..34px)
+  cooldown: number; // 两次掉落之间的随机静默间隔（秒），保证只是“偶尔掉那么一两下”
+  maxDrop: number; // 最大垂落像素长度 (12..28px)
   spd: number;
   ph: number;
   kind: 'sand' | 'water' | 'ice' | 'star' | 'venom' | 'lava' | 'gem' | 'leaf';
@@ -753,12 +754,12 @@ export class DioramaRenderer {
       }
     }
 
-    // 8 种生态箱体边缘垂落奇观（流沙漏沙 / 冰海掉bling小冰块 / 星光掉小流星 / 毒沼滴绿毒液 / 岩浆滴熔岩 / 水域水丝 / 陆地落叶与小宝石）
+    // 8 种生态箱体边缘垂落奇观（极度克制，仅 4~6 个点位且带随机冷却间隔，每次只是偶尔飘落一两下！）
     this.edgeDrips = [];
-    const dripCount = state.medium === 'sand' ? 22 : state.medium === 'water' ? 16 : 12;
+    const dripCount = state.medium === 'sand' ? 6 : 4;
     for (let i = 0; i < dripCount; i++) {
       const side: 0 | 1 = (i % 2) as 0 | 1;
-      const t = 0.12 + rng() * 0.76;
+      const t = 0.16 + rng() * 0.68;
       let kind: EdgeDrip['kind'] = 'leaf';
       if (state.medium === 'sand') kind = 'sand';
       else if (state.medium === 'water') kind = 'water';
@@ -767,18 +768,17 @@ export class DioramaRenderer {
       else if (state.medium === 'swamp') kind = 'venom';
       else if (state.medium === 'lava') kind = 'lava';
       else if (state.medium === 'coast') {
-        // 滨海左侧海水滴水珠，右侧靠陆地/沙滩边漏金沙！
         kind = side === 0 ? 'water' : t > 0.45 ? 'sand' : 'water';
       } else {
-        // 陆地：交替飘落绿叶与地下矿层掉落的闪烁小宝石
-        kind = i % 3 === 0 ? 'gem' : 'leaf';
+        kind = i % 2 === 0 ? 'gem' : 'leaf';
       }
       this.edgeDrips.push({
         side,
         t,
-        fall: rng(),
-        maxDrop: kind === 'sand' ? 20 + rng() * 14 : kind === 'star' ? 24 + rng() * 14 : 15 + rng() * 14,
-        spd: kind === 'venom' ? 0.18 + rng() * 0.14 : kind === 'sand' ? 0.42 + rng() * 0.25 : 0.28 + rng() * 0.22,
+        fall: 0,
+        cooldown: rng() * 5.5, // 错峰冷却，避免同时齐刷刷往下掉
+        maxDrop: kind === 'sand' ? 18 + rng() * 10 : kind === 'star' ? 20 + rng() * 10 : 14 + rng() * 10,
+        spd: kind === 'venom' ? 0.22 + rng() * 0.1 : kind === 'sand' ? 0.42 + rng() * 0.18 : 0.3 + rng() * 0.14,
         ph: rng() * 6.28,
         kind,
       });
@@ -808,28 +808,54 @@ export class DioramaRenderer {
     const sR1 = hex(m.sideR[1]);
     const blockThick = getBlockThick(medium);
 
-    // 0. 生态箱外围延伸 2~3 格的渐隐等距测量网格（铺在生态箱外缘底座平面，越往外越淡化，极具收藏标本与戴森球规划感！）
+    // 0. 生态箱外围延伸 2~3 格的精致 1px 等距蓝图网格（精准 2:1 像素斜率、无锯齿、带节点小十字与径向渐隐！）
     if (this.showGrid) {
       const isDarkAmb = this.state ? AMBIENCE_REGISTRY[this.state.ambience].isDark : false;
-      const gridRgb: RGB = isDarkAmb ? [155, 205, 235] : [80, 105, 128];
-      const baseOffY = Math.round(blockThick * 0.85);
-      for (let py = 0; py < DIORAMA_H; py++) {
-        for (let px = 0; px < DIORAMA_W; px++) {
-          const dx = (px - ISO_CX) / ISO_RX;
-          const dy = (py - (ISO_CY + baseOffY)) / ISO_RY;
-          const u = (dx + dy) * 0.5 + 0.5;
-          const v = (dy - dx) * 0.5 + 0.5;
-          // 仅在外围延伸 2.5 格范围 [-0.22, 1.22]² 内绘制
-          if (u < -0.22 || u > 1.22 || v < -0.22 || v > 1.22) continue;
+      const lineRgb: RGB = isDarkAmb ? [140, 200, 230] : [92, 114, 134];
+      const tickRgb: RGB = isDarkAmb ? [190, 238, 255] : [62, 86, 110];
+      const baseCy = ISO_CY + blockThick;
+      const cells = 10; // 每边 10 格，外围向外延展 2 格（-2 .. 12）
+      const drawIsoGridLine = (u0: number, v0: number, u1: number, v1: number) => {
+        const steps = 160;
+        for (let s = 0; s <= steps; s++) {
+          const f = s / steps;
+          const u = u0 + (u1 - u0) * f;
+          const v = v0 + (v1 - v0) * f;
           const outU = Math.max(0, -u, u - 1);
           const outV = Math.max(0, -v, v - 1);
           const outDist = Math.hypot(outU, outV);
-          if (outDist <= 0.005 || outDist > 0.22) continue;
-          const gu = ((u * 12) % 1 + 1) % 1;
-          const gv = ((v * 12) % 1 + 1) % 1;
-          if (gu < 0.065 || gv < 0.065) {
-            const fade = clamp(1 - outDist / 0.22, 0, 1);
-            blendPixel(this.bakedBase, py * DIORAMA_W + px, gridRgb, fade * fade * (isDarkAmb ? 0.34 : 0.24));
+          // 仅在生态箱外围 0.01..0.24 范围内显示，并平滑径向渐隐
+          if (outDist <= 0.008 || outDist > 0.24) continue;
+          const px = Math.round(ISO_CX + (u - v) * ISO_RX);
+          const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
+          if (px < 0 || px >= DIORAMA_W || py < 0 || py >= DIORAMA_H) continue;
+          // 1px 虚线感（每 2px 画 1px 点阵蓝图线，比实心粗线高级十倍！）
+          if (((px + py) & 1) !== 0) continue;
+          const fade = Math.pow(clamp(1 - outDist / 0.24, 0, 1), 1.35);
+          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.34 : 0.24));
+        }
+      };
+
+      for (let i = -2; i <= cells + 2; i++) {
+        const coord = i / cells;
+        drawIsoGridLine(coord, -0.24, coord, 1.24);
+        drawIsoGridLine(-0.24, coord, 1.24, coord);
+      }
+
+      // 在外围网格交叉点点缀极精致的 1px 节点小十字 (+)
+      for (let iu = -2; iu <= cells + 2; iu++) {
+        for (let iv = -2; iv <= cells + 2; iv++) {
+          const u = iu / cells;
+          const v = iv / cells;
+          const outDist = Math.hypot(Math.max(0, -u, u - 1), Math.max(0, -v, v - 1));
+          if (outDist <= 0.02 || outDist > 0.22) continue;
+          const px = Math.round(ISO_CX + (u - v) * ISO_RX);
+          const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
+          const fade = Math.pow(clamp(1 - outDist / 0.22, 0, 1), 1.2) * (isDarkAmb ? 0.45 : 0.32);
+          if (px >= 1 && px < DIORAMA_W - 1 && py >= 1 && py < DIORAMA_H - 1) {
+            blendPixel(this.bakedBase, py * DIORAMA_W + px, tickRgb, fade);
+            blendPixel(this.bakedBase, py * DIORAMA_W + px - 1, tickRgb, fade * 0.55);
+            blendPixel(this.bakedBase, py * DIORAMA_W + px + 1, tickRgb, fade * 0.55);
           }
         }
       }
@@ -915,13 +941,13 @@ export class DioramaRenderer {
           const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
-        // 戴森球风格等距建造网格：严格贴合 2.5D 体素起伏与建筑整平台基，立体地形感一目了然！
+        // 地表极轻细网格（仅保留极克制的微弱反光网格线，不抢地形与像素艺术的风头！）
         if (this.showGrid && wave !== 2) {
-          const gu = (u * 12) % 1;
-          const gv = (v * 12) % 1;
-          if (gu < 0.055 || gv < 0.055) {
+          const gu = (u * 10) % 1;
+          const gv = (v * 10) % 1;
+          if ((gu < 0.028 || gv < 0.028) && ((px + py) & 1) === 0) {
             const isLightBase = medium === 'ice' || medium === 'sand';
-            col = mix(col, isLightBase ? [45, 58, 72] : [235, 248, 255], isLightBase ? 0.12 : 0.14);
+            col = mix(col, isLightBase ? [55, 70, 85] : [235, 248, 255], isLightBase ? 0.07 : 0.09);
           }
         }
         // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
@@ -1511,10 +1537,21 @@ export class DioramaRenderer {
       this.setPx(pos.x, pos.y, pack([210, 245, 255]));
     }
 
-    // 2.55 8 种生态箱体边缘垂落奇观（往下漏沙子 / bling小冰块 / 像素小流星 / 荧光绿毒液 / 熔岩滴 / 水丝 / 落叶与小宝石）
+    // 2.55 8 种生态箱体边缘垂落奇观（带随机冷却，每次只偶尔飘落 1~2 颗，克制且有惊喜感！）
+    const dtSec = dt / 60;
     for (const dr of this.edgeDrips) {
-      dr.fall += dr.spd * dt * 0.016;
-      if (dr.fall >= 1) dr.fall -= 1;
+      if (dr.cooldown > 0) {
+        dr.cooldown -= dtSec;
+        continue;
+      }
+      dr.fall += dr.spd * dtSec;
+      if (dr.fall >= 1) {
+        dr.fall = 0;
+        // 掉完一次后随机休息 2.6~6.8 秒，并换一个新的边缘落点，真正做到“偶尔掉一两下”！
+        dr.cooldown = (dr.kind === 'sand' ? 1.8 : 2.8) + Math.random() * 4.2;
+        dr.t = 0.14 + Math.random() * 0.72;
+        continue;
+      }
       const basePos = sideToXY(dr.side, dr.t, 0.98, blockThick);
       const dropY = Math.round(basePos.y + dr.fall * dr.maxDrop);
       const fade = dr.fall < 0.7 ? 1 : clamp(1 - (dr.fall - 0.7) / 0.3, 0, 1);
