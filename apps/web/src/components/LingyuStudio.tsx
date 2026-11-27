@@ -14,7 +14,7 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, THUMB_SIZE, type TileSurfaceThumb, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -36,56 +36,64 @@ const TILE_DEFAULT_ZOOM = 1.18;
 const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
 
-/** 生态箱周边灰度邻地预览块：渲染真实 48×48 邻地地表缩略图并做灰度弱化处理 */
-function NeighborDiamondTile({
-  thumb,
+/** 周边纯白（不上色）2.5D 等距空白地块：构成 3×3 九宫格邻域，点击后触发小机器人飞跃跳转 */
+function BlankIsoNeighborBlock({
   label,
   style,
   opacity,
+  isDark,
   onClick,
 }: {
-  thumb: TileSurfaceThumb;
   label: string;
   style: React.CSSProperties;
   opacity: number;
+  isDark: boolean;
   onClick: () => void;
 }) {
-  const cvRef = useRef<HTMLCanvasElement | null>(null);
-  useEffect(() => {
-    const cv = cvRef.current;
-    if (!cv) return;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    const img = ctx.createImageData(THUMB_SIZE, THUMB_SIZE);
-    new Uint32Array(img.data.buffer).set(thumb.color);
-    ctx.putImageData(img, 0, 0);
-  }, [thumb]);
+  const topFill = isDark ? 'rgba(226, 232, 240, 0.14)' : '#ffffff';
+  const sideLFill = isDark ? 'rgba(148, 163, 184, 0.16)' : '#eef1f5';
+  const sideRFill = isDark ? 'rgba(100, 116, 139, 0.22)' : '#e2e7ee';
+  const strokeCol = isDark ? 'rgba(148, 163, 184, 0.36)' : '#cfd7e2';
 
   return (
     <button
       type="button"
       onClick={onClick}
-      title={`点击切换至 ${label}`}
+      title={`点击让小机器人飞往 ${label}`}
       style={{ ...style, opacity }}
-      className="group absolute z-0 -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-opacity duration-200 hover:!opacity-80"
+      className="group absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all duration-200 hover:-translate-y-[54%] hover:!opacity-100"
     >
-      <div
-        className="relative overflow-hidden border border-[var(--line)]/60 bg-[var(--card)]/30 shadow-sm"
-        style={{
-          width: 'clamp(92px, 16vw, 154px)',
-          height: 'clamp(92px, 16vw, 154px)',
-          transform: 'scaleY(0.5) rotate(45deg)',
-          filter: 'grayscale(100%) contrast(0.92) brightness(0.96)',
-        }}
+      <svg
+        viewBox="0 0 160 104"
+        className="h-auto w-[clamp(108px,21vw,210px)] drop-shadow-[0_4px_10px_rgba(15,23,42,0.06)] transition-transform duration-200 group-hover:drop-shadow-[0_8px_16px_rgba(15,23,42,0.12)]"
+        shapeRendering="crispEdges"
       >
-        <canvas
-          ref={cvRef}
-          width={THUMB_SIZE}
-          height={THUMB_SIZE}
-          className="pixel-canvas h-full w-full"
+        {/* 顶面纯白 2:1 等距菱形 */}
+        <polygon
+          points="80,8 152,44 80,80 8,44"
+          fill={topFill}
+          stroke={strokeCol}
+          strokeWidth="1.2"
         />
-      </div>
-      <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[var(--card)]/80 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
+        {/* 左侧轻灰厚度立面 */}
+        <polygon
+          points="8,44 80,80 80,96 8,60"
+          fill={sideLFill}
+          stroke={strokeCol}
+          strokeWidth="1.2"
+        />
+        {/* 右侧柔灰厚度立面 */}
+        <polygon
+          points="80,80 152,44 152,60 80,96"
+          fill={sideRFill}
+          stroke={strokeCol}
+          strokeWidth="1.2"
+        />
+        {/* 极简等距十字参考线 */}
+        <line x1="44" y1="26" x2="116" y2="62" stroke={strokeCol} strokeWidth="0.7" strokeOpacity="0.45" />
+        <line x1="116" y1="26" x2="44" y2="62" stroke={strokeCol} strokeWidth="0.7" strokeOpacity="0.45" />
+      </svg>
+      <span className="pointer-events-none absolute top-[42%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
         {label}
       </span>
     </button>
@@ -118,12 +126,19 @@ export default function LingyuStudio() {
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
   const [orbitHud, setOrbitHud] = useState<{ lat: string; lon: string; active: boolean }>({ lat: '12.6°N', lon: '22.9°E', active: false });
-  // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏)
-  const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping'>('idle');
+  // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏) | hopping(小机器人飞跃邻地)
+  const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping' | 'hopping'>('idle');
+  const [robotHop, setRobotHop] = useState<{
+    x: number;
+    y: number;
+    arcY: number;
+    facing: 1 | -1;
+    progress: number;
+  } | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const zoomEdgeAccRef = useRef(0);
   const wheelActionsRef = useRef<{
-    phase: 'idle' | 'aligning' | 'wiping';
+    phase: 'idle' | 'aligning' | 'wiping' | 'hopping';
     selectedIdx: number;
     openTile: (idx: number) => void;
     backToPlanet: () => void;
@@ -230,11 +245,22 @@ export default function LingyuStudio() {
   const curState = curEntry.st;
   const curRec = curEntry.rec;
 
-  // 计算球面上与当前地皮距离最近的 4 块邻地（用于在生态箱周边呈现灰度包裹邻地）
+  // 计算球面上与当前地皮最近的 8 块邻地（连同当前中心地块构成 3×3 九宫格邻域，仅支持在周边 8 块空白邻地间飞跃切换）
   const neighborTiles = useMemo(() => {
     const cur = planet.tiles[selectedIdx];
     if (!cur) return [];
     const { x: cx, y: cy, z: cz } = cur.center;
+    // 3×3 等距九宫格的 8 个外围槽位（按从后往前 zIndex 排布，与中心生态箱留出呼吸缝隙）
+    const gridSlots: Array<{ left: number; top: number; zIndex: number }> = [
+      { left: 50, top: -6, zIndex: 1 },      // 正上 (-1, -1)
+      { left: 8, top: 23, zIndex: 2 },       // 左上 (-1, 0)
+      { left: 92, top: 23, zIndex: 2 },      // 右上 (0, -1)
+      { left: -34, top: 53, zIndex: 4 },     // 正左 (-1, +1)
+      { left: 134, top: 53, zIndex: 4 },     // 正右 (+1, -1)
+      { left: 8, top: 83, zIndex: 6 },       // 左下 (0, +1)
+      { left: 92, top: 83, zIndex: 6 },      // 右下 (+1, 0)
+      { left: 50, top: 112, zIndex: 8 },     // 正下 (+1, +1)
+    ];
     return planet.tiles
       .filter((t) => t.index !== selectedIdx)
       .map((t) => ({
@@ -242,17 +268,19 @@ export default function LingyuStudio() {
         dot: t.center.x * cx + t.center.y * cy + t.center.z * cz,
       }))
       .sort((a, b) => b.dot - a.dot)
-      .slice(0, 4)
-      .map((item) => {
+      .slice(0, 8)
+      .map((item, i) => {
         const entry = resolvedAll[item.index]!;
-        const rt = runtimeTiles[item.index]!;
+        const slot = gridSlots[i]!;
         return {
           index: item.index,
-          thumb: rt.thumb,
+          left: slot.left,
+          top: slot.top,
+          zIndex: slot.zIndex,
           label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
         };
       });
-  }, [planet.tiles, selectedIdx, resolvedAll, runtimeTiles]);
+  }, [planet.tiles, selectedIdx, resolvedAll]);
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
@@ -447,13 +475,42 @@ export default function LingyuStudio() {
   const triggerPixelWipe = (medium: MediumType, onMidpoint: () => void) => {
     setPhase('wiping');
     setLaneWipe((prev) => ({ runId: prev.runId + 1, medium }));
-    // 第 190ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图，利落零闪烁！
+    // 第 290ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图（整体 ~580ms，节奏清晰利落！）
     window.setTimeout(() => {
       onMidpoint();
-    }, 190);
+    }, 290);
     window.setTimeout(() => {
       setPhase('idle');
-    }, 400);
+    }, 590);
+  };
+
+  /** 点击周边纯白邻地：触发小机器人抛物线飞跃到目标邻地，落地瞬间完成地皮切换！ */
+  const hopToNeighbor = (nb: { index: number; left: number; top: number }) => {
+    if (phase !== 'idle') return;
+    setPhase('hopping');
+    const startMs = performance.now();
+    const durMs = 390;
+    const facing: 1 | -1 = nb.left >= 50 ? 1 : -1;
+    const step = (now: number) => {
+      const p = Math.min(1, (now - startMs) / durMs);
+      // ease-in-out 水平推进 + 高弧度抛物线跳跃
+      const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const x = 50 + (nb.left - 50) * ease;
+      const y = 46 + (nb.top - 46) * ease;
+      const arcY = -Math.sin(p * Math.PI) * 58;
+      setRobotHop({ x, y, arcY, facing, progress: p });
+      if (p < 1) {
+        requestAnimationFrame(step);
+      } else {
+        setRobotHop(null);
+        setSelectedIdx(nb.index);
+        if (!resolvedAll[nb.index]?.lit) {
+          setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
+        }
+        setPhase('idle');
+      }
+    };
+    requestAnimationFrame(step);
   };
 
   const openTile = (idx: number) => {
@@ -484,7 +541,7 @@ export default function LingyuStudio() {
             targetY,
             targetX,
             startMs: performance.now(),
-            durMs: Math.round(140 + Math.min(130, angDist * 80)),
+            durMs: Math.round(180 + Math.min(160, angDist * 95)),
             onDone: launchWipe,
           };
           return;
@@ -631,24 +688,17 @@ export default function LingyuStudio() {
               transition: 'transform 90ms ease-out',
             }}
           >
-            {/* 四周包裹的灰度邻地：118% 主视角下淡影环绕，缩至 55% 附近清晰显露周边地皮集群，继续缩小无缝回星球总览 */}
-            {neighborTiles.map((nb, idx) => {
-              const slots: Array<{ left: string; top: string }> = [
-                { left: '14%', top: '26%' },
-                { left: '86%', top: '26%' },
-                { left: '14%', top: '72%' },
-                { left: '86%', top: '72%' },
-              ];
-              const pos = slots[idx]!;
-              const nbOpacity = Math.min(0.64, Math.max(0.22, 0.25 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.62));
+            {/* 周边 8 块纯白（不上色）2.5D 等距空白地块：构成 3×3 九宫格邻域，点击触发小机器人飞跃过去切换 */}
+            {neighborTiles.map((nb) => {
+              const nbOpacity = Math.min(0.95, Math.max(0.52, 0.56 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.62));
               return (
-                <NeighborDiamondTile
+                <BlankIsoNeighborBlock
                   key={nb.index}
-                  thumb={nb.thumb}
                   label={nb.label}
-                  style={{ left: pos.left, top: pos.top }}
+                  isDark={isDark}
+                  style={{ left: `${nb.left}%`, top: `${nb.top}%`, zIndex: nb.zIndex }}
                   opacity={nbOpacity}
-                  onClick={() => openTile(nb.index)}
+                  onClick={() => hopToNeighbor(nb)}
                 />
               );
             })}
@@ -659,6 +709,35 @@ export default function LingyuStudio() {
               className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
               onClick={handleTileClick}
             />
+            {/* 点击周边空白地块时：小机器人启动喷气背包沿抛物线飞跃过去！ */}
+            {robotHop && (
+              <div
+                style={{
+                  left: `${robotHop.x}%`,
+                  top: `${robotHop.y}%`,
+                  transform: `translate(-50%, calc(-50% + ${robotHop.arcY}px)) scaleX(${robotHop.facing})`,
+                }}
+                className="pointer-events-none absolute z-30"
+              >
+                <svg width="34" height="38" viewBox="0 0 16 18" shapeRendering="crispEdges" className="drop-shadow-[0_6px_8px_rgba(0,0,0,0.22)]">
+                  {/* 天线 */}
+                  <rect x="7" y="0" width="2" height="2" fill="#f97316" />
+                  <rect x="7" y="2" width="2" height="1" fill="#64748b" />
+                  {/* 白色圆润机头 + 深蓝护目镜 + 亮青双眼 */}
+                  <rect x="3" y="3" width="10" height="6" fill="#f8fafc" />
+                  <rect x="4" y="4" width="8" height="4" fill="#1e293b" />
+                  <rect x="5" y="5" width="2" height="2" fill="#38bdf8" />
+                  <rect x="9" y="5" width="2" height="2" fill="#38bdf8" />
+                  {/* 躯干 + 橙色推进背包 */}
+                  <rect x="4" y="9" width="8" height="5" fill="#e2e8f0" />
+                  <rect x="2" y="10" width="2" height="3" fill="#f97316" />
+                  <rect x="12" y="10" width="2" height="3" fill="#cbd5e1" />
+                  {/* 喷气尾焰（随飞行进度闪烁） */}
+                  <rect x="5" y="14" width="2" height={robotHop.progress < 0.85 ? 3 : 1} fill="#fbbf24" />
+                  <rect x="9" y="14" width="2" height={robotHop.progress < 0.85 ? 3 : 1} fill="#38bdf8" />
+                </svg>
+              </div>
+            )}
           </div>
         )}
 
@@ -714,7 +793,7 @@ export default function LingyuStudio() {
                   地皮 #{selectedIdx + 1} · {curState.title} · {medCfg.icon} {medCfg.name}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
-                  点击小机器人或物件互动 · 缩小至 55% 预览周边灰度邻地，继续缩小无缝返回星球总览
+                  点击小机器人或物件互动 · 点击周边纯白空白邻地可让小机器人飞跃切换（3×3 九宫格邻域），缩至 55% 以下返回星球总览
                 </div>
               </>
             )}

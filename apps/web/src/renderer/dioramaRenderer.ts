@@ -682,11 +682,15 @@ export class DioramaRenderer {
       this.holoScans.clear();
     }
     this.sprites = state.activeSlots.map((slot) => {
-      const pos = projectUV(slot.u, slot.v);
-      const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots, sandOasis));
+      const hasFoundation = Boolean(FOUNDATION_RADIUS[slot.species]);
+      // 大型建筑向内收缩安全边距，确保 2:1 等距 V 底稳坐地皮台基内部、不探出悬崖边缘
+      const su = hasFoundation ? clamp(slot.u, 0.17, 0.78) : slot.u;
+      const sv = hasFoundation ? clamp(slot.v, 0.17, 0.78) : slot.v;
+      const pos = projectUV(su, sv);
+      const elev = Math.round(surfaceHeight(state.medium, su, sv, seedNum, state.activeSlots, sandOasis));
       const bx = Math.round(pos.x);
-      // 大型建筑与地标向下沉降嵌入地基 2px，彻底扎根在整平台基里，绝不漂浮！
-      const sinkPx = FOUNDATION_RADIUS[slot.species] ? 2 : 0;
+      // 大型建筑与地标向下沉降嵌入地基 2px，配合 2:1 等距 V 底与嵌入式基座脚彻底扎根地表
+      const sinkPx = hasFoundation ? 2 : 0;
       const by = Math.round(pos.y - elev) + sinkPx;
       const sp = buildSpriteFromSlot(slot, bx, by, pos.depth, ambTone);
       if (sameTileTokenChanged && sp.kind === 'building' && !prevSlotIds.has(slot.id)) {
@@ -940,16 +944,16 @@ export class DioramaRenderer {
     const sR1 = hex(m.sideR[1]);
     const blockThick = getBlockThick(medium);
 
-    // 0. 生态箱外围延伸 3~4 格的清晰 1px 实线等距蓝图网格（精准 2:1 像素斜率、无虚线断点、带节点十字与柔和径向渐隐）
+    // 0. 生态箱底面直穿等距蓝图网格（所有网格线完整直穿生态箱底部，绝不在生态箱边缘消除或虚化；仅在最外围淡出）
     if (this.showGrid) {
       const isDarkAmb = this.state ? AMBIENCE_REGISTRY[this.state.ambience].isDark : false;
       const lineRgb: RGB = isDarkAmb ? [135, 198, 232] : [98, 120, 140];
       const tickRgb: RGB = isDarkAmb ? [195, 240, 255] : [64, 88, 112];
       const baseCy = ISO_CY + blockThick;
-      const cells = 10; // 每边 10 格，外围向外完整延展 3.5 格（-0.36 .. 1.36）
+      const cells = 10; // 每边 10 格，向外完整延展 3.6 格（-0.36 .. 1.36）
       const maxOut = 0.36;
       const drawIsoGridLine = (u0: number, v0: number, u1: number, v1: number) => {
-        const steps = 220;
+        const steps = 260;
         let lastX = -999;
         let lastY = -999;
         for (let s = 0; s <= steps; s++) {
@@ -959,15 +963,16 @@ export class DioramaRenderer {
           const outU = Math.max(0, -u, u - 1);
           const outV = Math.max(0, -v, v - 1);
           const outDist = Math.hypot(outU, outV);
-          if (outDist <= 0.008 || outDist > maxOut) continue;
+          if (outDist > maxOut) continue;
           const px = Math.round(ISO_CX + (u - v) * ISO_RX);
           const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
           if (px === lastX && py === lastY) continue;
           lastX = px;
           lastY = py;
           if (px < 0 || px >= DIORAMA_W || py < 0 || py >= DIORAMA_H) continue;
-          const fade = Math.pow(clamp(1 - outDist / maxOut, 0, 1), 1.45);
-          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.32 : 0.22));
+          // 生态箱内部及近处保持 100% 清晰实线不虚化，仅在最外缘柔和渐隐
+          const fade = outDist <= 0.16 ? 1 : Math.pow(clamp(1 - (outDist - 0.16) / (maxOut - 0.16), 0, 1), 1.35);
+          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.30 : 0.22));
         }
       };
 
@@ -977,16 +982,16 @@ export class DioramaRenderer {
         drawIsoGridLine(-maxOut, coord, 1 + maxOut, coord);
       }
 
-      // 交叉点微光 1px 节点十字 (+)
+      // 交叉点微光 1px 节点十字 (+)（同样直穿生态箱底面）
       for (let iu = -3; iu <= cells + 3; iu++) {
         for (let iv = -3; iv <= cells + 3; iv++) {
           const u = iu / cells;
           const v = iv / cells;
           const outDist = Math.hypot(Math.max(0, -u, u - 1), Math.max(0, -v, v - 1));
-          if (outDist <= 0.02 || outDist > maxOut - 0.02) continue;
+          if (outDist > maxOut - 0.02) continue;
           const px = Math.round(ISO_CX + (u - v) * ISO_RX);
           const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
-          const fade = Math.pow(clamp(1 - outDist / maxOut, 0, 1), 1.35) * (isDarkAmb ? 0.48 : 0.34);
+          const fade = (outDist <= 0.16 ? 1 : Math.pow(clamp(1 - (outDist - 0.16) / (maxOut - 0.16), 0, 1), 1.3)) * (isDarkAmb ? 0.46 : 0.34);
           if (px >= 1 && px < DIORAMA_W - 1 && py >= 1 && py < DIORAMA_H - 1) {
             blendPixel(this.bakedBase, py * DIORAMA_W + px, tickRgb, fade);
             blendPixel(this.bakedBase, py * DIORAMA_W + px - 1, tickRgb, fade * 0.5);

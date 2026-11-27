@@ -390,42 +390,110 @@ function genMagmaColossus(d: DraftSprite, size: number): void {
   d.glows.push({ x: 0, y: -h + 2, c: hex('#ff8c38') });
 }
 
-// ============ 4. 沙漠（阶梯金字塔 / 沙漠穹顶宫殿 / 巨兽头骨 / 沙丘 / 狮身像） ============
+/**
+ * 2:1 等距立方体建筑绘制原语（Into the Breach / OpenTTD 同款真等距投影）：
+ * 底部严格呈 2:1 V 字菱形（x=0 为最前尖角 y=0，向左右两侧每 2px 抬升 1px），
+ * 左墙受阴影、右墙受光照，顶部自动补齐 2:1 等距菱形屋面，并自带 2px 嵌入式地基脚吃进地表。
+ */
+function putIsoBox(
+  d: DraftSprite,
+  hw: number,
+  h: number,
+  yOff: number,
+  wallL: RGB,
+  wallR: RGB,
+  roof: RGB,
+  plinth?: RGB,
+): void {
+  for (let x = -hw; x <= hw; x++) {
+    const baseY = yOff - Math.floor(Math.abs(x) * 0.5);
+    const col = x < 0 ? wallL : wallR;
+    for (let y = 0; y <= h; y++) {
+      put(d, x, baseY - y, col, 2);
+    }
+    if (plinth) {
+      put(d, x, baseY + 1, plinth, 2);
+      if (Math.abs(x) <= hw - 1) put(d, x, baseY + 2, plinth, 2);
+    }
+  }
+  const roofH = Math.floor(hw * 0.5);
+  for (let ry = 0; ry <= roofH * 2; ry++) {
+    const distFromMid = Math.abs(ry - roofH);
+    const span = Math.max(0, hw - distFromMid * 2);
+    for (let x = -span; x <= span; x++) {
+      put(d, x, yOff - h - ry, roof, 2);
+    }
+  }
+}
+
+// ============ 4. 沙漠（真 2:1 等距阶梯金字塔 / 沙漠穹顶宫殿 / 巨兽头骨 / 沙丘 / 狮身像） ============
 function genPyramid(d: DraftSprite, size: number): void {
-  const h = Math.round(12 + size * 11);
+  const h = Math.round(11 + size * 10);
+  const baseHw = Math.max(6, Math.round(h * 0.92));
+  // 2px 嵌入式等距 V 底沙石基座
+  for (let x = -baseHw; x <= baseHw; x++) {
+    const by = -Math.floor(Math.abs(x) * 0.5);
+    put(d, x, by + 1, PALETTES.sandB[0]!, 2);
+    if (Math.abs(x) <= baseHw - 1) put(d, x, by + 2, PALETTES.sandB[0]!, 2);
+  }
+  // 逐层向上收窄的真 2:1 等距四面体阶梯金字塔（左背光面 + 右受光面沿中脊 x=0 交汇）
   for (let y = 0; y <= h; y++) {
-    // 阶梯状收窄
     const stepY = Math.floor(y / 2) * 2;
-    const hw = Math.max(1, Math.round((h - stepY) * 0.95));
+    const hw = Math.max(1, Math.round((h - stepY) * 0.92));
     for (let x = -hw; x <= hw; x++) {
-      const c = x > 0 ? PALETTES.sandB[y % 2 === 0 ? 3 : 2]! : PALETTES.sandB[y % 2 === 0 ? 1 : 0]!;
-      put(d, x, -y, c, 2);
+      const isoY = -y - Math.floor(Math.abs(x) * 0.5);
+      const isLit = x >= 0;
+      const c = isLit
+        ? PALETTES.sandB[y % 2 === 0 ? 3 : 2]!
+        : PALETTES.sandB[y % 2 === 0 ? 1 : 0]!;
+      put(d, x, isoY, c, 2);
     }
   }
   // 塔尖镀金
-  put(d, 0, -h - 1, hex('#ffe27a'), 3); put(d, 0, -h, hex('#efc247'), 3);
+  put(d, 0, -h - 1, hex('#ffe27a'), 3);
+  put(d, 0, -h, hex('#efc247'), 3);
   d.glows.push({ x: 0, y: -h - 1, c: hex('#ffe27a') });
 }
 
 function genDesertPalace(d: DraftSprite, size: number): void {
-  const w = Math.round(12 + size * 8), h = Math.round(8 + size * 5);
-  // 主殿墙体
-  for (let x = -w; x <= w; x++) for (let y = 0; y <= h; y++) put(d, x, -y, PALETTES.sandB[x > 2 ? 3 : 1]!, 2);
-  // 拱形正门
-  for (let x = -2; x <= 2; x++) for (let y = 0; y <= 4; y++) put(d, x, -y, hex('#4a301d'), 2);
-  // 中央金色洋葱圆顶
-  const dr = Math.round(5 + size * 3);
-  for (let dy = -dr; dy <= 0; dy++) for (let dx = -dr; dx <= dr; dx++) {
-    if (dx * dx + dy * dy > dr * dr) continue;
-    put(d, dx, -h - 1 + dy, PALETTES.gold[dx - dy > 2 ? 4 : 2]!, 2);
+  const hw = Math.round(10 + size * 6);
+  const h = Math.round(7 + size * 4);
+  // 真 2:1 等距主殿：V 字底边严格平行地皮斜边 + 2px 嵌入式基座
+  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, PALETTES.sandB[4]!, PALETTES.sandB[0]!);
+  // 右受光墙上的等距拱形正门（沿 2:1 斜率紧贴墙脚）
+  for (let x = 2; x <= 6; x++) {
+    const by = -Math.floor(x * 0.5);
+    for (let y = 0; y <= 3; y++) {
+      if (y === 3 && (x === 2 || x === 6)) continue;
+      put(d, x, by - y, hex('#4a301d'), 2);
+    }
   }
-  put(d, 0, -h - dr - 2, hex('#fff0a0'), 3);
-  // 两侧宣礼小尖塔
-  for (const sx of [-w + 1, w - 1]) {
-    for (let y = h + 1; y <= h + 7; y++) { put(d, sx, -y, PALETTES.sandB[2]!, 2); put(d, sx + 1, -y, PALETTES.sandB[3]!, 2); }
-    put(d, sx, -h - 8, hex('#ffe27a'), 3);
+  // 左阴影墙小窗点缀
+  for (let x = -5; x <= -3; x++) {
+    const by = -Math.floor(Math.abs(x) * 0.5);
+    put(d, x, by - 3, hex('#5e3d24'), 2);
+    put(d, x, by - 2, hex('#ffcf7a'), 3);
   }
-  d.glows.push({ x: 0, y: -h - dr - 2, c: hex('#ffe27a') });
+  // 中央金色洋葱圆顶（坐落在等距菱形屋顶正中央）
+  const roofMidY = -h - Math.floor(hw * 0.5);
+  const dr = Math.round(4 + size * 3);
+  for (let dy = -dr; dy <= 0; dy++) {
+    for (let dx = -dr; dx <= dr; dx++) {
+      if (dx * dx + dy * dy > dr * dr) continue;
+      put(d, dx, roofMidY + dy, PALETTES.gold[dx - dy > 2 ? 4 : 2]!, 2);
+    }
+  }
+  put(d, 0, roofMidY - dr - 1, hex('#fff0a0'), 3);
+  // 左右两角等距宣礼小尖塔
+  for (const sx of [-hw + 2, hw - 2]) {
+    const cornerY = -h - Math.floor(Math.abs(sx) * 0.5);
+    for (let y = 1; y <= 6; y++) {
+      put(d, sx, cornerY - y, PALETTES.sandB[2]!, 2);
+      put(d, sx + (sx < 0 ? 1 : -1), cornerY - y, PALETTES.sandB[3]!, 2);
+    }
+    put(d, sx, cornerY - 7, hex('#ffe27a'), 3);
+  }
+  d.glows.push({ x: 0, y: roofMidY - dr - 1, c: hex('#ffe27a') });
 }
 
 function genSandDune(d: DraftSprite, size: number): number {
@@ -656,34 +724,75 @@ function genCactus(d: DraftSprite, size: number): number {
 
 function genHut(d: DraftSprite, size: number, style: 'beachHut' | 'stiltHouse' | 'teahouse' | 'pagoda' | 'igloo'): void {
   if (style === 'igloo') {
-    const rx = 6 + size * 6, ry = 5 + size * 5;
-    for (let dy = -Math.ceil(ry); dy <= 0; dy++) for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
-      if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue;
-      put(d, dx, dy, PALETTES.whiteW[dx - dy > 2 ? 3 : 2]!, 2);
+    const rx = 6 + size * 5, ry = 5 + size * 4;
+    for (let dx = -Math.ceil(rx); dx <= Math.ceil(rx); dx++) {
+      const baseY = -Math.floor(Math.abs(dx) * 0.25);
+      // 嵌入式雪基
+      put(d, dx, baseY + 1, PALETTES.whiteW[1]!, 2);
+      for (let dy = -Math.ceil(ry); dy <= 0; dy++) {
+        if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue;
+        put(d, dx, baseY + dy, PALETTES.whiteW[dx - dy > 2 ? 3 : 2]!, 2);
+      }
     }
-    for (let x = -1; x <= 2; x++) for (let y = -3; y <= 0; y++) put(d, x, y, hex('#ffd27a'), 3);
-    d.glows.push({ x: 0, y: -2, c: hex('#ffd27a') });
+    for (let x = 0; x <= 3; x++) for (let y = -3; y <= 0; y++) put(d, x, y - Math.floor(x * 0.25), hex('#ffd27a'), 3);
+    d.glows.push({ x: 1, y: -2, c: hex('#ffd27a') });
     return;
   }
   if (style === 'teahouse' || style === 'pagoda') {
-    const tiers = style === 'pagoda' ? 3 : 1; let base = 0, w = Math.round(12 + size * 10);
+    const tiers = style === 'pagoda' ? 3 : 1;
+    let base = 0;
+    let hw = Math.round(6 + size * 4);
     for (let t = 0; t < tiers; t++) {
-      const h = Math.round(6 + size * 3);
-      for (let x = -w / 2 + 1; x < w / 2 - 1; x++) for (let y = 1; y <= h; y++) put(d, x, -base - y, PALETTES.wallL[x > w / 2 - 3 ? 3 : 2]!, 2);
-      for (let x = -1; x <= 1; x++) for (let y = 1; y < h - 1; y++) put(d, x, -base - y, hex('#ffcf7a'), 3);
-      const ry = base + h + 1, hf = w / 2 + 3;
-      for (let x = -hf; x <= hf; x++) { const lf = Math.abs(x) > hf - 2 ? 1 : 0; put(d, x, -ry - lf, PALETTES.roofL[x > 0 ? 3 : 1]!, 2); put(d, x, -ry - 1 - lf, PALETTES.roofL[x > 0 ? 2 : 0]!, 2); }
-      for (const lx of [-hf + 1, hf - 1]) { put(d, lx, -ry + 2, hex('#ff5a3a'), 3); put(d, lx, -ry + 3, hex('#ffd27a'), 3); d.glows.push({ x: Math.round(lx), y: Math.round(-ry + 3), c: hex('#ff9d5c') }); }
-      base = ry + 2; w = Math.round(w * 0.78);
+      const h = Math.round(5 + size * 2.5);
+      putIsoBox(d, hw, h, -base, PALETTES.wallL[1]!, PALETTES.wallL[3]!, PALETTES.roofL[2]!, t === 0 ? PALETTES.stone[1]! : undefined);
+      // 暖光窗（沿右侧受光墙）
+      for (let x = 1; x <= Math.min(3, hw - 1); x++) {
+        const by = -base - Math.floor(x * 0.5);
+        for (let y = 1; y <= Math.max(2, h - 2); y++) put(d, x, by - y, hex('#ffcf7a'), 3);
+      }
+      // 等距飞檐屋顶
+      const eaveHw = hw + 2;
+      for (let x = -eaveHw; x <= eaveHw; x++) {
+        const ey = -base - h - Math.floor(Math.abs(x) * 0.5);
+        const lift = Math.abs(x) >= eaveHw - 1 ? 1 : 0;
+        put(d, x, ey - lift, PALETTES.roofL[x >= 0 ? 3 : 1]!, 2);
+        put(d, x, ey - 1 - lift, PALETTES.roofL[x >= 0 ? 2 : 0]!, 2);
+      }
+      for (const lx of [-eaveHw + 1, eaveHw - 1]) {
+        const ly = -base - h - Math.floor(Math.abs(lx) * 0.5);
+        put(d, lx, ly + 1, hex('#ff5a3a'), 3);
+        put(d, lx, ly + 2, hex('#ffd27a'), 3);
+        d.glows.push({ x: lx, y: ly + 2, c: hex('#ff9d5c') });
+      }
+      base += h + 3;
+      hw = Math.max(3, Math.round(hw * 0.78));
     }
     return;
   }
-  const lift = style === 'stiltHouse' ? 5 : 1, w = Math.round(10 + size * 8), h = Math.round(6 + size * 4), rh = Math.round(4 + size * 4);
-  for (let y = 0; y < lift; y++) { put(d, -w / 2 + 1, -y, PALETTES.bark[1]!, 2); put(d, w / 2 - 2, -y, PALETTES.bark[2]!, 2); }
-  for (let x = -w / 2; x < w / 2; x++) for (let y = 1; y <= h; y++) put(d, x, -lift - y, PALETTES.wood[x > w / 2 - 3 ? 3 : 2]!, 2);
+  const lift = style === 'stiltHouse' ? 4 : 0;
+  const hw = Math.round(5 + size * 4);
+  const h = Math.round(5 + size * 3);
+  if (lift > 0) {
+    for (const sx of [-hw + 1, 0, hw - 1]) {
+      const by = -Math.floor(Math.abs(sx) * 0.5);
+      for (let y = -1; y <= lift; y++) put(d, sx, by - y, PALETTES.bark[sx >= 0 ? 2 : 1]!, 2);
+    }
+  }
   const rPal = style === 'beachHut' ? PALETTES.sandB : PALETTES.roofF;
-  for (let y = 0; y < rh; y++) { const hf = w / 2 + 2 - (y * (w / 2 + 2)) / rh; for (let x = -hf; x < hf; x++) put(d, x, -lift - h - 1 - y, rPal[x > hf * 0.3 ? 3 : 1]!, 2); }
-  for (let x = 1; x <= 3; x++) for (let y = 2; y <= 4; y++) put(d, x, -lift - y, hex('#ffd27a'), 3);
+  putIsoBox(d, hw, h, -lift, PALETTES.wood[1]!, PALETTES.wood[3]!, rPal[2]!, lift === 0 ? PALETTES.wood[0]! : undefined);
+  // 2:1 等距尖顶草棚/坡屋顶
+  const rh = Math.round(3 + size * 3);
+  for (let y = 0; y <= rh; y++) {
+    const span = Math.max(0, hw + 1 - Math.round((y * (hw + 1)) / Math.max(1, rh)));
+    for (let x = -span; x <= span; x++) {
+      const ry = -lift - h - y - Math.floor(Math.abs(x) * 0.5);
+      put(d, x, ry, rPal[x >= 0 ? 3 : 1]!, 2);
+    }
+  }
+  for (let x = 1; x <= Math.min(3, hw - 1); x++) {
+    const by = -lift - Math.floor(x * 0.5);
+    for (let y = 1; y <= 3; y++) put(d, x, by - y, hex('#ffd27a'), 3);
+  }
   d.glows.push({ x: 2, y: -lift - 3, c: hex('#ffd27a') });
 }
 
@@ -795,21 +904,31 @@ function genCamelCaravan(d: DraftSprite): number {
 }
 
 function genSandCastle(d: DraftSprite, size: number): void {
-  const w = Math.round(9 + size * 6), h = Math.round(7 + size * 5);
-  for (let x = -w; x <= w; x++) for (let y = 0; y <= h; y++) {
-    if (y === h && Math.abs(x) % 2 === 1) continue; // 城垛
-    put(d, x, -y, PALETTES.sandB[x > 2 ? 3 : 1]!, 2);
+  const hw = Math.round(7 + size * 5);
+  const h = Math.round(6 + size * 4);
+  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, PALETTES.sandB[4]!, PALETTES.sandB[0]!);
+  // 2:1 等距城垛
+  for (let x = -hw; x <= hw; x += 2) {
+    const ty = -h - Math.floor(Math.abs(x) * 0.5) - 1;
+    put(d, x, ty, PALETTES.sandB[x >= 0 ? 3 : 1]!, 2);
   }
-  for (let x = -2; x <= 2; x++) for (let y = 0; y <= 3; y++) put(d, x, -y, hex('#593e24'), 2);
+  for (let x = 2; x <= 4; x++) {
+    const by = -Math.floor(x * 0.5);
+    for (let y = 0; y <= 3; y++) put(d, x, by - y, hex('#593e24'), 2);
+  }
 }
 
 function genSandstoneArch(d: DraftSprite, size: number): void {
-  const rx = Math.round(9 + size * 6), h = Math.round(9 + size * 6);
-  for (let x = -rx; x <= rx; x++) for (let y = 0; y <= h; y++) {
-    const hole = Math.abs(x) < rx * 0.5 && y < h * 0.6;
-    const outer = (x * x) / (rx * rx) + (y * y) / (h * h * 1.1) <= 1;
-    if (!outer || hole) continue;
-    put(d, x, -y, PALETTES.maple[x > 1 ? 3 : 1]!, 2);
+  const rx = Math.round(8 + size * 5), h = Math.round(8 + size * 5);
+  for (let x = -rx; x <= rx; x++) {
+    const baseY = -Math.floor(Math.abs(x) * 0.35);
+    for (let y = 0; y <= h; y++) {
+      const hole = Math.abs(x) < rx * 0.48 && y < h * 0.58;
+      const outer = (x * x) / (rx * rx) + (y * y) / (h * h * 1.1) <= 1;
+      if (!outer || hole) continue;
+      put(d, x, baseY - y, PALETTES.maple[x >= 0 ? 3 : 1]!, 2);
+    }
+    if (Math.abs(x) >= rx * 0.48) put(d, x, baseY + 1, PALETTES.maple[0]!, 2);
   }
 }
 
