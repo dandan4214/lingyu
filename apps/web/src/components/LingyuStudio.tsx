@@ -52,6 +52,8 @@ export default function LingyuStudio() {
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [showGrid, setShowGrid] = useState(true);
+  const [sweepKey, setSweepKey] = useState(0);
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
   // 戴森球 + 谷歌地图式着陆过渡状态：idle | aligning(正向转正对准镜头) | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
@@ -206,6 +208,10 @@ export default function LingyuStudio() {
     dioramaRendererRef.current?.setRobotActionPreview(robotPreview);
   }, [robotPreview, view]);
 
+  useEffect(() => {
+    dioramaRendererRef.current?.setShowGrid(showGrid);
+  }, [showGrid, view]);
+
   // 星球渲染循环
   useEffect(() => {
     if (view !== 'planet') return;
@@ -319,7 +325,8 @@ export default function LingyuStudio() {
         setPhase('diving');
         window.setTimeout(() => {
           setView('tile');
-          // 阶段 3：从俯视平面平滑倾斜展开为 45° 立体生态箱
+          setSweepKey((k) => k + 1);
+          // 阶段 3：按地皮生态介质执行专属着陆展开动效
           setPhase('landing');
           requestAnimationFrame(() => {
             requestAnimationFrame(() => setPhase('idle'));
@@ -411,6 +418,17 @@ export default function LingyuStudio() {
   const curZoom = view === 'planet' ? planetZoom : tileZoom;
   const setCurZoom = view === 'planet' ? setPlanetZoom : setTileZoom;
 
+  // 8 种生态介质专属入场初始姿态（岩浆右→左滚流滑入、海洋下→上涌升、流沙左→右风沙横扫、冰海凝结、星光星门旋转等）
+  const landingTransform = (m: MediumType): string => {
+    if (m === 'lava') return 'perspective(950px) translateX(110px) skewX(-7deg) scale(1.06)';
+    if (m === 'water' || m === 'coast') return 'perspective(950px) translateY(82px) scale(0.9)';
+    if (m === 'sand') return 'perspective(950px) translateX(-100px) skewX(6deg) scale(1.05)';
+    if (m === 'ice') return 'perspective(950px) rotateX(24deg) scale(0.82)';
+    if (m === 'swamp') return 'perspective(950px) translateY(-54px) scale(1.08)';
+    if (m === 'starlight') return 'perspective(950px) rotateZ(18deg) scale(0.76)';
+    return 'perspective(950px) rotateX(48deg) rotateZ(-20deg) scale(1.24)';
+  };
+
   return (
     <main className="flex h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
       {/* 中央全屏大舞台：星球与地皮放大居中显示，缩放严格锁定在舞台内部 */}
@@ -476,21 +494,45 @@ export default function LingyuStudio() {
               aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
               transform:
                 phase === 'landing'
-                  ? 'perspective(950px) rotateX(48deg) rotateZ(-24deg) scale(1.28)'
+                  ? landingTransform(curState.medium)
                   : phase === 'ascending'
                     ? 'perspective(950px) rotateX(32deg) scale(0.72)'
-                    : `perspective(950px) rotateX(0deg) rotateZ(0deg) scale(${tileZoom})`,
-              opacity: phase === 'landing' || phase === 'ascending' ? 0.15 : 1,
+                    : `perspective(950px) translateX(0px) translateY(0px) skewX(0deg) rotateX(0deg) rotateZ(0deg) scale(${tileZoom})`,
+              opacity: phase === 'landing' || phase === 'ascending' ? 0.12 : 1,
               transition:
                 phase === 'landing'
                   ? 'none'
                   : phase === 'ascending'
                     ? 'transform 240ms ease-in, opacity 220ms ease-in'
-                    : 'transform 520ms cubic-bezier(0.22,1,0.36,1), opacity 380ms ease-out',
+                    : 'transform 540ms cubic-bezier(0.22,1,0.36,1), opacity 380ms ease-out',
             }}
             className="pixel-canvas cursor-pointer"
             onClick={handleTileClick}
           />
+        )}
+
+        {/* 8 种生态介质专属入场滚动扫幕（如岩浆右→左滚刷、海浪下→上涌升、流沙左→右风扫、星光脉冲） */}
+        {view === 'tile' && sweepKey > 0 && (
+          <div key={sweepKey} className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            {curState.medium === 'lava' && (
+              <div className="biome-sweep-rtl h-full w-full bg-gradient-to-l from-orange-500/75 via-amber-400/50 to-transparent" />
+            )}
+            {(curState.medium === 'water' || curState.medium === 'coast') && (
+              <div className="biome-sweep-btt h-full w-full bg-gradient-to-t from-sky-400/60 via-cyan-200/35 to-transparent" />
+            )}
+            {curState.medium === 'sand' && (
+              <div className="biome-sweep-ltr h-full w-full bg-gradient-to-r from-amber-300/65 via-yellow-200/35 to-transparent" />
+            )}
+            {curState.medium === 'ice' && (
+              <div className="biome-sweep-rtl h-full w-full bg-gradient-to-l from-cyan-200/70 via-sky-100/40 to-transparent" />
+            )}
+            {curState.medium === 'swamp' && (
+              <div className="biome-pulse-out mx-auto my-auto h-full w-full rounded-full bg-radial from-purple-500/45 via-emerald-400/20 to-transparent" />
+            )}
+            {curState.medium === 'starlight' && (
+              <div className="biome-pulse-out mx-auto my-auto h-full w-full rounded-full bg-radial from-indigo-400/55 via-sky-300/25 to-transparent" />
+            )}
+          </div>
         )}
 
         {/* 戴森球式轨道锁定准星（正向转正阶段短暂亮起，随后俯冲着陆） */}
@@ -755,13 +797,19 @@ export default function LingyuStudio() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs text-[var(--mute)]">专属彩蛋 & 重新长出</label>
+                  <label className="text-xs text-[var(--mute)]">专属彩蛋、网格与重置</label>
                   <div className="flex flex-wrap gap-1.5">
                     <button
                       onClick={() => updateCurrentTile({ forceEgg: !curRec.forceEgg })}
                       className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium ${curRec.forceEgg ? 'bg-amber-400 text-zinc-950' : 'bg-[var(--pill)] text-[var(--fg)]'}`}
                     >
-                      ✨ {curRec.forceEgg ? '已亮彩蛋' : '预览专属彩蛋'}
+                      ✨ {curRec.forceEgg ? '已亮彩蛋' : '预览彩蛋'}
+                    </button>
+                    <button
+                      onClick={() => setShowGrid((g) => !g)}
+                      className={`cursor-pointer rounded-full px-3 py-1.5 text-xs font-medium ${showGrid ? 'bg-[var(--fg)] text-[var(--bg)]' : 'bg-[var(--pill)] text-[var(--fg)]'}`}
+                    >
+                      📐 {showGrid ? '网格已开' : '网格已关'}
                     </button>
                     <button onClick={() => setRegrowKey((k) => k + 1)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs">重新长出</button>
                   </div>

@@ -205,12 +205,31 @@ function isInsideFootprint(u: number, v: number, seedNum: number, medium: Medium
   return u >= uMin && u <= uMax && v >= vMin && v <= vMax;
 }
 
+const FOUNDATION_RADIUS: Record<string, number> = {
+  pyramid: 0.095,
+  desertPalace: 0.1,
+  sandCastle: 0.09,
+  pagoda: 0.08,
+  teahouse: 0.08,
+  windmill: 0.075,
+  beachHut: 0.065,
+  stiltHouse: 0.07,
+  igloo: 0.065,
+  lighthouse: 0.065,
+  orrery: 0.07,
+  alchemyCauldron: 0.06,
+  sunDial: 0.055,
+  sandstoneArch: 0.07,
+  obsidianArch: 0.07,
+  goldenSphinx: 0.075,
+  starArch: 0.07,
+  iceArch: 0.07,
+};
+
 /**
- * 2.5D 体素高度场（Voxel Heightmap）：返回规范化坐标 (u, v) 处的真实像素海拔高度 [0..18]
- * 全部 8 种地形均接入每块地皮独立的 TerrainDNA（随机起伏幅度、风向/山脊倾角、频率、
- * 独立多峰/阶梯/盆地/断崖骨架），彻底告别“同类地形起伏一模一样”！
+ * 2.5D 体素原始高度场（未做建筑地基整平）
  */
-function surfaceHeight(
+function rawSurfaceHeight(
   medium: MediumType,
   u: number,
   v: number,
@@ -330,6 +349,38 @@ function surfaceHeight(
   }
   if (medium === 'swamp') return clamp((macro - 0.28) * 9.5 * dna.reliefScale, 0, 10);
   return clamp((macro - 0.26) * 11 * dna.reliefScale, 0, 12);
+}
+
+/**
+ * 2.5D 体素最终高度场（含《戴森球计划》式建筑地基自动整平！）：
+ * 在每座建筑/金字塔/宫殿/楼阁脚下自动整平出一块平坦台基，四周平滑过渡到自然斜坡，
+ * 彻底消除建筑一角悬空、像贴纸漂浮在山坡上的违和感！
+ */
+function surfaceHeight(
+  medium: MediumType,
+  u: number,
+  v: number,
+  seedNum: number,
+  slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
+  sandOasis?: SandOasisLayout | null,
+): number {
+  let h = rawSurfaceHeight(medium, u, v, seedNum, slots, sandOasis);
+  for (const sl of slots) {
+    const rFlat = FOUNDATION_RADIUS[sl.species];
+    if (!rFlat) continue;
+    const rBlend = rFlat + 0.065;
+    const dist = Math.hypot(u - sl.u, v - sl.v);
+    if (dist >= rBlend) continue;
+    const baseH = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
+    if (dist <= rFlat) {
+      h = baseH;
+    } else {
+      const t = (dist - rFlat) / (rBlend - rFlat);
+      const smooth = t * t * (3 - 2 * t);
+      h = baseH + (h - baseH) * smooth;
+    }
+  }
+  return h;
 }
 
 export function projectUV(u: number, v: number): { x: number; y: number; depth: number } {
@@ -462,7 +513,22 @@ export class DioramaRenderer {
   private state: ResolvedTileState | null = null;
   private sandOasis: SandOasisLayout | null = null;
   private robot = new CompanionRobot();
+  private showGrid = true;
   private curTime = 0;
+
+  public setShowGrid(show: boolean): void {
+    if (this.showGrid === show) return;
+    this.showGrid = show;
+    if (this.state) {
+      const amb = AMBIENCE_REGISTRY[this.state.ambience];
+      const tint = hex(amb.tint);
+      const bg = hex(amb.bg);
+      const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
+      this.bakedBase.fill(pack(bg));
+      this.animCells = [];
+      this.bakeBlockBase(this.state.medium, ambTone, hashString(this.state.tileSeed), this.state.richness, this.sandOasis);
+    }
+  }
 
   public setRobotActionPreview(mode: RobotAnimRow | 'dive' | null): void {
     this.robot.forcedMode = mode;
@@ -722,6 +788,15 @@ export class DioramaRenderer {
         if (wave !== 2 && wave !== 4) {
           const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
+        }
+        // 戴森球风格等距建造网格：严格贴合 2.5D 体素起伏与建筑整平台基，立体地形感一目了然！
+        if (this.showGrid && wave !== 2) {
+          const gu = (u * 12) % 1;
+          const gv = (v * 12) % 1;
+          if (gu < 0.055 || gv < 0.055) {
+            const isLightBase = medium === 'ice' || medium === 'sand';
+            col = mix(col, isLightBase ? [45, 58, 72] : [235, 248, 255], isLightBase ? 0.12 : 0.14);
+          }
         }
         // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
         const nearEdge =
@@ -1402,6 +1477,24 @@ export class DioramaRenderer {
         if (o.jumpY > 0) { o.jumpY = 0; o.jumpVel = 0; }
       }
       const jOff = Math.round(o.jumpY);
+
+      // 建筑与植物脚底接触阴影（AO）：让每座金字塔/宫殿/树木牢固扎根在地表，彻底消除悬浮贴纸感！
+      if (o.kind === 'building' || o.kind === 'plant') {
+        const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.62), 5, 16) : clamp(Math.round(o.maxD * 0.42), 3, 9);
+        const ry = Math.max(2, Math.round(rx * 0.42));
+        for (let sy = -ry + 1; sy <= ry; sy++) {
+          for (let sx = -rx; sx <= rx; sx++) {
+            const norm = (sx * sx) / (rx * rx) + (sy * sy) / (ry * ry);
+            if (norm > 1) continue;
+            const px = o.bx + sx;
+            const py = o.by + sy + 1;
+            if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+              const aoAlpha = (1 - norm) * (o.kind === 'building' ? 0.34 : 0.24);
+              blendPixel(this.frameBuf, py * DIORAMA_W + px, [18, 20, 26], aoAlpha);
+            }
+          }
+        }
+      }
 
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
       for (let i = 0; i < o.n; i++) {
