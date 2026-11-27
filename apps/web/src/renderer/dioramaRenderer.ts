@@ -137,6 +137,32 @@ interface SandVortex {
   ry: number;
 }
 
+/** 《饥荒》风沙漠风滚草 */
+interface Tumbleweed {
+  u: number;
+  v: number;
+  spd: number;
+  ph: number;
+  rot: number;
+}
+
+/** 《饥荒》风毒沼潜伏触手（平时冒紫泡，偶尔探出挥舞再缩回） */
+interface SwampLurker {
+  u: number;
+  v: number;
+  x: number;
+  y: number;
+  ph: number;
+  period: number;
+}
+
+/** 《饥荒》风微缩地形奇遇（篝火石阵 / 荒漠白骨营火 / 荧光蘑菇环 / 月岛晶阵） */
+interface SetPieceCamp {
+  kind: 'campfire_ring' | 'desert_camp' | 'shroom_ring' | 'moon_glass';
+  x: number;
+  y: number;
+}
+
 interface TerrainDNA {
   reliefScale: number;
   freqScale: number;
@@ -185,7 +211,32 @@ function getTerrainDNA(seedNum: number): TerrainDNA {
   return dna;
 }
 
-/** 滨海统一海岸线函数（顶面与左右切面共用，确保海陆交界 100% 像素级对齐） */
+/**
+ * 滨海多朝向海陆有符号距离函数（《饥荒：海难》风格多朝向海湾与半岛）：
+ * 返回值 > 0 表示海洋，[-0.09, 0] 表示沙滩，< -0.09 表示陆地。
+ * 顶面、左右切面、贴图、海浪与小机器人游泳判定全部共用此函数，保证 100% 像素级无缝对齐！
+ */
+function coastSeaSigned(u: number, v: number, seedNum: number): number {
+  const mode = Math.abs(seedNum >> 1) % 4;
+  const wave = Math.sin(u * 5.8 + v * 2.2 + seedNum) * 0.075;
+  if (mode === 0) {
+    // 经典波浪海岸（上陆下海）
+    return v - (0.52 + wave);
+  }
+  if (mode === 1) {
+    // 斜向海岸（左上陆地、右下海洋）
+    return u * 0.45 + v * 0.55 - (0.53 + wave);
+  }
+  if (mode === 2) {
+    // 月牙海湾（海湾弧形嵌入陆地）
+    const dBay = Math.hypot((u - 0.52) * 0.9, (v - 0.95) * 1.15);
+    return 0.56 + wave * 0.7 - dBay;
+  }
+  // 探入海面的陆地半岛
+  const dPen = Math.hypot((u - 0.46) * 1.05, (v - 0.12) * 0.95);
+  return dPen - (0.52 + wave * 0.7);
+}
+
 function coastShoreV(u: number, seedNum: number): number {
   return 0.52 + Math.sin(u * 6 + seedNum) * 0.08;
 }
@@ -311,11 +362,11 @@ function rawSurfaceHeight(
     return clamp((macro - 0.1) * 14 * dna.reliefScale, 0, 17);
   }
   if (medium === 'coast') {
-    const shore = coastShoreV(u, seedNum);
-    if (v >= shore) return 0; // 海面平齐
-    const inland = shore - v;
-    if (inland < 0.08) return clamp((inland / 0.08) * 2.4, 0, 2.4); // 缓坡沙滩
-    return clamp(2.2 + (inland - 0.08) * 15 * dna.reliefScale + (macro - 0.3) * 8 * dna.reliefScale, 2, 16);
+    const seaDist = coastSeaSigned(u, v, seedNum);
+    if (seaDist >= 0) return 0; // 海面平齐
+    const inland = -seaDist;
+    if (inland < 0.085) return clamp((inland / 0.085) * 2.4, 0, 2.4); // 缓坡沙滩
+    return clamp(2.2 + (inland - 0.085) * 15 * dna.reliefScale + (macro - 0.3) * 8 * dna.reliefScale, 2, 16);
   }
   if (medium === 'water') {
     // 海平面为 0，岛屿与礁石按独立 DNA 与槽位尺寸立体隆起，高度起伏各不相同！
@@ -455,8 +506,8 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
       if (!state.isLit) {
         col = mix(hex(m.sleep), topA, 0.16 + n * 0.08);
       } else if (state.medium === 'coast') {
-        const shore = coastShoreV(u, seedNum);
-        col = v < shore - 0.08 ? topA : v < shore ? topB : topC;
+        const sd = coastSeaSigned(u, v, seedNum);
+        col = sd < -0.085 ? topA : sd < 0 ? topB : topC;
       } else if (state.medium === 'lava') {
         const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
         col = lv > 0.64 ? hex('#fff099') : lv > 0.57 ? hex('#f57424') : lv > 0.51 ? hex('#9e2518') : hex('#2c252b');
@@ -538,6 +589,9 @@ export class DioramaRenderer {
   private starPoints: StarPoint[] = [];
   private edgeDrips: EdgeDrip[] = [];
   private sandVortex: SandVortex | null = null;
+  private tumbleweeds: Tumbleweed[] = [];
+  private swampLurkers: SwampLurker[] = [];
+  private setPiece: SetPieceCamp | null = null;
   private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
   private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
   private state: ResolvedTileState | null = null;
@@ -795,6 +849,63 @@ export class DioramaRenderer {
         kind,
       });
     }
+
+    // 《饥荒》风沙漠风滚草（1~2 颗随风滚动弹跳的小像素草球）
+    this.tumbleweeds = [];
+    if (state.medium === 'sand' && state.isLit) {
+      const twCount = 1 + (rng() > 0.45 ? 1 : 0);
+      for (let i = 0; i < twCount; i++) {
+        this.tumbleweeds.push({
+          u: 0.15 + rng() * 0.7,
+          v: 0.2 + rng() * 0.6,
+          spd: 0.06 + rng() * 0.045,
+          ph: rng() * 6.28,
+          rot: rng() * 6.28,
+        });
+      }
+    }
+
+    // 《饥荒》风毒沼潜伏触手（平时冒紫泡，偶尔探出挥舞再缩回泥里）
+    this.swampLurkers = [];
+    if (state.medium === 'swamp' && state.isLit) {
+      for (let i = 0; i < 2; i++) {
+        const lu = 0.2 + rng() * 0.6;
+        const lv = 0.22 + rng() * 0.56;
+        const lp = projectUV(lu, lv);
+        const le = Math.round(surfaceHeight('swamp', lu, lv, seedNum, state.activeSlots, null));
+        this.swampLurkers.push({
+          u: lu,
+          v: lv,
+          x: Math.round(lp.x),
+          y: Math.round(lp.y - le),
+          ph: rng() * 8,
+          period: 6.5 + rng() * 3.5,
+        });
+      }
+    }
+
+    // 《饥荒》风微缩地形奇遇小组合（石阵篝火 / 荒漠营火 / 荧光蘑菇环 / 月岛晶阵）
+    this.setPiece = null;
+    if (state.isLit && state.richness >= 0.35 && (state.medium === 'land' || state.medium === 'sand' || state.medium === 'swamp' || state.medium === 'ice')) {
+      for (let k = 0; k < 25; k++) {
+        const cu = 0.24 + rng() * 0.52;
+        const cv = 0.24 + rng() * 0.52;
+        if (sandOasis && sandOasisNormDist(sandOasis, cu, cv, 0.1) < 1) continue;
+        if (state.activeSlots.some((s) => s.role !== 'tuft' && Math.hypot(s.u - cu, s.v - cv) < 0.15)) continue;
+        const cp = projectUV(cu, cv);
+        const ce = Math.round(surfaceHeight(state.medium, cu, cv, seedNum, state.activeSlots, sandOasis));
+        const kind: SetPieceCamp['kind'] =
+          state.medium === 'sand'
+            ? 'desert_camp'
+            : state.medium === 'swamp'
+              ? 'shroom_ring'
+              : state.medium === 'ice'
+                ? 'moon_glass'
+                : 'campfire_ring';
+        this.setPiece = { kind, x: Math.round(cp.x), y: Math.round(cp.y - ce) };
+        break;
+      }
+    }
   }
 
   private setBasePx(x: number, y: number, c: number): void {
@@ -897,12 +1008,16 @@ export class DioramaRenderer {
         let col: RGB;
         let wave: 0 | 1 | 2 | 3 | 4 = 0;
 
+        // 《饥荒》风格多质感拼布地皮斑块 + 锯齿自然过渡边缘
+        const turfN = fbm2(u * 4.4 + 3.1, v * 4.4 + 1.7, seedNum + 88) + (valueNoise2(px, py, seedNum + 19) - 0.5) * 0.14;
+
         if (medium === 'coast') {
-          const shore = coastShoreV(u, seedNum);
-          if (v < shore - 0.07) col = n > 0.6 ? topA : mix(topA, hex('#5d8c42'), 0.35);
-          else if (v < shore) col = mix(topB, hex('#ebd7a7'), n * 0.3);
+          const sd = coastSeaSigned(u, v, seedNum);
+          if (sd < -0.085) col = turfN > 0.62 ? hex('#829e52') : n > 0.6 ? topA : mix(topA, hex('#5d8c42'), 0.35);
+          else if (sd < 0) col = mix(topB, hex('#ebd7a7'), n * 0.3);
           else {
-            col = mix(topC, hex('#3a84a3'), clamp((v - shore) * 2.2, 0, 0.7));
+            // 《饥荒：海难》渐层岸线：浅滩青绿 → 拍岸白浪 → 深海蔚蓝
+            col = sd < 0.045 ? hex('#96dce8') : mix(topC, hex('#3a84a3'), clamp(sd * 2.1, 0, 0.72));
             wave = 1;
           }
         } else if (medium === 'lava') {
@@ -912,7 +1027,7 @@ export class DioramaRenderer {
           else if (lv > 0.51) { col = hex('#9e2518'); wave = 4; }
           else {
             const rockN = fbm2(u * 9, v * 9, seedNum + 5);
-            col = rockN > 0.58 ? hex('#3c333b') : rockN < 0.35 ? hex('#211b21') : hex('#2e272e');
+            col = turfN > 0.64 ? hex('#443840') : rockN > 0.58 ? hex('#3c333b') : rockN < 0.35 ? hex('#211b21') : hex('#2e272e');
           }
         } else if (medium === 'water' || medium === 'starlight') {
           if (medium === 'water' && h > 0) {
@@ -939,30 +1054,61 @@ export class DioramaRenderer {
             col = oasisD < 0.55 ? ([115, 196, 214] as RGB) : ([78, 162, 188] as RGB);
             wave = 1;
           } else if (oasisD + shoreWarp < 1.18) {
-            // 绿洲岸边湿润沙岸与嫩绿草缘
             col = oasisD + shoreWarp < 1.08 ? hex('#9ab86a') : mix(topC, hex('#a88754'), 0.45);
+          } else if (turfN > 0.66) {
+            // 《饥荒》荒漠干裂红土斑块
+            const crack = ((px * 3 + py * 5) % 13) === 0;
+            col = crack ? hex('#9e6d45') : hex('#c9945d');
           } else {
             const ripple = Math.sin(u * 24 + v * 7 + fbm2(u * 4, v * 4, seedNum) * 3) > 0.25;
             col = ripple ? topB : n < 0.3 ? topC : topA;
           }
         } else if (medium === 'ice') {
           const crack = Math.abs(fbm2(u * 7, v * 7, seedNum) - 0.5) < 0.03;
-          col = h >= 4 ? hex('#e8f8ff') : crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
+          if (turfN > 0.66 && h < 4) col = hex('#7db8cf'); // 深蓝透亮坚冰拼布斑块
+          else col = h >= 4 ? hex('#e8f8ff') : crack ? hex('#e8f8ff') : n > 0.65 ? topB : n < 0.28 ? topC : topA;
+        } else if (medium === 'swamp') {
+          // 《饥荒》毒沼黑紫泥地 + 荧光苔藓斑块
+          col = turfN > 0.65 ? hex('#536e42') : n > 0.68 ? topB : n < 0.28 ? topC : topA;
         } else {
-          col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
+          // 《饥荒》陆地拼布：翠绿草皮 + 落叶桦树林暖褐斑块 + 碎石林地灰岩斑块
+          if (turfN > 0.67) col = n > 0.5 ? hex('#a87e4c') : hex('#8f683c');
+          else if (turfN < 0.29) col = n > 0.5 ? hex('#82877e') : hex('#6c7269');
+          else col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
+        }
+
+        // 《饥荒》式建筑旁手工鹅卵石/石砖地基：在建筑整平台基脚下铺出一圈石砖质感，告别光秃秃泥地！
+        if (wave !== 1 && wave !== 2 && activeSlots.length > 0) {
+          for (const sl of activeSlots) {
+            const rf = FOUNDATION_RADIUS[sl.species];
+            if (!rf) continue;
+            const dF = Math.hypot(u - sl.u, v - sl.v);
+            if (dF <= rf * 0.92) {
+              const cobble = ((Math.floor(u * 46) + Math.floor(v * 46)) & 1) === 0;
+              const seam = (px % 4 === 0) || (py % 3 === 0);
+              const padCol =
+                medium === 'sand'
+                  ? seam ? hex('#9c7c52') : cobble ? hex('#cfb080') : hex('#bfa070')
+                  : medium === 'ice'
+                    ? seam ? hex('#6b9cb3') : cobble ? hex('#b9e0f0') : hex('#9ecbe0')
+                    : seam ? hex('#5e6268') : cobble ? hex('#9ca0a6') : hex('#84888f');
+              col = mix(col, padCol, 0.72);
+              break;
+            }
+          }
         }
 
         if (wave !== 2 && wave !== 4) {
           const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
-        // 地表极轻细网格（仅保留极克制的微弱反光网格线，不抢地形与像素艺术的风头！）
+        // 生态箱地皮内部：连续 1px 实线等距网格（不做虚化断点，与外围实线网格无缝衔接！）
         if (this.showGrid && wave !== 2) {
           const gu = (u * 10) % 1;
           const gv = (v * 10) % 1;
-          if ((gu < 0.028 || gv < 0.028) && ((px + py) & 1) === 0) {
+          if (gu < 0.024 || gv < 0.024) {
             const isLightBase = medium === 'ice' || medium === 'sand';
-            col = mix(col, isLightBase ? [55, 70, 85] : [235, 248, 255], isLightBase ? 0.07 : 0.09);
+            col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.11 : 0.13);
           }
         }
         // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
@@ -1150,22 +1296,18 @@ export class DioramaRenderer {
               col = [base[0] * band, base[1] * band, base[2] * band];
             }
           } else if (medium === 'coast') {
-            // 滨海三段式沙盒切面（与顶面 100% 像素对齐）：
-            // ① 海洋段：透明海水 → 起伏沙滩底床；
-            // ② 沙滩段：延伸下来的完整金黄色沙滩剖面；
-            // ③ 陆地段：草皮边 → 褐土层 → 灰褐岩石层（绝不变蓝！）
+            // 滨海三段式沙盒切面（与多朝向海岸线 coastSeaSigned 100% 像素对齐）：
             const uSide = side === 0 ? t : 1;
             const vSide = side === 0 ? 1 : 1 - t;
-            const shore = coastShoreV(uSide, seedNum);
-            if (vSide >= shore) {
+            const sd = coastSeaSigned(uSide, vSide, seedNum);
+            if (sd >= 0) {
               const bedH = 0.78 + Math.sin(t * 8 + side * 2) * 0.05;
               if (f > bedH) col = mix(hex(side === 0 ? '#a88f64' : '#c2a778'), hex('#7a6646'), (f - bedH) * 4);
               else {
                 col = mix(hex(side === 0 ? '#3b829e' : '#4a96b3'), hex(side === 0 ? '#1d4d63' : '#26617a'), f);
                 if (d <= 2) col = mix(col, [220, 245, 255], 0.35);
               }
-            } else if (vSide >= shore - 0.09) {
-              // 沙滩延伸剖面：通体柔和金黄沙层
+            } else if (sd >= -0.09) {
               col = mix(hex('#d8c493'), hex('#9e8355'), clamp(f * 0.9 + (n - 0.5) * 0.15, 0, 1));
             } else {
               // 陆地延伸剖面：草皮边 → 褐土 → 灰褐岩石
@@ -1488,6 +1630,125 @@ export class DioramaRenderer {
       }
     }
 
+    // 1.7 《饥荒》风微缩地形奇遇（石阵篝火 / 荒漠白骨营火 / 荧光蘑菇环 / 月岛蓝晶阵 + 深夜安全暖光圈！）
+    if (this.setPiece) {
+      const sp = this.setPiece;
+      const isNightNow = AMBIENCE_REGISTRY[st.ambience].isDark;
+      const pulse = 0.72 + 0.28 * Math.sin(time * 7.5);
+      if (sp.kind === 'campfire_ring' || sp.kind === 'desert_camp') {
+        // 石块圈 / 枯骨围栏 + 跳动像素小篝火
+        const ringPts = [[-5, 0], [5, 0], [-3, -2], [3, -2], [-3, 2], [3, 2]] as const;
+        const stoneCol = pack(sp.kind === 'desert_camp' ? [232, 222, 202] : [132, 138, 146]);
+        for (const [rx, ry] of ringPts) {
+          this.setPx(sp.x + rx, sp.y + ry, stoneCol);
+          this.setPx(sp.x + rx + 1, sp.y + ry, stoneCol);
+        }
+        // 篝火木柴 + 摇曳火苗
+        this.setPx(sp.x - 1, sp.y + 1, pack([92, 56, 36]));
+        this.setPx(sp.x + 1, sp.y + 1, pack([92, 56, 36]));
+        const swayF = Math.round(Math.sin(time * 9) * 0.8);
+        this.setPx(sp.x, sp.y, pack([255, 138, 42]));
+        this.setPx(sp.x - 1, sp.y, pack([240, 92, 32]));
+        this.setPx(sp.x + 1, sp.y, pack([240, 92, 32]));
+        this.setPx(sp.x + swayF, sp.y - 1, pack([255, 218, 92]));
+        this.setPx(sp.x + swayF, sp.y - 2, pack([255, 244, 175]));
+        // 深夜安全感大暖光圈（《饥荒》最经典的营火安全区！）
+        const glowR = isNightNow ? 18 : 8;
+        for (let dy = -glowR; dy <= glowR; dy++) {
+          for (let dx = -glowR; dx <= glowR; dx++) {
+            const d = Math.hypot(dx, dy * 1.45);
+            if (d > glowR) continue;
+            const gx = sp.x + dx, gy = sp.y + dy;
+            if (gx >= 0 && gx < DIORAMA_W && gy >= 0 && gy < DIORAMA_H) {
+              blendPixel(this.frameBuf, gy * DIORAMA_W + gx, [255, 184, 92], (1 - d / glowR) * (isNightNow ? 0.34 : 0.14) * pulse);
+            }
+          }
+        }
+      } else if (sp.kind === 'shroom_ring') {
+        // 毒沼荧光蘑菇环 + 幽绿微光圈
+        const pts = [[-5, 0], [5, 0], [-3, -2], [3, -2], [0, 3]] as const;
+        for (const [rx, ry] of pts) {
+          this.setPx(sp.x + rx, sp.y + ry, pack([225, 215, 240]));
+          this.setPx(sp.x + rx, sp.y + ry - 1, pack([158, 252, 118]));
+          this.setPx(sp.x + rx + 1, sp.y + ry - 1, pack([118, 224, 92]));
+        }
+        const glowR = isNightNow ? 15 : 7;
+        for (let dy = -glowR; dy <= glowR; dy++) {
+          for (let dx = -glowR; dx <= glowR; dx++) {
+            const d = Math.hypot(dx, dy * 1.45);
+            if (d > glowR) continue;
+            const gx = sp.x + dx, gy = sp.y + dy;
+            if (gx >= 0 && gx < DIORAMA_W && gy >= 0 && gy < DIORAMA_H) {
+              blendPixel(this.frameBuf, gy * DIORAMA_W + gx, [135, 245, 110], (1 - d / glowR) * (isNightNow ? 0.28 : 0.12) * pulse);
+            }
+          }
+        }
+      } else {
+        // 冰海月岛蓝光玻璃晶阵
+        for (const [rx, ry, hh] of [[-4, 1, 4], [0, -1, 6], [4, 1, 4]] as const) {
+          for (let k = 0; k < hh; k++) {
+            this.setPx(sp.x + rx, sp.y + ry - k, pack(k === hh - 1 ? [245, 254, 255] : [132, 222, 252]));
+          }
+        }
+        const glowR = isNightNow ? 14 : 7;
+        for (let dy = -glowR; dy <= glowR; dy++) {
+          for (let dx = -glowR; dx <= glowR; dx++) {
+            const d = Math.hypot(dx, dy * 1.45);
+            if (d > glowR) continue;
+            const gx = sp.x + dx, gy = sp.y + dy;
+            if (gx >= 0 && gx < DIORAMA_W && gy >= 0 && gy < DIORAMA_H) {
+              blendPixel(this.frameBuf, gy * DIORAMA_W + gx, [155, 232, 255], (1 - d / glowR) * (isNightNow ? 0.28 : 0.12) * pulse);
+            }
+          }
+        }
+      }
+    }
+
+    // 1.8 《饥荒》风沙漠风滚草（随风滚来滚去并轻盈弹跳）
+    if (this.tumbleweeds.length > 0) {
+      const seedNumTw = hashString(st.tileSeed);
+      const wMul = wind === 'calm' ? 0.35 : wind === 'breezy' ? 1.0 : 2.1;
+      for (const tw of this.tumbleweeds) {
+        tw.u += tw.spd * wMul * dir * (dt / 60);
+        tw.v += Math.sin(time * 1.4 + tw.ph) * 0.015 * (dt / 60);
+        tw.rot += wMul * dir * 0.14 * dt;
+        if (tw.u > 0.9) tw.u = 0.1;
+        if (tw.u < 0.1) tw.u = 0.9;
+        if (!isInsideFootprint(tw.u, tw.v, seedNumTw, 'sand')) continue;
+        if (this.sandOasis && sandOasisNormDist(this.sandOasis, tw.u, tw.v, 0) < 1) continue;
+        const p = projectUV(tw.u, tw.v);
+        const elev = Math.round(surfaceHeight('sand', tw.u, tw.v, seedNumTw, st.activeSlots, this.sandOasis));
+        const hop = Math.abs(Math.sin(time * 5.2 * wMul + tw.ph)) * 3.2;
+        const cx = Math.round(p.x);
+        const cy = Math.round(p.y - elev - 2 - hop);
+        const cDark = pack([130, 96, 56]);
+        const cLit = pack([188, 148, 92]);
+        const phaseBit = Math.floor(Math.abs(tw.rot)) & 1;
+        for (const [ox, oy] of [[-1, -1], [0, -2], [1, -1], [-2, 0], [0, 0], [2, 0], [-1, 1], [1, 1]] as const) {
+          this.setPx(cx + ox, cy + oy, ((ox + oy + phaseBit) & 1) === 0 ? cLit : cDark);
+        }
+      }
+    }
+
+    // 1.9 《饥荒》风毒沼潜伏触手（平时只冒紫泡，每隔几秒突然探出扭动挥舞再缩回泥里！）
+    for (const lk of this.swampLurkers) {
+      const cyc = (time + lk.ph) % lk.period;
+      if (cyc < 1.8) {
+        // 探出阶段：平滑伸出 → 挥舞 → 缩回
+        const pop = Math.sin((cyc / 1.8) * Math.PI);
+        const hLen = Math.max(1, Math.round(pop * 11));
+        for (let s = 0; s < hLen; s++) {
+          const wx = Math.round(Math.sin(time * 9 + s * 0.65) * (s * 0.22));
+          this.setPx(lk.x + wx, lk.y - s, pack(s > hLen - 3 ? [196, 122, 232] : [118, 66, 156]));
+          if (s % 2 === 0) this.setPx(lk.x + wx + 1, lk.y - s, pack([158, 92, 198]));
+        }
+      } else if (cyc > lk.period - 1.2) {
+        // 潜伏预告：泥沼里冒出 1 颗紫色毒泡
+        const by = Math.round(lk.y - (cyc - (lk.period - 1.2)) * 4);
+        this.setPx(lk.x, by, pack([195, 128, 245]));
+      }
+    }
+
     // 2. 深层剖面动态生物（双帧摆尾鱼群 + 水母 + 气泡）
     const blockThick = getBlockThick(st.medium);
     for (const f of this.fish) {
@@ -1715,7 +1976,7 @@ export class DioramaRenderer {
     // 更新陪伴小机器人状态机（支持全地皮随机漫游 + 8 种生态专属形态 + 双地形自动切换 + 潜入海水剖面）
     const isWaterAt = (u: number, v: number): boolean => {
       if (st.medium === 'water') return surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.4;
-      if (st.medium === 'coast') return v >= coastShoreV(u, seedNumCur);
+      if (st.medium === 'coast') return coastSeaSigned(u, v, seedNumCur) >= 0;
       if (st.medium === 'sand' && this.sandOasis) return sandOasisNormDist(this.sandOasis, u, v, 0) < 1.0;
       if (st.medium === 'ice') return surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.3;
       return false;
