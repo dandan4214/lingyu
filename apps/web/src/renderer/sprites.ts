@@ -459,7 +459,7 @@ function genDesertPalace(d: DraftSprite, size: number): void {
   const hw = Math.round(10 + size * 6);
   const h = Math.round(7 + size * 4);
   // 真 2:1 等距主殿：V 字底边严格平行地皮斜边 + 2px 嵌入式基座
-  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, PALETTES.sandB[4]!, PALETTES.sandB[0]!);
+  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, hex('#fae7c2'), PALETTES.sandB[0]!);
   // 右受光墙上的等距拱形正门（沿 2:1 斜率紧贴墙脚）
   for (let x = 2; x <= 6; x++) {
     const by = -Math.floor(x * 0.5);
@@ -906,7 +906,7 @@ function genCamelCaravan(d: DraftSprite): number {
 function genSandCastle(d: DraftSprite, size: number): void {
   const hw = Math.round(7 + size * 5);
   const h = Math.round(6 + size * 4);
-  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, PALETTES.sandB[4]!, PALETTES.sandB[0]!);
+  putIsoBox(d, hw, h, 0, PALETTES.sandB[1]!, PALETTES.sandB[3]!, hex('#fae7c2'), PALETTES.sandB[0]!);
   // 2:1 等距城垛
   for (let x = -hw; x <= hw; x += 2) {
     const ty = -h - Math.floor(Math.abs(x) * 0.5) - 1;
