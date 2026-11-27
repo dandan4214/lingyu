@@ -13,6 +13,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites';
+import { CompanionRobot } from './companionRobot';
 
 export const DIORAMA_W = 330;
 export const DIORAMA_H = 256;
@@ -444,9 +445,17 @@ export class DioramaRenderer {
   private birds: Array<{ x: number; y: number; v: number; ph: number }> = [];
   private fireflies: Array<{ x: number; y: number; ph: number; s: number }> = [];
   private state: ResolvedTileState | null = null;
+  private sandOasis: SandOasisLayout | null = null;
+  private robot = new CompanionRobot();
   private curTime = 0;
 
   public loadState(state: ResolvedTileState): void {
+    const prev = this.state;
+    const sameTileGrowing =
+      prev !== null &&
+      prev.tileSeed === state.tileSeed &&
+      prev.medium === state.medium &&
+      state.tokens > prev.tokens;
     this.state = state;
     this.piles.clear();
     this.particles = [];
@@ -459,9 +468,20 @@ export class DioramaRenderer {
 
     // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase
     const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
+    this.sandOasis = sandOasis;
     this.bakedBase.fill(pack(bg));
     this.animCells = [];
     this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, sandOasis);
+
+    // 陪伴小机器人同步：若是同一块地皮的 Token 增长，保留当前位置并立刻奔赴最新生长的地标施工！
+    if (sameTileGrowing) {
+      const target =
+        [...state.activeSlots].reverse().find((s) => s.role === 'hero' || s.role === 'landmark') ??
+        [...state.activeSlots].reverse().find((s) => s.role !== 'tuft');
+      if (target) this.robot.dispatchWorkOrder(target);
+    } else if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium || prev.isLit !== state.isLit) {
+      this.robot.resetForTile(state);
+    }
 
     // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位！）
     this.sprites = state.activeSlots.map((slot) => {
@@ -985,6 +1005,12 @@ export class DioramaRenderer {
    * 全组件专属趣味点击交互：点哪儿都有对应反馈！
    */
   public interactAt(mx: number, my: number): boolean {
+    // 优先检测是否点中了陪伴小机器人
+    if (this.state && Math.hypot(mx - this.robot.screenX, my - (this.robot.screenY - 7)) < 14) {
+      this.robot.onClick();
+      return true;
+    }
+
     let best: PixelSprite | null = null;
     let bd = 1e9;
     for (const o of this.sprites) {
@@ -1289,8 +1315,36 @@ export class DioramaRenderer {
     const wv = base * 0.7 + gust * Math.abs(base);
     const stormDrop = wind === 'storm' ? 0.0003 * dt : wind === 'breezy' ? 0.000018 * dt : 0;
     const isNight = AMBIENCE_REGISTRY[st.ambience].isDark;
+    const ambCfg = AMBIENCE_REGISTRY[st.ambience];
+    const ambTint = hex(ambCfg.tint);
+    const ambTone = (c: RGB) => mix(c, ambTint, ambCfg.tintAmount);
+    const seedNumCur = hashString(st.tileSeed);
+
+    // 更新陪伴小机器人状态机与真实地形海拔落位
+    this.robot.update(
+      dt,
+      st,
+      (u, v, med) => {
+        if (med === 'water') return surfaceHeight(med, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.4;
+        if (med === 'starlight' || med === 'lava') return true;
+        if (med === 'coast') return v >= coastShoreV(u, seedNumCur);
+        if (med === 'sand' && this.sandOasis) return sandOasisNormDist(this.sandOasis, u, v, 0) < 1.0;
+        return false;
+      },
+      (u, v) => {
+        const p = projectUV(u, v);
+        const elev = Math.round(surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis));
+        return { x: p.x, y: p.y - elev };
+      },
+    );
+    const robotDepth = this.robot.u + this.robot.v;
+    let robotDrawn = false;
 
     for (const o of this.sprites) {
+      if (!robotDrawn && o.depth > robotDepth) {
+        this.robot.draw(this.frameBuf, DIORAMA_W, DIORAMA_H, ambTone, isNight);
+        robotDrawn = true;
+      }
       // 弹簧阻尼摇摆 + 点击弹跳物理更新
       const acc = -0.22 * o.shakePos - 0.18 * o.shakeVel;
       o.shakeVel += acc * dt;
@@ -1359,6 +1413,9 @@ export class DioramaRenderer {
           }
         }
       }
+    }
+    if (!robotDrawn) {
+      this.robot.draw(this.frameBuf, DIORAMA_W, DIORAMA_H, ambTone, isNight);
     }
 
     // 4. 火山余烬 / 落叶粒子 / 飞鸟 / 萤火

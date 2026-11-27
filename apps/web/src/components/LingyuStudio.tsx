@@ -385,7 +385,7 @@ export default function LingyuStudio() {
                   地皮 #{selectedIdx + 1} · {curState.title} · {medCfg.icon} {medCfg.name}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
-                  点击任意物件互动（火山喷火 / 帆船溅水 / 灯塔开关灯 / 触手冒毒泡 / 点水面惊鱼）
+                  点击小机器人或任意物件互动（戳小机器人比心 / 拖动 Token 看它奔赴施工 / 火山喷火 / 帆船溅水 / 灯塔开关灯）
                 </div>
               </>
             )}

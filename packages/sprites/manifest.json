@@ -10,6 +10,14 @@
     "sailboat": { "size": [24, 24], "frames": 2, "category": "water", "civ": "shared" },
     "fish_clown": { "size": [8, 6], "frames": 2, "category": "subsurface", "civ": "shared" },
     "jellyfish": { "size": [8, 10], "frames": 2, "category": "subsurface", "civ": "shared" },
-    "sunken_ship": { "size": [20, 14], "frames": 1, "category": "subsurface", "civ": "shared" }
+    "sunken_ship": { "size": [20, 14], "frames": 1, "category": "subsurface", "civ": "shared" },
+    "companion_robot": {
+      "sheetPath": "apps/web/public/sprites/robot/robot_sheet.png",
+      "cellSize": [16, 16],
+      "grid": [4, 6],
+      "rows": ["idle", "walk", "hover", "work", "happy", "sleep"],
+      "anchor": [8, 15],
+      "category": "companion"
+    }
   }
 }
