@@ -285,24 +285,24 @@ function isInsideFootprint(u: number, v: number, seedNum: number, medium: Medium
 }
 
 const FOUNDATION_RADIUS: Record<string, number> = {
-  pyramid: 0.095,
-  desertPalace: 0.1,
-  sandCastle: 0.09,
-  pagoda: 0.08,
-  teahouse: 0.08,
-  windmill: 0.075,
-  beachHut: 0.065,
-  stiltHouse: 0.07,
-  igloo: 0.065,
-  lighthouse: 0.065,
-  orrery: 0.07,
-  alchemyCauldron: 0.06,
-  sunDial: 0.055,
-  sandstoneArch: 0.07,
-  obsidianArch: 0.07,
-  goldenSphinx: 0.075,
-  starArch: 0.07,
-  iceArch: 0.07,
+  pyramid: 0.125,
+  desertPalace: 0.13,
+  sandCastle: 0.115,
+  pagoda: 0.1,
+  teahouse: 0.1,
+  windmill: 0.095,
+  beachHut: 0.08,
+  stiltHouse: 0.085,
+  igloo: 0.08,
+  lighthouse: 0.08,
+  orrery: 0.085,
+  alchemyCauldron: 0.07,
+  sunDial: 0.065,
+  sandstoneArch: 0.085,
+  obsidianArch: 0.085,
+  goldenSphinx: 0.095,
+  starArch: 0.085,
+  iceArch: 0.085,
 };
 
 /**
@@ -447,10 +447,16 @@ function surfaceHeight(
   for (const sl of slots) {
     const rFlat = FOUNDATION_RADIUS[sl.species];
     if (!rFlat) continue;
-    const rBlend = rFlat + 0.065;
+    const rBlend = rFlat + 0.075;
     const dist = Math.hypot(u - sl.u, v - sl.v);
     if (dist >= rBlend) continue;
-    const baseH = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
+    // 取建筑中心与四周 4 个角点的最低海拔作为整平台基，彻底防止斜坡一角悬空！
+    const hc = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
+    const h1 = rawSurfaceHeight(medium, clamp(sl.u - rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+    const h2 = rawSurfaceHeight(medium, clamp(sl.u + rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+    const h3 = rawSurfaceHeight(medium, sl.u, clamp(sl.v - rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+    const h4 = rawSurfaceHeight(medium, sl.u, clamp(sl.v + rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+    const baseH = Math.min(hc, h1, h2, h3, h4);
     if (dist <= rFlat) {
       h = baseH;
     } else {
@@ -679,7 +685,9 @@ export class DioramaRenderer {
       const pos = projectUV(slot.u, slot.v);
       const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots, sandOasis));
       const bx = Math.round(pos.x);
-      const by = Math.round(pos.y - elev);
+      // 大型建筑与地标向下沉降嵌入地基 2px，彻底扎根在整平台基里，绝不漂浮！
+      const sinkPx = FOUNDATION_RADIUS[slot.species] ? 2 : 0;
+      const by = Math.round(pos.y - elev) + sinkPx;
       const sp = buildSpriteFromSlot(slot, bx, by, pos.depth, ambTone);
       if (sameTileTokenChanged && sp.kind === 'building' && !prevSlotIds.has(slot.id)) {
         this.holoScans.set(`${sp.species}@${bx},${by}`, this.curTime);
@@ -1992,6 +2000,13 @@ export class DioramaRenderer {
       }
       return true;
     };
+    const obstacles = st.activeSlots
+      .filter((s) => s.role !== 'tuft' && s.species !== 'bigTreeIsland' && s.species !== 'irregularIsland')
+      .map((s) => ({
+        u: s.u,
+        v: s.v,
+        r: FOUNDATION_RADIUS[s.species] ? FOUNDATION_RADIUS[s.species]! * 0.78 : 0.052,
+      }));
     this.robot.update(
       dt,
       st,
@@ -2001,6 +2016,7 @@ export class DioramaRenderer {
         canDiveSubsurface: MEDIUM_TAXONOMY[st.medium].allowSubsurfaceDive,
         isSubsurfaceWaterAt: isSubWaterAt,
         isInside: (u, v) => isInsideFootprint(u, v, seedNumCur, st.medium),
+        obstacles,
       },
       (u, v) => {
         const p = projectUV(u, v);
@@ -2032,19 +2048,24 @@ export class DioramaRenderer {
       }
       const jOff = Math.round(o.jumpY);
 
-      // 建筑与植物脚底接触阴影（AO）：让每座金字塔/宫殿/树木牢固扎根在地表，彻底消除悬浮贴纸感！
+      // 建筑与植物脚底嵌入式基座裙边 + 接触阴影（AO）：彻底把建筑与地形像素级咬合在一起！
       if (o.kind === 'building' || o.kind === 'plant') {
-        const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.62), 5, 16) : clamp(Math.round(o.maxD * 0.42), 3, 9);
-        const ry = Math.max(2, Math.round(rx * 0.42));
-        for (let sy = -ry + 1; sy <= ry; sy++) {
+        const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.68), 6, 18) : clamp(Math.round(o.maxD * 0.44), 3, 9);
+        const ry = Math.max(2, Math.round(rx * 0.45));
+        const skirtCol = ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0]));
+        for (let sy = -ry + 1; sy <= ry + 1; sy++) {
           for (let sx = -rx; sx <= rx; sx++) {
-            const norm = (sx * sx) / (rx * rx) + (sy * sy) / (ry * ry);
+            const norm = (sx * sx) / (rx * rx) + (sy * sy) / ((ry + 0.5) * (ry + 0.5));
             if (norm > 1) continue;
             const px = o.bx + sx;
-            const py = o.by + sy + 1;
+            const py = o.by + sy;
             if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
-              const aoAlpha = (1 - norm) * (o.kind === 'building' ? 0.34 : 0.24);
-              blendPixel(this.frameBuf, py * DIORAMA_W + px, [18, 20, 26], aoAlpha);
+              if (o.kind === 'building' && sy >= -1 && sy <= 1 && norm < 0.72) {
+                // 嵌入式地形基座裙边（让建筑底部 2px 与地面材质无缝咬合）
+                blendPixel(this.frameBuf, py * DIORAMA_W + px, skirtCol, 0.52);
+              }
+              const aoAlpha = (1 - norm) * (o.kind === 'building' ? 0.42 : 0.26);
+              blendPixel(this.frameBuf, py * DIORAMA_W + px, [16, 18, 24], aoAlpha);
             }
           }
         }

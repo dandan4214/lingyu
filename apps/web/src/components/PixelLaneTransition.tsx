@@ -62,8 +62,8 @@ export function PixelLaneTransition({ runId, medium }: PixelLaneTransitionProps)
     };
 
     const startMs = performance.now();
-    const laneDur = 720; // 单泳道总时长
-    const totalDur = laneDur + 14 * 10 + 40;
+    const laneDur = 310; // 干脆利落的单泳道时长（总计 ~380ms，告别拖沓！）
+    const totalDur = laneDur + 14 * 5 + 25;
     let raf = 0;
 
     // 三次缓动
@@ -78,7 +78,7 @@ export function PixelLaneTransition({ runId, medium }: PixelLaneTransitionProps)
       buf.fill(0); // 透明清空
 
       for (let lane = 0; lane < LANE_COUNT; lane++) {
-        const delay = STAGGER_ORDER[lane]! * 10;
+        const delay = STAGGER_ORDER[lane]! * 5; // 0ms ~ 65ms 紧凑错落，190ms 时全屏 100% 遮盖切屏
         const localT = (elapsed - delay) / laneDur;
         if (localT <= 0 || localT >= 1) continue;
 

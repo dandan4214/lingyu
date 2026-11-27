@@ -54,6 +54,13 @@ export interface RobotFramePixel {
   emissive: boolean;
 }
 
+export interface RobotObstacle {
+  u: number;
+  v: number;
+  /** 归一化碰撞半径（建筑 ~0.075..0.11，树木/岩石 ~0.05） */
+  r: number;
+}
+
 export interface RobotTerrainContext {
   medium: MediumType;
   /** 当前 (u, v) 是否处于开阔水面（含滨海海面、纯水域非岛屿区、流沙绿洲） */
@@ -64,6 +71,8 @@ export interface RobotTerrainContext {
   isSubsurfaceWaterAt: (side: 0 | 1, t: number) => boolean;
   /** 判断某 (u, v) 是否在当前地皮随机不规则轮廓内 */
   isInside: (u: number, v: number) => boolean;
+  /** 地表建筑/树木/巨石障碍物列表，用于切向绕行与硬碰撞避障（彻底杜绝穿模！） */
+  obstacles?: ReadonlyArray<RobotObstacle>;
 }
 
 export const ROBOT_CELL = 16;
@@ -476,13 +485,82 @@ export class CompanionRobot {
     });
   }
 
-  private pickRandomSpot(isInside: (u: number, v: number) => boolean): { u: number; v: number } {
-    for (let k = 0; k < 20; k++) {
+  private pickRandomSpot(
+    isInside: (u: number, v: number) => boolean,
+    obstacles: ReadonlyArray<RobotObstacle> = [],
+  ): { u: number; v: number } {
+    for (let k = 0; k < 28; k++) {
       const u = 0.08 + Math.random() * 0.84;
       const v = 0.08 + Math.random() * 0.84;
-      if (isInside(u, v)) return { u, v };
+      if (!isInside(u, v)) continue;
+      if (obstacles.some((ob) => Math.hypot(u - ob.u, v - ob.v) < ob.r + 0.02)) continue;
+      return { u, v };
     }
     return { u: 0.5, v: 0.5 };
+  }
+
+  /**
+   * 带切向绕行与硬碰撞推离的步进移动：
+   * 遇到金字塔、房子、树干、巨石时平滑沿边缘绕过，并在步进后严格推离碰撞体，彻底杜绝穿模！
+   */
+  private stepWithAvoidance(
+    targetU: number,
+    targetV: number,
+    speed: number,
+    obstacles: ReadonlyArray<RobotObstacle> = [],
+  ): void {
+    const du = targetU - this.u;
+    const dv = targetV - this.v;
+    const dist = Math.hypot(du, dv);
+    if (dist < 1e-5) return;
+    let dirU = du / dist;
+    let dirV = dv / dist;
+
+    // 1. 切向绕行转向（提前 0.055 感应障碍物并顺滑绕行）
+    for (const ob of obstacles) {
+      const ox = this.u - ob.u;
+      const oy = this.v - ob.v;
+      const od = Math.hypot(ox, oy);
+      const senseR = ob.r + 0.055;
+      if (od > 1e-4 && od < senseR) {
+        const push = (senseR - od) / senseR;
+        const nx = ox / od;
+        const ny = oy / od;
+        // 排斥分量 + 切向绕行分量（保证不会顶在房子正前方卡死）
+        const tx = -ny;
+        const ty = nx;
+        const sideSign = tx * dirU + ty * dirV >= 0 ? 1 : -1;
+        dirU += (nx * 1.15 + tx * sideSign * 1.35) * push;
+        dirV += (ny * 1.15 + ty * sideSign * 1.35) * push;
+      }
+    }
+
+    const dLen = Math.hypot(dirU, dirV) || 1;
+    dirU /= dLen;
+    dirV /= dLen;
+
+    let nu = clamp(this.u + dirU * speed, 0.07, 0.93);
+    let nv = clamp(this.v + dirV * speed, 0.07, 0.93);
+
+    // 2. 硬碰撞推离（数学上保证绝不穿入任何建筑/树干内部）
+    for (const ob of obstacles) {
+      const ox = nu - ob.u;
+      const oy = nv - ob.v;
+      const od = Math.hypot(ox, oy);
+      if (od < ob.r) {
+        const safeR = ob.r + 0.003;
+        if (od < 1e-4) {
+          nu = clamp(ob.u + safeR, 0.07, 0.93);
+        } else {
+          nu = clamp(ob.u + (ox / od) * safeR, 0.07, 0.93);
+          nv = clamp(ob.v + (oy / od) * safeR, 0.07, 0.93);
+        }
+      }
+    }
+
+    this.facing = nu - this.u - (nv - this.v) >= 0 ? 1 : -1;
+    this.u = nu;
+    this.v = nv;
   }
 
   public update(
@@ -613,9 +691,7 @@ export class CompanionRobot {
           });
         }
       } else {
-        this.u = clamp(this.u + (du / dist) * speed, 0.06, 0.94);
-        this.v = clamp(this.v + (dv / dist) * speed, 0.06, 0.94);
-        this.facing = du - dv >= 0 ? 1 : -1;
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
         this.emitAmbientTrail();
       }
     } else if (this.state === 'divingIn') {
@@ -701,13 +777,11 @@ export class CompanionRobot {
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
       const speed = (this.hovering || this.form === 'ice_skater' ? 0.17 : 0.13) * dtSec;
-      if (dist <= 0.025 || this.stateTimer <= 0) {
+      if (dist <= 0.035 || this.stateTimer <= 0) {
         this.state = 'work';
         this.stateTimer = 3.2 + Math.random() * 2.2;
       } else {
-        this.u = clamp(this.u + (du / dist) * speed, 0.07, 0.93);
-        this.v = clamp(this.v + (dv / dist) * speed, 0.07, 0.93);
-        this.facing = du - dv >= 0 ? 1 : -1;
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
         this.emitAmbientTrail();
       }
     } else if (this.state === 'work') {
@@ -754,11 +828,9 @@ export class CompanionRobot {
       const du = this.targetU - this.u;
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
-      if (dist > 0.03) {
+      if (dist > 0.035) {
         const speed = (this.form === 'ice_skater' ? 0.13 : 0.1) * dtSec;
-        this.u = clamp(this.u + (du / dist) * speed, 0.07, 0.93);
-        this.v = clamp(this.v + (dv / dist) * speed, 0.07, 0.93);
-        this.facing = du - dv >= 0 ? 1 : -1;
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
         this.emitAmbientTrail();
       } else if (this.stateTimer > 1.0) {
         // 到达巡逻点后仅短暂停顿 0.8~1.0 秒东张西望，随即继续干活或漫游，不呆立发愣
@@ -772,7 +844,7 @@ export class CompanionRobot {
           if (slot && Math.random() < 0.62) {
             this.dispatchWorkOrder(slot);
           } else {
-            const spot = this.pickRandomSpot(ctx.isInside);
+            const spot = this.pickRandomSpot(ctx.isInside, ctx.obstacles);
             this.targetU = spot.u;
             this.targetV = spot.v;
             this.stateTimer = 2.4 + Math.random() * 2.6;

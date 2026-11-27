@@ -114,3 +114,38 @@ test('CompanionRobot：8 种生态专属形态、双地形实时切换与水下�
   assert.equal(robot.getAnimRow(), 4);
   assert.ok(robot.particles.some((p) => p.kind === 'heart'));
 });
+
+test('CompanionRobot：面对建筑/金字塔/树木障碍物时切线绕行，绝不穿模', () => {
+  const bp = buildTileBlueprint('ROBOT-AVOID-01', 'sand');
+  const st = resolveTileState(bp, 1_500_000, 12, 'noon');
+  const robot = new CompanionRobot();
+  robot.resetForTile(st);
+  robot.u = 0.2;
+  robot.v = 0.5;
+  const baseSlot = st.activeSlots.find((s) => s.role !== 'tuft')!;
+  robot.dispatchWorkOrder({ ...baseSlot, u: 0.82, v: 0.5 });
+
+  const obstacle = { u: 0.5, v: 0.5, r: 0.14 };
+  const ctx: RobotTerrainContext = {
+    ...makeCtx('sand', false),
+    obstacles: [obstacle],
+  };
+
+  let minDist = Infinity;
+  let reachedPastObstacle = false;
+  for (let i = 0; i < 400; i++) {
+    robot.update(1, st, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+    const d = Math.hypot(robot.u - obstacle.u, robot.v - obstacle.v);
+    if (d < minDist) minDist = d;
+    if (robot.u > 0.72) {
+      reachedPastObstacle = true;
+      break;
+    }
+  }
+
+  assert.equal(reachedPastObstacle, true, '机器人应能绕过障碍物抵达对侧目标');
+  assert.ok(
+    minDist >= obstacle.r - 1e-3,
+    `机器人穿模了！最小距离 ${minDist.toFixed(4)} < 障碍半径 ${obstacle.r}`,
+  );
+});

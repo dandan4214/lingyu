@@ -14,7 +14,7 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, THUMB_SIZE, type TileSurfaceThumb, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -32,6 +32,65 @@ function fmtTokens(v: number): string {
 
 const ALL_MEDIA: MediumType[] = ['water', 'coast', 'land', 'lava', 'sand', 'swamp', 'ice', 'starlight'];
 const ALL_THEMES: PlanetTheme[] = ['terran', 'archipelago', 'desert_oasis', 'frost_tundra', 'volcanic', 'ice_fire', 'toxic_mire', 'astral_sea'];
+const TILE_DEFAULT_ZOOM = 1.18;
+const TILE_MIN_ZOOM = 0.55;
+const PLANET_MAX_ZOOM = 2.2;
+
+/** 生态箱周边灰度邻地预览块：渲染真实 48×48 邻地地表缩略图并做灰度弱化处理 */
+function NeighborDiamondTile({
+  thumb,
+  label,
+  style,
+  opacity,
+  onClick,
+}: {
+  thumb: TileSurfaceThumb;
+  label: string;
+  style: React.CSSProperties;
+  opacity: number;
+  onClick: () => void;
+}) {
+  const cvRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const cv = cvRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const img = ctx.createImageData(THUMB_SIZE, THUMB_SIZE);
+    new Uint32Array(img.data.buffer).set(thumb.color);
+    ctx.putImageData(img, 0, 0);
+  }, [thumb]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={`点击切换至 ${label}`}
+      style={{ ...style, opacity }}
+      className="group absolute z-0 -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-opacity duration-200 hover:!opacity-80"
+    >
+      <div
+        className="relative overflow-hidden border border-[var(--line)]/60 bg-[var(--card)]/30 shadow-sm"
+        style={{
+          width: 'clamp(92px, 16vw, 154px)',
+          height: 'clamp(92px, 16vw, 154px)',
+          transform: 'scaleY(0.5) rotate(45deg)',
+          filter: 'grayscale(100%) contrast(0.92) brightness(0.96)',
+        }}
+      >
+        <canvas
+          ref={cvRef}
+          width={THUMB_SIZE}
+          height={THUMB_SIZE}
+          className="pixel-canvas h-full w-full"
+        />
+      </div>
+      <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full bg-[var(--card)]/80 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100">
+        {label}
+      </span>
+    </button>
+  );
+}
 
 interface TileRecord {
   tokens: number;
@@ -52,7 +111,7 @@ export default function LingyuStudio() {
   const [windDir, setWindDir] = useState<1 | -1>(1);
   const [regrowKey, setRegrowKey] = useState(0);
   const [planetZoom, setPlanetZoom] = useState(1);
-  const [tileZoom, setTileZoom] = useState(1);
+  const [tileZoom, setTileZoom] = useState(TILE_DEFAULT_ZOOM);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
@@ -62,6 +121,18 @@ export default function LingyuStudio() {
   // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏)
   const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const zoomEdgeAccRef = useRef(0);
+  const wheelActionsRef = useRef<{
+    phase: 'idle' | 'aligning' | 'wiping';
+    selectedIdx: number;
+    openTile: (idx: number) => void;
+    backToPlanet: () => void;
+  }>({
+    phase: 'idle',
+    selectedIdx: 0,
+    openTile: () => {},
+    backToPlanet: () => {},
+  });
 
   // 1. 生成确定性星球配置
   const planet = useMemo(
@@ -158,6 +229,30 @@ export default function LingyuStudio() {
   const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const curState = curEntry.st;
   const curRec = curEntry.rec;
+
+  // 计算球面上与当前地皮距离最近的 4 块邻地（用于在生态箱周边呈现灰度包裹邻地）
+  const neighborTiles = useMemo(() => {
+    const cur = planet.tiles[selectedIdx];
+    if (!cur) return [];
+    const { x: cx, y: cy, z: cz } = cur.center;
+    return planet.tiles
+      .filter((t) => t.index !== selectedIdx)
+      .map((t) => ({
+        index: t.index,
+        dot: t.center.x * cx + t.center.y * cy + t.center.z * cz,
+      }))
+      .sort((a, b) => b.dot - a.dot)
+      .slice(0, 4)
+      .map((item) => {
+        const entry = resolvedAll[item.index]!;
+        const rt = runtimeTiles[item.index]!;
+        return {
+          index: item.index,
+          thumb: rt.thumb,
+          label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
+        };
+      });
+  }, [planet.tiles, selectedIdx, resolvedAll, runtimeTiles]);
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
@@ -300,16 +395,43 @@ export default function LingyuStudio() {
     return () => cancelAnimationFrame(raf);
   }, [view, wind, windDir, curState]);
 
-  // 原生非被动 wheel / gesture 监听：100% 锁死只在中央舞台区域内缩放，绝不触发整个 Web 页面缩放！
+  // 原生非被动 wheel / gesture 监听：100% 锁死只在中央舞台区域内缩放，并在极值处无缝互切星球总览 ↔ 地皮生态箱！
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
+    zoomEdgeAccRef.current = 0;
     const setter = view === 'planet' ? setPlanetZoom : setTileZoom;
+    const minZ = view === 'planet' ? 0.65 : TILE_MIN_ZOOM;
+    const maxZ = view === 'planet' ? PLANET_MAX_ZOOM : 2.3;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       e.stopPropagation();
       const step = e.ctrlKey ? -e.deltaY * 0.012 : -e.deltaY * 0.0018;
-      setter((z) => Math.max(0.55, Math.min(2.4, Number((z + step).toFixed(2)))));
+      setter((z) => {
+        const next = Math.max(minZ, Math.min(maxZ, Number((z + step).toFixed(2))));
+        const act = wheelActionsRef.current;
+        if (act.phase === 'idle') {
+          if (view === 'tile' && z <= TILE_MIN_ZOOM + 0.01 && step < 0) {
+            // 生态箱缩到 55% 极值继续缩小 → 无缝升空回星球总览
+            zoomEdgeAccRef.current += -step;
+            if (zoomEdgeAccRef.current >= 0.08) {
+              zoomEdgeAccRef.current = 0;
+              window.setTimeout(() => act.backToPlanet(), 0);
+            }
+          } else if (view === 'planet' && z >= PLANET_MAX_ZOOM - 0.01 && step > 0) {
+            // 星球总览放到 220% 极值继续放大 → 无缝俯冲进悬停/当前地皮生态箱
+            zoomEdgeAccRef.current += step;
+            if (zoomEdgeAccRef.current >= 0.08) {
+              zoomEdgeAccRef.current = 0;
+              const targetIdx = rotRef.current.hover >= 0 ? rotRef.current.hover : act.selectedIdx;
+              window.setTimeout(() => act.openTile(targetIdx), 0);
+            }
+          } else {
+            zoomEdgeAccRef.current = 0;
+          }
+        }
+        return next;
+      });
     };
     const preventGesture = (e: Event) => e.preventDefault();
     el.addEventListener('wheel', onWheel, { passive: false });
@@ -325,13 +447,13 @@ export default function LingyuStudio() {
   const triggerPixelWipe = (medium: MediumType, onMidpoint: () => void) => {
     setPhase('wiping');
     setLaneWipe((prev) => ({ runId: prev.runId + 1, medium }));
-    // 第 415ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图，零闪烁零跳变！
+    // 第 190ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图，利落零闪烁！
     window.setTimeout(() => {
       onMidpoint();
-    }, 415);
+    }, 190);
     window.setTimeout(() => {
       setPhase('idle');
-    }, 880);
+    }, 400);
   };
 
   const openTile = (idx: number) => {
@@ -343,7 +465,11 @@ export default function LingyuStudio() {
     const targetMedium = tileRecords[idx]?.mediumOverride ?? planet.tiles[idx]?.medium ?? 'land';
     if (view === 'planet') {
       const targetMeta = planet.tiles[idx];
-      const launchWipe = () => triggerPixelWipe(targetMedium, () => setView('tile'));
+      const launchWipe = () =>
+        triggerPixelWipe(targetMedium, () => {
+          setTileZoom(TILE_DEFAULT_ZOOM);
+          setView('tile');
+        });
       if (targetMeta) {
         // 阶段 1：先正向转正将目标地皮对准镜头，再拉起 14 泳道像素错落刷屏切入生态箱
         const { targetY, targetX } = computeAlignAngles(targetMeta.center, rotRef.current.y);
@@ -358,7 +484,7 @@ export default function LingyuStudio() {
             targetY,
             targetX,
             startMs: performance.now(),
-            durMs: Math.round(220 + Math.min(200, angDist * 110)),
+            durMs: Math.round(140 + Math.min(130, angDist * 80)),
             onDone: launchWipe,
           };
           return;
@@ -366,14 +492,20 @@ export default function LingyuStudio() {
       }
       launchWipe();
     } else {
+      setTileZoom(TILE_DEFAULT_ZOOM);
       setView('tile');
     }
   };
 
   const backToPlanet = () => {
     if (phase !== 'idle') return;
-    triggerPixelWipe(curState.medium, () => setView('planet'));
+    triggerPixelWipe(curState.medium, () => {
+      setPlanetZoom(1);
+      setView('planet');
+    });
   };
+
+  wheelActionsRef.current = { phase, selectedIdx, openTile, backToPlanet };
 
   const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     rotRef.current.align = null;
@@ -490,19 +622,44 @@ export default function LingyuStudio() {
             onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
           />
         ) : (
-          <canvas
-            ref={tileCanvasRef}
-            width={DIORAMA_W}
-            height={DIORAMA_H}
+          <div
+            className="relative flex items-center justify-center"
             style={{
               width: 'min(84vh, 76vw)',
               aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
               transform: `scale(${tileZoom})`,
               transition: 'transform 90ms ease-out',
             }}
-            className="pixel-canvas cursor-pointer"
-            onClick={handleTileClick}
-          />
+          >
+            {/* 四周包裹的灰度邻地：118% 主视角下淡影环绕，缩至 55% 附近清晰显露周边地皮集群，继续缩小无缝回星球总览 */}
+            {neighborTiles.map((nb, idx) => {
+              const slots: Array<{ left: string; top: string }> = [
+                { left: '14%', top: '26%' },
+                { left: '86%', top: '26%' },
+                { left: '14%', top: '72%' },
+                { left: '86%', top: '72%' },
+              ];
+              const pos = slots[idx]!;
+              const nbOpacity = Math.min(0.64, Math.max(0.22, 0.25 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.62));
+              return (
+                <NeighborDiamondTile
+                  key={nb.index}
+                  thumb={nb.thumb}
+                  label={nb.label}
+                  style={{ left: pos.left, top: pos.top }}
+                  opacity={nbOpacity}
+                  onClick={() => openTile(nb.index)}
+                />
+              );
+            })}
+            <canvas
+              ref={tileCanvasRef}
+              width={DIORAMA_W}
+              height={DIORAMA_H}
+              className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
+              onClick={handleTileClick}
+            />
+          </div>
         )}
 
         {/* 星穹铁道风格：14 条像素泳道错落右→左刷屏转场 */}
@@ -548,7 +705,7 @@ export default function LingyuStudio() {
                   {planet.name} · {PLANET_THEME_LABELS[planet.theme]}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
-                  拖拽旋转 · 滚轮/双指局部缩放 · 点击任意板块俯冲着陆
+                  拖拽旋转 · 滚轮放大至极值俯冲入地皮 · 点击任意板块直达生态箱
                 </div>
               </>
             ) : (
@@ -557,16 +714,46 @@ export default function LingyuStudio() {
                   地皮 #{selectedIdx + 1} · {curState.title} · {medCfg.icon} {medCfg.name}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
-                  点击小机器人或任意物件互动（戳小机器人比心 / 拖动 Token 看它奔赴施工 / 火山喷火 / 帆船溅水 / 灯塔开关灯）
+                  点击小机器人或物件互动 · 缩小至 55% 预览周边灰度邻地，继续缩小无缝返回星球总览
                 </div>
               </>
             )}
           </div>
 
           <div className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--card)]/90 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
-            <button onClick={() => setCurZoom((z) => Math.max(0.55, Number((z - 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">−</button>
-            <button onClick={() => setCurZoom(1)} className="cursor-pointer px-1 tabular-nums text-[var(--mute)]">{Math.round(curZoom * 100)}%</button>
-            <button onClick={() => setCurZoom((z) => Math.min(2.4, Number((z + 0.2).toFixed(2))))} className="cursor-pointer px-1.5 font-semibold">+</button>
+            <button
+              onClick={() => {
+                if (view === 'tile' && tileZoom <= TILE_MIN_ZOOM + 0.01) {
+                  backToPlanet();
+                  return;
+                }
+                setCurZoom((z) => Math.max(view === 'planet' ? 0.65 : TILE_MIN_ZOOM, Number((z - 0.18).toFixed(2))));
+              }}
+              className="cursor-pointer px-1.5 font-semibold"
+              title={view === 'tile' && tileZoom <= TILE_MIN_ZOOM + 0.01 ? '继续缩小返回星球总览' : '缩小'}
+            >
+              −
+            </button>
+            <button
+              onClick={() => setCurZoom(view === 'tile' ? TILE_DEFAULT_ZOOM : 1)}
+              className="cursor-pointer px-1 tabular-nums text-[var(--mute)]"
+              title={view === 'tile' ? '重置为主视角 118%' : '重置为 100%'}
+            >
+              {Math.round(curZoom * 100)}%
+            </button>
+            <button
+              onClick={() => {
+                if (view === 'planet' && planetZoom >= PLANET_MAX_ZOOM - 0.01) {
+                  openTile(selectedIdx);
+                  return;
+                }
+                setCurZoom((z) => Math.min(view === 'planet' ? PLANET_MAX_ZOOM : 2.3, Number((z + 0.18).toFixed(2))));
+              }}
+              className="cursor-pointer px-1.5 font-semibold"
+              title={view === 'planet' && planetZoom >= PLANET_MAX_ZOOM - 0.01 ? '继续放大进入地皮生态箱' : '放大'}
+            >
+              +
+            </button>
           </div>
         </div>
       </section>
