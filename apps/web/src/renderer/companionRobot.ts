@@ -133,15 +133,42 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
       put(5, 10 + bobY, accent);
       put(5, 11 + bobY, bodyD);
 
-      // 6. 小手臂与工作工具
+      // 6. 小手臂与工作工具（大幅度挥锤/光束摆动，施工动作一眼可见！）
       if (isWork) {
-        const armUp = fi % 2 === 0;
-        put(11, (armUp ? 9 : 10) + bobY, bodyD);
-        put(12, (armUp ? 8 : 11) + bobY, toolCol, true);
-        if (armUp) put(13, 7 + bobY, beacon, true);
+        if (fi === 0) {
+          // 蓄力举锤高高抬起
+          put(11, 8 + bobY, bodyD);
+          put(12, 6 + bobY, toolCol, true);
+          put(12, 7 + bobY, toolCol, true);
+          put(11, 5 + bobY, beacon, true);
+          put(13, 5 + bobY, beacon, true);
+        } else if (fi === 1) {
+          // 向前挥下敲击
+          put(11, 9 + bobY, bodyD);
+          put(12, 9 + bobY, toolCol, true);
+          put(13, 8 + bobY, toolCol, true);
+          put(14, 8 + bobY, beacon, true);
+          put(14, 9 + bobY, accent, true);
+        } else if (fi === 2) {
+          // 敲击瞬间迸发火花！
+          put(11, 10 + bobY, bodyD);
+          put(12, 11 + bobY, toolCol, true);
+          put(13, 10 + bobY, beacon, true);
+          put(14, 9 + bobY, beacon, true);
+          put(14, 11 + bobY, eyeGlow, true);
+          put(15, 10 + bobY, beacon, true);
+        } else {
+          // 回弹准备下一锤
+          put(11, 9 + bobY, bodyD);
+          put(12, 8 + bobY, toolCol, true);
+          put(13, 7 + bobY, toolCol, true);
+        }
       } else if (isHappy) {
+        // 双手高举欢呼
+        put(4, 7 + bobY, bodyL);
         put(5, 8 + bobY, bodyL);
         put(11, 8 + bobY, bodyL);
+        put(12, 7 + bobY, bodyL);
       } else {
         put(11, 10 + bobY, bodyD);
       }
@@ -231,6 +258,8 @@ export class CompanionRobot {
   public v = 0.55;
   public facing: 1 | -1 = 1;
   public state: RobotState = 'patrol';
+  /** 调试/动作预览锁：非 null 时强制锁定展示指定动画行（0~5）并播放对应粒子 */
+  public forcedRow: RobotAnimRow | null = null;
   public hovering = false;
   public screenX = 0;
   public screenY = 0;
@@ -267,13 +296,35 @@ export class CompanionRobot {
     }
   }
 
-  /** Token 增长时立刻派发施工工单，让小机器人小跑过去建造/重塑！ */
+  /** Token 增长/变化时立刻派发施工工单：若已在目标旁则持续挥锤迸发火花，不打断动作！ */
   public dispatchWorkOrder(slot: ResolvedSlot): void {
     const offU = slot.u > 0.5 ? -0.07 : 0.07;
     const offV = slot.v > 0.5 ? -0.05 : 0.05;
-    this.targetU = clamp(slot.u + offU, 0.14, 0.86);
-    this.targetV = clamp(slot.v + offV, 0.14, 0.86);
+    const nextU = clamp(slot.u + offU, 0.14, 0.86);
+    const nextV = clamp(slot.v + offV, 0.14, 0.86);
     this.targetKind = slot.role === 'hero' || slot.role === 'landmark' ? 'building' : 'plant';
+    const dist = Math.hypot(nextU - this.u, nextV - this.v);
+    this.targetU = nextU;
+    this.targetV = nextV;
+    if (dist < 0.08) {
+      // 已经在目标地标旁：立刻进入/延长施工挥锤状态并迸发一簇火花！
+      this.state = 'work';
+      this.stateTimer = Math.max(this.stateTimer, 2.8);
+      this.facing = slot.u - slot.v >= this.u - this.v ? 1 : -1;
+      if (this.particles.length < 18) {
+        this.particles.push({
+          x: this.screenX + this.facing * 6,
+          y: this.screenY - 7,
+          vx: this.facing * (0.35 + Math.random() * 0.45),
+          vy: -0.55 - Math.random() * 0.4,
+          life: 0,
+          maxLife: 0.65,
+          col: this.targetKind === 'building' ? [255, 224, 108] : [132, 232, 152],
+          kind: 'px',
+        });
+      }
+      return;
+    }
     this.state = 'moveToSite';
     this.stateTimer = 6.0;
   }
@@ -328,7 +379,52 @@ export class CompanionRobot {
 
     this.hovering = isWaterOrHazard(this.u, this.v, state.medium);
 
-    if (!state.isLit) {
+    if (this.forcedRow !== null) {
+      // 逐个动作预览模式：原地循环演示该动作并定时发射对应粒子
+      if (this.forcedRow === 1 || this.forcedRow === 2) {
+        // 小跑/悬浮演示时缓慢来回小幅巡游，方便观察步态与转向
+        const patrolX = 0.5 + Math.sin(this.animTime * 0.9) * 0.16;
+        this.facing = Math.cos(this.animTime * 0.9) >= 0 ? 1 : -1;
+        this.u = patrolX;
+        this.v = 0.56;
+      } else if (this.forcedRow === 3 && this.particleCd <= 0) {
+        this.particleCd = 0.22;
+        this.particles.push({
+          x: this.screenX + this.facing * 6,
+          y: this.screenY - 7,
+          vx: this.facing * (0.35 + Math.random() * 0.4),
+          vy: -0.5 - Math.random() * 0.35,
+          life: 0,
+          maxLife: 0.65,
+          col: [255, 224, 108],
+          kind: 'px',
+        });
+      } else if (this.forcedRow === 4 && this.particleCd <= 0) {
+        this.particleCd = 0.9;
+        this.particles.push({
+          x: this.screenX,
+          y: this.screenY - 15,
+          vx: 0,
+          vy: -0.32,
+          life: 0,
+          maxLife: 1.1,
+          col: [255, 118, 152],
+          kind: 'heart',
+        });
+      } else if (this.forcedRow === 5 && this.particleCd <= 0) {
+        this.particleCd = 1.1;
+        this.particles.push({
+          x: this.screenX + 4,
+          y: this.screenY - 13,
+          vx: 0.12,
+          vy: -0.22,
+          life: 0,
+          maxLife: 1.3,
+          col: [200, 220, 245],
+          kind: 'z',
+        });
+      }
+    } else if (!state.isLit) {
       this.state = 'sleep';
       if (this.particleCd <= 0) {
         this.particleCd = 1.6;
@@ -422,6 +518,7 @@ export class CompanionRobot {
   }
 
   public getAnimRow(): RobotAnimRow {
+    if (this.forcedRow !== null) return this.forcedRow;
     if (this.state === 'sleep') return 5;
     if (this.state === 'happy') return 4;
     if (this.state === 'work') return 3;

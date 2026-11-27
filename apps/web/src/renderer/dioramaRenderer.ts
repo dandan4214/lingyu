@@ -13,7 +13,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites';
-import { CompanionRobot } from './companionRobot';
+import { CompanionRobot, type RobotAnimRow } from './companionRobot';
 
 export const DIORAMA_W = 330;
 export const DIORAMA_H = 256;
@@ -449,13 +449,24 @@ export class DioramaRenderer {
   private robot = new CompanionRobot();
   private curTime = 0;
 
+  public setRobotActionPreview(row: RobotAnimRow | null): void {
+    this.robot.forcedRow = row;
+    this.robot.particles = [];
+    if (row !== null) {
+      // 预览时把小机器人放到视野开阔的前中央位置，方便一眼看清每个动作细节
+      this.robot.u = 0.52;
+      this.robot.v = 0.58;
+      this.robot.facing = 1;
+    }
+  }
+
   public loadState(state: ResolvedTileState): void {
     const prev = this.state;
-    const sameTileGrowing =
+    const sameTileTokenChanged =
       prev !== null &&
       prev.tileSeed === state.tileSeed &&
       prev.medium === state.medium &&
-      state.tokens > prev.tokens;
+      state.tokens !== prev.tokens;
     this.state = state;
     this.piles.clear();
     this.particles = [];
@@ -473,8 +484,8 @@ export class DioramaRenderer {
     this.animCells = [];
     this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, sandOasis);
 
-    // 陪伴小机器人同步：若是同一块地皮的 Token 增长，保留当前位置并立刻奔赴最新生长的地标施工！
-    if (sameTileGrowing) {
+    // 陪伴小机器人同步：同一块地皮拖动 Token 变化时立刻奔赴最新生长的地标施工挥锤！
+    if (sameTileTokenChanged && state.isLit) {
       const target =
         [...state.activeSlots].reverse().find((s) => s.role === 'hero' || s.role === 'landmark') ??
         [...state.activeSlots].reverse().find((s) => s.role !== 'tuft');

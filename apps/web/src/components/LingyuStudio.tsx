@@ -14,6 +14,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import type { RobotAnimRow } from '@/renderer/companionRobot';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 
 function fmtTokens(v: number): string {
@@ -44,6 +45,7 @@ export default function LingyuStudio() {
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [robotPreview, setRobotPreview] = useState<RobotAnimRow | null>(null);
   // 谷歌地图式降落过渡状态：idle | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
   const [phase, setPhase] = useState<'idle' | 'diving' | 'landing' | 'ascending'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -124,6 +126,10 @@ export default function LingyuStudio() {
     if (!dioramaRendererRef.current) dioramaRendererRef.current = new DioramaRenderer();
     dioramaRendererRef.current.loadState(curState);
   }, [curState, regrowKey]);
+
+  useEffect(() => {
+    dioramaRendererRef.current?.setRobotActionPreview(robotPreview);
+  }, [robotPreview, view]);
 
   // 星球渲染循环
   useEffect(() => {
@@ -614,6 +620,36 @@ export default function LingyuStudio() {
                       ✨ {curRec.forceEgg ? '已亮彩蛋' : '预览专属彩蛋'}
                     </button>
                     <button onClick={() => setRegrowKey((k) => k + 1)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs">重新长出</button>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5 border-t border-[var(--line)] pt-3">
+                  <label className="flex justify-between text-xs text-[var(--mute)]">
+                    <span>🤖 小机器人动作逐个查看</span>
+                    <span className="text-[11px]">{robotPreview === null ? '自动巡检中' : '锁定演示中'}</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 text-xs">
+                    {([
+                      [null, '🤖 自动巡检'],
+                      [0, '👀 待机 (idle)'],
+                      [1, '🏃 小跑 (walk)'],
+                      [2, '🛸 悬浮 (hover)'],
+                      [3, '🔨 施工 (work)'],
+                      [4, '💖 开心 (happy)'],
+                      [5, '💤 休眠 (sleep)'],
+                    ] as const).map(([row, label]) => (
+                      <button
+                        key={String(row)}
+                        onClick={() => setRobotPreview(row)}
+                        className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-left transition ${
+                          robotPreview === row
+                            ? 'border-[var(--fg)] bg-[var(--fg)] font-medium text-[var(--bg)]'
+                            : 'border-[var(--line)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--pill)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
