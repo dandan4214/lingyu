@@ -27,9 +27,34 @@ export function blendPixel(buf: Uint32Array, idx: number, c: RGB, alpha: number)
   const a = clamp(alpha, 0, 1);
   if (a <= 0) return;
   const old = buf[idx] ?? 0;
+  const oldA = (old >>> 24) & 255;
+  if (oldA === 0) {
+    const outA = clamp(Math.round(a * 255), 0, 255);
+    buf[idx] =
+      ((outA << 24) |
+        (clamp(Math.round(c[2]), 0, 255) << 16) |
+        (clamp(Math.round(c[1]), 0, 255) << 8) |
+        clamp(Math.round(c[0]), 0, 255)) >>>
+      0;
+    return;
+  }
   const or = old & 255;
   const og = (old >> 8) & 255;
   const ob = (old >> 16) & 255;
+  if (oldA < 255) {
+    const oa = oldA / 255;
+    const outA = a + oa * (1 - a);
+    const r = (c[0] * a + or * oa * (1 - a)) / outA;
+    const g = (c[1] * a + og * oa * (1 - a)) / outA;
+    const b = (c[2] * a + ob * oa * (1 - a)) / outA;
+    buf[idx] =
+      ((clamp(Math.round(outA * 255), 0, 255) << 24) |
+        (clamp(Math.round(b), 0, 255) << 16) |
+        (clamp(Math.round(g), 0, 255) << 8) |
+        clamp(Math.round(r), 0, 255)) >>>
+      0;
+    return;
+  }
   buf[idx] = pack([or + (c[0] - or) * a, og + (c[1] - og) * a, ob + (c[2] - ob) * a]);
 }
 

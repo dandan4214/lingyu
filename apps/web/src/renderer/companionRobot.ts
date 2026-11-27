@@ -18,7 +18,9 @@ export type RobotState =
   | 'approachEdgeToDive'
   | 'divingIn'
   | 'swimSubsurface'
-  | 'surfacingOut';
+  | 'surfacingOut'
+  | 'rocketLaunch'
+  | 'rocketLand';
 export type RobotAnimRow = 0 | 1 | 2 | 3 | 4 | 5; // 0:idle 1:walk 2:hover/swim 3:work 4:happy 5:sleep
 
 /** 8 种地皮 + 双地形动态切换对应的专属视觉形态（与 @lingyu/engine MEDIUM_TAXONOMY 共用单一类型） */
@@ -306,6 +308,50 @@ export class CompanionRobot {
   private targetV = 0.55;
   private targetKind: 'building' | 'plant' | 'roam' = 'roam';
   private pendingWorkSlot: ResolvedSlot | null = null;
+  private rocketProgress = 0;
+  private rocketDirX = 0;
+  private rocketOffsetX = 0;
+  private rocketOffsetY = 0;
+
+  /** 原地变身像素火箭点火升空（飞向被点击的周边邻地方向） */
+  public startRocketLaunch(dirX = 0): void {
+    this.inSubsurface = false;
+    this.forcedMode = null;
+    this.state = 'rocketLaunch';
+    this.rocketProgress = 0;
+    this.rocketDirX = clamp(dirX, -1, 1);
+    this.rocketOffsetX = 0;
+    this.rocketOffsetY = 0;
+    this.facing = dirX >= 0 ? 1 : -1;
+    // 点火瞬间脚底爆出烟尘与火花
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      this.particles.push({
+        x: this.screenX + Math.cos(ang) * 3,
+        y: this.screenY - 1,
+        vx: Math.cos(ang) * 0.55,
+        vy: -0.15 - Math.random() * 0.25,
+        life: 0,
+        maxLife: 0.55,
+        col: i % 2 === 0 ? [242, 245, 250] : [255, 198, 92],
+        kind: 'px',
+      });
+    }
+  }
+
+  /** 在新地皮高空以火箭形态反推减速降落并展开回当地生态形态 */
+  public startRocketLand(): void {
+    this.inSubsurface = false;
+    this.forcedMode = null;
+    this.u = 0.5;
+    this.v = 0.52;
+    this.targetU = 0.5;
+    this.targetV = 0.52;
+    this.state = 'rocketLand';
+    this.rocketProgress = 0;
+    this.rocketOffsetX = 0;
+    this.rocketOffsetY = -132;
+  }
   private stateTimer = 0;
   private animTime = 0;
   private particleCd = 0;
@@ -574,6 +620,83 @@ export class CompanionRobot {
     this.animTime += dtSec;
     this.stateTimer -= dtSec;
     this.particleCd -= dtSec;
+
+    // 0. 火箭发射 / 火箭着陆最高优先级动画（原地变身像素小火箭升空 & 新地皮反推降落）
+    if (this.state === 'rocketLaunch' || this.state === 'rocketLand') {
+      const pos = projectSurface(this.u, this.v);
+      this.screenX = Math.round(pos.x);
+      this.screenY = Math.round(pos.y);
+      if (this.state === 'rocketLaunch') {
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.46);
+        const p = this.rocketProgress;
+        if (p < 0.2) {
+          this.rocketOffsetX = Math.sin(p * 140) * 1.2;
+          this.rocketOffsetY = 1;
+        } else {
+          const f = (p - 0.2) / 0.8;
+          this.rocketOffsetY = -Math.pow(f, 2.1) * 168;
+          this.rocketOffsetX = Math.pow(f, 1.7) * this.rocketDirX * 64;
+        }
+        if (this.particles.length < 36) {
+          const rx = this.screenX + this.rocketOffsetX;
+          const ry = this.screenY + this.rocketOffsetY;
+          this.particles.push({
+            x: rx + (Math.random() - 0.5) * 3,
+            y: ry + 2,
+            vx: -this.rocketDirX * 0.25 + (Math.random() - 0.5) * 0.35,
+            vy: 0.65 + Math.random() * 0.55,
+            life: 0,
+            maxLife: 0.45,
+            col: Math.random() < 0.55 ? [255, 196, 82] : [235, 240, 248],
+            kind: 'px',
+          });
+        }
+      } else {
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.44);
+        const ease = 1 - Math.pow(1 - this.rocketProgress, 2.6);
+        this.rocketOffsetX = 0;
+        this.rocketOffsetY = -(1 - ease) * 132;
+        if (this.rocketProgress < 0.92 && this.particles.length < 32) {
+          this.particles.push({
+            x: this.screenX + (Math.random() - 0.5) * 3,
+            y: this.screenY + this.rocketOffsetY + 2,
+            vx: (Math.random() - 0.5) * 0.45,
+            vy: 0.5 + Math.random() * 0.4,
+            life: 0,
+            maxLife: 0.35,
+            col: Math.random() < 0.6 ? [125, 232, 255] : [255, 214, 110],
+            kind: 'px',
+          });
+        }
+        if (this.rocketProgress >= 1) {
+          this.rocketOffsetX = 0;
+          this.rocketOffsetY = 0;
+          for (let i = 0; i < 8; i++) {
+            const ang = (i / 8) * Math.PI * 2;
+            this.particles.push({
+              x: this.screenX + Math.cos(ang) * 3,
+              y: this.screenY,
+              vx: Math.cos(ang) * 0.5,
+              vy: -0.18 - Math.random() * 0.15,
+              life: 0,
+              maxLife: 0.48,
+              col: [240, 242, 246],
+              kind: 'px',
+            });
+          }
+          this.state = 'happy';
+          this.stateTimer = 0.55;
+        }
+      }
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const pt = this.particles[i]!;
+        pt.life += dtSec;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        if (pt.life >= pt.maxLife) this.particles.splice(i, 1);
+      }
+      return;
+    }
 
     const allowDive = MEDIUM_TAXONOMY[state.medium].allowSubsurfaceDive && ctx.canDiveSubsurface;
     if (!allowDive && this.inSubsurface) {
@@ -911,6 +1034,87 @@ export class CompanionRobot {
     ambTone: (c: RGB) => RGB,
     isNight: boolean,
   ): void {
+    // 火箭发射/着陆专属绘制：小机器人本体收拢变身为带舷窗双眼与喷射尾焰的像素火箭！
+    if (this.state === 'rocketLaunch' || this.state === 'rocketLand') {
+      const rx = Math.round(this.screenX + this.rocketOffsetX);
+      const ry = Math.round(this.screenY + this.rocketOffsetY);
+      const altFade = clamp(1 - Math.abs(this.rocketOffsetY) / 110, 0.08, 0.36);
+      const shadowRad = Math.max(1, Math.round(3 * (altFade / 0.36)));
+      for (let dx = -shadowRad; dx <= shadowRad; dx++) {
+        const sx = this.screenX + dx;
+        const sy = this.screenY + 1;
+        if (sx >= 0 && sx < w && sy >= 0 && sy < h) {
+          blendPixel(frameBuf, sy * w + sx, [16, 20, 28], altFade);
+        }
+      }
+      const putR = (ox: number, oy: number, col: RGB, emissive = false) => {
+        const px = rx + ox;
+        const py = ry + oy;
+        if (px >= 0 && px < w && py >= 0 && py < h) {
+          frameBuf[py * w + px] = pack(emissive ? col : ambTone(col));
+        }
+      };
+      const nose = hex('#f26430');
+      const noseHi = hex('#ff9c5a');
+      const hullL = hex('#f4f6fa');
+      const hullM = hex('#d7dce6');
+      const hullD = hex('#9aa4b5');
+      const visor = hex('#1d2436');
+      const eye = hex('#7ef3ff');
+      // 尖锥火箭头
+      putR(0, -16, noseHi, true);
+      for (let x = -1; x <= 1; x++) putR(x, -15, x <= 0 ? noseHi : nose);
+      for (let x = -2; x <= 2; x++) putR(x, -14, x <= 0 ? noseHi : nose);
+      // 圆柱白机身（-13..-3）
+      for (let y = -13; y <= -3; y++) {
+        for (let x = -3; x <= 3; x++) {
+          if (y === -13 && Math.abs(x) === 3) continue;
+          const c = x <= -1 ? hullL : x >= 2 ? hullD : hullM;
+          putR(x, y, c);
+        }
+      }
+      // 机身中央小机器人专属舷窗 + 亮青双眼（一眼认出是本体变身！）
+      for (let y = -11; y <= -8; y++) {
+        for (let x = -2; x <= 2; x++) putR(x, y, visor);
+      }
+      putR(-1, -10, eye, true);
+      putR(1, -10, eye, true);
+      // 机身橙色腰带 + 左右尾翼
+      for (let x = -3; x <= 3; x++) putR(x, -6, nose);
+      for (const sx of [-4, 4]) {
+        putR(sx, -5, nose);
+        putR(sx, -4, nose);
+        putR(sx, -3, nose);
+        putR(sx + (sx < 0 ? -1 : 1), -3, noseHi);
+        putR(sx + (sx < 0 ? -1 : 1), -2, nose);
+      }
+      // 底部喷口 + 动态闪烁等离子尾焰
+      for (let x = -2; x <= 2; x++) putR(x, -2, hex('#475569'));
+      const flameLen = 4 + (Math.floor(this.animTime * 24) % 4);
+      for (let fy = 0; fy < flameLen; fy++) {
+        const fw = fy < 2 ? 2 : fy < 4 ? 1 : 0;
+        for (let fx = -fw; fx <= fw; fx++) {
+          const fc: RGB =
+            fy === 0
+              ? [255, 255, 235]
+              : fy <= 2
+                ? [255, 214, 92]
+                : this.state === 'rocketLand'
+                  ? [110, 228, 255]
+                  : [255, 118, 48];
+          putR(fx, -1 + fy, fc, true);
+        }
+      }
+      // 绘制尾焰烟尘粒子
+      for (const p of this.particles) {
+        const a = clamp(1 - p.life / p.maxLife, 0, 1);
+        const px = Math.round(p.x);
+        const py = Math.round(p.y);
+        if (px >= 0 && px < w && py >= 0 && py < h) blendPixel(frameBuf, py * w + px, p.col, a);
+      }
+      return;
+    }
+
     const sheet = customSheet ?? PROCEDURAL_SHEET;
     const row = this.getAnimRow();
     const fps = row === 5 ? 2 : row === 0 ? 4 : row === 4 ? 6 : 8;

@@ -615,9 +615,8 @@ export class DioramaRenderer {
     if (this.state) {
       const amb = AMBIENCE_REGISTRY[this.state.ambience];
       const tint = hex(amb.tint);
-      const bg = hex(amb.bg);
       const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
-      this.bakedBase.fill(pack(bg));
+      this.bakedBase.fill(0);
       this.animCells = [];
       this.bakeBlockBase(this.state.medium, ambTone, hashString(this.state.tileSeed), this.state.richness, this.sandOasis);
     }
@@ -638,6 +637,13 @@ export class DioramaRenderer {
     }
   }
 
+  private pendingRocketLand = false;
+
+  public launchRobotRocket(dirX: number): void {
+    this.robot.startRocketLaunch(dirX);
+    this.pendingRocketLand = true;
+  }
+
   public getRobotForm(): RobotBiomeForm {
     return this.robot.form;
   }
@@ -655,18 +661,18 @@ export class DioramaRenderer {
     this.fxParticles = [];
     const amb = AMBIENCE_REGISTRY[state.ambience];
     const tint = hex(amb.tint);
-    const bg = hex(amb.bg);
     const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
     const seedNum = hashString(state.tileSeed);
 
-    // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase
+    // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase（底色保持 100% 透明，绝不裁切周边九宫格邻地）
     const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
     this.sandOasis = sandOasis;
-    this.bakedBase.fill(pack(bg));
+    this.bakedBase.fill(0);
     this.animCells = [];
     this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, sandOasis);
 
-    // 陪伴小机器人同步：同一块地皮拖动 Token 变化时立刻奔赴最新生长的地标施工挥锤！
+    // 陪伴小机器人同步：同一块地皮拖动 Token 变化时立刻奔赴最新生长的地标施工挥锤；
+    // 若刚从邻地以火箭发射切换而来，则在高空以火箭形态反推着陆！
     if (sameTileTokenChanged && state.isLit) {
       const target =
         [...state.activeSlots].reverse().find((s) => s.role === 'hero' || s.role === 'landmark') ??
@@ -674,6 +680,10 @@ export class DioramaRenderer {
       if (target) this.robot.dispatchWorkOrder(target);
     } else if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium || prev.isLit !== state.isLit) {
       this.robot.resetForTile(state);
+      if (this.pendingRocketLand && state.isLit) {
+        this.pendingRocketLand = false;
+        this.robot.startRocketLand();
+      }
     }
 
     // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位，并对新解锁建筑触发全息蓝图扫描！）

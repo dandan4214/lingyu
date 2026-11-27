@@ -149,3 +149,28 @@ test('CompanionRobot：面对建筑/金字塔/树木障碍物时切线绕行，�
     `机器人穿模了！最小距离 ${minDist.toFixed(4)} < 障碍半径 ${obstacle.r}`,
   );
 });
+
+test('CompanionRobot：原地变身火箭点火升空与新地皮高空反推着陆状态流转正确', () => {
+  const bp = buildTileBlueprint('ROBOT-ROCKET-01', 'land');
+  const st = resolveTileState(bp, 1_500_000, 12, 'noon');
+  const ctx = makeCtx('land', false);
+  const robot = new CompanionRobot();
+  robot.resetForTile(st);
+
+  // 1. 点火升空
+  robot.startRocketLaunch(1);
+  assert.equal(robot.state, 'rocketLaunch');
+  for (let i = 0; i < 30; i++) {
+    robot.update(1, st, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+  }
+  assert.ok(robot.particles.length > 0, '火箭升空应持续产生尾焰烟尘粒子');
+
+  // 2. 新地皮反推降落 → 落地后进入 happy 庆祝
+  robot.startRocketLand();
+  assert.equal(robot.state, 'rocketLand');
+  for (let i = 0; i < 60; i++) {
+    robot.update(1, st, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+    if ((robot.state as string) === 'happy') break;
+  }
+  assert.equal(robot.state, 'happy');
+});
