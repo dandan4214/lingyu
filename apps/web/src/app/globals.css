@@ -49,27 +49,3 @@ canvas.pixel-canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
-
-/* 星穹铁道风格：14 条像素泳道错落刷屏转场（右→左全覆盖→继续向左扫出显露新画面） */
-@keyframes pixelLaneWipeRTL {
-  0% {
-    transform: translateX(106%);
-  }
-  36% {
-    transform: translateX(0%);
-  }
-  62% {
-    transform: translateX(0%);
-  }
-  100% {
-    transform: translateX(-108%);
-  }
-}
-
-.pixel-lane-rtl {
-  animation-name: pixelLaneWipeRTL;
-  animation-duration: 740ms;
-  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-  animation-fill-mode: both;
-  will-change: transform;
-}
