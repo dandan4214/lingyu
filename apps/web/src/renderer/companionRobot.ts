@@ -1,7 +1,16 @@
 import { clamp, type MediumType, type ResolvedSlot, type ResolvedTileState } from '@lingyu/engine';
 import { blendPixel, hex, mix, pack, type RGB } from './palettes.ts';
 
-export type RobotState = 'sleep' | 'patrol' | 'moveToSite' | 'work' | 'happy' | 'swimSubsurface';
+export type RobotState =
+  | 'sleep'
+  | 'patrol'
+  | 'moveToSite'
+  | 'work'
+  | 'happy'
+  | 'approachEdgeToDive'
+  | 'divingIn'
+  | 'swimSubsurface'
+  | 'surfacingOut';
 export type RobotAnimRow = 0 | 1 | 2 | 3 | 4 | 5; // 0:idle 1:walk 2:hover/swim 3:work 4:happy 5:sleep
 
 /** 8 种地皮 + 双地形动态切换对应的专属视觉形态 */
@@ -288,6 +297,7 @@ export class CompanionRobot {
   private targetU = 0.5;
   private targetV = 0.55;
   private targetKind: 'building' | 'plant' | 'roam' = 'roam';
+  private pendingWorkSlot: ResolvedSlot | null = null;
   private stateTimer = 0;
   private animTime = 0;
   private particleCd = 0;
@@ -300,7 +310,8 @@ export class CompanionRobot {
   public resetForTile(state: ResolvedTileState): void {
     this.particles = [];
     this.inSubsurface = false;
-    // 随机出生在地皮任意合法区域（不再固定在正中间！）
+    this.pendingWorkSlot = null;
+    // 随机出生在地皮任意合法区域
     this.u = 0.16 + Math.random() * 0.68;
     this.v = 0.16 + Math.random() * 0.68;
     this.targetU = this.u;
@@ -314,12 +325,6 @@ export class CompanionRobot {
       return;
     }
 
-    // 纯水域/冰海/星海有 30% 概率一进来就在海水剖面里探险潜游！
-    if ((state.medium === 'water' || state.medium === 'ice' || state.medium === 'starlight') && Math.random() < 0.3) {
-      this.enterSubsurface(state.medium);
-      return;
-    }
-
     const target = this.pickInterestingSlot(state);
     if (target) {
       this.dispatchWorkOrder(target);
@@ -329,20 +334,40 @@ export class CompanionRobot {
     }
   }
 
+  /** 规划连贯潜入路径：先游/走到前缘水面，再从水面平滑下潜，绝不闪现！ */
+  public planDiveToEdge(medium: MediumType, coastRightSeaMax = 0.4): void {
+    if (this.inSubsurface) return;
+    this.subSide = medium === 'coast' ? 0 : (Math.random() < 0.5 ? 0 : 1);
+    const maxT = medium === 'coast' && this.subSide === 1 ? Math.max(0.2, coastRightSeaMax) : 0.82;
+    this.subT = 0.18 + Math.random() * Math.max(0.1, maxT - 0.18);
+    // 对应的顶面前缘坐标（side 0 对应 v=0.93, u=subT；side 1 对应 u=0.93, v=1-subT）
+    this.targetU = this.subSide === 0 ? this.subT : 0.92;
+    this.targetV = this.subSide === 0 ? 0.92 : 1 - this.subT;
+    this.state = 'approachEdgeToDive';
+    this.stateTimer = 8.0;
+  }
+
+  /** 仅用于强制点击「🤿 潜入海水剖面」预览按钮或单元测试时直接进入水下 */
   public enterSubsurface(medium: MediumType): void {
     this.inSubsurface = true;
     this.state = 'swimSubsurface';
     this.subSide = medium === 'coast' ? 0 : (Math.random() < 0.5 ? 0 : 1);
     this.subT = 0.2 + Math.random() * 0.6;
-    this.subDepth = 0.28 + Math.random() * 0.38;
+    this.subDepth = 0.28 + Math.random() * 0.34;
     this.subDir = Math.random() < 0.5 ? 1 : -1;
     this.facing = this.subDir;
     this.stateTimer = 6.0 + Math.random() * 5.0;
   }
 
-  /** Token 增长/变化时立刻派发施工工单（若正在水下则立刻上浮奔赴工地！） */
+  /** Token 增长/变化时派发施工工单：若正在水下则先平滑上浮到水面边缘，再走去工地，绝不闪现！ */
   public dispatchWorkOrder(slot: ResolvedSlot): void {
-    this.inSubsurface = false;
+    if (this.inSubsurface) {
+      this.pendingWorkSlot = slot;
+      this.state = 'surfacingOut';
+      this.stateTimer = 4.0;
+      return;
+    }
+    this.pendingWorkSlot = null;
     const offU = slot.u > 0.5 ? -0.07 : 0.07;
     const offV = slot.v > 0.5 ? -0.05 : 0.05;
     const nextU = clamp(slot.u + offU, 0.1, 0.9);
@@ -518,6 +543,78 @@ export class CompanionRobot {
           kind: 'z',
         });
       }
+    } else if (this.state === 'approachEdgeToDive') {
+      // 连贯过渡 1：先慢慢游/走到前缘水面，到达边缘后再平滑下潜！
+      const du = this.targetU - this.u;
+      const dv = this.targetV - this.v;
+      const dist = Math.hypot(du, dv);
+      const speed = 0.14 * dtSec;
+      if (dist <= 0.03 || this.stateTimer <= 0) {
+        this.inSubsurface = true;
+        this.subDepth = 0.02;
+        this.subDir = Math.random() < 0.5 ? 1 : -1;
+        this.facing = this.subDir;
+        this.state = 'divingIn';
+        this.stateTimer = 2.0;
+        // 入水水花
+        for (let k = 0; k < 4; k++) {
+          this.particles.push({
+            x: this.screenX + (Math.random() - 0.5) * 6,
+            y: this.screenY - 2,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: -0.45 - Math.random() * 0.25,
+            life: 0,
+            maxLife: 0.65,
+            col: [220, 248, 255],
+            kind: 'bubble',
+          });
+        }
+      } else {
+        this.u = clamp(this.u + (du / dist) * speed, 0.06, 0.94);
+        this.v = clamp(this.v + (dv / dist) * speed, 0.06, 0.94);
+        this.facing = du - dv >= 0 ? 1 : -1;
+        this.emitAmbientTrail();
+      }
+    } else if (this.state === 'divingIn') {
+      // 连贯过渡 2：从水面 (depth=0.02) 平滑下潜到水下巡游深度
+      this.subDepth = Math.min(0.45, this.subDepth + 0.22 * dtSec);
+      if (this.subDepth >= 0.38 || this.stateTimer <= 0) {
+        this.state = 'swimSubsurface';
+        this.stateTimer = 6.0 + Math.random() * 5.0;
+      }
+    } else if (this.state === 'surfacingOut') {
+      // 连贯过渡 3：从当前水下深度平滑上浮至水面边缘，再自然无缝走上顶面！
+      this.subDepth = Math.max(0.0, this.subDepth - 0.26 * dtSec);
+      if (this.particleCd <= 0) {
+        this.particleCd = 0.28;
+        this.particles.push({
+          x: this.screenX,
+          y: this.screenY - 11,
+          vx: (Math.random() - 0.5) * 0.15,
+          vy: -0.4,
+          life: 0,
+          maxLife: 0.8,
+          col: [220, 248, 255],
+          kind: 'bubble',
+        });
+      }
+      if (this.subDepth <= 0.02 || this.stateTimer <= 0) {
+        this.inSubsurface = false;
+        // 精确无缝衔接回当前边缘对应的顶面坐标（零位移闪现！）
+        this.u = this.subSide === 0 ? clamp(this.subT, 0.1, 0.9) : 0.91;
+        this.v = this.subSide === 0 ? 0.91 : clamp(1 - this.subT, 0.1, 0.9);
+        if (this.pendingWorkSlot) {
+          const sl = this.pendingWorkSlot;
+          this.pendingWorkSlot = null;
+          this.dispatchWorkOrder(sl);
+        } else {
+          this.state = 'patrol';
+          const spot = this.pickRandomSpot(ctx.isInside);
+          this.targetU = spot.u;
+          this.targetV = spot.v;
+          this.stateTimer = 2.6 + Math.random() * 2.4;
+        }
+      }
     } else if (this.inSubsurface) {
       // 在透明海水 / 冰下 / 深空星海剖面中自由潜游！
       const maxT = ctx.medium === 'coast' && this.subSide === 1 ? Math.max(0.22, ctx.coastRightSeaMax) : 0.86;
@@ -540,15 +637,9 @@ export class CompanionRobot {
         });
       }
       if (this.stateTimer <= 0 && this.forcedMode !== 'dive') {
-        // 潜游结束，浮回水面/陆地继续巡检施工！
-        this.inSubsurface = false;
-        this.state = 'patrol';
-        const spot = this.pickRandomSpot(ctx.isInside);
-        this.u = spot.u;
-        this.v = spot.v;
-        this.targetU = spot.u;
-        this.targetV = spot.v;
-        this.stateTimer = 2.0;
+        // 潜游结束，平滑上浮至水面边缘，绝不闪现！
+        this.state = 'surfacingOut';
+        this.stateTimer = 4.0;
       }
     } else if (this.state === 'happy') {
       if (this.stateTimer <= 0) {
@@ -597,9 +688,9 @@ export class CompanionRobot {
         });
       }
       if (this.stateTimer <= 0) {
-        // 完成施工后：如果支持潜水，有 28% 概率跳进海里/冰下玩一会儿，否则去任意角落巡逻！
-        if (ctx.canDiveSubsurface && Math.random() < 0.28) {
-          this.enterSubsurface(ctx.medium);
+        // 完成施工后：如果支持潜水，有 26% 概率先平滑走到前缘再入水，否则去任意角落巡逻！
+        if (ctx.canDiveSubsurface && Math.random() < 0.26) {
+          this.planDiveToEdge(ctx.medium, ctx.coastRightSeaMax);
         } else {
           this.state = 'patrol';
           this.stateTimer = 2.2 + Math.random() * 2.4;
@@ -621,8 +712,8 @@ export class CompanionRobot {
         this.emitAmbientTrail();
       }
       if (this.stateTimer <= 0) {
-        if (ctx.canDiveSubsurface && Math.random() < 0.25) {
-          this.enterSubsurface(ctx.medium);
+        if (ctx.canDiveSubsurface && Math.random() < 0.24) {
+          this.planDiveToEdge(ctx.medium, ctx.coastRightSeaMax);
         } else {
           const slot = this.pickInterestingSlot(state);
           if (slot && Math.random() < 0.62) {

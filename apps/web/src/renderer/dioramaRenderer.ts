@@ -21,7 +21,20 @@ export const ISO_CX = DIORAMA_W >> 1;
 export const ISO_CY = 136;
 export const ISO_RX = 114;
 export const ISO_RY = 57;
-export const BLOCK_THICK = 46;
+export const BLOCK_THICK = 44;
+
+/**
+ * 按生态介质差异化定制生态箱厚度：
+ * 纯水域/滨海保留通透深海剖面（40–44px）；陆地/流沙/岩浆/毒沼/冰海/液态星光整体收窄至 24–28px，
+ * 告别厚重砖块感，整体视觉更轻盈精致。
+ */
+export function getBlockThick(medium: MediumType): number {
+  if (medium === 'water') return 44;
+  if (medium === 'coast') return 40;
+  if (medium === 'lava' || medium === 'ice') return 28;
+  if (medium === 'land' || medium === 'sand' || medium === 'starlight') return 26;
+  return 24; // swamp
+}
 
 export type WindMode = 'calm' | 'breezy' | 'storm';
 
@@ -178,7 +191,9 @@ function tileEdgeBounds(
     // 锯齿侵蚀岩边
     cornerTrim = Math.max(0, Math.sin(t * 14 + seedNum + edge * 2) * 0.04);
   }
-  const inset = clamp(Math.max(0, wave + cornerTrim), 0, 0.09);
+  // 非纯水域/滨海地皮略微收窄外缘宽度，使整体块体比广阔海域更紧凑精致
+  const compactPad = medium === 'water' || medium === 'coast' ? 0 : 0.045;
+  const inset = clamp(Math.max(0, wave + cornerTrim) + compactPad, 0, 0.125);
   return edge === 0 || edge === 2 ? inset : 1 - inset;
 }
 
@@ -327,10 +342,10 @@ export function projectUV(u: number, v: number): { x: number; y: number; depth: 
   };
 }
 
-function sideToXY(side: 0 | 1, t: number, depthFrac: number): { x: number; y: number } {
+function sideToXY(side: 0 | 1, t: number, depthFrac: number, blockThick = BLOCK_THICK): { x: number; y: number } {
   const x = side === 0 ? Math.round(ISO_CX - ISO_RX + t * ISO_RX) : Math.round(ISO_CX + t * ISO_RX);
   const yTop = side === 0 ? ISO_CY + t * ISO_RY : ISO_CY + (1 - t) * ISO_RY;
-  return { x, y: Math.round(yTop + depthFrac * BLOCK_THICK) };
+  return { x, y: Math.round(yTop + depthFrac * blockThick) };
 }
 
 export const THUMB_SIZE = 48;
@@ -775,9 +790,10 @@ export class DioramaRenderer {
           }
         }
         if (edgePy < 0) continue;
+        const blockThick = getBlockThick(medium);
         const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots, sandOasis));
         const yTop = edgePy - hEdge;
-        const totalDepth = BLOCK_THICK + hEdge;
+        const totalDepth = blockThick + hEdge;
         for (let d = 1; d <= totalDepth; d++) {
           const py = yTop + d;
           if (py < 0 || py >= DIORAMA_H) continue;
@@ -945,51 +961,49 @@ export class DioramaRenderer {
 
     // 3. 烘焙静态地下/水下奇观（树根/矿脉/化石骨架/沉船/海底珊瑚/紫晶洞）
     const rng = createRng(seedNum ^ 0xbeef);
+    const blockThick = getBlockThick(medium);
     const stamp = (x: number, y: number, c: RGB, glow = false) => this.setBasePx(x, y, pack(glow ? c : ambTone(c)));
 
     if (medium === 'land') {
-      // 陆地地下：完整暗色水晶洞穴 + 洞内发光水晶簇 + 散落卵石与宝石矿（彻底去掉像黑裂缝的细线！）
-      const caveC = sideToXY(1, 0.52, 0.66);
-      for (let dy = -7; dy <= 6; dy++) {
-        for (let dx = -12; dx <= 12; dx++) {
-          if ((dx * dx) / 144 + (dy * dy) / 42 > 1) continue;
-          stamp(caveC.x + dx, caveC.y + dy, dy > 3 ? hex('#3b3230') : hex('#221c24'));
+      // 陆地地下：紧凑发光水晶洞穴 + 宝石矿
+      const caveC = sideToXY(1, 0.52, 0.62, blockThick);
+      for (let dy = -5; dy <= 4; dy++) {
+        for (let dx = -10; dx <= 10; dx++) {
+          if ((dx * dx) / 100 + (dy * dy) / 25 > 1) continue;
+          stamp(caveC.x + dx, caveC.y + dy, dy > 2 ? hex('#3b3230') : hex('#221c24'));
         }
       }
-      // 洞内发光水晶簇
-      for (const [cx, ch, col] of [[-5, 6, hex('#7de3ff')], [0, 8, hex('#c299ff')], [5, 5, hex('#7de3ff')]] as const) {
+      for (const [cx, ch, col] of [[-4, 5, hex('#7de3ff')], [0, 6, hex('#c299ff')], [4, 4, hex('#7de3ff')]] as const) {
         for (let y = 0; y < ch; y++) {
-          stamp(caveC.x + cx, caveC.y + 4 - y, col, true);
-          if (y < ch - 2) stamp(caveC.x + cx + 1, caveC.y + 4 - y, [255, 255, 255], true);
+          stamp(caveC.x + cx, caveC.y + 3 - y, col, true);
+          if (y < ch - 2) stamp(caveC.x + cx + 1, caveC.y + 3 - y, [255, 255, 255], true);
         }
       }
       for (let k = 0; k < 2 + Math.round(R * 5); k++) {
-        const p = sideToXY(0, 0.16 + rng() * 0.68, 0.52 + rng() * 0.34);
+        const p = sideToXY(0, 0.18 + rng() * 0.64, 0.45 + rng() * 0.36, blockThick);
         const gc = k % 2 === 0 ? hex('#79d2e6') : hex('#f0a1d4');
         stamp(p.x, p.y, gc, true);
         stamp(p.x + 1, p.y, gc, true);
         stamp(p.x, p.y - 1, [255, 255, 255], true);
       }
     } else if (medium === 'coast') {
-      // 滨海左侧（全海面）海底珊瑚与海草
       for (let k = 0; k < 5 + Math.round(R * 4); k++) {
         const t = 0.12 + rng() * 0.76;
         const h = 3 + Math.round(rng() * 5);
         const col = k % 2 === 0 ? PALETTES.sakura[3]! : PALETTES.oak[3]!;
         for (let s = 0; s < h; s++) {
-          const p = sideToXY(0, t, 0.78 - s / BLOCK_THICK);
+          const p = sideToXY(0, t, 0.78 - s / blockThick, blockThick);
           stamp(p.x, p.y, col);
         }
       }
     } else if (medium === 'sand') {
-      // 沙漠浅层砂岩里埋藏的远古巨兽肋骨化石骨架（已删除地下河里离谱的金字塔！）
-      const p0 = sideToXY(1, 0.32, 0.28);
+      const p0 = sideToXY(1, 0.3, 0.32, blockThick);
       const bone = hex('#efe6d5');
       const boneD = hex('#cbbba0');
-      for (let i = 0; i < 18; i++) {
-        stamp(p0.x + i, p0.y - Math.round(i * 0.48), bone);
-        if (i % 3 === 1 && i < 15) {
-          for (let r = 1; r <= 5; r++) stamp(p0.x + i, p0.y - Math.round(i * 0.48) + r, r > 3 ? boneD : bone);
+      for (let i = 0; i < 16; i++) {
+        stamp(p0.x + i, p0.y - Math.round(i * 0.45), bone);
+        if (i % 3 === 1 && i < 13) {
+          for (let r = 1; r <= 4; r++) stamp(p0.x + i, p0.y - Math.round(i * 0.45) + r, r > 2 ? boneD : bone);
         }
       }
     } else if (medium === 'water') {
@@ -999,12 +1013,12 @@ export class DioramaRenderer {
         const h = 4 + Math.round(rng() * 7);
         const col = k % 3 === 0 ? PALETTES.sakura[3]! : k % 3 === 1 ? PALETTES.maple[3]! : PALETTES.oak[3]!;
         for (let s = 0; s < h; s++) {
-          const p = sideToXY(side, t + Math.sin(s + k) * 0.01, 0.8 - s / BLOCK_THICK);
+          const p = sideToXY(side, t + Math.sin(s + k) * 0.01, 0.8 - s / blockThick, blockThick);
           stamp(p.x, p.y, col);
         }
       }
       if (R >= 0.65) {
-        const pc = sideToXY(1, 0.62, 0.78);
+        const pc = sideToXY(1, 0.62, 0.78, blockThick);
         for (let dx = -6; dx <= 6; dx++) for (let dy = -3; dy <= 0; dy++) stamp(pc.x + dx, pc.y + dy, PALETTES.wood[dy === -3 ? 2 : 0]!);
         for (let dy = -9; dy <= -4; dy++) stamp(pc.x - 1, pc.y + dy, PALETTES.wood[1]!);
         stamp(pc.x + 3, pc.y - 2, hex('#ffe47a'), true);
@@ -1012,7 +1026,7 @@ export class DioramaRenderer {
       }
     } else if (medium === 'lava') {
       for (let k = 0; k < 2 + Math.round(R * 4); k++) {
-        const p = sideToXY((k % 2) as 0 | 1, 0.2 + rng() * 0.6, 0.35 + rng() * 0.45);
+        const p = sideToXY((k % 2) as 0 | 1, 0.2 + rng() * 0.6, 0.35 + rng() * 0.42, blockThick);
         stamp(p.x, p.y, PALETTES.obsidian[3]!, true);
         stamp(p.x, p.y - 1, PALETTES.obsidian[4]!, true);
         stamp(p.x + 1, p.y, PALETTES.obsidian[2]!, true);
@@ -1207,11 +1221,12 @@ export class DioramaRenderer {
     }
 
     // 2. 深层剖面动态生物（双帧摆尾鱼群 + 水母 + 气泡）
+    const blockThick = getBlockThick(st.medium);
     for (const f of this.fish) {
       f.t += f.dir * f.spd * dt * 0.016;
       if (f.t > f.tMax) { f.t = f.tMax; f.dir = -1; }
       if (f.t < f.tMin) { f.t = f.tMin; f.dir = 1; }
-      const pos = sideToXY(f.side, f.t, f.depth + Math.sin(time * 3 + f.ph) * 0.025);
+      const pos = sideToXY(f.side, f.t, f.depth + Math.sin(time * 3 + f.ph) * 0.025, blockThick);
       const c = pack(f.col);
       const cTail = pack([f.col[0] * 0.8, f.col[1] * 0.8, f.col[2] * 0.8]);
       this.setPx(pos.x, pos.y, c);
@@ -1221,7 +1236,7 @@ export class DioramaRenderer {
       this.setPx(pos.x - f.dir * 2, pos.y + (Math.sin(time * 12 + f.ph) > 0 ? -1 : 1), cTail);
     }
     for (const j of this.jellies) {
-      const pos = sideToXY(j.side, j.t + Math.sin(time * 0.8 + j.ph) * 0.03, j.depth + Math.sin(time * 1.8 + j.ph) * 0.06);
+      const pos = sideToXY(j.side, j.t + Math.sin(time * 0.8 + j.ph) * 0.03, j.depth + Math.sin(time * 1.8 + j.ph) * 0.06, blockThick);
       const c = pack([245, 195, 255]);
       const c2 = pack([200, 155, 245]);
       this.setPx(pos.x, pos.y - 1, c);
@@ -1237,7 +1252,7 @@ export class DioramaRenderer {
       sb.t += sb.dir * sb.spd * dt * 0.016;
       if (sb.t > 0.82) { sb.t = 0.82; sb.dir = -1; }
       if (sb.t < 0.18) { sb.t = 0.18; sb.dir = 1; }
-      const pos = sideToXY(sb.side, sb.t, sb.depth + Math.sin(time * 1.4 + sb.ph) * 0.03);
+      const pos = sideToXY(sb.side, sb.t, sb.depth + Math.sin(time * 1.4 + sb.ph) * 0.03, blockThick);
       if (sb.kind === 'whale') {
         const body = pack([32, 66, 108]), belly = pack([135, 185, 220]);
         for (let dx = -7; dx <= 7; dx++) {
@@ -1265,7 +1280,7 @@ export class DioramaRenderer {
     for (const b of this.bubbles) {
       b.depth -= b.spd * dt * 0.016;
       if (b.depth < 0.08) b.depth = 0.76;
-      const pos = sideToXY(b.side, b.t + Math.sin(time * 5 + b.depth * 10) * 0.008, b.depth);
+      const pos = sideToXY(b.side, b.t + Math.sin(time * 5 + b.depth * 10) * 0.008, b.depth, blockThick);
       this.setPx(pos.x, pos.y, pack([210, 245, 255]));
     }
 
@@ -1363,7 +1378,7 @@ export class DioramaRenderer {
         const elev = Math.round(surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis));
         return { x: p.x, y: p.y - elev };
       },
-      (side, t, depthFrac) => sideToXY(side, t, depthFrac),
+      (side, t, depthFrac) => sideToXY(side, t, depthFrac, blockThick),
     );
     const robotDepth = this.robot.u + this.robot.v;
     let robotDrawn = this.robot.inSubsurface;

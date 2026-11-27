@@ -61,17 +61,43 @@ test('CompanionRobot：8 种生态专属形态、双地形实时切换与水下�
   assert.equal(robot.resolveBiomeForm(makeCtx('swamp', false)), 'swamp_hazmat');
   assert.equal(robot.resolveBiomeForm(makeCtx('starlight', false)), 'astral_float');
 
-  // 潜入海水剖面：自动切换 diver 形态并吐出气泡粒子
+  // 潜入海水剖面：验证连贯过渡 approachEdgeToDive → divingIn → swimSubsurface → surfacingOut（绝不闪现）
   const bp = buildTileBlueprint('ROBOT-DIVE-01', 'water');
   const st = resolveTileState(bp, 900_000, 10, 'noon');
-  robot.enterSubsurface('water');
   const waterCtx = makeCtx('water', true);
-  for (let i = 0; i < 40; i++) {
-    robot.update(1, st, waterCtx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 46 }));
+  robot.u = 0.5;
+  robot.v = 0.5;
+  robot.planDiveToEdge('water', 0.45);
+  assert.equal(robot.state, 'approachEdgeToDive');
+  assert.equal(robot.inSubsurface, false);
+
+  let sawDivingIn = false;
+  let sawSubSwim = false;
+  for (let i = 0; i < 600; i++) {
+    robot.update(1, st, waterCtx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+    const curState: string = robot.state;
+    if (curState === 'divingIn') sawDivingIn = true;
+    if (curState === 'swimSubsurface') { sawSubSwim = true; break; }
   }
+  assert.equal(sawDivingIn, true);
+  assert.equal(sawSubSwim, true);
   assert.equal(robot.inSubsurface, true);
   assert.equal(robot.form, 'diver');
+  for (let i = 0; i < 35; i++) {
+    robot.update(1, st, waterCtx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+  }
   assert.ok(robot.particles.some((p) => p.kind === 'bubble'));
+
+  // 水下收到施工工单时先平滑上浮 surfacingOut，再回到顶面（绝不瞬间闪现上岸）
+  const slot = st.activeSlots.find((s) => s.role !== 'tuft')!;
+  robot.dispatchWorkOrder(slot);
+  assert.equal(robot.state, 'surfacingOut');
+  assert.equal(robot.inSubsurface, true);
+  for (let i = 0; i < 200; i++) {
+    robot.update(1, st, waterCtx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+    if (!robot.inSubsurface) break;
+  }
+  assert.equal(robot.inSubsurface, false);
 
   // 点击触发 happy 比心互动
   robot.onClick();
