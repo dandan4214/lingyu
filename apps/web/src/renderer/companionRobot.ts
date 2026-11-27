@@ -304,7 +304,8 @@ export class CompanionRobot {
   public particles: RobotParticle[] = [];
 
   constructor() {
-    tryLoadCustomRobotSheet();
+    // 设计师交付正式 64×96 PNG 放入 public/sprites/robot/robot_sheet.png 后，开启 loadCustomRobotSheet() 即可零改动热替换
+    void tryLoadCustomRobotSheet;
   }
 
   public resetForTile(state: ResolvedTileState): void {
@@ -705,11 +706,14 @@ export class CompanionRobot {
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
       if (dist > 0.03) {
-        const speed = (this.form === 'ice_skater' ? 0.12 : 0.09) * dtSec;
+        const speed = (this.form === 'ice_skater' ? 0.13 : 0.1) * dtSec;
         this.u = clamp(this.u + (du / dist) * speed, 0.07, 0.93);
         this.v = clamp(this.v + (dv / dist) * speed, 0.07, 0.93);
         this.facing = du - dv >= 0 ? 1 : -1;
         this.emitAmbientTrail();
+      } else if (this.stateTimer > 1.0) {
+        // 到达巡逻点后仅短暂停顿 0.8~1.0 秒东张西望，随即继续干活或漫游，不呆立发愣
+        this.stateTimer = 0.9;
       }
       if (this.stateTimer <= 0) {
         if (ctx.canDiveSubsurface && Math.random() < 0.24) {

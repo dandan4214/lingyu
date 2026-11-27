@@ -108,6 +108,13 @@ export default function LingyuStudio() {
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
+    // 若用户直接拖动 Token 滑块或调试当前地皮，而该地皮尚未点亮，则自动点亮以确保滑块与小机器人立即生效！
+    if (
+      ((patch.tokens !== undefined && patch.tokens >= 1000) || patch.forceEgg || patch.mediumOverride) &&
+      !resolvedAll[selectedIdx]?.lit
+    ) {
+      setLitCount((c) => Math.max(c, (planet.tiles[selectedIdx]?.revealOrder ?? 0) + 1));
+    }
   };
 
   const activeAmbience: AmbienceType = view === 'tile' ? curState.ambience : planetDark ? 'night' : 'noon';
@@ -305,7 +312,7 @@ export default function LingyuStudio() {
               🪐 星球总览（30 块）
             </button>
             <button
-              onClick={() => setView('tile')}
+              onClick={() => openTile(selectedIdx)}
               className={`cursor-pointer rounded-full px-3.5 py-1 transition ${view === 'tile' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
               🧊 地皮 #{selectedIdx + 1} 生态箱
