@@ -165,10 +165,10 @@ test('CompanionRobot：原地变身火箭点火升空与新地皮高空反推着
   }
   assert.ok(robot.particles.length > 0, '火箭升空应持续产生尾焰烟尘粒子');
 
-  // 2. 新地皮反推降落 → 落地后进入 happy 庆祝
+  // 2. 新地皮缓慢垂直反推降落（~0.95s）→ 落地后进入 happy 庆祝
   robot.startRocketLand();
   assert.equal(robot.state, 'rocketLand');
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 90; i++) {
     robot.update(1, st, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
     if ((robot.state as string) === 'happy') break;
   }

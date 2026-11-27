@@ -12,9 +12,10 @@ import {
   type AmbienceType,
   type MediumType,
   type PlanetTheme,
+  type ResolvedTileState,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, THUMB_SIZE, type TileSurfaceThumb, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -36,13 +37,15 @@ const TILE_DEFAULT_ZOOM = 1.18;
 const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
 
+let sharedNeighborRenderer: DioramaRenderer | null = null;
+
 /**
- * 外缘「对半封角」广阔感素白邻地沙箱：
- * 不上色、不画生硬网格与硬描边，通过极淡高低起伏、柔和双面明暗、宽柔浮空投影与外缘大气渐隐，
- * 营造远方还有广袤浮空群岛的广阔空间感；悬停时轻盈浮起给出明确可点击触感。
+ * 真实邻地「黑白光影生态箱复制品」：
+ * 直接用离屏 DioramaRenderer 渲染该邻地 1:1 完整生态箱（含真实山丘、金字塔、树木、火山、地层剖面，自动隐藏小机器人），
+ * 随后剥离全部色彩，仅保留纯粹的黑白明暗光影层次 + 柔和远景阴影与外缘大气渐隐。
  */
 function PixelCornerNeighborBlock({
-  thumb,
+  tileState,
   label,
   shiftX,
   shiftY,
@@ -51,7 +54,7 @@ function PixelCornerNeighborBlock({
   isDark,
   onClick,
 }: {
-  thumb: TileSurfaceThumb;
+  tileState: ResolvedTileState;
   label: string;
   shiftX: number;
   shiftY: number;
@@ -67,73 +70,33 @@ function PixelCornerNeighborBlock({
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
-    const W = 198;
-    const H = 154;
-    const CX = 99;
-    const CY = 80;
-    const RX = 68;
-    const RY = 34;
-    const THICK = 16;
 
-    const img = ctx.createImageData(W, H);
-    const buf = new Uint32Array(img.data.buffer);
-    const put = (x: number, y: number, r: number, g: number, b: number, a = 255) => {
-      if (x < 0 || x >= W || y < 0 || y >= H) return;
-      buf[y * W + x] = ((a << 24) | (b << 16) | (g << 8) | r) >>> 0;
-    };
-
-    // 1. 宽柔浮空远景投影（双层软阴影，营造浮空广阔感）
-    for (let y = CY + 8; y <= CY + RY + THICK + 18; y++) {
-      for (let x = CX - RX - 24; x <= CX + 14; x++) {
-        const sx = x + 12;
-        const sy = y - THICK - 10;
-        const dx = (sx - CX) / (RX * 1.06);
-        const dy = (sy - CY) / (RY * 1.06);
-        const m = Math.abs(dx) + Math.abs(dy);
-        if (m <= 1.0) {
-          const softA = Math.round((1 - m) * (isDark ? 52 : 24));
-          put(x, y, 15, 23, 42, softA);
-        }
-      }
+    if (!sharedNeighborRenderer) {
+      sharedNeighborRenderer = new DioramaRenderer();
+      sharedNeighborRenderer.setShowGrid(false);
+      sharedNeighborRenderer.setHideRobot(true);
     }
+    const img = ctx.createImageData(DIORAMA_W, DIORAMA_H);
+    sharedNeighborRenderer.loadState(tileState);
+    sharedNeighborRenderer.renderFrame(ctx, img, 1.2, 0, 'calm', 1);
 
-    // 2. 不上色的柔和素白/雾灰顶面（无生硬网格线与硬轮廓，仅保留极轻的地形微起伏明暗）
-    for (let py = Math.floor(CY - RY); py <= Math.ceil(CY + RY); py++) {
-      for (let px = Math.floor(CX - RX); px <= Math.ceil(CX + RX); px++) {
-        const dx = (px - CX) / RX;
-        const dy = (py - CY) / RY;
-        const manh = Math.abs(dx) + Math.abs(dy);
-        if (manh > 1.0) continue;
-        const u = (dx + dy) * 0.5 + 0.5;
-        const v = (dy - dx) * 0.5 + 0.5;
-        const tx = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(u * THUMB_SIZE)));
-        const ty = Math.max(0, Math.min(THUMB_SIZE - 1, Math.floor(v * THUMB_SIZE)));
-        const idx = ty * THUMB_SIZE + tx;
-        const hVal = Math.round(((thumb.height[idx] ?? 128) / 255) * 2);
-        const grad = (dx - dy) * 5;
-        const base = isDark ? 64 + hVal * 4 + grad : 242 + hVal * 3 + grad * 0.4;
-        const vClamped = Math.max(0, Math.min(255, Math.round(base)));
-        for (let k = 0; k <= hVal; k++) {
-          const s = k === hVal ? vClamped : Math.max(0, vClamped - 8);
-          put(px, py - k, s, s, Math.min(255, s + 3), 255);
-        }
-      }
+    // 剥离全部色彩，转为纯粹高级的黑白素描光影（保留建筑/山体/剖面的清晰明暗立体感）
+    const d = img.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const a = d[i + 3]!;
+      if (a === 0) continue;
+      const luma = d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114;
+      // 归一化对比拉伸，形成干净的黑白光影层次
+      const norm = Math.max(0, Math.min(1, (luma - 28) / 205));
+      const bw = isDark
+        ? Math.round(38 + norm * 142)
+        : Math.round(112 + norm * 134);
+      d[i] = bw;
+      d[i + 1] = bw;
+      d[i + 2] = Math.min(255, bw + 3);
     }
-
-    // 3. 柔和渐隐的 2.5D 素白侧壁（底部轻柔融入远空，强化辽阔感）
-    for (let px = CX - RX; px <= CX + RX; px++) {
-      const side = px < CX ? 0 : 1;
-      const edgeY = Math.round(CY + (1 - Math.abs(px - CX) / RX) * RY);
-      for (let d = 1; d <= THICK; d++) {
-        const depthFade = 1 - (d / (THICK + 3)) * 0.35;
-        const base = isDark ? (side === 0 ? 54 : 44) : (side === 0 ? 231 : 219);
-        const v = Math.max(0, Math.min(255, Math.round(base)));
-        put(px, edgeY + d, v, v, Math.min(255, v + 4), Math.round(255 * depthFade));
-      }
-    }
-
     ctx.putImageData(img, 0, 0);
-  }, [thumb, isDark]);
+  }, [tileState, isDark]);
 
   return (
     <div
@@ -147,23 +110,22 @@ function PixelCornerNeighborBlock({
       <button
         type="button"
         onClick={onClick}
-        title={`点击发射小机器人前往 ${label}`}
+        title={`点击发射小机器人飞往 ${label}`}
         style={{
-          clipPath: 'polygon(50% 24%, 86% 52%, 86% 68%, 50% 92%, 14% 68%, 14% 52%)',
+          clipPath: 'polygon(50% 10%, 90% 44%, 90% 78%, 50% 96%, 10% 78%, 10% 44%)',
         }}
         className="group pointer-events-auto relative h-full w-full cursor-pointer transition-all duration-300 ease-out hover:-translate-y-2 hover:opacity-100"
       >
         <canvas
           ref={cvRef}
-          width={198}
-          height={154}
+          width={DIORAMA_W}
+          height={DIORAMA_H}
           style={{
-            // 外缘大气渐隐 + 柔和远景浮空阴影，营造广阔无垠的空间层次
-            maskImage: 'radial-gradient(ellipse 76% 72% at 50% 54%, rgba(0,0,0,0.92) 42%, rgba(0,0,0,0.18) 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 76% 72% at 50% 54%, rgba(0,0,0,0.92) 42%, rgba(0,0,0,0.18) 100%)',
+            maskImage: 'radial-gradient(ellipse 78% 76% at 50% 54%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.22) 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse 78% 76% at 50% 54%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.22) 100%)',
             filter: isDark
-              ? 'drop-shadow(0 18px 26px rgba(0,0,0,0.45))'
-              : 'drop-shadow(0 18px 26px rgba(15,23,42,0.09))',
+              ? 'drop-shadow(0 20px 28px rgba(0,0,0,0.5))'
+              : 'drop-shadow(0 20px 28px rgba(15,23,42,0.12))',
           }}
           className="pixel-canvas h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
@@ -319,7 +281,7 @@ export default function LingyuStudio() {
   const curState = curEntry.st;
   const curRec = curEntry.rec;
 
-  // 仅取球面上最近的 4 块邻地做「外缘对半封角」排布（距离拉远至 1.76×，仅在画面四角优雅露角，绝不干扰主生态箱）
+  // 仅取球面上最近的 4 块邻地做「外缘对半封角」排布：渲染真实邻地的完整黑白光影生态箱复制品！
   const neighborTiles = useMemo(() => {
     const cur = planet.tiles[selectedIdx];
     if (!cur) return [];
@@ -342,8 +304,11 @@ export default function LingyuStudio() {
       .slice(0, 4)
       .map((item, i) => {
         const entry = resolvedAll[item.index]!;
-        const rt = runtimeTiles[item.index]!;
         const c = coords[i]!;
+        // 即使邻地暂未点亮，也按其真实蓝图展示丰富黑白光影轮廓，确保四邻内容饱满立体
+        const previewState = entry.lit
+          ? entry.st
+          : resolveTileState(entry.bp, Math.max(entry.rec.tokens, 800_000), entry.meta.revealOrder + 1, entry.rec.ambience);
         return {
           index: item.index,
           du: c.du,
@@ -351,11 +316,11 @@ export default function LingyuStudio() {
           shiftX: (c.du - c.dv) * stepX,
           shiftY: (c.du + c.dv) * stepY,
           zIndex: c.zIndex,
-          thumb: rt.thumb,
+          tileState: previewState,
           label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
         };
       });
-  }, [planet.tiles, selectedIdx, resolvedAll, runtimeTiles]);
+  }, [planet.tiles, selectedIdx, resolvedAll]);
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
@@ -559,18 +524,20 @@ export default function LingyuStudio() {
     }, 590);
   };
 
-  /** 点击外缘封角邻地：小机器人沿连续单抛物线（零顶点停顿）弧飞，配合镜头轻盈拉远→滑入→回弹着陆！ */
+  /** 点击外缘封角黑白光影邻地：小机器人垂直点火直冲太空 → 太空无感切换新板块 → 从天空缓缓原地垂直反推着陆！ */
   const hopToNeighbor = (nb: { index: number; du: number; dv: number; shiftX: number; shiftY: number }) => {
     if (phase !== 'idle') return;
     setPhase('hopping');
     const dirX = Math.sign(nb.du - nb.dv);
     const dirY = Math.sign(nb.du + nb.dv);
-    // 1. 立即点火，沿标准抛物线前半段 (240ms) 连续加速升空，同时镜头轻盈拉远 6% 并朝目标滑移
+    // 1. 立即原地变身火箭点火，垂直加速冲出画面顶部进入太空（420ms）
     dioramaRendererRef.current?.launchRobotRocket(dirX, dirY);
-    setStagePan({ x: -nb.shiftX * 0.2, y: -nb.shiftY * 0.2, scaleMul: 0.94, animate: true });
-    // 2. 精确在抛物线顶点 (240ms) 无停顿切入新地皮，新地皮立即接续后半段下落并随镜头平滑回弹居中
     window.setTimeout(() => {
-      setStagePan({ x: nb.shiftX * 0.14, y: nb.shiftY * 0.14, scaleMul: 0.95, animate: false });
+      setStagePan({ x: -nb.shiftX * 0.14, y: -nb.shiftY * 0.14, scaleMul: 0.96, animate: true });
+    }, 160);
+    // 2. 火箭已完全进入太空（430ms），此刻无感切入新板块并滑入居中，小机器人随即从正上方高空缓慢、优雅地垂直反推降落！
+    window.setTimeout(() => {
+      setStagePan({ x: nb.shiftX * 0.12, y: nb.shiftY * 0.12, scaleMul: 0.96, animate: false });
       setSelectedIdx(nb.index);
       if (!resolvedAll[nb.index]?.lit) {
         setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
@@ -580,8 +547,8 @@ export default function LingyuStudio() {
       });
       window.setTimeout(() => {
         setPhase('idle');
-      }, 300);
-    }, 240);
+      }, 360);
+    }, 430);
   };
 
   const openTile = (idx: number) => {
@@ -763,13 +730,13 @@ export default function LingyuStudio() {
                   : 'transform 90ms ease-out',
             }}
           >
-            {/* 4 块外缘「对半封角」锐利像素素白邻地：位于画面远端四角（1.76×），绝不遮挡主生态箱且 4 角 100% 可点击 */}
+            {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：内容丰富（完整建筑/地形/剖面），仅保留黑白明暗光影 */}
             {neighborTiles.map((nb) => {
-              const nbOpacity = Math.min(0.95, Math.max(0.72, 0.78 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.3));
+              const nbOpacity = Math.min(0.92, Math.max(0.68, 0.74 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.3));
               return (
                 <PixelCornerNeighborBlock
                   key={nb.index}
-                  thumb={nb.thumb}
+                  tileState={nb.tileState}
                   label={nb.label}
                   shiftX={nb.shiftX}
                   shiftY={nb.shiftY}

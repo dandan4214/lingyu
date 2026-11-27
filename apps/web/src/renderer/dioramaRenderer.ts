@@ -637,6 +637,11 @@ export class DioramaRenderer {
   }
 
   private pendingRocketLand: { dirX: number; dirY: number } | null = null;
+  private hideRobot = false;
+
+  public setHideRobot(hide: boolean): void {
+    this.hideRobot = hide;
+  }
 
   public launchRobotRocket(dirX: number, dirY: number): void {
     this.robot.startRocketLaunch(dirX, dirY);
@@ -2044,8 +2049,8 @@ export class DioramaRenderer {
       (side, t, depthFrac) => sideToXY(side, t, depthFrac, blockThick),
     );
     const robotDepth = this.robot.u + this.robot.v;
-    let robotDrawn = this.robot.inSubsurface;
-    if (this.robot.inSubsurface) {
+    let robotDrawn = this.hideRobot || this.robot.inSubsurface;
+    if (!this.hideRobot && this.robot.inSubsurface) {
       // 潜入海水/冰海/星海剖面中时，直接渲染在透明水下剖面层（和鱼群、水母、鲸鱼一起畅游！）
       this.robot.draw(this.frameBuf, DIORAMA_W, DIORAMA_H, ambTone, isNight);
     }

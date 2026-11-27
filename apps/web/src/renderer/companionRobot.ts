@@ -314,7 +314,7 @@ export class CompanionRobot {
   private rocketOffsetX = 0;
   private rocketOffsetY = 0;
 
-  /** 原地变身像素火箭点火，沿中空抛物线（不飞到屏幕顶部）飞向被点击的周边邻地方向 */
+  /** 原地变身像素火箭点火，垂直加速直冲太空飞出画布顶部！ */
   public startRocketLaunch(dirX = 0, dirY = 0): void {
     this.inSubsurface = false;
     this.forcedMode = null;
@@ -325,23 +325,23 @@ export class CompanionRobot {
     this.rocketOffsetX = 0;
     this.rocketOffsetY = 0;
     this.facing = dirX >= 0 ? 1 : -1;
-    // 点火瞬间脚底爆出烟尘与火花
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2;
+    // 点火瞬间脚底爆出一圈浓厚烟尘与火花
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
       this.particles.push({
         x: this.screenX + Math.cos(ang) * 3,
         y: this.screenY - 1,
-        vx: Math.cos(ang) * 0.55,
-        vy: -0.15 - Math.random() * 0.25,
+        vx: Math.cos(ang) * 0.65,
+        vy: -0.12 - Math.random() * 0.25,
         life: 0,
-        maxLife: 0.55,
+        maxLife: 0.6,
         col: i % 2 === 0 ? [242, 245, 250] : [255, 198, 92],
         kind: 'px',
       });
     }
   }
 
-  /** 在新地皮从完全对齐的中空顶点 (t=0.5) 无停顿接力，沿同一条抛物线顺滑下落并反推缓冲着陆！ */
+  /** 切换到新板块后：从正上方高空缓慢、轻柔地原地垂直反推降落到新地皮！ */
   public startRocketLand(fromDirX = 0, fromDirY = 0): void {
     this.inSubsurface = false;
     this.forcedMode = null;
@@ -353,8 +353,8 @@ export class CompanionRobot {
     this.rocketProgress = 0;
     this.rocketDirX = clamp(fromDirX, -1, 1);
     this.rocketDirY = clamp(fromDirY, -1, 1);
-    this.rocketOffsetX = -this.rocketDirX * 32;
-    this.rocketOffsetY = -this.rocketDirY * 12 - 52;
+    this.rocketOffsetX = 0;
+    this.rocketOffsetY = -190;
   }
   private stateTimer = 0;
   private animTime = 0;
@@ -631,42 +631,38 @@ export class CompanionRobot {
       this.screenX = Math.round(pos.x);
       this.screenY = Math.round(pos.y);
       if (this.state === 'rocketLaunch') {
-        // 连续单抛物线前半段 t ∈ [0, 0.5]（240ms）：恒定水平动量，绝不在顶点减速悬停！
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.24);
+        // 垂直发射直冲太空（420ms）：短暂点火蓄力微震 → 强力加速垂直冲出画布顶部
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.42);
         const p = this.rocketProgress;
-        if (p < 0.14) {
-          this.rocketOffsetX = Math.sin(p * 180) * 0.9;
+        if (p < 0.2) {
+          this.rocketOffsetX = Math.sin(p * 160) * 1.1;
           this.rocketOffsetY = 1;
         } else {
-          const f = (p - 0.14) / 0.86; // 0 → 1
-          const t = f * 0.5; // 0 → 0.5（标准抛物线前半程）
-          this.rocketOffsetX = f * this.rocketDirX * 32;
-          this.rocketOffsetY = f * this.rocketDirY * 12 - 4 * 52 * t * (1 - t);
+          const f = (p - 0.2) / 0.8;
+          this.rocketOffsetX = 0;
+          this.rocketOffsetY = -Math.pow(f, 2.35) * 235;
         }
-        if (this.particles.length < 36) {
+        if (this.particles.length < 40) {
           const rx = this.screenX + this.rocketOffsetX;
           const ry = this.screenY + this.rocketOffsetY;
           this.particles.push({
             x: rx + (Math.random() - 0.5) * 3,
             y: ry + 2,
-            vx: -this.rocketDirX * 0.35 + (Math.random() - 0.5) * 0.35,
-            vy: 0.45 + Math.random() * 0.45,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: 0.75 + Math.random() * 0.65,
             life: 0,
-            maxLife: 0.38,
+            maxLife: 0.48,
             col: Math.random() < 0.55 ? [255, 196, 82] : [235, 240, 248],
             kind: 'px',
           });
         }
       } else {
-        // 连续单抛物线后半段 t ∈ [0.5, 1.0]（280ms）：立即接续重力下落，末段反推柔和缓冲着陆，零停顿！
-        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.28);
+        // 缓慢、优雅地从高空原地垂直反推降落（~0.95 秒，SpaceX 风格柔和悬停减速触地）
+        this.rocketProgress = Math.min(1, this.rocketProgress + dtSec / 0.95);
         const p = this.rocketProgress;
-        // 前 80% 自然加速下落，最后 20% 反推轻柔减速触地
-        const shaped = p < 0.8 ? p * 1.08 : 0.864 + (1 - Math.pow(1 - (p - 0.8) / 0.2, 2)) * 0.136;
-        const t = 0.5 + clamp(shaped, 0, 1) * 0.5; // 0.5 → 1.0
-        const rem = 1 - clamp(shaped, 0, 1);
-        this.rocketOffsetX = -rem * this.rocketDirX * 32;
-        this.rocketOffsetY = -rem * this.rocketDirY * 12 - 4 * 52 * t * (1 - t);
+        const easeOut = 1 - Math.pow(1 - p, 2.8);
+        this.rocketOffsetX = Math.sin(p * Math.PI * 3) * (1 - p) * 0.8;
+        this.rocketOffsetY = -(1 - easeOut) * 190;
         if (this.rocketProgress < 0.92 && this.particles.length < 32) {
           this.particles.push({
             x: this.screenX + (Math.random() - 0.5) * 3,
