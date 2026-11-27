@@ -1101,22 +1101,24 @@ export class DioramaRenderer {
           else col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
         }
 
-        // 《饥荒》式建筑旁手工鹅卵石/石砖地基：在建筑整平台基脚下铺出一圈石砖质感，告别光秃秃泥地！
+        // 建筑脚下自然压实台基（彻底去除横平竖直的 px%4/py%3 方格网，改为与当地生态融合的柔和压实地面）
+        let inFoundationPad = false;
         if (wave !== 1 && wave !== 2 && activeSlots.length > 0) {
           for (const sl of activeSlots) {
             const rf = FOUNDATION_RADIUS[sl.species];
             if (!rf) continue;
             const dF = Math.hypot(u - sl.u, v - sl.v);
             if (dF <= rf * 0.92) {
-              const cobble = ((Math.floor(u * 46) + Math.floor(v * 46)) & 1) === 0;
-              const seam = (px % 4 === 0) || (py % 3 === 0);
+              inFoundationPad = true;
+              const fade = clamp(1 - dF / (rf * 0.92), 0, 1);
+              const grain = valueNoise2(Math.floor(u * 42), Math.floor(v * 42), seedNum ^ 0x551);
               const padCol =
                 medium === 'sand'
-                  ? seam ? hex('#9c7c52') : cobble ? hex('#cfb080') : hex('#bfa070')
+                  ? grain > 0.58 ? hex('#d8ba8a') : hex('#caa875')
                   : medium === 'ice'
-                    ? seam ? hex('#6b9cb3') : cobble ? hex('#b9e0f0') : hex('#9ecbe0')
-                    : seam ? hex('#5e6268') : cobble ? hex('#9ca0a6') : hex('#84888f');
-              col = mix(col, padCol, 0.72);
+                    ? grain > 0.55 ? hex('#bde2f2') : hex('#a4cfe3')
+                    : grain > 0.58 ? hex('#969aa0') : hex('#81868c');
+              col = mix(col, padCol, fade * (medium === 'sand' ? 0.36 : 0.45));
               break;
             }
           }
@@ -1126,14 +1128,14 @@ export class DioramaRenderer {
           const gl = clamp((dx - dy) * 0.1 + slopeLight, -0.28, 0.3);
           col = [col[0] * (1 + gl), col[1] * (1 + gl), col[2] * (1 + gl)];
         }
-        // 生态箱地皮内部：整数格边界跨越判定，数学上保证海面/陆面每一条 1px 实线等距网格 100% 连续绝不断点！
-        if (this.showGrid && wave !== 2) {
+        // 生态箱地皮内部：整数格边界跨越判定，保证海面/陆面 1px 等距网格连续不缺失（建筑台基内自动避让不穿帮）
+        if (this.showGrid && wave !== 2 && !inFoundationPad) {
           const stepU = 0.5 / ISO_RX;
           const onGridU = Math.floor(u * 10) !== Math.floor((u - stepU) * 10);
           const onGridV = Math.floor(v * 10) !== Math.floor((v - stepU) * 10);
           if (onGridU || onGridV) {
             const isLightBase = medium === 'ice' || medium === 'sand';
-            col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.12 : 0.16);
+            col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.1 : 0.16);
           }
         }
         // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
