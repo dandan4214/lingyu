@@ -1,5 +1,5 @@
 import { clamp, createRng, valueNoise2, type ResolvedSlot } from '@lingyu/engine';
-import { hex, pack, PALETTES, type RGB } from './palettes';
+import { hex, pack, PALETTES, type RGB } from './palettes.ts';
 
 interface RawPixel {
   x: number;

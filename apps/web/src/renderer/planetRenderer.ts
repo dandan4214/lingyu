@@ -7,11 +7,22 @@ import {
   warpedFbm2,
   type PlanetConfig,
 } from '@lingyu/engine';
-import { blendPixel, hex, mix, pack, type RGB } from './palettes';
-import { THUMB_SIZE, type TileSurfaceThumb } from './dioramaRenderer';
+import { blendPixel, hex, mix, pack, type RGB } from './palettes.ts';
+import { THUMB_SIZE, type TileSurfaceThumb } from './dioramaRenderer.ts';
 
 export const PLANET_W = 360;
 export const PLANET_H = 360;
+
+export interface PlanetLandmarkAnchor {
+  u: number;
+  v: number;
+  baseCol: RGB;
+  tipCol: RGB;
+  emissiveTip: boolean;
+  /** 沿球面法线向外生长的体素层数（3..8px），严格垂直于地表，绝不穿帮 */
+  height: number;
+  radius: number;
+}
 
 export interface PlanetTileRuntime {
   index: number;
@@ -19,8 +30,27 @@ export interface PlanetTileRuntime {
   tokens: number;
   heroSpecies: string;
   phase: number;
-  /** 32×32 实时地皮表面微缩贴图 + 高度图，直接贴合球面并驱动球面像素凹凸光影！ */
+  /** 48×48 实时地皮表面微缩贴图 + 高度图，直接贴合球面并驱动球面像素凹凸光影！ */
   thumb: TileSurfaceThumb;
+  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点 */
+  landmarks: PlanetLandmarkAnchor[];
+}
+
+/**
+ * 计算将球面任意地皮中心 (x, y, z) 沿最短角路径精确正向转到镜头正中央 (0, 0, +1) 的目标旋转角
+ */
+export function computeAlignAngles(
+  center: { x: number; y: number; z: number },
+  curY: number,
+): { targetY: number; targetX: number } {
+  const rawY = Math.atan2(-center.x, center.z);
+  let diffY = (rawY - curY) % (Math.PI * 2);
+  if (diffY > Math.PI) diffY -= Math.PI * 2;
+  if (diffY < -Math.PI) diffY += Math.PI * 2;
+  const targetY = curY + diffY;
+  const horiz = Math.hypot(center.x, center.z);
+  const targetX = clamp(Math.atan2(center.y, horiz), -1.25, 1.25);
+  return { targetY, targetX };
 }
 
 // Helianthus 风格 2×2 棋盘格有序抖动矩阵（Bayer 2x2）
@@ -281,19 +311,103 @@ export class PlanetRenderer {
           }
         }
 
-        if (bestI === hoverTile && edgeGap < 0.055) col = mix(col, [255, 255, 255], 0.88);
-        else if (bestI === selectedTile && edgeGap < 0.045) col = mix(col, [255, 232, 130], 0.8);
-        else if (edgeGap < 0.02) col = mix(col, rt.lit ? [255, 255, 255] : [30, 35, 45], rt.lit ? 0.1 : 0.15);
+        // 戴森球计划风格：极柔和的球面经纬建筑网格（在悬停/选中或未点亮规划地皮上浮现，增强球体空间感）
+        const lat = Math.asin(clamp(sy, -1, 1));
+        const lon = Math.atan2(sx, sz);
+        const latStep = Math.abs(((lat * 12) / Math.PI) - Math.round((lat * 12) / Math.PI));
+        const lonStep = Math.abs(((lon * 12) / Math.PI) - Math.round((lon * 12) / Math.PI));
+        const onGrid = latStep < 0.045 || (lonStep < 0.045 && Math.abs(sy) < 0.92);
+        if (onGrid) {
+          if (bestI === hoverTile) col = mix(col, [160, 240, 255], 0.34);
+          else if (bestI === selectedTile) col = mix(col, [255, 236, 150], 0.28);
+          else if (!rt.lit) col = mix(col, [130, 185, 210], 0.14);
+        }
+
+        if (bestI === hoverTile && edgeGap < 0.055) col = mix(col, [185, 245, 255], 0.88);
+        else if (bestI === selectedTile && edgeGap < 0.048) col = mix(col, [255, 232, 130], 0.85);
+        else if (edgeGap < 0.02) col = mix(col, rt.lit ? [255, 255, 255] : [30, 35, 45], rt.lit ? 0.1 : 0.16);
 
         this.buf[py * PLANET_W + px] = pack(col);
       }
     }
 
     const scaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
-    const visible = planet.tiles
+    // 戴森球风格：沿真实球面法线垂直向外挤出的立体微缩地标（含地平线剪影 & 暗面城市灯火！）
+    const visibleAll = planet.tiles
       .map((meta, idx) => ({ meta, rt: runtimeTiles[idx]!, rp: rotPts[idx]! }))
-      .filter((x) => x.rt.lit && x.rp.z >= 0.06)
+      .filter((x) => x.rt.lit && x.rp.z >= -0.18)
       .sort((a, b) => a.rp.z - b.rp.z);
+
+    for (const { meta, rt } of visibleAll) {
+      if (rt.landmarks.length === 0) continue;
+      const c = meta.center;
+      const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
+      const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
+      let t1x = upY * c.z;
+      let t1y = -upX * c.z;
+      let t1z = upX * c.y - upY * c.x;
+      const t1Len = Math.hypot(t1x, t1y, t1z) || 1;
+      t1x /= t1Len; t1y /= t1Len; t1z /= t1Len;
+      const t2x = c.y * t1z - c.z * t1y;
+      const t2y = c.z * t1x - c.x * t1z;
+      const t2z = c.x * t1y - c.y * t1x;
+
+      for (const lm of rt.landmarks) {
+        // 将地皮内 (u, v) 精准映射到球面 3D 单位向量 P（同时即为当地垂直向上的法线！）
+        const du = (lm.u - 0.5) * 0.56;
+        const dv = (lm.v - 0.5) * 0.56;
+        let px3 = c.x + t1x * du + t2x * dv;
+        let py3 = c.y + t1y * du + t2y * dv;
+        let pz3 = c.z + t1z * du + t2z * dv;
+        const pLen = Math.hypot(px3, py3, pz3) || 1;
+        px3 /= pLen; py3 /= pLen; pz3 /= pLen;
+
+        // 用与球体完全一致的旋转矩阵投影到屏幕空间
+        const rx1 = px3 * cosY + pz3 * sinY;
+        const rz1 = -px3 * sinY + pz3 * cosY;
+        const nx = rx1;
+        const ny = py3 * cosX - rz1 * sinX;
+        const nz = py3 * sinX + rz1 * cosX;
+        if (nz < -0.12) continue;
+
+        const ndotl = nx * lx + ny * ly + nz * lz;
+        const inShadow = ndotl < -0.05;
+        const shade = clamp((ndotl + 0.45) / 1.45, 0.35, 1.15);
+
+        // 逐层沿真实法线 (nx, ny) 向外挤出体素建筑/地标，方位与自转 100% 物理一致！
+        for (let step = 0; step <= lm.height; step++) {
+          const frac = step / Math.max(1, lm.height);
+          const rad = R + 0.5 + step * 0.95;
+          const sxp = Math.round(cx + nx * rad);
+          const syp = Math.round(cy + ny * rad * scaleY);
+          const isTip = step >= lm.height - 1;
+          const rawCol = isTip ? lm.tipCol : mix(lm.baseCol, lm.tipCol, frac * 0.45);
+          const col: RGB =
+            isTip && lm.emissiveTip
+              ? rawCol
+              : inShadow
+                ? mix(rawCol, shadowTint, 0.55)
+                : [rawCol[0] * shade, rawCol[1] * shade, rawCol[2] * shade];
+          const wPx = frac > 0.65 ? 0 : lm.radius - 1;
+          for (let oy = -wPx; oy <= wPx; oy++) {
+            for (let ox = -wPx; ox <= wPx; ox++) {
+              if (Math.abs(ox) + Math.abs(oy) > wPx + 1) continue;
+              this.setPx(sxp + ox, syp + oy, col);
+            }
+          }
+          // 戴森球经典暗面灯火：背光面建筑/灯塔/熔岩顶端散发出精致暖光点！
+          if (isTip && lm.emissiveTip && inShadow) {
+            const pulse = 0.65 + 0.35 * Math.sin(time * 3.2 + rt.phase + lm.u * 9);
+            this.blendPx(sxp + 1, syp, lm.tipCol, 0.42 * pulse);
+            this.blendPx(sxp - 1, syp, lm.tipCol, 0.42 * pulse);
+            this.blendPx(sxp, syp + 1, lm.tipCol, 0.35 * pulse);
+            this.blendPx(sxp, syp - 1, lm.tipCol, 0.35 * pulse);
+          }
+        }
+      }
+    }
+
+    const visible = visibleAll.filter((x) => x.rp.z >= 0.08);
 
     for (const { meta, rt, rp } of visible) {
       const sx = Math.round(cx + rp.x * R);

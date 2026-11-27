@@ -11,9 +11,9 @@ import {
   type ResolvedTileState,
   type SandOasisLayout,
 } from '@lingyu/engine';
-import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
-import { buildSpriteFromSlot, type PixelSprite } from './sprites';
-import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot';
+import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes.ts';
+import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
+import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
 
 export const DIORAMA_W = 330;
 export const DIORAMA_H = 256;

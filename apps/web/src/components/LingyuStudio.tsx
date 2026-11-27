@@ -12,10 +12,17 @@ import {
   type MediumType,
   type PlanetTheme,
 } from '@lingyu/engine';
-import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
+import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
-import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
+import {
+  computeAlignAngles,
+  PLANET_H,
+  PLANET_W,
+  PlanetRenderer,
+  type PlanetLandmarkAnchor,
+  type PlanetTileRuntime,
+} from '@/renderer/planetRenderer';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -47,8 +54,8 @@ export default function LingyuStudio() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
-  // 谷歌地图式降落过渡状态：idle | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
-  const [phase, setPhase] = useState<'idle' | 'diving' | 'landing' | 'ascending'>('idle');
+  // 戴森球 + 谷歌地图式着陆过渡状态：idle | aligning(正向转正对准镜头) | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
+  const [phase, setPhase] = useState<'idle' | 'aligning' | 'diving' | 'landing' | 'ascending'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
 
   // 1. 生成确定性星球配置
@@ -88,19 +95,60 @@ export default function LingyuStudio() {
     });
   }, [planet, tileRecords, litCount]);
 
-  // 提供给星球总览的运行时数组：每块地皮实时生成 24×24 表面微缩贴图，直接映射到球面 Voronoi 区块！
-  const runtimeTiles: PlanetTileRuntime[] = useMemo(
-    () =>
-      resolvedAll.map(({ meta, st, lit }) => ({
+  // 提供给星球总览的运行时数组：48×48 真实表面贴图 + 沿球面法线垂直生长的立体地标锚点！
+  const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
+    const landmarkStyle = (sp: string): Omit<PlanetLandmarkAnchor, 'u' | 'v'> | null => {
+      if (sp === 'volcanoMount' || sp === 'eruptionPillar' || sp === 'magmaColossus') {
+        return { baseCol: hex('#3b323d'), tipCol: hex('#ff9c38'), emissiveTip: true, height: 6, radius: 2 };
+      }
+      if (sp === 'pyramid' || sp === 'desertPalace' || sp === 'goldenSphinx') {
+        return { baseCol: PALETTES.sandB[1]!, tipCol: hex('#ffe480'), emissiveTip: true, height: 5, radius: 2 };
+      }
+      if (sp === 'lighthouse' || sp === 'pagoda' || sp === 'teahouse' || sp === 'windmill') {
+        return { baseCol: PALETTES.wallL[2]!, tipCol: hex('#fff0a6'), emissiveTip: true, height: 6, radius: 1 };
+      }
+      if (sp === 'iceberg' || sp === 'glacierWall' || sp === 'igloo') {
+        return { baseCol: PALETTES.iceCrys[2]!, tipCol: hex('#e8faff'), emissiveTip: sp === 'igloo', height: 5, radius: 2 };
+      }
+      if (sp === 'orrery' || sp === 'starCrystal' || sp === 'floatingMonolith') {
+        return { baseCol: PALETTES.starLeaf[2]!, tipCol: hex('#c7dcff'), emissiveTip: true, height: 6, radius: 1 };
+      }
+      if (sp === 'sakura' || sp === 'ancient' || sp === 'goldenTree' || sp === 'oak' || sp === 'maple') {
+        const tip: RGB = sp === 'sakura' ? PALETTES.sakura[3]! : sp === 'goldenTree' ? hex('#ffe478') : PALETTES.oak[3]!;
+        return { baseCol: PALETTES.bark[1]!, tipCol: tip, emissiveTip: sp === 'goldenTree', height: 4, radius: 1 };
+      }
+      if (sp === 'giantShroom' || sp === 'alchemyCauldron') {
+        return { baseCol: hex('#4f3668'), tipCol: hex('#cf8bf5'), emissiveTip: true, height: 4, radius: 1 };
+      }
+      if (sp === 'bigTreeIsland') {
+        return { baseCol: PALETTES.sandB[2]!, tipCol: PALETTES.oak[3]!, emissiveTip: false, height: 4, radius: 2 };
+      }
+      return null;
+    };
+
+    return resolvedAll.map(({ meta, st, lit }) => {
+      const landmarks: PlanetLandmarkAnchor[] = [];
+      if (lit && st.isLit) {
+        const sorted = [...st.activeSlots]
+          .filter((s) => s.role !== 'tuft')
+          .sort((a, b) => (b.role === 'hero' ? 3 : b.role === 'landmark' ? 2 : 1) - (a.role === 'hero' ? 3 : a.role === 'landmark' ? 2 : 1));
+        for (const sl of sorted) {
+          const style = landmarkStyle(sl.species);
+          if (style) landmarks.push({ u: sl.u, v: sl.v, ...style });
+          if (landmarks.length >= 3) break;
+        }
+      }
+      return {
         index: meta.index,
         lit: lit && st.isLit,
         tokens: st.tokens,
         heroSpecies: st.heroSpecies,
         phase: (hashString(meta.seed) % 628) / 100,
         thumb: renderTileSurfaceThumbnail(st),
-      })),
-    [resolvedAll],
-  );
+        landmarks,
+      };
+    });
+  }, [resolvedAll]);
 
   const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const curState = curEntry.st;
@@ -128,7 +176,26 @@ export default function LingyuStudio() {
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
   const dioramaRendererRef = useRef<DioramaRenderer | null>(null);
-  const rotRef = useRef({ y: 0.4, x: 0.22, dragging: false, moved: 0, lastX: 0, lastY: 0, hover: -1 });
+  const rotRef = useRef({
+    y: 0.4,
+    x: 0.22,
+    velY: 0,
+    velX: 0,
+    dragging: false,
+    moved: 0,
+    lastX: 0,
+    lastY: 0,
+    hover: -1,
+    align: null as null | {
+      startY: number;
+      startX: number;
+      targetY: number;
+      targetX: number;
+      startMs: number;
+      durMs: number;
+      onDone: () => void;
+    },
+  });
 
   useEffect(() => {
     if (!dioramaRendererRef.current) dioramaRendererRef.current = new DioramaRenderer();
@@ -151,7 +218,30 @@ export default function LingyuStudio() {
     let raf = 0, t = 0, last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(50, now - last) / 16.67; last = now; t += dt / 60;
-      if (!rotRef.current.dragging) rotRef.current.y += 0.004 * dt;
+      const r = rotRef.current;
+      if (r.align) {
+        // 戴森球式正向转正插值：cubic-out 平滑将目标地皮转到镜头正中央 (0, 0, +1)
+        const p = Math.min(1, (now - r.align.startMs) / r.align.durMs);
+        const ease = 1 - Math.pow(1 - p, 3);
+        r.y = r.align.startY + (r.align.targetY - r.align.startY) * ease;
+        r.x = r.align.startX + (r.align.targetX - r.align.startX) * ease;
+        if (p >= 1) {
+          const cb = r.align.onDone;
+          r.align = null;
+          cb();
+        }
+      } else if (!r.dragging) {
+        // 戴森球式惯性阻尼旋转 + 悬停轻微减速方便精准点选
+        r.y += r.velY * dt;
+        r.x = Math.max(-1.25, Math.min(1.25, r.x + r.velX * dt));
+        const damp = Math.pow(0.91, dt);
+        r.velY *= damp;
+        r.velX *= damp;
+        if (Math.abs(r.velY) < 0.0005) r.velY = 0;
+        if (Math.abs(r.velX) < 0.0005) r.velX = 0;
+        const autoSpeed = r.hover >= 0 ? 0.0012 : 0.0038;
+        r.y += autoSpeed * dt;
+      }
       // 如果用户在生态箱里改了某块地的介质，星球总览也实时反映新介质
       const syncedPlanet = {
         ...planet,
@@ -159,7 +249,7 @@ export default function LingyuStudio() {
       };
       planetRendererRef.current!.renderFrame(
         ctx, imgData, syncedPlanet, runtimeTiles,
-        rotRef.current.y, rotRef.current.x, rotRef.current.hover, selectedIdx, planetDark, t,
+        r.y, r.x, r.hover, selectedIdx, planetDark, t,
       );
       raf = requestAnimationFrame(tick);
     };
@@ -223,16 +313,40 @@ export default function LingyuStudio() {
       setLitCount((c) => Math.max(c, (planet.tiles[idx]?.revealOrder ?? 0) + 1));
     }
     if (view === 'planet') {
-      // 阶段 1：太空急速拉近
-      setPhase('diving');
-      window.setTimeout(() => {
-        setView('tile');
-        // 阶段 2：从俯视平面平滑倾斜展开为 45° 立体生态箱
-        setPhase('landing');
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => setPhase('idle'));
-        });
-      }, 320);
+      const targetMeta = planet.tiles[idx];
+      const startDive = () => {
+        // 阶段 2：对准正中后，太空急速俯冲拉近
+        setPhase('diving');
+        window.setTimeout(() => {
+          setView('tile');
+          // 阶段 3：从俯视平面平滑倾斜展开为 45° 立体生态箱
+          setPhase('landing');
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => setPhase('idle'));
+          });
+        }, 300);
+      };
+      if (targetMeta) {
+        // 阶段 1：戴森球式正向转正——沿最短球面角路径将目标地皮平滑转到镜头正中央 (0, 0, +1)
+        const { targetY, targetX } = computeAlignAngles(targetMeta.center, rotRef.current.y);
+        const angDist = Math.hypot(targetY - rotRef.current.y, targetX - rotRef.current.x);
+        if (angDist > 0.08) {
+          setPhase('aligning');
+          rotRef.current.velY = 0;
+          rotRef.current.velX = 0;
+          rotRef.current.align = {
+            startY: rotRef.current.y,
+            startX: rotRef.current.x,
+            targetY,
+            targetX,
+            startMs: performance.now(),
+            durMs: Math.round(240 + Math.min(240, angDist * 130)),
+            onDone: startDive,
+          };
+          return;
+        }
+      }
+      startDive();
     } else {
       setView('tile');
     }
@@ -248,7 +362,9 @@ export default function LingyuStudio() {
   };
 
   const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    rotRef.current.align = null;
     rotRef.current.dragging = true; rotRef.current.moved = 0;
+    rotRef.current.velY = 0; rotRef.current.velX = 0;
     rotRef.current.lastX = e.clientX; rotRef.current.lastY = e.clientY;
     e.currentTarget.setPointerCapture(e.pointerId);
   };
@@ -259,9 +375,13 @@ export default function LingyuStudio() {
     if (rotRef.current.dragging) {
       const dx = e.clientX - rotRef.current.lastX, dy = e.clientY - rotRef.current.lastY;
       rotRef.current.moved += Math.abs(dx) + Math.abs(dy);
-      rotRef.current.y += dx * 0.012;
-      // 修复上下拖拽反向：向下拖动时球面跟着向下旋转
-      rotRef.current.x = Math.max(-1.2, Math.min(1.2, rotRef.current.x - dy * 0.01));
+      const stepY = dx * 0.011;
+      const stepX = -dy * 0.0095;
+      rotRef.current.y += stepY;
+      rotRef.current.x = Math.max(-1.25, Math.min(1.25, rotRef.current.x + stepX));
+      // 记录惯性角速度，松手后像《戴森球计划》一样丝滑衰减滑行
+      rotRef.current.velY = stepY * 0.72;
+      rotRef.current.velX = stepX * 0.72;
       rotRef.current.lastX = e.clientX; rotRef.current.lastY = e.clientY;
     }
     const hit = planetRendererRef.current && px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H
@@ -371,6 +491,17 @@ export default function LingyuStudio() {
             className="pixel-canvas cursor-pointer"
             onClick={handleTileClick}
           />
+        )}
+
+        {/* 戴森球式轨道锁定准星（正向转正阶段短暂亮起，随后俯冲着陆） */}
+        {view === 'planet' && (phase === 'aligning' || phase === 'diving') && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <div
+              className={`h-24 w-24 rounded-full border border-sky-300/80 shadow-[0_0_24px_rgba(125,211,252,0.45)] transition-all duration-300 ${
+                phase === 'diving' ? 'scale-150 opacity-0' : 'scale-100 opacity-100'
+              }`}
+            />
+          </div>
         )}
 
         {/* 星球悬停地皮浮签 */}
