@@ -959,62 +959,8 @@ export class DioramaRenderer {
     const sR1 = hex(m.sideR[1]);
     const blockThick = getBlockThick(medium);
 
-    // 0. 生态箱底面直穿等距蓝图网格（所有网格线完整直穿生态箱底部，绝不在生态箱边缘消除或虚化；仅在最外围淡出）
-    if (this.showGrid) {
-      const isDarkAmb = this.state ? AMBIENCE_REGISTRY[this.state.ambience].isDark : false;
-      const lineRgb: RGB = isDarkAmb ? [135, 198, 232] : [98, 120, 140];
-      const tickRgb: RGB = isDarkAmb ? [195, 240, 255] : [64, 88, 112];
-      const baseCy = ISO_CY + blockThick;
-      const cells = 10; // 每边 10 格，向外完整延展 3.6 格（-0.36 .. 1.36）
-      const maxOut = 0.36;
-      const drawIsoGridLine = (u0: number, v0: number, u1: number, v1: number) => {
-        const steps = 260;
-        let lastX = -999;
-        let lastY = -999;
-        for (let s = 0; s <= steps; s++) {
-          const f = s / steps;
-          const u = u0 + (u1 - u0) * f;
-          const v = v0 + (v1 - v0) * f;
-          const outU = Math.max(0, -u, u - 1);
-          const outV = Math.max(0, -v, v - 1);
-          const outDist = Math.hypot(outU, outV);
-          if (outDist > maxOut) continue;
-          const px = Math.round(ISO_CX + (u - v) * ISO_RX);
-          const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
-          if (px === lastX && py === lastY) continue;
-          lastX = px;
-          lastY = py;
-          if (px < 0 || px >= DIORAMA_W || py < 0 || py >= DIORAMA_H) continue;
-          // 生态箱内部及近处保持 100% 清晰实线不虚化，仅在最外缘柔和渐隐
-          const fade = outDist <= 0.16 ? 1 : Math.pow(clamp(1 - (outDist - 0.16) / (maxOut - 0.16), 0, 1), 1.35);
-          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.30 : 0.22));
-        }
-      };
-
-      for (let i = -3; i <= cells + 3; i++) {
-        const coord = i / cells;
-        drawIsoGridLine(coord, -maxOut, coord, 1 + maxOut);
-        drawIsoGridLine(-maxOut, coord, 1 + maxOut, coord);
-      }
-
-      // 交叉点微光 1px 节点十字 (+)（同样直穿生态箱底面）
-      for (let iu = -3; iu <= cells + 3; iu++) {
-        for (let iv = -3; iv <= cells + 3; iv++) {
-          const u = iu / cells;
-          const v = iv / cells;
-          const outDist = Math.hypot(Math.max(0, -u, u - 1), Math.max(0, -v, v - 1));
-          if (outDist > maxOut - 0.02) continue;
-          const px = Math.round(ISO_CX + (u - v) * ISO_RX);
-          const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
-          const fade = (outDist <= 0.16 ? 1 : Math.pow(clamp(1 - (outDist - 0.16) / (maxOut - 0.16), 0, 1), 1.3)) * (isDarkAmb ? 0.46 : 0.34);
-          if (px >= 1 && px < DIORAMA_W - 1 && py >= 1 && py < DIORAMA_H - 1) {
-            blendPixel(this.bakedBase, py * DIORAMA_W + px, tickRgb, fade);
-            blendPixel(this.bakedBase, py * DIORAMA_W + px - 1, tickRgb, fade * 0.5);
-            blendPixel(this.bakedBase, py * DIORAMA_W + px + 1, tickRgb, fade * 0.5);
-          }
-        }
-      }
-    }
+    // 底部外围等距蓝图网格现已统一由 StageWideIsoGrid 单一图层贯通渲染（与 getBlockThick 像素级对齐），
+    // 彻底避免内外两套网格大小不一或错位叠影！
 
     // 1. 顶面等距体素高度场（随机不规则轮廓 + 从后往前按 py 扫描，画出强立体凹凸山丘、海岛、阶地、火山与沙丘！）
     const activeSlots = this.state?.activeSlots ?? [];

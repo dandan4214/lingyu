@@ -15,7 +15,7 @@ import {
   type ResolvedTileState,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -41,24 +41,26 @@ let sharedNeighborRenderer: DioramaRenderer | null = null;
 const NEIGHBOR_BW_CACHE = new Map<string, ImageData>();
 
 /**
- * 全场贯通等距蓝图网格：与主生态箱完全同 2:1 斜率与 10 格步距，
- * 从中心生态箱脚底一路连续铺到四周 4 块附属黑白生态箱脚下，外缘柔和融入远空。
+ * 全场唯一等距蓝图底网格：严格按当前生态箱真实厚度 blockThick 与 10×10 均匀格距（i += 1）绘制，
+ * 从中心生态箱脚底一路像素级对齐铺到四周 4 块附属黑白生态箱脚下，彻底消除“里小外大”与错位！
  */
-function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boolean }) {
+function StageWideIsoGrid({ isDark, visible, blockThick }: { isDark: boolean; visible: boolean; blockThick: number }) {
   if (!visible) return null;
-  const strokeCol = isDark ? 'rgba(135, 198, 232, 0.24)' : 'rgba(98, 120, 140, 0.18)';
-  const tickCol = isDark ? 'rgba(195, 240, 255, 0.36)' : 'rgba(64, 88, 112, 0.28)';
+  const strokeCol = isDark ? 'rgba(135, 198, 232, 0.22)' : 'rgba(98, 120, 140, 0.16)';
+  const majorStrokeCol = isDark ? 'rgba(165, 220, 248, 0.34)' : 'rgba(72, 96, 120, 0.26)';
+  const tickCol = isDark ? 'rgba(195, 240, 255, 0.38)' : 'rgba(64, 88, 112, 0.3)';
   const cx = DIORAMA_W >> 1;
-  const baseCy = 164 + 30; // 与 DIORAMA ISO_CY + 默认厚度对齐
-  const lines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string }> = [];
+  const baseCy = ISO_CY + blockThick;
+  const lines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string; major: boolean }> = [];
   const cells = 10;
   const minC = -22;
   const maxC = 32;
   const spanMin = minC / cells;
   const spanMax = maxC / cells;
 
-  for (let i = minC; i <= maxC; i += 2) {
+  for (let i = minC; i <= maxC; i += 1) {
     const c = i / cells;
+    const major = i % 10 === 0;
     // u = c 方向线
     lines.push({
       key: `u-${i}`,
@@ -66,6 +68,7 @@ function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boole
       y1: baseCy + (c + spanMin - 1) * ISO_RY,
       x2: cx + (c - spanMax) * ISO_RX,
       y2: baseCy + (c + spanMax - 1) * ISO_RY,
+      major,
     });
     // v = c 方向线
     lines.push({
@@ -74,6 +77,7 @@ function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boole
       y1: baseCy + (spanMin + c - 1) * ISO_RY,
       x2: cx + (spanMax - c) * ISO_RX,
       y2: baseCy + (spanMax + c - 1) * ISO_RY,
+      major,
     });
   }
 
@@ -82,8 +86,8 @@ function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boole
       viewBox={`0 0 ${DIORAMA_W} ${DIORAMA_H}`}
       className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
       style={{
-        maskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0) 100%)',
-        WebkitMaskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0) 100%)',
+        maskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.96) 46%, rgba(0,0,0,0) 100%)',
+        WebkitMaskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.96) 46%, rgba(0,0,0,0) 100%)',
       }}
     >
       {lines.map((ln) => (
@@ -93,12 +97,12 @@ function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boole
           y1={ln.y1}
           x2={ln.x2}
           y2={ln.y2}
-          stroke={strokeCol}
-          strokeWidth="0.9"
+          stroke={ln.major ? majorStrokeCol : strokeCol}
+          strokeWidth={ln.major ? '0.95' : '0.75'}
           shapeRendering="crispEdges"
         />
       ))}
-      {/* 稀疏大格节点十字（落在附属生态箱脚底区域，强化建筑蓝图空间坐标感） */}
+      {/* 主格节点十字（每 10 格交点） */}
       {[-10, 0, 10, 20].map((iu) =>
         [-10, 0, 10, 20].map((iv) => {
           const u = iu / cells;
@@ -831,8 +835,8 @@ export default function LingyuStudio() {
                   : 'transform 90ms ease-out',
             }}
           >
-            {/* 全场贯通等距蓝图底网格：一直铺到四周 4 块黑白附属生态箱脚底下 */}
-            <StageWideIsoGrid isDark={isDark} visible={showGrid} />
+            {/* 全场唯一等距蓝图底网格：10×10 均匀格距 + 实时介质厚度对齐，直铺到 4 块黑白附属生态箱脚底下 */}
+            <StageWideIsoGrid isDark={isDark} visible={showGrid} blockThick={getBlockThick(curState.medium)} />
 
             {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：带缓存与错峰异步烘焙，60fps 零卡顿 */}
             {neighborTiles.map((nb, idx) => {
