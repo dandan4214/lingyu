@@ -117,24 +117,65 @@ export class PlanetRenderer {
       return { x: x1, y: y * cosX - z1 * sinX, z: y * sinX + z1 * cosX };
     });
 
-    const ringCol = hex(planet.theme === 'volcanic' ? '#d9885b' : planet.theme === 'astral_sea' ? '#8899e0' : '#d6cbb8');
+    // 戴森球计划风格：随 30 天点亮进度逐步编织的「微缩戴森云光环（Dyson Swarm）」！
+    const litTotal = runtimeTiles.reduce((acc, t) => acc + (t.lit ? 1 : 0), 0);
+    const swarmFrac = litTotal / 30;
+    const dysonCore: RGB =
+      planet.theme === 'volcanic'
+        ? hex('#ffb85c')
+        : planet.theme === 'astral_sea'
+          ? hex('#b8ccff')
+          : hex('#8ce8ff');
+    const dysonGold: RGB = hex('#ffe68a');
+
     const drawRing = (frontPass: boolean) => {
-      if (planet.ring === 'none') return;
-      const isBelt = planet.ring === 'asteroid_belt';
-      for (let y = -R * 1.6; y <= R * 1.6; y++) {
-        for (let x = -R * 1.65; x <= R * 1.65; x++) {
-          const rxp = x * 0.94 + y * 0.34;
-          const ryp = (-x * 0.34 + y * 0.94) * 3.1;
-          const d = Math.hypot(rxp, ryp);
-          if (d < R * 1.24 || d > R * 1.62 || (ryp > 0) !== frontPass) continue;
-          if (!frontPass && x * x + y * y < R * R) continue;
-          if (isBelt && valueNoise2(Math.floor(rxp * 0.5 + time * 4), Math.floor(ryp * 0.5), 19) < 0.76) continue;
-          const px = Math.round(cx + x);
-          const py = Math.round(cy + y);
-          if (px < 0 || px >= PLANET_W || py < 0 || py >= PLANET_H) continue;
-          const band = (Math.floor(d) % 4) === 0 ? 0.72 : 1.0;
-          const s = (rxp > 0 ? 1.08 : 0.85) * band;
-          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, [ringCol[0] * s, ringCol[1] * s, ringCol[2] * s], isBelt ? 0.92 : 0.78));
+      if (litTotal <= 0 && planet.ring === 'none') return;
+      const shells = [
+        { rad: R * 1.32, tiltX: 0.32, tiltZ: -0.26, speed: 0.24, count: Math.max(4, litTotal), col: dysonCore },
+        { rad: R * 1.45, tiltX: -0.28, tiltZ: 0.34, speed: -0.17, count: Math.max(0, Math.floor(litTotal * 0.65)), col: dysonGold },
+      ];
+
+      for (const sh of shells) {
+        const cosTx = Math.cos(sh.tiltX), sinTx = Math.sin(sh.tiltX);
+        const cosTz = Math.cos(sh.tiltZ), sinTz = Math.sin(sh.tiltZ);
+        const projectOrbit = (ang: number, rOff = 0) => {
+          const r = sh.rad + rOff;
+          const ox = Math.cos(ang) * r;
+          const oz0 = Math.sin(ang) * r;
+          // 绕 X 轴倾角 -> 绕 Z 轴倾角
+          const oy1 = -oz0 * sinTx;
+          const oz1 = oz0 * cosTx;
+          const px = ox * cosTz - oy1 * sinTz;
+          const py = ox * sinTz + oy1 * cosTz;
+          return { x: Math.round(cx + px), y: Math.round(cy + py), z: oz1 };
+        };
+
+        // 1. 极精致的 1px 戴森轨道能量纤环（随点亮天数 1→30 逐步合拢成完整光环！）
+        const arcSteps = 180;
+        const maxArc = Math.PI * 2 * clamp(0.18 + swarmFrac * 0.82, 0.18, 1);
+        const arcBase = time * sh.speed * 0.6;
+        for (let s = 0; s < arcSteps; s++) {
+          const frac = s / arcSteps;
+          const ang = arcBase + frac * maxArc;
+          const pt = projectOrbit(ang);
+          if ((pt.z > 0) !== frontPass) continue;
+          if (!frontPass && (pt.x - cx) * (pt.x - cx) + (pt.y - cy) * (pt.y - cy) < R * R) continue;
+          const alpha = (frontPass ? 0.34 : 0.18) * (swarmFrac >= 1 ? 1.25 : 0.9);
+          this.blendPx(pt.x, pt.y, sh.col, alpha);
+        }
+
+        // 2. 戴森太阳帆发光节点（每点亮 1 块地皮就多 1 组环绕轨道的像素太阳帆！）
+        for (let i = 0; i < sh.count; i++) {
+          const ang = time * sh.speed + (i / Math.max(1, sh.count)) * Math.PI * 2;
+          const rJitter = ((i % 3) - 1) * 2.2;
+          const pt = projectOrbit(ang, rJitter);
+          if ((pt.z > 0) !== frontPass) continue;
+          if (!frontPass && (pt.x - cx) * (pt.x - cx) + (pt.y - cy) * (pt.y - cy) < R * R) continue;
+          const glint = 0.65 + 0.35 * Math.sin(time * 4.5 + i * 1.9);
+          const nodeCol = i % 3 === 0 ? dysonGold : sh.col;
+          this.blendPx(pt.x, pt.y, [255, 255, 255], glint * (frontPass ? 0.95 : 0.55));
+          this.blendPx(pt.x + 1, pt.y, nodeCol, glint * (frontPass ? 0.78 : 0.4));
+          this.blendPx(pt.x - 1, pt.y, nodeCol, glint * (frontPass ? 0.45 : 0.25));
         }
       }
     };
@@ -462,6 +503,32 @@ export class PlanetRenderer {
         const px = Math.round(sx + rp.x * (3 + life * 10));
         const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
         this.blendPx(px, py, pCol, (1 - life) * 0.85);
+      }
+    }
+
+    // 戴森球风格：已点亮地皮之间往返飞行的「星际轨道物流小飞船」弧线
+    const litFront = visibleAll.filter((x) => x.rp.z > 0.15);
+    if (litFront.length >= 2) {
+      const shuttleCount = Math.min(3, Math.floor(litFront.length / 2));
+      for (let k = 0; k < shuttleCount; k++) {
+        const a = litFront[(k * 2) % litFront.length]!.rp;
+        const b = litFront[(k * 2 + 1) % litFront.length]!.rp;
+        const prog = (time * (0.22 + k * 0.05) + k * 0.37) % 1;
+        // 沿两块地皮间的球面大圆弧线起飞 → 高空滑翔 → 降落
+        for (let tail = 0; tail < 6; tail++) {
+          const tp = clamp(prog - tail * 0.018, 0, 1);
+          let vx = a.x + (b.x - a.x) * tp;
+          let vy = a.y + (b.y - a.y) * tp;
+          let vz = a.z + (b.z - a.z) * tp;
+          const len = Math.hypot(vx, vy, vz) || 1;
+          vx /= len; vy /= len; vz /= len;
+          if (vz < 0.02) continue;
+          const arcLift = Math.sin(tp * Math.PI) * 14;
+          const sx = Math.round(cx + vx * (R + 2 + arcLift));
+          const sy = Math.round(cy + vy * (R + 2 + arcLift) * scaleY);
+          const alpha = (1 - tail / 6) * (tail === 0 ? 1 : 0.65);
+          this.blendPx(sx, sy, tail === 0 ? [255, 255, 255] : k % 2 === 0 ? dysonCore : dysonGold, alpha);
+        }
       }
     }
 

@@ -544,6 +544,8 @@ export class DioramaRenderer {
   private sandOasis: SandOasisLayout | null = null;
   private robot = new CompanionRobot();
   private showGrid = true;
+  /** 戴森球式新建筑全息蓝图扫描实体化进度：key 为 species@bx,by，值为开始时间戳 */
+  private holoScans = new Map<string, number>();
   private curTime = 0;
 
   public setShowGrid(show: boolean): void {
@@ -613,11 +615,21 @@ export class DioramaRenderer {
       this.robot.resetForTile(state);
     }
 
-    // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位！）
+    // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位，并对新解锁建筑触发全息蓝图扫描！）
+    const prevSlotIds = new Set(prev && prev.tileSeed === state.tileSeed ? prev.activeSlots.map((s) => s.id) : []);
+    if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium) {
+      this.holoScans.clear();
+    }
     this.sprites = state.activeSlots.map((slot) => {
       const pos = projectUV(slot.u, slot.v);
       const elev = Math.round(surfaceHeight(state.medium, slot.u, slot.v, seedNum, state.activeSlots, sandOasis));
-      return buildSpriteFromSlot(slot, Math.round(pos.x), Math.round(pos.y - elev), pos.depth, ambTone);
+      const bx = Math.round(pos.x);
+      const by = Math.round(pos.y - elev);
+      const sp = buildSpriteFromSlot(slot, bx, by, pos.depth, ambTone);
+      if (sameTileTokenChanged && sp.kind === 'building' && !prevSlotIds.has(slot.id)) {
+        this.holoScans.set(`${sp.species}@${bx},${by}`, this.curTime);
+      }
+      return sp;
     });
     this.sprites.sort((a, b) => a.depth - b.depth);
 
@@ -808,15 +820,18 @@ export class DioramaRenderer {
     const sR1 = hex(m.sideR[1]);
     const blockThick = getBlockThick(medium);
 
-    // 0. 生态箱外围延伸 2~3 格的精致 1px 等距蓝图网格（精准 2:1 像素斜率、无锯齿、带节点小十字与径向渐隐！）
+    // 0. 生态箱外围延伸 3~4 格的清晰 1px 实线等距蓝图网格（精准 2:1 像素斜率、无虚线断点、带节点十字与柔和径向渐隐）
     if (this.showGrid) {
       const isDarkAmb = this.state ? AMBIENCE_REGISTRY[this.state.ambience].isDark : false;
-      const lineRgb: RGB = isDarkAmb ? [140, 200, 230] : [92, 114, 134];
-      const tickRgb: RGB = isDarkAmb ? [190, 238, 255] : [62, 86, 110];
+      const lineRgb: RGB = isDarkAmb ? [135, 198, 232] : [98, 120, 140];
+      const tickRgb: RGB = isDarkAmb ? [195, 240, 255] : [64, 88, 112];
       const baseCy = ISO_CY + blockThick;
-      const cells = 10; // 每边 10 格，外围向外延展 2 格（-2 .. 12）
+      const cells = 10; // 每边 10 格，外围向外完整延展 3.5 格（-0.36 .. 1.36）
+      const maxOut = 0.36;
       const drawIsoGridLine = (u0: number, v0: number, u1: number, v1: number) => {
-        const steps = 160;
+        const steps = 220;
+        let lastX = -999;
+        let lastY = -999;
         for (let s = 0; s <= steps; s++) {
           const f = s / steps;
           const u = u0 + (u1 - u0) * f;
@@ -824,38 +839,38 @@ export class DioramaRenderer {
           const outU = Math.max(0, -u, u - 1);
           const outV = Math.max(0, -v, v - 1);
           const outDist = Math.hypot(outU, outV);
-          // 仅在生态箱外围 0.01..0.24 范围内显示，并平滑径向渐隐
-          if (outDist <= 0.008 || outDist > 0.24) continue;
+          if (outDist <= 0.008 || outDist > maxOut) continue;
           const px = Math.round(ISO_CX + (u - v) * ISO_RX);
           const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
+          if (px === lastX && py === lastY) continue;
+          lastX = px;
+          lastY = py;
           if (px < 0 || px >= DIORAMA_W || py < 0 || py >= DIORAMA_H) continue;
-          // 1px 虚线感（每 2px 画 1px 点阵蓝图线，比实心粗线高级十倍！）
-          if (((px + py) & 1) !== 0) continue;
-          const fade = Math.pow(clamp(1 - outDist / 0.24, 0, 1), 1.35);
-          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.34 : 0.24));
+          const fade = Math.pow(clamp(1 - outDist / maxOut, 0, 1), 1.45);
+          blendPixel(this.bakedBase, py * DIORAMA_W + px, lineRgb, fade * (isDarkAmb ? 0.32 : 0.22));
         }
       };
 
-      for (let i = -2; i <= cells + 2; i++) {
+      for (let i = -3; i <= cells + 3; i++) {
         const coord = i / cells;
-        drawIsoGridLine(coord, -0.24, coord, 1.24);
-        drawIsoGridLine(-0.24, coord, 1.24, coord);
+        drawIsoGridLine(coord, -maxOut, coord, 1 + maxOut);
+        drawIsoGridLine(-maxOut, coord, 1 + maxOut, coord);
       }
 
-      // 在外围网格交叉点点缀极精致的 1px 节点小十字 (+)
-      for (let iu = -2; iu <= cells + 2; iu++) {
-        for (let iv = -2; iv <= cells + 2; iv++) {
+      // 交叉点微光 1px 节点十字 (+)
+      for (let iu = -3; iu <= cells + 3; iu++) {
+        for (let iv = -3; iv <= cells + 3; iv++) {
           const u = iu / cells;
           const v = iv / cells;
           const outDist = Math.hypot(Math.max(0, -u, u - 1), Math.max(0, -v, v - 1));
-          if (outDist <= 0.02 || outDist > 0.22) continue;
+          if (outDist <= 0.02 || outDist > maxOut - 0.02) continue;
           const px = Math.round(ISO_CX + (u - v) * ISO_RX);
           const py = Math.round(baseCy + (u + v - 1) * ISO_RY);
-          const fade = Math.pow(clamp(1 - outDist / 0.22, 0, 1), 1.2) * (isDarkAmb ? 0.45 : 0.32);
+          const fade = Math.pow(clamp(1 - outDist / maxOut, 0, 1), 1.35) * (isDarkAmb ? 0.48 : 0.34);
           if (px >= 1 && px < DIORAMA_W - 1 && py >= 1 && py < DIORAMA_H - 1) {
             blendPixel(this.bakedBase, py * DIORAMA_W + px, tickRgb, fade);
-            blendPixel(this.bakedBase, py * DIORAMA_W + px - 1, tickRgb, fade * 0.55);
-            blendPixel(this.bakedBase, py * DIORAMA_W + px + 1, tickRgb, fade * 0.55);
+            blendPixel(this.bakedBase, py * DIORAMA_W + px - 1, tickRgb, fade * 0.5);
+            blendPixel(this.bakedBase, py * DIORAMA_W + px + 1, tickRgb, fade * 0.5);
           }
         }
       }
@@ -1765,6 +1780,16 @@ export class DioramaRenderer {
       }
 
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
+      const holoKey = `${o.species}@${o.bx},${o.by}`;
+      const scanStart = this.holoScans.get(holoKey);
+      let scanFrac = 2; // >1 表示已完成实体化
+      if (scanStart !== undefined) {
+        scanFrac = (time - scanStart) / 0.85;
+        if (scanFrac >= 1) {
+          this.holoScans.delete(holoKey);
+          scanFrac = 2;
+        }
+      }
       for (let i = 0; i < o.n; i++) {
         if (!o.alive[i]) {
           // 落叶 1.5~2.7 秒后自动复原回枝头
@@ -1781,7 +1806,21 @@ export class DioramaRenderer {
         }
         const x = o.bx + o.px[i]! + Math.round(dx);
         const y = o.by + o.py[i]! + jOff;
-        this.setPx(x, y, o.col[i]!);
+        if (scanFrac < 1) {
+          const hNorm = o.hf[i]!; // 0 脚底 -> 1 顶部
+          if (Math.abs(hNorm - scanFrac) < 0.08) {
+            this.setPx(x, y, pack([190, 252, 255])); // 亮青色激光扫描线
+          } else if (hNorm > scanFrac) {
+            // 扫描线以上：青蓝全息蓝图虚影
+            if (((x + y) & 1) === 0 && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, [90, 220, 255], 0.42);
+            }
+          } else {
+            this.setPx(x, y, o.col[i]!);
+          }
+        } else {
+          this.setPx(x, y, o.col[i]!);
+        }
         if (o.sheddable && o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
           this.detachLeaf(o, i, x, y, 0);
         }

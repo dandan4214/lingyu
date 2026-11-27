@@ -57,6 +57,7 @@ export default function LingyuStudio() {
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
+  const [orbitHud, setOrbitHud] = useState<{ lat: string; lon: string; active: boolean }>({ lat: '12.6°N', lon: '22.9°E', active: false });
   // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏)
   const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -388,6 +389,15 @@ export default function LingyuStudio() {
       rotRef.current.velY = stepY * 0.72;
       rotRef.current.velX = stepX * 0.72;
       rotRef.current.lastX = e.clientX; rotRef.current.lastY = e.clientY;
+      // 实时刷新球面经纬度标尺
+      const latDeg = (rotRef.current.x * 180) / Math.PI;
+      let lonDeg = (((-rotRef.current.y * 180) / Math.PI) % 360 + 540) % 360 - 180;
+      if (Math.abs(lonDeg) < 0.05) lonDeg = 0;
+      setOrbitHud({
+        lat: `${Math.abs(latDeg).toFixed(1)}°${latDeg >= 0 ? 'N' : 'S'}`,
+        lon: `${Math.abs(lonDeg).toFixed(1)}°${lonDeg >= 0 ? 'E' : 'W'}`,
+        active: true,
+      });
     }
     const hit = planetRendererRef.current && px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H
       ? (planetRendererRef.current.hitMap[py * PLANET_W + px] ?? -1) : -1;
@@ -402,6 +412,7 @@ export default function LingyuStudio() {
   const handlePlanetPointerUp = () => {
     const wasClick = rotRef.current.dragging && rotRef.current.moved < 6;
     rotRef.current.dragging = false;
+    setOrbitHud((h) => ({ ...h, active: false }));
     if (wasClick && rotRef.current.hover >= 0) openTile(rotRef.current.hover);
   };
 
@@ -493,6 +504,17 @@ export default function LingyuStudio() {
         {view === 'planet' && phase === 'aligning' && (
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
             <div className="h-24 w-24 rounded-full border border-sky-300/80 shadow-[0_0_24px_rgba(125,211,252,0.45)] transition-all duration-200" />
+          </div>
+        )}
+
+        {/* 戴森球式球面经纬度坐标标尺（拖拽旋转星球时柔和浮现，松手淡出） */}
+        {view === 'planet' && (
+          <div
+            className={`pointer-events-none absolute top-16 left-1/2 z-20 -translate-x-1/2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1 font-mono text-[11px] tabular-nums tracking-wider text-[var(--fg)] shadow-sm backdrop-blur transition-opacity duration-300 ${
+              orbitHud.active || phase === 'aligning' ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            {orbitHud.lat} · {orbitHud.lon}
           </div>
         )}
 
