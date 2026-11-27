@@ -38,11 +38,87 @@ const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
 
 let sharedNeighborRenderer: DioramaRenderer | null = null;
+const NEIGHBOR_BW_CACHE = new Map<string, ImageData>();
 
 /**
- * 真实邻地「黑白光影生态箱复制品」：
- * 直接用离屏 DioramaRenderer 渲染该邻地 1:1 完整生态箱（含真实山丘、金字塔、树木、火山、地层剖面，自动隐藏小机器人），
- * 随后剥离全部色彩，仅保留纯粹的黑白明暗光影层次 + 柔和远景阴影与外缘大气渐隐。
+ * 全场贯通等距蓝图网格：与主生态箱完全同 2:1 斜率与 10 格步距，
+ * 从中心生态箱脚底一路连续铺到四周 4 块附属黑白生态箱脚下，外缘柔和融入远空。
+ */
+function StageWideIsoGrid({ isDark, visible }: { isDark: boolean; visible: boolean }) {
+  if (!visible) return null;
+  const strokeCol = isDark ? 'rgba(135, 198, 232, 0.24)' : 'rgba(98, 120, 140, 0.18)';
+  const tickCol = isDark ? 'rgba(195, 240, 255, 0.36)' : 'rgba(64, 88, 112, 0.28)';
+  const cx = DIORAMA_W >> 1;
+  const baseCy = 164 + 30; // 与 DIORAMA ISO_CY + 默认厚度对齐
+  const lines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string }> = [];
+  const cells = 10;
+  const minC = -22;
+  const maxC = 32;
+  const spanMin = minC / cells;
+  const spanMax = maxC / cells;
+
+  for (let i = minC; i <= maxC; i += 2) {
+    const c = i / cells;
+    // u = c 方向线
+    lines.push({
+      key: `u-${i}`,
+      x1: cx + (c - spanMin) * ISO_RX,
+      y1: baseCy + (c + spanMin - 1) * ISO_RY,
+      x2: cx + (c - spanMax) * ISO_RX,
+      y2: baseCy + (c + spanMax - 1) * ISO_RY,
+    });
+    // v = c 方向线
+    lines.push({
+      key: `v-${i}`,
+      x1: cx + (spanMin - c) * ISO_RX,
+      y1: baseCy + (spanMin + c - 1) * ISO_RY,
+      x2: cx + (spanMax - c) * ISO_RX,
+      y2: baseCy + (spanMax + c - 1) * ISO_RY,
+    });
+  }
+
+  return (
+    <svg
+      viewBox={`0 0 ${DIORAMA_W} ${DIORAMA_H}`}
+      className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
+      style={{
+        maskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0) 100%)',
+        WebkitMaskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.95) 45%, rgba(0,0,0,0) 100%)',
+      }}
+    >
+      {lines.map((ln) => (
+        <line
+          key={ln.key}
+          x1={ln.x1}
+          y1={ln.y1}
+          x2={ln.x2}
+          y2={ln.y2}
+          stroke={strokeCol}
+          strokeWidth="0.9"
+          shapeRendering="crispEdges"
+        />
+      ))}
+      {/* 稀疏大格节点十字（落在附属生态箱脚底区域，强化建筑蓝图空间坐标感） */}
+      {[-10, 0, 10, 20].map((iu) =>
+        [-10, 0, 10, 20].map((iv) => {
+          const u = iu / cells;
+          const v = iv / cells;
+          const px = cx + (u - v) * ISO_RX;
+          const py = baseCy + (u + v - 1) * ISO_RY;
+          return (
+            <g key={`t-${iu}-${iv}`} stroke={tickCol} strokeWidth="1" shapeRendering="crispEdges">
+              <line x1={px - 3} y1={py} x2={px + 3} y2={py} />
+              <line x1={px} y1={py - 1.5} x2={px} y2={py + 1.5} />
+            </g>
+          );
+        }),
+      )}
+    </svg>
+  );
+}
+
+/**
+ * 真实邻地「黑白光影生态箱复制品」（带 LRU 缓存 + 错峰异步渲染，彻底消除切屏主线程卡顿）
  */
 function PixelCornerNeighborBlock({
   tileState,
@@ -52,6 +128,7 @@ function PixelCornerNeighborBlock({
   zIndex,
   opacity,
   isDark,
+  staggerIdx,
   onClick,
 }: {
   tileState: ResolvedTileState;
@@ -61,6 +138,7 @@ function PixelCornerNeighborBlock({
   zIndex: number;
   opacity: number;
   isDark: boolean;
+  staggerIdx: number;
   onClick: () => void;
 }) {
   const cvRef = useRef<HTMLCanvasElement | null>(null);
@@ -71,32 +149,47 @@ function PixelCornerNeighborBlock({
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
-    if (!sharedNeighborRenderer) {
-      sharedNeighborRenderer = new DioramaRenderer();
-      sharedNeighborRenderer.setShowGrid(false);
-      sharedNeighborRenderer.setHideRobot(true);
+    const cacheKey = `${tileState.tileSeed}:${tileState.medium}:${tileState.tokens}:${tileState.ambience}:${isDark ? 1 : 0}`;
+    const cached = NEIGHBOR_BW_CACHE.get(cacheKey);
+    if (cached) {
+      ctx.putImageData(cached, 0, 0);
+      return;
     }
-    const img = ctx.createImageData(DIORAMA_W, DIORAMA_H);
-    sharedNeighborRenderer.loadState(tileState);
-    sharedNeighborRenderer.renderFrame(ctx, img, 1.2, 0, 'calm', 1);
 
-    // 剥离全部色彩，转为纯粹高级的黑白素描光影（保留建筑/山体/剖面的清晰明暗立体感）
-    const d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const a = d[i + 3]!;
-      if (a === 0) continue;
-      const luma = d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114;
-      // 归一化对比拉伸，形成干净的黑白光影层次
-      const norm = Math.max(0, Math.min(1, (luma - 28) / 205));
-      const bw = isDark
-        ? Math.round(38 + norm * 142)
-        : Math.round(112 + norm * 134);
-      d[i] = bw;
-      d[i + 1] = bw;
-      d[i + 2] = Math.min(255, bw + 3);
-    }
-    ctx.putImageData(img, 0, 0);
-  }, [tileState, isDark]);
+    let cancelled = false;
+    // 错峰异步烘焙（每块间隔 45ms），确保切换板块瞬间主画布与火箭动画 60fps 零卡顿！
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!sharedNeighborRenderer) {
+        sharedNeighborRenderer = new DioramaRenderer();
+        sharedNeighborRenderer.setShowGrid(false);
+        sharedNeighborRenderer.setHideRobot(true);
+      }
+      const img = ctx.createImageData(DIORAMA_W, DIORAMA_H);
+      sharedNeighborRenderer.loadState(tileState);
+      sharedNeighborRenderer.renderFrame(ctx, img, 1.2, 0, 'calm', 1);
+
+      const d = img.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const a = d[i + 3]!;
+        if (a === 0) continue;
+        const luma = d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114;
+        const norm = Math.max(0, Math.min(1, (luma - 28) / 205));
+        const bw = isDark ? Math.round(38 + norm * 142) : Math.round(112 + norm * 134);
+        d[i] = bw;
+        d[i + 1] = bw;
+        d[i + 2] = Math.min(255, bw + 3);
+      }
+      if (NEIGHBOR_BW_CACHE.size > 48) NEIGHBOR_BW_CACHE.clear();
+      NEIGHBOR_BW_CACHE.set(cacheKey, img);
+      if (!cancelled) ctx.putImageData(img, 0, 0);
+    }, 30 + staggerIdx * 45);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [tileState, isDark, staggerIdx]);
 
   return (
     <div
@@ -165,12 +258,14 @@ export default function LingyuStudio() {
   const [orbitHud, setOrbitHud] = useState<{ lat: string; lon: string; active: boolean }>({ lat: '12.6°N', lon: '22.9°E', active: false });
   // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏) | hopping(小机器人火箭发射切邻地)
   const [phase, setPhase] = useState<'idle' | 'aligning' | 'wiping' | 'hopping'>('idle');
-  const [stagePan, setStagePan] = useState<{ x: number; y: number; scaleMul: number; animate: boolean }>({
+  const [stagePan, setStagePan] = useState<{ x: number; y: number; scaleMul: number; opacity: number; animate: boolean }>({
     x: 0,
     y: 0,
     scaleMul: 1,
+    opacity: 1,
     animate: false,
   });
+  const [warpLabel, setWarpLabel] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const zoomEdgeAccRef = useRef(0);
   const wheelActionsRef = useRef<{
@@ -524,30 +619,35 @@ export default function LingyuStudio() {
     }, 590);
   };
 
-  /** 点击外缘封角黑白光影邻地：小机器人垂直点火直冲太空 → 太空无感切换新板块 → 从天空缓缓原地垂直反推着陆！ */
-  const hopToNeighbor = (nb: { index: number; du: number; dv: number; shiftX: number; shiftY: number }) => {
+  /** 点击外缘封角黑白光影邻地：火箭直冲太空 → 镜头随火箭穿云（高空气流线 + 无感切换）→ 新板块柔滑浮现 → 火箭缓缓垂直反推降落！ */
+  const hopToNeighbor = (nb: { index: number; du: number; dv: number; shiftX: number; shiftY: number; label: string }) => {
     if (phase !== 'idle') return;
     setPhase('hopping');
+    setWarpLabel(nb.label);
     const dirX = Math.sign(nb.du - nb.dv);
     const dirY = Math.sign(nb.du + nb.dv);
-    // 1. 立即原地变身火箭点火，垂直加速冲出画面顶部进入太空（420ms）
+    // 1. 立即原地变身火箭点火，垂直加速冲向太空
     dioramaRendererRef.current?.launchRobotRocket(dirX, dirY);
+    // 2. 180ms 后镜头随火箭升空，旧板块柔和下沉淡出，高空气流线掠过
     window.setTimeout(() => {
-      setStagePan({ x: -nb.shiftX * 0.14, y: -nb.shiftY * 0.14, scaleMul: 0.96, animate: true });
-    }, 160);
-    // 2. 火箭已完全进入太空（430ms），此刻无感切入新板块并滑入居中，小机器人随即从正上方高空缓慢、优雅地垂直反推降落！
+      setStagePan({ x: -nb.shiftX * 0.08, y: 14, scaleMul: 0.93, opacity: 0, animate: true });
+    }, 180);
+    // 3. 430ms 时镜头处于高空云层（opacity: 0，完全无跳变），无感切换至新板块并由上往下柔和浮现，同时火箭从正上方缓慢垂直降落！
     window.setTimeout(() => {
-      setStagePan({ x: nb.shiftX * 0.12, y: nb.shiftY * 0.12, scaleMul: 0.96, animate: false });
+      setStagePan({ x: nb.shiftX * 0.06, y: -10, scaleMul: 0.95, opacity: 0, animate: false });
       setSelectedIdx(nb.index);
       if (!resolvedAll[nb.index]?.lit) {
         setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
       }
       requestAnimationFrame(() => {
-        setStagePan({ x: 0, y: 0, scaleMul: 1, animate: true });
+        requestAnimationFrame(() => {
+          setStagePan({ x: 0, y: 0, scaleMul: 1, opacity: 1, animate: true });
+        });
       });
       window.setTimeout(() => {
+        setWarpLabel(null);
         setPhase('idle');
-      }, 360);
+      }, 420);
     }, 430);
   };
 
@@ -723,15 +823,19 @@ export default function LingyuStudio() {
               width: 'min(84vh, 76vw)',
               aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
               transform: `scale(${(tileZoom * stagePan.scaleMul).toFixed(3)}) translate(${stagePan.x}%, ${stagePan.y}%)`,
+              opacity: stagePan.opacity,
               transition: stagePan.animate
-                ? 'transform 280ms cubic-bezier(0.16, 1, 0.3, 1)'
+                ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out'
                 : phase === 'hopping'
                   ? 'none'
                   : 'transform 90ms ease-out',
             }}
           >
-            {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：内容丰富（完整建筑/地形/剖面），仅保留黑白明暗光影 */}
-            {neighborTiles.map((nb) => {
+            {/* 全场贯通等距蓝图底网格：一直铺到四周 4 块黑白附属生态箱脚底下 */}
+            <StageWideIsoGrid isDark={isDark} visible={showGrid} />
+
+            {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：带缓存与错峰异步烘焙，60fps 零卡顿 */}
+            {neighborTiles.map((nb, idx) => {
               const nbOpacity = Math.min(0.92, Math.max(0.68, 0.74 + (TILE_DEFAULT_ZOOM - tileZoom) * 0.3));
               return (
                 <PixelCornerNeighborBlock
@@ -743,6 +847,7 @@ export default function LingyuStudio() {
                   zIndex={nb.zIndex}
                   isDark={isDark}
                   opacity={nbOpacity}
+                  staggerIdx={idx}
                   onClick={() => hopToNeighbor(nb)}
                 />
               );
@@ -759,6 +864,26 @@ export default function LingyuStudio() {
 
         {/* 星穹铁道风格：14 条像素泳道错落右→左刷屏转场 */}
         <PixelLaneTransition runId={laneWipe.runId} medium={laneWipe.medium} />
+
+        {/* 火箭跃迁高空气流穿梭微演出：在板块切换瞬间掠过轻盈像素气流线 + 航线胶囊，彻底消除生硬停顿 */}
+        {view === 'tile' && warpLabel && (
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+            <style>{`@keyframes lySkyStreak{0%{transform:translateY(-15vh);opacity:0}25%{opacity:.75}100%{transform:translateY(110vh);opacity:0}}`}</style>
+            {[14, 27, 41, 56, 70, 84].map((leftPct, i) => (
+              <div
+                key={leftPct}
+                style={{
+                  left: `${leftPct}%`,
+                  animation: `lySkyStreak ${340 + (i % 3) * 60}ms linear ${i * 45}ms infinite`,
+                }}
+                className="absolute top-0 h-28 w-[2px] bg-gradient-to-b from-transparent via-sky-400/60 to-transparent"
+              />
+            ))}
+            <div className="absolute top-20 left-1/2 -translate-x-1/2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-3.5 py-1 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur">
+              🚀 轨道跃迁 · {warpLabel}
+            </div>
+          </div>
+        )}
 
         {/* 戴森球式轨道锁定准星（正向转正阶段短暂亮起） */}
         {view === 'planet' && phase === 'aligning' && (
