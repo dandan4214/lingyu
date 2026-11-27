@@ -1,9 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildTileBlueprint, resolveTileState } from '@lingyu/engine';
-import { CompanionRobot } from '../src/renderer/companionRobot.ts';
+import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
+import { CompanionRobot, type RobotTerrainContext } from '../src/renderer/companionRobot.ts';
 
-test('CompanionRobot：未点亮地皮进入 sleep，点亮后自动寻路施工并产生粒子', () => {
+function makeCtx(medium: MediumType, isWaterSurface = false): RobotTerrainContext {
+  return {
+    medium,
+    isWaterSurface,
+    canDiveSubsurface: medium === 'water' || medium === 'coast' || medium === 'ice' || medium === 'starlight',
+    coastRightSeaMax: 0.45,
+    isInside: () => true,
+  };
+}
+
+test('CompanionRobot：未点亮进入 sleep，点亮后自动寻路施工并产生粒子', () => {
   const bp = buildTileBlueprint('ROBOT-TEST-01', 'land');
   const unlit = resolveTileState(bp, 0, 1, 'noon');
   const robot = new CompanionRobot();
@@ -13,36 +23,57 @@ test('CompanionRobot：未点亮地皮进入 sleep，点亮后自动寻路施工
   assert.equal(robot.getAnimRow(), 5);
 
   const lit = resolveTileState(bp, 1_500_000, 12, 'noon');
-  robot.resetForTile(lit);
-  assert.equal(robot.state, 'moveToSite');
+  const litRobot = new CompanionRobot();
+  litRobot.resetForTile(lit);
+  const ctx = makeCtx('land', false);
 
-  // 模拟多帧移动直至到达目标槽位并进入 work 状态
-  for (let i = 0; i < 400; i++) {
-    robot.update(1, lit, () => false, (u, v) => ({ x: u * 200, y: v * 100 }));
-    if (robot.state === 'work') break;
+  for (let i = 0; i < 600; i++) {
+    litRobot.update(1, lit, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 46 }));
+    if (litRobot.state === 'work') break;
   }
-  assert.equal(robot.state, 'work');
-  assert.equal(robot.getAnimRow(), 3);
+  assert.equal(litRobot.state, 'work');
+  assert.equal(litRobot.form, 'gardener');
+  assert.equal(litRobot.getAnimRow(), 3);
 
-  // 工作状态下持续产出施工/生长粒子
   for (let i = 0; i < 30; i++) {
-    robot.update(1, lit, () => false, (u, v) => ({ x: u * 200, y: v * 100 }));
+    litRobot.update(1, lit, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 46 }));
   }
-  assert.ok(robot.particles.length > 0);
+  assert.ok(litRobot.particles.length > 0);
 });
 
-test('CompanionRobot：水域/岩浆自动切换悬浮模式，点击触发 happy 比心互动', () => {
-  const bp = buildTileBlueprint('ROBOT-TEST-02', 'water');
-  const st = resolveTileState(bp, 800_000, 8, 'night');
+test('CompanionRobot：8 种生态专属形态、双地形实时切换与水下剖面潜游', () => {
   const robot = new CompanionRobot();
-  robot.resetForTile(st);
 
-  // 水面环境自动悬浮
-  robot.update(1, st, () => true, (u, v) => ({ x: u * 200, y: v * 100 }));
-  assert.equal(robot.hovering, true);
-  assert.equal(robot.getAnimRow(), 2);
+  // 滨海双地形：陆地/沙滩 → beach_walker，踏入海水 → swimmer
+  assert.equal(robot.resolveBiomeForm(makeCtx('coast', false)), 'beach_walker');
+  assert.equal(robot.resolveBiomeForm(makeCtx('coast', true)), 'swimmer');
 
-  // 点击机器人进入 happy 状态并弹出爱心粒子
+  // 冰海双地形：冰面/冰山 → ice_skater，水面 → swimmer
+  assert.equal(robot.resolveBiomeForm(makeCtx('ice', false)), 'ice_skater');
+  assert.equal(robot.resolveBiomeForm(makeCtx('ice', true)), 'swimmer');
+
+  // 流沙双地形：沙丘 → desert_rover，绿洲水面 → swimmer
+  assert.equal(robot.resolveBiomeForm(makeCtx('sand', false)), 'desert_rover');
+  assert.equal(robot.resolveBiomeForm(makeCtx('sand', true)), 'swimmer');
+
+  // 岩浆 / 毒沼 / 液态星光专属形态
+  assert.equal(robot.resolveBiomeForm(makeCtx('lava', false)), 'magma_shield');
+  assert.equal(robot.resolveBiomeForm(makeCtx('swamp', false)), 'swamp_hazmat');
+  assert.equal(robot.resolveBiomeForm(makeCtx('starlight', false)), 'astral_float');
+
+  // 潜入海水剖面：自动切换 diver 形态并吐出气泡粒子
+  const bp = buildTileBlueprint('ROBOT-DIVE-01', 'water');
+  const st = resolveTileState(bp, 900_000, 10, 'noon');
+  robot.enterSubsurface('water');
+  const waterCtx = makeCtx('water', true);
+  for (let i = 0; i < 40; i++) {
+    robot.update(1, st, waterCtx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 46 }));
+  }
+  assert.equal(robot.inSubsurface, true);
+  assert.equal(robot.form, 'diver');
+  assert.ok(robot.particles.some((p) => p.kind === 'bubble'));
+
+  // 点击触发 happy 比心互动
   robot.onClick();
   assert.equal(robot.state, 'happy');
   assert.equal(robot.getAnimRow(), 4);

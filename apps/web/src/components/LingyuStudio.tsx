@@ -14,7 +14,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
-import type { RobotAnimRow } from '@/renderer/companionRobot';
+import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 
 function fmtTokens(v: number): string {
@@ -45,7 +45,8 @@ export default function LingyuStudio() {
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(1);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [robotPreview, setRobotPreview] = useState<RobotAnimRow | null>(null);
+  const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
+  const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
   // 谷歌地图式降落过渡状态：idle | diving(太空拉近) | landing(平面→45°展开) | ascending(升空回星球)
   const [phase, setPhase] = useState<'idle' | 'diving' | 'landing' | 'ascending'>('idle');
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -171,10 +172,15 @@ export default function LingyuStudio() {
       dioramaRendererRef.current.loadState(curState);
     }
     const imgData = ctx.createImageData(DIORAMA_W, DIORAMA_H);
-    let raf = 0, t = 0, last = performance.now();
+    let raf = 0, t = 0, last = performance.now(), formTick = 0;
     const tick = (now: number) => {
       const dt = Math.min(50, now - last) / 16.67; last = now; t += dt / 60;
       dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir);
+      formTick += 1;
+      if (formTick % 18 === 0) {
+        const f = dioramaRendererRef.current!.getRobotForm();
+        setRobotForm((prev) => (prev === f ? prev : f));
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -624,25 +630,28 @@ export default function LingyuStudio() {
                 </div>
 
                 <div className="flex flex-col gap-1.5 border-t border-[var(--line)] pt-3">
-                  <label className="flex justify-between text-xs text-[var(--mute)]">
-                    <span>🤖 小机器人动作逐个查看</span>
-                    <span className="text-[11px]">{robotPreview === null ? '自动巡检中' : '锁定演示中'}</span>
+                  <label className="flex items-center justify-between text-xs text-[var(--mute)]">
+                    <span>🤖 小机器人生态形态</span>
+                    <span className="rounded-full bg-[var(--pill)] px-2 py-0.5 text-[11px] font-medium text-[var(--fg)]">
+                      {ROBOT_FORM_LABELS[robotForm]}
+                    </span>
                   </label>
                   <div className="grid grid-cols-2 gap-1.5 text-xs">
                     {([
-                      [null, '🤖 自动巡检'],
+                      [null, '🤖 全域自主漫游'],
+                      ['dive', '🤿 潜入海水剖面'],
                       [0, '👀 待机 (idle)'],
-                      [1, '🏃 小跑 (walk)'],
-                      [2, '🛸 悬浮 (hover)'],
-                      [3, '🔨 施工 (work)'],
+                      [1, '🏃 行走/滑行 (walk)'],
+                      [2, '🛸 漂浮/悬浮 (hover)'],
+                      [3, '🔨 施工/照料 (work)'],
                       [4, '💖 开心 (happy)'],
                       [5, '💤 休眠 (sleep)'],
-                    ] as const).map(([row, label]) => (
+                    ] as const).map(([mode, label]) => (
                       <button
-                        key={String(row)}
-                        onClick={() => setRobotPreview(row)}
+                        key={String(mode)}
+                        onClick={() => setRobotPreview(mode)}
                         className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-left transition ${
-                          robotPreview === row
+                          robotPreview === mode
                             ? 'border-[var(--fg)] bg-[var(--fg)] font-medium text-[var(--bg)]'
                             : 'border-[var(--line)] bg-[var(--bg)] text-[var(--fg)] hover:bg-[var(--pill)]'
                         }`}

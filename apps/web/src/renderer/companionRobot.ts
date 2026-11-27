@@ -1,8 +1,32 @@
 import { clamp, type MediumType, type ResolvedSlot, type ResolvedTileState } from '@lingyu/engine';
 import { blendPixel, hex, mix, pack, type RGB } from './palettes.ts';
 
-export type RobotState = 'sleep' | 'patrol' | 'moveToSite' | 'work' | 'happy';
-export type RobotAnimRow = 0 | 1 | 2 | 3 | 4 | 5; // 0:idle 1:walk 2:hover 3:work 4:happy 5:sleep
+export type RobotState = 'sleep' | 'patrol' | 'moveToSite' | 'work' | 'happy' | 'swimSubsurface';
+export type RobotAnimRow = 0 | 1 | 2 | 3 | 4 | 5; // 0:idle 1:walk 2:hover/swim 3:work 4:happy 5:sleep
+
+/** 8 种地皮 + 双地形动态切换对应的专属视觉形态 */
+export type RobotBiomeForm =
+  | 'gardener'      // 陆地/山体：园丁小嫩芽 + 徒步
+  | 'beach_walker'  // 滨海陆地/沙滩：草帽墨镜漫步
+  | 'swimmer'       // 纯水域/滨海/绿洲水面：救生浮圈漂浮划水
+  | 'diver'         // 海水/冰海/星海剖面水下：透明潜水头盔 + 气泡潜游
+  | 'magma_shield'  // 岩浆：耐热橘金护盾悬浮
+  | 'desert_rover'  // 流沙：防风护目镜 + 沙地履带
+  | 'swamp_hazmat'  // 毒沼：荧光防毒滤镜 + 沼泽气垫
+  | 'ice_skater'    // 冰海冰面/冰山：暖耳罩 + 冰刀滑行
+  | 'astral_float'; // 液态星光：旋转星环零重力漂浮
+
+export const ROBOT_FORM_LABELS: Record<RobotBiomeForm, string> = {
+  gardener: '🌿 园丁徒步',
+  beach_walker: '👒 沙滩漫步',
+  swimmer: '🛟 浮圈漂游',
+  diver: '🤿 深海潜游',
+  magma_shield: '🔥 熔岩护盾',
+  desert_rover: '🏜️ 沙地履带',
+  swamp_hazmat: '🧪 毒沼气垫',
+  ice_skater: '⛸️ 冰面滑行',
+  astral_float: '🪐 星环浮游',
+};
 
 export interface RobotParticle {
   x: number;
@@ -12,7 +36,7 @@ export interface RobotParticle {
   life: number;
   maxLife: number;
   col: RGB;
-  kind: 'px' | 'heart' | 'z';
+  kind: 'px' | 'heart' | 'z' | 'bubble';
 }
 
 export interface RobotFramePixel {
@@ -22,26 +46,39 @@ export interface RobotFramePixel {
   emissive: boolean;
 }
 
+export interface RobotTerrainContext {
+  medium: MediumType;
+  /** 当前 (u, v) 是否处于开阔水面（含滨海海面、纯水域非岛屿区、流沙绿洲） */
+  isWaterSurface: boolean;
+  /** 当前地皮是否允许潜入透明深层剖面（纯水域 / 滨海海水侧 / 冰海 / 液态星光） */
+  canDiveSubsurface: boolean;
+  /** 滨海右侧海水在剖面上的最大 t 范围 */
+  coastRightSeaMax: number;
+  /** 判断某 (u, v) 是否在当前地皮随机不规则轮廓内 */
+  isInside: (u: number, v: number) => boolean;
+}
+
 export const ROBOT_CELL = 16;
 export const ROBOT_COLS = 4;
 export const ROBOT_ROWS = 6;
 
 /**
- * 16×16 像素小机器人占位帧生成器（严格对齐《companion_robot_spec.md》6行×4列规格）
- * 设计师交付 64×96px 的 public/sprites/robot/robot_sheet.png 后会自动无感替换！
+ * 16×16 基础像素小机器人帧生成器（严格对齐《companion_robot_spec.md》6行×4列规格）
+ * 设计师交付 64×96px 的 public/sprites/robot/robot_sheet.png 后会自动无感替换基础机身，
+ * 同时生态专属配饰（潜水头盔/浮圈/火盾/冰刀/星环）依然会动态叠加！
  */
 function buildProceduralRobotSheet(): RobotFramePixel[][][] {
-  const bodyL = hex('#f2efe8'); // 暖白陶瓷亮面
-  const bodyM = hex('#d7d6d2'); // 暖白陶瓷中调
-  const bodyD = hex('#9ea4b0'); // 钛灰暗面
-  const visor = hex('#1d2436'); // 深靛蓝眼屏
-  const eyeGlow = hex('#7ef3ff'); // 亮青色电子眼（自发光）
-  const eyeHappy = hex('#ffe066'); // 开心暖黄眼（自发光）
-  const accent = hex('#f28549'); // 珊瑚橘天线/小围巾
-  const beacon = hex('#ffe47a'); // 天线顶灯（自发光）
-  const legCol = hex('#4b5263'); // 小短腿/底盘
-  const hoverC = hex('#8ae6ff'); // 水面/岩浆悬浮光环（自发光）
-  const toolCol = hex('#ffd166'); // 迷你建造工具
+  const bodyL = hex('#f2efe8');
+  const bodyM = hex('#d7d6d2');
+  const bodyD = hex('#9ea4b0');
+  const visor = hex('#1d2436');
+  const eyeGlow = hex('#7ef3ff');
+  const eyeHappy = hex('#ffe066');
+  const accent = hex('#f28549');
+  const beacon = hex('#ffe47a');
+  const legCol = hex('#4b5263');
+  const hoverC = hex('#8ae6ff');
+  const toolCol = hex('#ffd166');
 
   const sheet: RobotFramePixel[][][] = [];
 
@@ -62,7 +99,6 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
       const isWork = row === 3;
       const isHappy = row === 4;
 
-      // 身体上下呼吸 / 悬浮 / 跳跃偏移
       const bobY = isSleep
         ? 2
         : isHappy
@@ -73,7 +109,6 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
               ? (fi % 2 === 0 ? 0 : -1)
               : fi === 2 ? 1 : 0;
 
-      // 1. 天线（顶部轻微左右摇摆）
       const antX = 8 + (isWalk || isWork ? (fi % 2 === 0 ? 0 : -1) : fi === 1 ? 1 : 0);
       if (!isSleep) {
         put(antX, 2 + bobY, bodyD);
@@ -82,7 +117,6 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
         put(9, 4 + bobY, bodyD);
       }
 
-      // 2. 圆角方头（x: 5..11, y: 3..8）
       for (let y = 3; y <= 8; y++) {
         for (let x = 5; x <= 11; x++) {
           if ((y === 3 || y === 8) && (x === 5 || x === 11)) continue;
@@ -91,66 +125,54 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
         }
       }
 
-      // 3. 眼屏（偏右 3/4 侧面朝向，x: 6..11, y: 4..7）
       for (let y = 4; y <= 7; y++) {
         for (let x = 7; x <= 11; x++) {
           put(x, y + bobY, visor);
         }
       }
 
-      // 眼屏表情（自发光）
       if (isSleep) {
         put(8, 6 + bobY, bodyD, false);
         put(10, 6 + bobY, bodyD, false);
       } else if (isHappy) {
-        // 弯弯笑眼 ^ ^
         put(8, 5 + bobY, eyeHappy, true);
         put(10, 5 + bobY, eyeHappy, true);
         put(7, 6 + bobY, eyeHappy, true);
         put(11, 6 + bobY, eyeHappy, true);
       } else if (row === 0 && fi === 3) {
-        // 待机眨眼
         put(8, 6 + bobY, eyeGlow, true);
         put(10, 6 + bobY, eyeGlow, true);
       } else {
-        // 炯炯有神双像素眼
         put(8, 5 + bobY, eyeGlow, true);
         put(8, 6 + bobY, eyeGlow, true);
         put(10, 5 + bobY, eyeGlow, true);
         put(10, 6 + bobY, eyeGlow, true);
       }
 
-      // 4. 珊瑚橘小围巾 / 领口点缀（y: 9）
       for (let x = 6; x <= 10; x++) put(x, 9 + bobY, accent);
 
-      // 5. 紧凑小机身 + 背后小工具包（x: 6..10, y: 10..12）
       for (let y = 10; y <= 12; y++) {
         for (let x = 6; x <= 10; x++) {
           put(x, y + bobY, x <= 7 ? bodyL : x === 10 ? bodyD : bodyM);
         }
       }
-      // 小背包
       put(5, 10 + bobY, accent);
       put(5, 11 + bobY, bodyD);
 
-      // 6. 小手臂与工作工具（大幅度挥锤/光束摆动，施工动作一眼可见！）
       if (isWork) {
         if (fi === 0) {
-          // 蓄力举锤高高抬起
           put(11, 8 + bobY, bodyD);
           put(12, 6 + bobY, toolCol, true);
           put(12, 7 + bobY, toolCol, true);
           put(11, 5 + bobY, beacon, true);
           put(13, 5 + bobY, beacon, true);
         } else if (fi === 1) {
-          // 向前挥下敲击
           put(11, 9 + bobY, bodyD);
           put(12, 9 + bobY, toolCol, true);
           put(13, 8 + bobY, toolCol, true);
           put(14, 8 + bobY, beacon, true);
           put(14, 9 + bobY, accent, true);
         } else if (fi === 2) {
-          // 敲击瞬间迸发火花！
           put(11, 10 + bobY, bodyD);
           put(12, 11 + bobY, toolCol, true);
           put(13, 10 + bobY, beacon, true);
@@ -158,13 +180,11 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
           put(14, 11 + bobY, eyeGlow, true);
           put(15, 10 + bobY, beacon, true);
         } else {
-          // 回弹准备下一锤
           put(11, 9 + bobY, bodyD);
           put(12, 8 + bobY, toolCol, true);
           put(13, 7 + bobY, toolCol, true);
         }
       } else if (isHappy) {
-        // 双手高举欢呼
         put(4, 7 + bobY, bodyL);
         put(5, 8 + bobY, bodyL);
         put(11, 8 + bobY, bodyL);
@@ -173,13 +193,9 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
         put(11, 10 + bobY, bodyD);
       }
 
-      // 7. 脚部 / 水上悬浮光环
       if (isHover) {
-        // 收起双脚，底部亮起反重力气垫光环
         const ringW = fi % 2 === 0 ? 3 : 2;
-        for (let dx = -ringW; dx <= ringW; dx++) {
-          put(8 + dx, 14, hoverC, true);
-        }
+        for (let dx = -ringW; dx <= ringW; dx++) put(8 + dx, 14, hoverC, true);
         put(8, 13 + bobY, beacon, true);
       } else if (isSleep) {
         put(7, 15, legCol);
@@ -206,7 +222,6 @@ function buildProceduralRobotSheet(): RobotFramePixel[][][] {
 
 const PROCEDURAL_SHEET = buildProceduralRobotSheet();
 
-// 可选：当设计师交付 public/sprites/robot/robot_sheet.png 时自动热加载覆盖占位帧
 let customSheet: RobotFramePixel[][][] | null = null;
 let customSheetTried = false;
 
@@ -236,7 +251,6 @@ function tryLoadCustomRobotSheet(): void {
             const i = (sy * img.width + sx) * 4;
             if ((data[i + 3] ?? 0) < 128) continue;
             const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
-            // 高亮纯色像素默认视为夜晚自发光（也可后续扩展独立 emissive PNG）
             const emissive = r + g + b > 660;
             pxList.push({ x: gx - 8, y: gy - 15, c: [r, g, b], emissive });
           }
@@ -247,9 +261,7 @@ function tryLoadCustomRobotSheet(): void {
     }
     customSheet = parsed;
   };
-  img.onerror = () => {
-    // 设计师正式图尚未放入 public/sprites/robot/robot_sheet.png，静默使用内置 16×16 占位精灵
-  };
+  img.onerror = () => {};
   img.src = '/sprites/robot/robot_sheet.png';
 }
 
@@ -258,9 +270,18 @@ export class CompanionRobot {
   public v = 0.55;
   public facing: 1 | -1 = 1;
   public state: RobotState = 'patrol';
-  /** 调试/动作预览锁：非 null 时强制锁定展示指定动画行（0~5）并播放对应粒子 */
-  public forcedRow: RobotAnimRow | null = null;
+  public form: RobotBiomeForm = 'gardener';
+  /** 调试/动作预览锁：'dive' 表示锁定潜入海水剖面演示；0..5 表示锁定对应动画行；null 为正常自主巡游 */
+  public forcedMode: RobotAnimRow | 'dive' | null = null;
   public hovering = false;
+
+  /** 是否正潜入透明深层剖面（纯水域 / 滨海海水 / 冰海冰下 / 星海） */
+  public inSubsurface = false;
+  public subSide: 0 | 1 = 0;
+  public subT = 0.45;
+  public subDepth = 0.42;
+  private subDir: 1 | -1 = 1;
+
   public screenX = 0;
   public screenY = 0;
 
@@ -278,15 +299,27 @@ export class CompanionRobot {
 
   public resetForTile(state: ResolvedTileState): void {
     this.particles = [];
-    this.u = 0.48;
-    this.v = 0.58;
-    this.facing = 1;
+    this.inSubsurface = false;
+    // 随机出生在地皮任意合法区域（不再固定在正中间！）
+    this.u = 0.16 + Math.random() * 0.68;
+    this.v = 0.16 + Math.random() * 0.68;
+    this.targetU = this.u;
+    this.targetV = this.v;
+    this.facing = Math.random() < 0.5 ? 1 : -1;
     this.animTime = 0;
+
     if (!state.isLit) {
       this.state = 'sleep';
       this.stateTimer = 99;
       return;
     }
+
+    // 纯水域/冰海/星海有 30% 概率一进来就在海水剖面里探险潜游！
+    if ((state.medium === 'water' || state.medium === 'ice' || state.medium === 'starlight') && Math.random() < 0.3) {
+      this.enterSubsurface(state.medium);
+      return;
+    }
+
     const target = this.pickInterestingSlot(state);
     if (target) {
       this.dispatchWorkOrder(target);
@@ -296,22 +329,33 @@ export class CompanionRobot {
     }
   }
 
-  /** Token 增长/变化时立刻派发施工工单：若已在目标旁则持续挥锤迸发火花，不打断动作！ */
+  public enterSubsurface(medium: MediumType): void {
+    this.inSubsurface = true;
+    this.state = 'swimSubsurface';
+    this.subSide = medium === 'coast' ? 0 : (Math.random() < 0.5 ? 0 : 1);
+    this.subT = 0.2 + Math.random() * 0.6;
+    this.subDepth = 0.28 + Math.random() * 0.38;
+    this.subDir = Math.random() < 0.5 ? 1 : -1;
+    this.facing = this.subDir;
+    this.stateTimer = 6.0 + Math.random() * 5.0;
+  }
+
+  /** Token 增长/变化时立刻派发施工工单（若正在水下则立刻上浮奔赴工地！） */
   public dispatchWorkOrder(slot: ResolvedSlot): void {
+    this.inSubsurface = false;
     const offU = slot.u > 0.5 ? -0.07 : 0.07;
     const offV = slot.v > 0.5 ? -0.05 : 0.05;
-    const nextU = clamp(slot.u + offU, 0.14, 0.86);
-    const nextV = clamp(slot.v + offV, 0.14, 0.86);
+    const nextU = clamp(slot.u + offU, 0.1, 0.9);
+    const nextV = clamp(slot.v + offV, 0.1, 0.9);
     this.targetKind = slot.role === 'hero' || slot.role === 'landmark' ? 'building' : 'plant';
     const dist = Math.hypot(nextU - this.u, nextV - this.v);
     this.targetU = nextU;
     this.targetV = nextV;
     if (dist < 0.08) {
-      // 已经在目标地标旁：立刻进入/延长施工挥锤状态并迸发一簇火花！
       this.state = 'work';
       this.stateTimer = Math.max(this.stateTimer, 2.8);
       this.facing = slot.u - slot.v >= this.u - this.v ? 1 : -1;
-      if (this.particles.length < 18) {
+      if (this.particles.length < 20) {
         this.particles.push({
           x: this.screenX + this.facing * 6,
           y: this.screenY - 7,
@@ -329,7 +373,6 @@ export class CompanionRobot {
     this.stateTimer = 6.0;
   }
 
-  /** 用户直接点击小机器人时的可爱互动反馈 */
   public onClick(): void {
     this.state = 'happy';
     this.stateTimer = 1.6;
@@ -361,33 +404,68 @@ export class CompanionRobot {
   private pickInterestingSlot(state: ResolvedTileState): ResolvedSlot | null {
     const candidates = state.activeSlots.filter((s) => s.role !== 'tuft');
     if (candidates.length === 0) return null;
-    // 优先挑选主地标/建筑，其余随机巡检
     const idx = Math.floor(Math.random() * candidates.length);
     return candidates[idx] ?? candidates[0] ?? null;
+  }
+
+  /** 根据所在介质与脚下实时地形（双地形自动切换）解析专属形态！ */
+  public resolveBiomeForm(ctx: RobotTerrainContext): RobotBiomeForm {
+    if (this.inSubsurface) return ctx.medium === 'starlight' ? 'astral_float' : 'diver';
+    if (ctx.medium === 'lava') return 'magma_shield';
+    if (ctx.medium === 'swamp') return 'swamp_hazmat';
+    if (ctx.medium === 'starlight') return 'astral_float';
+    if (ctx.medium === 'ice') return ctx.isWaterSurface ? 'swimmer' : 'ice_skater';
+    if (ctx.medium === 'sand') return ctx.isWaterSurface ? 'swimmer' : 'desert_rover';
+    if (ctx.medium === 'water') return ctx.isWaterSurface ? 'swimmer' : 'gardener';
+    if (ctx.medium === 'coast') return ctx.isWaterSurface ? 'swimmer' : 'beach_walker';
+    return 'gardener';
+  }
+
+  private pickRandomSpot(isInside: (u: number, v: number) => boolean): { u: number; v: number } {
+    for (let k = 0; k < 20; k++) {
+      const u = 0.08 + Math.random() * 0.84;
+      const v = 0.08 + Math.random() * 0.84;
+      if (isInside(u, v)) return { u, v };
+    }
+    return { u: 0.5, v: 0.5 };
   }
 
   public update(
     dt: number,
     state: ResolvedTileState,
-    isWaterOrHazard: (u: number, v: number, medium: MediumType) => boolean,
-    projectPos: (u: number, v: number) => { x: number; y: number },
+    ctx: RobotTerrainContext,
+    projectSurface: (u: number, v: number) => { x: number; y: number },
+    projectSubsurface: (side: 0 | 1, t: number, depthFrac: number) => { x: number; y: number },
   ): void {
     const dtSec = dt / 60;
     this.animTime += dtSec;
     this.stateTimer -= dtSec;
     this.particleCd -= dtSec;
 
-    this.hovering = isWaterOrHazard(this.u, this.v, state.medium);
+    if (this.forcedMode === 'dive') {
+      if (!this.inSubsurface) this.enterSubsurface(state.medium);
+      this.state = 'swimSubsurface';
+      this.stateTimer = 10;
+    } else if (this.forcedMode !== null) {
+      this.inSubsurface = false;
+    }
 
-    if (this.forcedRow !== null) {
-      // 逐个动作预览模式：原地循环演示该动作并定时发射对应粒子
-      if (this.forcedRow === 1 || this.forcedRow === 2) {
-        // 小跑/悬浮演示时缓慢来回小幅巡游，方便观察步态与转向
-        const patrolX = 0.5 + Math.sin(this.animTime * 0.9) * 0.16;
+    this.form = this.resolveBiomeForm(ctx);
+    this.hovering =
+      this.inSubsurface ||
+      ctx.isWaterSurface ||
+      this.form === 'magma_shield' ||
+      this.form === 'swamp_hazmat' ||
+      this.form === 'astral_float';
+
+    if (this.forcedMode !== null && this.forcedMode !== 'dive') {
+      // 逐个动作预览模式
+      if (this.forcedMode === 1 || this.forcedMode === 2) {
+        const patrolX = 0.5 + Math.sin(this.animTime * 0.9) * 0.18;
         this.facing = Math.cos(this.animTime * 0.9) >= 0 ? 1 : -1;
         this.u = patrolX;
         this.v = 0.56;
-      } else if (this.forcedRow === 3 && this.particleCd <= 0) {
+      } else if (this.forcedMode === 3 && this.particleCd <= 0) {
         this.particleCd = 0.22;
         this.particles.push({
           x: this.screenX + this.facing * 6,
@@ -399,7 +477,7 @@ export class CompanionRobot {
           col: [255, 224, 108],
           kind: 'px',
         });
-      } else if (this.forcedRow === 4 && this.particleCd <= 0) {
+      } else if (this.forcedMode === 4 && this.particleCd <= 0) {
         this.particleCd = 0.9;
         this.particles.push({
           x: this.screenX,
@@ -411,7 +489,7 @@ export class CompanionRobot {
           col: [255, 118, 152],
           kind: 'heart',
         });
-      } else if (this.forcedRow === 5 && this.particleCd <= 0) {
+      } else if (this.forcedMode === 5 && this.particleCd <= 0) {
         this.particleCd = 1.1;
         this.particles.push({
           x: this.screenX + 4,
@@ -425,6 +503,7 @@ export class CompanionRobot {
         });
       }
     } else if (!state.isLit) {
+      this.inSubsurface = false;
       this.state = 'sleep';
       if (this.particleCd <= 0) {
         this.particleCd = 1.6;
@@ -439,6 +518,38 @@ export class CompanionRobot {
           kind: 'z',
         });
       }
+    } else if (this.inSubsurface) {
+      // 在透明海水 / 冰下 / 深空星海剖面中自由潜游！
+      const maxT = ctx.medium === 'coast' && this.subSide === 1 ? Math.max(0.22, ctx.coastRightSeaMax) : 0.86;
+      this.subT += this.subDir * 0.08 * dtSec;
+      this.subDepth = clamp(this.subDepth + Math.sin(this.animTime * 1.6) * 0.04 * dtSec, 0.2, 0.72);
+      if (this.subT > maxT) { this.subT = maxT; this.subDir = -1; }
+      if (this.subT < 0.14) { this.subT = 0.14; this.subDir = 1; }
+      this.facing = this.subDir;
+      if (this.particleCd <= 0) {
+        this.particleCd = 0.45;
+        this.particles.push({
+          x: this.screenX + this.facing * 2,
+          y: this.screenY - 11,
+          vx: (Math.random() - 0.5) * 0.15,
+          vy: -0.35 - Math.random() * 0.2,
+          life: 0,
+          maxLife: 1.1,
+          col: ctx.medium === 'starlight' ? [210, 225, 255] : [215, 248, 255],
+          kind: 'bubble',
+        });
+      }
+      if (this.stateTimer <= 0 && this.forcedMode !== 'dive') {
+        // 潜游结束，浮回水面/陆地继续巡检施工！
+        this.inSubsurface = false;
+        this.state = 'patrol';
+        const spot = this.pickRandomSpot(ctx.isInside);
+        this.u = spot.u;
+        this.v = spot.v;
+        this.targetU = spot.u;
+        this.targetV = spot.v;
+        this.stateTimer = 2.0;
+      }
     } else if (this.state === 'happy') {
       if (this.stateTimer <= 0) {
         this.state = 'patrol';
@@ -448,20 +559,32 @@ export class CompanionRobot {
       const du = this.targetU - this.u;
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
-      const speed = (this.hovering ? 0.16 : 0.13) * dtSec;
+      const speed = (this.hovering || this.form === 'ice_skater' ? 0.17 : 0.13) * dtSec;
       if (dist <= 0.025 || this.stateTimer <= 0) {
         this.state = 'work';
         this.stateTimer = 3.2 + Math.random() * 2.2;
       } else {
-        this.u = clamp(this.u + (du / dist) * speed, 0.12, 0.88);
-        this.v = clamp(this.v + (dv / dist) * speed, 0.12, 0.88);
-        // 根据等距屏幕横坐标方向决定朝向
+        this.u = clamp(this.u + (du / dist) * speed, 0.07, 0.93);
+        this.v = clamp(this.v + (dv / dist) * speed, 0.07, 0.93);
         this.facing = du - dv >= 0 ? 1 : -1;
+        this.emitAmbientTrail();
       }
     } else if (this.state === 'work') {
       if (this.particleCd <= 0) {
         this.particleCd = 0.24;
         const isBuild = this.targetKind === 'building';
+        const workCol: RGB =
+          this.form === 'magma_shield'
+            ? [255, 165, 65]
+            : this.form === 'ice_skater'
+              ? [180, 240, 255]
+              : this.form === 'swamp_hazmat'
+                ? [175, 245, 120]
+                : this.form === 'astral_float'
+                  ? [205, 218, 255]
+                  : isBuild
+                    ? [255, 224, 108]
+                    : [132, 232, 152];
         this.particles.push({
           x: this.screenX + this.facing * 5,
           y: this.screenY - 7,
@@ -469,44 +592,57 @@ export class CompanionRobot {
           vy: -0.45 - Math.random() * 0.4,
           life: 0,
           maxLife: 0.65,
-          col: isBuild ? [255, 224, 108] : [132, 232, 152],
+          col: workCol,
           kind: 'px',
         });
       }
       if (this.stateTimer <= 0) {
-        this.state = 'patrol';
-        this.stateTimer = 2.0 + Math.random() * 2.0;
-        this.targetU = 0.18 + Math.random() * 0.64;
-        this.targetV = 0.18 + Math.random() * 0.64;
+        // 完成施工后：如果支持潜水，有 28% 概率跳进海里/冰下玩一会儿，否则去任意角落巡逻！
+        if (ctx.canDiveSubsurface && Math.random() < 0.28) {
+          this.enterSubsurface(ctx.medium);
+        } else {
+          this.state = 'patrol';
+          this.stateTimer = 2.2 + Math.random() * 2.4;
+          const spot = this.pickRandomSpot(ctx.isInside);
+          this.targetU = spot.u;
+          this.targetV = spot.v;
+        }
       }
     } else {
-      // patrol：巡逻漫步，偶尔自动挑选新目标去照料/建造
+      // patrol：全域随机漫游（任何山顶、海边、沙丘、水面都可以去）
       const du = this.targetU - this.u;
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
       if (dist > 0.03) {
-        const speed = 0.085 * dtSec;
-        this.u = clamp(this.u + (du / dist) * speed, 0.14, 0.86);
-        this.v = clamp(this.v + (dv / dist) * speed, 0.14, 0.86);
+        const speed = (this.form === 'ice_skater' ? 0.12 : 0.09) * dtSec;
+        this.u = clamp(this.u + (du / dist) * speed, 0.07, 0.93);
+        this.v = clamp(this.v + (dv / dist) * speed, 0.07, 0.93);
         this.facing = du - dv >= 0 ? 1 : -1;
+        this.emitAmbientTrail();
       }
       if (this.stateTimer <= 0) {
-        const slot = this.pickInterestingSlot(state);
-        if (slot && Math.random() < 0.72) {
-          this.dispatchWorkOrder(slot);
+        if (ctx.canDiveSubsurface && Math.random() < 0.25) {
+          this.enterSubsurface(ctx.medium);
         } else {
-          this.targetU = 0.18 + Math.random() * 0.64;
-          this.targetV = 0.18 + Math.random() * 0.64;
-          this.stateTimer = 2.5 + Math.random() * 2.5;
+          const slot = this.pickInterestingSlot(state);
+          if (slot && Math.random() < 0.62) {
+            this.dispatchWorkOrder(slot);
+          } else {
+            const spot = this.pickRandomSpot(ctx.isInside);
+            this.targetU = spot.u;
+            this.targetV = spot.v;
+            this.stateTimer = 2.4 + Math.random() * 2.6;
+          }
         }
       }
     }
 
-    const pos = projectPos(this.u, this.v);
+    const pos = this.inSubsurface
+      ? projectSubsurface(this.subSide, this.subT, this.subDepth)
+      : projectSurface(this.u, this.v);
     this.screenX = Math.round(pos.x);
     this.screenY = Math.round(pos.y);
 
-    // 更新机器人专属粒子
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
       p.life += dtSec;
@@ -517,8 +653,33 @@ export class CompanionRobot {
     }
   }
 
+  /** 各生态专属移动尾迹（水花 / 冰晶 / 沙尘 / 毒泡 / 星尘 / 熔岩火星） */
+  private emitAmbientTrail(): void {
+    if (this.particleCd > 0) return;
+    if (this.form === 'swimmer') {
+      this.particleCd = 0.35;
+      this.particles.push({ x: this.screenX - this.facing * 4, y: this.screenY - 1, vx: -this.facing * 0.15, vy: -0.05, life: 0, maxLife: 0.6, col: [230, 250, 255], kind: 'px' });
+    } else if (this.form === 'ice_skater') {
+      this.particleCd = 0.28;
+      this.particles.push({ x: this.screenX - this.facing * 3, y: this.screenY - 1, vx: -this.facing * 0.2, vy: -0.18, life: 0, maxLife: 0.55, col: [215, 245, 255], kind: 'px' });
+    } else if (this.form === 'desert_rover') {
+      this.particleCd = 0.32;
+      this.particles.push({ x: this.screenX - this.facing * 3, y: this.screenY - 1, vx: -this.facing * 0.18, vy: -0.15, life: 0, maxLife: 0.5, col: [230, 198, 145], kind: 'px' });
+    } else if (this.form === 'magma_shield') {
+      this.particleCd = 0.26;
+      this.particles.push({ x: this.screenX, y: this.screenY - 1, vx: (Math.random() - 0.5) * 0.2, vy: 0.12, life: 0, maxLife: 0.45, col: [255, 145, 55], kind: 'px' });
+    } else if (this.form === 'swamp_hazmat') {
+      this.particleCd = 0.4;
+      this.particles.push({ x: this.screenX - this.facing * 2, y: this.screenY - 2, vx: 0, vy: -0.25, life: 0, maxLife: 0.8, col: [175, 240, 110], kind: 'bubble' });
+    } else if (this.form === 'astral_float') {
+      this.particleCd = 0.24;
+      this.particles.push({ x: this.screenX - this.facing * 3, y: this.screenY - 6, vx: -this.facing * 0.1, vy: -0.08, life: 0, maxLife: 0.75, col: [205, 222, 255], kind: 'px' });
+    }
+  }
+
   public getAnimRow(): RobotAnimRow {
-    if (this.forcedRow !== null) return this.forcedRow;
+    if (this.forcedMode === 'dive') return 2;
+    if (this.forcedMode !== null) return this.forcedMode;
     if (this.state === 'sleep') return 5;
     if (this.state === 'happy') return 4;
     if (this.state === 'work') return 3;
@@ -540,16 +701,18 @@ export class CompanionRobot {
     const frameIdx = Math.floor(this.animTime * fps) % ROBOT_COLS;
     const pixels = sheet[row]?.[frameIdx] ?? PROCEDURAL_SHEET[0]![0]!;
 
-    // 脚底柔和投影
-    const shadowY = this.screenY + 1;
-    for (let dx = -3; dx <= 3; dx++) {
-      const sx = this.screenX + dx;
-      if (sx >= 0 && sx < w && shadowY >= 0 && shadowY < h) {
-        blendPixel(frameBuf, shadowY * w + sx, [16, 20, 28], this.hovering ? 0.2 : 0.34);
+    // 脚底投影（水下潜游时不画硬地投影）
+    if (!this.inSubsurface) {
+      const shadowY = this.screenY + 1;
+      for (let dx = -3; dx <= 3; dx++) {
+        const sx = this.screenX + dx;
+        if (sx >= 0 && sx < w && shadowY >= 0 && shadowY < h) {
+          blendPixel(frameBuf, shadowY * w + sx, [16, 20, 28], this.hovering ? 0.18 : 0.34);
+        }
       }
     }
 
-    // 绘制 16×16 精灵（按 facing 水平镜像；夜晚自发光像素不被压暗）
+    // 绘制 16×16 基础小机器人
     for (const p of pixels) {
       const px = this.screenX + p.x * this.facing;
       const py = this.screenY + p.y;
@@ -557,13 +720,15 @@ export class CompanionRobot {
       const col = p.emissive ? p.c : ambTone(p.c);
       frameBuf[py * w + px] = pack(col);
       if (isNight && p.emissive) {
-        // 深夜时眼屏与天线灯散发出轻微暖/青光晕
         if (px + 1 < w) blendPixel(frameBuf, py * w + px + 1, p.c, 0.22);
         if (px - 1 >= 0) blendPixel(frameBuf, py * w + px - 1, p.c, 0.22);
       }
     }
 
-    // 绘制火花/生长水珠/爱心/zZ 粒子
+    // 叠加 8 种生态专属形态装扮（无论用占位图还是设计师正式图都能自然贴合！）
+    this.drawBiomeOverlay(frameBuf, w, h, ambTone);
+
+    // 绘制粒子
     for (const p of this.particles) {
       const a = clamp(1 - p.life / p.maxLife, 0, 1);
       const px = Math.round(p.x);
@@ -580,9 +745,91 @@ export class CompanionRobot {
           const x = px + dx, y = py + dy;
           if (x >= 0 && x < w && y >= 0 && y < h) blendPixel(frameBuf, y * w + x, p.col, a * 0.85);
         }
+      } else if (p.kind === 'bubble') {
+        for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]] as const) {
+          const x = px + dx, y = py + dy;
+          if (x >= 0 && x < w && y >= 0 && y < h) blendPixel(frameBuf, y * w + x, p.col, a * 0.8);
+        }
       } else if (px >= 0 && px < w && py >= 0 && py < h) {
         blendPixel(frameBuf, py * w + px, mix(p.col, [255, 255, 255], 0.25), a);
       }
+    }
+  }
+
+  private drawBiomeOverlay(frameBuf: Uint32Array, w: number, h: number, ambTone: (c: RGB) => RGB): void {
+    const put = (ox: number, oy: number, c: RGB, alpha = 1, emissive = false) => {
+      const px = this.screenX + ox * this.facing;
+      const py = this.screenY + oy;
+      if (px < 0 || px >= w || py < 0 || py >= h) return;
+      const col = emissive ? c : ambTone(c);
+      if (alpha >= 0.99) frameBuf[py * w + px] = pack(col);
+      else blendPixel(frameBuf, py * w + px, col, alpha);
+    };
+
+    if (this.form === 'gardener') {
+      // 头顶两片小嫩芽
+      put(-1, -14, hex('#7ed957'));
+      put(1, -14, hex('#5cb844'));
+    } else if (this.form === 'beach_walker') {
+      // 沙滩草帽
+      for (let dx = -4; dx <= 4; dx++) put(dx, -12, hex('#ecd08b'));
+      for (let dx = -2; dx <= 2; dx++) put(dx, -13, hex('#d9b061'));
+      put(0, -12, hex('#e85d5d'));
+    } else if (this.form === 'swimmer') {
+      // 红白相间救生浮圈 + 水面涟漪
+      for (let dx = -4; dx <= 4; dx++) {
+        put(dx, -3, Math.abs(dx) % 2 === 0 ? hex('#ff6b6b') : [255, 255, 255]);
+      }
+      const rip = Math.sin(this.animTime * 5) > 0 ? 5 : 4;
+      put(-rip, -1, [225, 248, 255], 0.75, true);
+      put(rip, -1, [225, 248, 255], 0.75, true);
+    } else if (this.form === 'diver') {
+      // 透明潜水玻璃头盔罩 + 探照光束
+      for (let dx = -4; dx <= 4; dx++) {
+        put(dx, -13, [195, 242, 255], 0.55, true);
+        put(dx, -6, [195, 242, 255], 0.45, true);
+      }
+      for (let dy = -12; dy <= -7; dy++) {
+        put(-4, dy, [195, 242, 255], 0.55, true);
+        put(4, dy, [195, 242, 255], 0.55, true);
+      }
+      // 迷你探照光
+      for (let len = 5; len <= 10; len++) {
+        put(len, -9, [255, 245, 175], (1 - (len - 4) / 7) * 0.45, true);
+        put(len, -8, [255, 245, 175], (1 - (len - 4) / 7) * 0.35, true);
+      }
+    } else if (this.form === 'magma_shield') {
+      // 熔岩橙金耐热护盾环 + 底部喷射焰流
+      const pulse = 0.55 + 0.35 * Math.sin(this.animTime * 8);
+      for (let dx = -4; dx <= 4; dx++) put(dx, -2, [255, 130, 45], pulse, true);
+      put(-5, -6, [255, 185, 80], pulse * 0.7, true);
+      put(5, -6, [255, 185, 80], pulse * 0.7, true);
+      put(0, -1, [255, 232, 120], 0.9, true);
+    } else if (this.form === 'desert_rover') {
+      // 防风沙琥珀护目镜 + 底部沙地履带
+      put(0, -10, hex('#ffb74d'), 0.95, true);
+      put(2, -10, hex('#ffb74d'), 0.95, true);
+      for (let dx = -3; dx <= 3; dx++) put(dx, 0, hex('#5a4a3a'));
+    } else if (this.form === 'swamp_hazmat') {
+      // 荧光绿防毒滤镜 + 紫色沼泽气垫
+      put(0, -10, hex('#9dff57'), 0.9, true);
+      put(2, -10, hex('#9dff57'), 0.9, true);
+      for (let dx = -4; dx <= 4; dx++) put(dx, -1, hex('#c07cff'), 0.75, true);
+    } else if (this.form === 'ice_skater') {
+      // 暖红耳罩 + 冰蓝色滑冰刀
+      put(-3, -10, hex('#ff6b6b'));
+      put(3, -10, hex('#ff6b6b'));
+      for (let dx = -2; dx <= 2; dx++) put(dx, -13, hex('#ff6b6b'));
+      put(-2, 0, [215, 248, 255], 0.95, true);
+      put(2, 0, [215, 248, 255], 0.95, true);
+    } else if (this.form === 'astral_float') {
+      // 环绕旋转迷你星环
+      const a = this.animTime * 3.5;
+      const rx = Math.round(Math.cos(a) * 5);
+      const ry = Math.round(Math.sin(a) * 2) - 7;
+      put(rx, ry, [255, 240, 170], 0.95, true);
+      put(-rx, -14 - ry, [175, 205, 255], 0.9, true);
+      for (let dx = -4; dx <= 4; dx++) put(dx, -2, [165, 195, 255], 0.45, true);
     }
   }
 }

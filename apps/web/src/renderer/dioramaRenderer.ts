@@ -13,7 +13,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites';
-import { CompanionRobot, type RobotAnimRow } from './companionRobot';
+import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot';
 
 export const DIORAMA_W = 330;
 export const DIORAMA_H = 256;
@@ -449,15 +449,23 @@ export class DioramaRenderer {
   private robot = new CompanionRobot();
   private curTime = 0;
 
-  public setRobotActionPreview(row: RobotAnimRow | null): void {
-    this.robot.forcedRow = row;
+  public setRobotActionPreview(mode: RobotAnimRow | 'dive' | null): void {
+    this.robot.forcedMode = mode;
     this.robot.particles = [];
-    if (row !== null) {
-      // 预览时把小机器人放到视野开阔的前中央位置，方便一眼看清每个动作细节
+    if (mode === 'dive') {
+      if (this.state) this.robot.enterSubsurface(this.state.medium);
+    } else if (mode !== null) {
+      this.robot.inSubsurface = false;
       this.robot.u = 0.52;
       this.robot.v = 0.58;
       this.robot.facing = 1;
+    } else if (this.state) {
+      this.robot.inSubsurface = false;
     }
+  }
+
+  public getRobotForm(): RobotBiomeForm {
+    return this.robot.form;
   }
 
   public loadState(state: ResolvedTileState): void {
@@ -1331,25 +1339,38 @@ export class DioramaRenderer {
     const ambTone = (c: RGB) => mix(c, ambTint, ambCfg.tintAmount);
     const seedNumCur = hashString(st.tileSeed);
 
-    // 更新陪伴小机器人状态机与真实地形海拔落位
+    // 更新陪伴小机器人状态机（支持全地皮随机漫游 + 8 种生态专属形态 + 双地形自动切换 + 潜入海水剖面）
+    const isWaterAt = (u: number, v: number): boolean => {
+      if (st.medium === 'water') return surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.4;
+      if (st.medium === 'coast') return v >= coastShoreV(u, seedNumCur);
+      if (st.medium === 'sand' && this.sandOasis) return sandOasisNormDist(this.sandOasis, u, v, 0) < 1.0;
+      if (st.medium === 'ice') return surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.3;
+      return false;
+    };
+    const coastRightSeaMax = clamp(1 - coastShoreV(1, seedNumCur) - 0.04, 0.15, 0.88);
     this.robot.update(
       dt,
       st,
-      (u, v, med) => {
-        if (med === 'water') return surfaceHeight(med, u, v, seedNumCur, st.activeSlots, this.sandOasis) <= 0.4;
-        if (med === 'starlight' || med === 'lava') return true;
-        if (med === 'coast') return v >= coastShoreV(u, seedNumCur);
-        if (med === 'sand' && this.sandOasis) return sandOasisNormDist(this.sandOasis, u, v, 0) < 1.0;
-        return false;
+      {
+        medium: st.medium,
+        isWaterSurface: isWaterAt(this.robot.u, this.robot.v),
+        canDiveSubsurface: st.medium === 'water' || st.medium === 'coast' || st.medium === 'ice' || st.medium === 'starlight',
+        coastRightSeaMax,
+        isInside: (u, v) => isInsideFootprint(u, v, seedNumCur, st.medium),
       },
       (u, v) => {
         const p = projectUV(u, v);
         const elev = Math.round(surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis));
         return { x: p.x, y: p.y - elev };
       },
+      (side, t, depthFrac) => sideToXY(side, t, depthFrac),
     );
     const robotDepth = this.robot.u + this.robot.v;
-    let robotDrawn = false;
+    let robotDrawn = this.robot.inSubsurface;
+    if (this.robot.inSubsurface) {
+      // 潜入海水/冰海/星海剖面中时，直接渲染在透明水下剖面层（和鱼群、水母、鲸鱼一起畅游！）
+      this.robot.draw(this.frameBuf, DIORAMA_W, DIORAMA_H, ambTone, isNight);
+    }
 
     for (const o of this.sprites) {
       if (!robotDrawn && o.depth > robotDepth) {
