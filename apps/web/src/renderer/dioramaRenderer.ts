@@ -583,7 +583,7 @@ export class DioramaRenderer {
   private frameBuf = new Uint32Array(DIORAMA_W * DIORAMA_H);
   private animCells: AnimatedCell[] = [];
   private sprites: PixelSprite[] = [];
-  private piles = new Map<string, number>();
+  private piles = new Map<string, { c: number; expireAt: number; maxLife: number }>();
   private particles: Array<{ x: number; y: number; gy: number; vx: number; vy: number; c: number; f: number }> = [];
   private fxParticles: FxParticle[] = [];
   private fish: Fish[] = [];
@@ -1933,10 +1933,22 @@ export class DioramaRenderer {
       }
     }
 
-    // 落叶堆积
-    for (const [key, c] of this.piles) {
-      const [x, y] = key.split(',');
-      this.setPx(Number(x), Number(y), c);
+    // 落叶短暂留地后自然渐隐消散（绝不永久堆积）
+    for (const [key, item] of this.piles) {
+      if (time >= item.expireAt) {
+        this.piles.delete(key);
+        continue;
+      }
+      const alpha = clamp((item.expireAt - time) / item.maxLife, 0, 1);
+      const [xs, ys] = key.split(',');
+      const px = Number(xs);
+      const py = Number(ys);
+      if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+        const r = item.c & 255;
+        const g = (item.c >> 8) & 255;
+        const b = (item.c >> 16) & 255;
+        blendPixel(this.frameBuf, py * DIORAMA_W + px, [r, g, b], alpha);
+      }
     }
 
     // 3. 地表精灵（弹簧阻尼摇树 + 微风/风暴）
@@ -2132,22 +2144,52 @@ export class DioramaRenderer {
       const pos = projectUV(em.u, em.v);
       this.setPx(Math.round(pos.x + Math.sin(time * 3 + em.u * 10) * 4), Math.round(pos.y - em.life * 46), pack(em.life < 0.4 ? [255, 232, 130] : [245, 110, 45]));
     }
+    const leafSeed = hashString(st.tileSeed);
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]!;
-      p.vy = Math.min(0.45, p.vy + 0.012 * dt);
+      p.vy = Math.min(0.5, p.vy + 0.012 * dt);
       p.vx += (wv * 0.32 - p.vx) * 0.04 * dt + Math.sin(time * 5 + p.f) * 0.02;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.y >= p.gy) {
-        this.piles.set(`${Math.round(p.x)},${Math.round(p.gy)}`, p.c);
+        // 校验落点是否仍在当前板块轮廓内：板块内短暂留地后自动渐隐消失；飘出板块外则继续向下飘落出悬崖，绝不悬空停住！
+        const ldx = (p.x - ISO_CX) / ISO_RX;
+        const ldy = (p.y - ISO_CY) / ISO_RY;
+        const lu = (ldx + ldy) * 0.5 + 0.5;
+        const lv = (ldy - ldx) * 0.5 + 0.5;
+        const onTile =
+          Math.abs(ldx) + Math.abs(ldy) <= 0.96 &&
+          isInsideFootprint(lu, lv, leafSeed, st.medium);
+        if (onTile) {
+          const maxLife = 1.6 + Math.random() * 0.8;
+          this.piles.set(`${Math.round(p.x)},${Math.round(p.gy)}`, {
+            c: p.c,
+            expireAt: time + maxLife,
+            maxLife,
+          });
+          this.particles.splice(i, 1);
+          continue;
+        }
+        // 已飘出板块外：取消地面截停，让它继续顺重力向下飘落直至消失
+        p.gy = DIORAMA_H + 12;
+      }
+      if (p.x < 0 || p.x >= DIORAMA_W || p.y >= DIORAMA_H) {
         this.particles.splice(i, 1);
         continue;
       }
-      if (p.x < 0 || p.x >= DIORAMA_W) {
+      // 飘出板块下方后随高度柔和淡出
+      const fallFade = p.gy > DIORAMA_H ? clamp(1 - Math.max(0, p.y - (ISO_CY + ISO_RY)) / 95, 0, 1) : 1;
+      if (fallFade < 0.08) {
         this.particles.splice(i, 1);
         continue;
       }
-      this.setPx(Math.round(p.x), Math.round(p.y), p.c);
+      const px = Math.round(p.x);
+      const py = Math.round(p.y);
+      if (fallFade >= 0.99) {
+        this.setPx(px, py, p.c);
+      } else if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
+        blendPixel(this.frameBuf, py * DIORAMA_W + px, [p.c & 255, (p.c >> 8) & 255, (p.c >> 16) & 255], fallFade);
+      }
     }
     // 4.5 互动特效粒子（火山喷火球 / 荧光毒泡 / 水花 / 像素爱心）
     for (let i = this.fxParticles.length - 1; i >= 0; i--) {

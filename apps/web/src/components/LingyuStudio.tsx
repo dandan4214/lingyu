@@ -42,27 +42,27 @@ let sharedNeighborRenderer: DioramaRenderer | null = null;
 const NEIGHBOR_BW_CACHE = new Map<string, ImageData>();
 
 /**
- * 全场唯一等距蓝图底网格：严格按当前生态箱真实厚度 blockThick 与 10×10 均匀格距（i += 1）绘制，
- * 从中心生态箱脚底一路像素级对齐铺到四周 4 块附属黑白生态箱脚下，彻底消除“里小外大”与错位！
+ * 全场唯一等距蓝图底网格：严格以生态箱中心为对称原点（左右上下 100% 对称），
+ * 通过大画幅 SVG 原生径向渐隐遮罩向四周镜头边缘柔和虚化，绝不突然截断，并与当前介质真实厚度 blockThick 像素级对齐！
  */
 function StageWideIsoGrid({ isDark, visible, blockThick }: { isDark: boolean; visible: boolean; blockThick: number }) {
   if (!visible) return null;
   const strokeCol = isDark ? 'rgba(135, 198, 232, 0.22)' : 'rgba(98, 120, 140, 0.16)';
-  const majorStrokeCol = isDark ? 'rgba(165, 220, 248, 0.34)' : 'rgba(72, 96, 120, 0.26)';
-  const tickCol = isDark ? 'rgba(195, 240, 255, 0.38)' : 'rgba(64, 88, 112, 0.3)';
+  const majorStrokeCol = isDark ? 'rgba(165, 220, 248, 0.34)' : 'rgba(72, 96, 120, 0.25)';
+  const tickCol = isDark ? 'rgba(195, 240, 255, 0.38)' : 'rgba(64, 88, 112, 0.28)';
   const cx = DIORAMA_W >> 1;
   const baseCy = ISO_CY + blockThick;
   const lines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string; major: boolean }> = [];
   const cells = 10;
-  const minC = -22;
-  const maxC = 32;
+  // 严格关于 (u=0.5, v=0.5) 中心对称：-30..40（对称半径 35 格），保证左右上下覆盖完全对称！
+  const minC = -30;
+  const maxC = 40;
   const spanMin = minC / cells;
   const spanMax = maxC / cells;
 
   for (let i = minC; i <= maxC; i += 1) {
     const c = i / cells;
     const major = i % 10 === 0;
-    // u = c 方向线
     lines.push({
       key: `u-${i}`,
       x1: cx + (c - spanMin) * ISO_RX,
@@ -71,7 +71,6 @@ function StageWideIsoGrid({ isDark, visible, blockThick }: { isDark: boolean; vi
       y2: baseCy + (c + spanMax - 1) * ISO_RY,
       major,
     });
-    // v = c 方向线
     lines.push({
       key: `v-${i}`,
       x1: cx + (spanMin - c) * ISO_RX,
@@ -82,42 +81,59 @@ function StageWideIsoGrid({ isDark, visible, blockThick }: { isDark: boolean; vi
     });
   }
 
+  // 扩展 SVG 实际布局盒至 340%×340%（与 viewBox 严格 1:1 映射），使原生径向羽化遮罩向四周柔和消融绝不截断
+  const padX = DIORAMA_W * 1.2;
+  const padY = DIORAMA_H * 1.2;
+  const vbX = -padX;
+  const vbY = -padY;
+  const vbW = DIORAMA_W + padX * 2;
+  const vbH = DIORAMA_H + padY * 2;
+
   return (
     <svg
-      viewBox={`0 0 ${DIORAMA_W} ${DIORAMA_H}`}
-      className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-visible"
-      style={{
-        maskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.96) 46%, rgba(0,0,0,0) 100%)',
-        WebkitMaskImage: 'radial-gradient(ellipse 220% 210% at 50% 56%, rgba(0,0,0,0.96) 46%, rgba(0,0,0,0) 100%)',
-      }}
+      viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+      className="pointer-events-none absolute -inset-[120%] z-0 h-[340%] w-[340%]"
     >
-      {lines.map((ln) => (
-        <line
-          key={ln.key}
-          x1={ln.x1}
-          y1={ln.y1}
-          x2={ln.x2}
-          y2={ln.y2}
-          stroke={ln.major ? majorStrokeCol : strokeCol}
-          strokeWidth={ln.major ? '0.95' : '0.75'}
-          shapeRendering="crispEdges"
-        />
-      ))}
-      {/* 主格节点十字（每 10 格交点） */}
-      {[-10, 0, 10, 20].map((iu) =>
-        [-10, 0, 10, 20].map((iv) => {
-          const u = iu / cells;
-          const v = iv / cells;
-          const px = cx + (u - v) * ISO_RX;
-          const py = baseCy + (u + v - 1) * ISO_RY;
-          return (
-            <g key={`t-${iu}-${iv}`} stroke={tickCol} strokeWidth="1" shapeRendering="crispEdges">
-              <line x1={px - 3} y1={py} x2={px + 3} y2={py} />
-              <line x1={px} y1={py - 1.5} x2={px} y2={py + 1.5} />
-            </g>
-          );
-        }),
-      )}
+      <defs>
+        <radialGradient id="lyGridLensFade" cx={cx} cy={baseCy} r={ISO_RX * 3.1} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="white" stopOpacity="1" />
+          <stop offset="48%" stopColor="white" stopOpacity="0.88" />
+          <stop offset="76%" stopColor="white" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="white" stopOpacity="0" />
+        </radialGradient>
+        <mask id="lyGridLensMask" maskUnits="userSpaceOnUse" x={vbX} y={vbY} width={vbW} height={vbH}>
+          <rect x={vbX} y={vbY} width={vbW} height={vbH} fill="url(#lyGridLensFade)" />
+        </mask>
+      </defs>
+      <g mask="url(#lyGridLensMask)">
+        {lines.map((ln) => (
+          <line
+            key={ln.key}
+            x1={ln.x1}
+            y1={ln.y1}
+            x2={ln.x2}
+            y2={ln.y2}
+            stroke={ln.major ? majorStrokeCol : strokeCol}
+            strokeWidth={ln.major ? '0.95' : '0.75'}
+            shapeRendering="crispEdges"
+          />
+        ))}
+        {/* 主格节点十字（关于中心对称排布） */}
+        {[-10, 0, 10, 20].map((iu) =>
+          [-10, 0, 10, 20].map((iv) => {
+            const u = iu / cells;
+            const v = iv / cells;
+            const px = cx + (u - v) * ISO_RX;
+            const py = baseCy + (u + v - 1) * ISO_RY;
+            return (
+              <g key={`t-${iu}-${iv}`} stroke={tickCol} strokeWidth="1" shapeRendering="crispEdges">
+                <line x1={px - 3} y1={py} x2={px + 3} y2={py} />
+                <line x1={px} y1={py - 1.5} x2={px} y2={py + 1.5} />
+              </g>
+            );
+          }),
+        )}
+      </g>
     </svg>
   );
 }
