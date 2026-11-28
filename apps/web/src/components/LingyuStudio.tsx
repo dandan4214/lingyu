@@ -247,7 +247,7 @@ export default function LingyuStudio() {
   const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
-  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [freezeCountdown, setFreezeCountdown] = useState('--:--:--');
   const [view, setView] = useState<'planet' | 'tile'>('planet');
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
@@ -328,10 +328,13 @@ export default function LingyuStudio() {
         setSelectedIdx((prev) => (prev === 0 ? snap.todayTileIndex! : prev));
       }
       if (showToast) {
-        setSyncNotice(`已同步：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}`);
+        setSyncNotice({ text: `已同步：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}` });
       }
-    } catch {
-      if (showToast) setSyncNotice('拉取本地星球数据失败');
+    } catch (err) {
+      if (showToast) {
+        const msg = err instanceof Error ? err.message : '网络异常';
+        setSyncNotice({ text: `同步失败（${msg}），请确认 pnpm dev:web 正在运行`, isError: true });
+      }
     } finally {
       setSyncBusy(false);
     }
@@ -366,19 +369,25 @@ export default function LingyuStudio() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tokens, mode: 'add' }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(errBody?.error || `HTTP ${res.status}`);
+      }
       const data = (await res.json()) as { newlyLitCount: number; snapshot: PlanetSnapshotResponse };
       setRealSnapshot(data.snapshot);
       if (data.snapshot.todayTileIndex !== null) {
         setSelectedIdx(data.snapshot.todayTileIndex);
       }
-      setSyncNotice(
-        data.newlyLitCount > 0
-          ? `🎉 破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
-          : `✨ 已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
-      );
-    } catch {
-      setSyncNotice('录入失败，请重试');
+      setSyncNotice({
+        text:
+          data.newlyLitCount > 0
+            ? `🎉 破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
+            : `✨ 已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
+      });
+    } catch (err) {
+      const raw = err instanceof Error ? err.message : '';
+      const hint = raw.includes('fetch') || raw.includes('Network') ? '无法连接本地服务，请确认 pnpm dev:web 正在运行' : raw || '请重试';
+      setSyncNotice({ text: `录入失败：${hint}`, isError: true });
     } finally {
       setSyncBusy(false);
     }
@@ -1190,7 +1199,7 @@ export default function LingyuStudio() {
                   <button
                     onClick={() => {
                       void navigator.clipboard?.writeText('pnpm collect');
-                      setSyncNotice('已复制采集命令：pnpm collect');
+                      setSyncNotice({ text: '已复制采集命令：pnpm collect' });
                     }}
                     className="cursor-pointer text-[var(--fg)] underline-offset-2 hover:underline"
                   >
@@ -1203,8 +1212,14 @@ export default function LingyuStudio() {
               </div>
 
               {syncNotice && (
-                <div className="rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-700 dark:text-emerald-300">
-                  {syncNotice}
+                <div
+                  className={`rounded-lg px-2.5 py-1 text-[11px] ${
+                    syncNotice.isError
+                      ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                      : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {syncNotice.text}
                 </div>
               )}
             </div>
