@@ -1007,12 +1007,12 @@ export default function LingyuStudio() {
           </div>
 
           <div className="pointer-events-auto flex items-center gap-1.5">
-            {resolvedAll.filter((r) => r.lit).length >= 30 && !viewingArchive && (
+            {(dataMode === 'sandbox' || resolvedAll.filter((r) => r.lit).length >= 30) && !viewingArchive && (
               <button
                 onClick={() => setSealOpen(true)}
                 className="cursor-pointer rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
               >
-                ✨ 封存星球
+                {dataMode === 'sandbox' ? '✨ 预览封存展柜' : '✨ 封存星球'}
               </button>
             )}
             <button
@@ -1679,13 +1679,15 @@ export default function LingyuStudio() {
         onSelectTile={(idx) => openTile(idx)}
       />
 
-      {/* M5：30 天全亮星球封存仪式弹窗 */}
+      {/* M5：2.5D 可旋转亚克力星球封存展柜 */}
       <SealCeremonyModal
         open={sealOpen}
         planetNumber={realSnapshot?.planetNumber ?? 1}
-        planetName={planet.name}
-        planetSeed={planet.seed}
-        theme={planet.theme}
+        planet={{
+          ...planet,
+          tiles: planet.tiles.map((m, i) => ({ ...m, medium: resolvedAll[i]?.st.medium ?? m.medium })),
+        }}
+        runtimeTiles={runtimeTiles}
         litDays={resolvedAll.filter((r) => r.lit).length}
         totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
         peakDayTokens={resolvedAll.reduce((mx, r) => (r.lit && r.st.tokens > mx ? r.st.tokens : mx), 0)}
