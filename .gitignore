@@ -7,3 +7,6 @@ out/
 .env.local
 *.log
 .DS_Store
+
+# Local-first personal Token usage data
+.lingyu-data/

@@ -26,6 +26,7 @@ import {
   type PlanetTileRuntime,
 } from '@/renderer/planetRenderer';
 import { PixelLaneTransition } from '@/components/PixelLaneTransition';
+import type { PlanetSnapshotResponse } from '@/server/store';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -242,6 +243,12 @@ interface TileRecord {
 }
 
 export default function LingyuStudio() {
+  const [dataMode, setDataMode] = useState<'real' | 'sandbox'>('real');
+  const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(null);
+  const [manualInput, setManualInput] = useState('50000');
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [freezeCountdown, setFreezeCountdown] = useState('--:--:--');
   const [view, setView] = useState<'planet' | 'tile'>('planet');
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
   const [themeOverride, setThemeOverride] = useState<'auto' | PlanetTheme>('auto');
@@ -307,9 +314,118 @@ export default function LingyuStudio() {
     );
   }, [planet]);
 
-  // 3. 真实计算全部 30 块地皮的蓝图与状态（彻底解决“星球与地皮不绑定”）
+  // 2.5 真实模式：启动时拉取本地持久化星球档案 + 每秒更新距次日 04:00 定格倒计时
+  const refreshRealPlanet = async (showToast = false) => {
+    setSyncBusy(true);
+    try {
+      const res = await fetch('/api/planet', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const snap = (await res.json()) as PlanetSnapshotResponse;
+      setRealSnapshot(snap);
+      setPlanetSeed(snap.planetSeed);
+      setThemeOverride(snap.themeOverride);
+      if (snap.todayTileIndex !== null) {
+        setSelectedIdx((prev) => (prev === 0 ? snap.todayTileIndex! : prev));
+      }
+      if (showToast) {
+        setSyncNotice(`已同步：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}`);
+      }
+    } catch {
+      if (showToast) setSyncNotice('拉取本地星球数据失败');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    void refreshRealPlanet(false);
+  }, []);
+
+  useEffect(() => {
+    if (!realSnapshot?.nextFreezeIso) return;
+    const updateTimer = () => {
+      const diff = Math.max(0, Date.parse(realSnapshot.nextFreezeIso) - Date.now());
+      const hrs = Math.floor(diff / 3_600_000);
+      const mins = Math.floor((diff % 3_600_000) / 60_000);
+      const secs = Math.floor((diff % 60_000) / 1000);
+      setFreezeCountdown(
+        `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`,
+      );
+    };
+    updateTimer();
+    const id = window.setInterval(updateTimer, 1000);
+    return () => window.clearInterval(id);
+  }, [realSnapshot?.nextFreezeIso]);
+
+  const submitManualTokens = async (tokens: number) => {
+    if (!Number.isFinite(tokens) || tokens <= 0) return;
+    setSyncBusy(true);
+    try {
+      const res = await fetch('/api/usage/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tokens, mode: 'add' }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { newlyLitCount: number; snapshot: PlanetSnapshotResponse };
+      setRealSnapshot(data.snapshot);
+      if (data.snapshot.todayTileIndex !== null) {
+        setSelectedIdx(data.snapshot.todayTileIndex);
+      }
+      setSyncNotice(
+        data.newlyLitCount > 0
+          ? `🎉 破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
+          : `✨ 已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
+      );
+    } catch {
+      setSyncNotice('录入失败，请重试');
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const persistRealPlanetSettings = async (patch: { planetSeed?: string; themeOverride?: PlanetTheme | 'auto' }) => {
+    if (patch.planetSeed !== undefined) setPlanetSeed(patch.planetSeed);
+    if (patch.themeOverride !== undefined) setThemeOverride(patch.themeOverride);
+    if (dataMode !== 'real') return;
+    try {
+      const res = await fetch('/api/planet', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      });
+      if (res.ok) {
+        const snap = (await res.json()) as PlanetSnapshotResponse;
+        setRealSnapshot(snap);
+      }
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  // 3. 真实计算全部 30 块地皮的蓝图与状态（支持「真实养成」与「创意沙盒」双数据源无缝切换！）
   const resolvedAll = useMemo(() => {
     return planet.tiles.map((meta, idx) => {
+      if (dataMode === 'real' && realSnapshot) {
+        const realTile = realSnapshot.tiles[idx];
+        const lit = Boolean(realTile?.lit);
+        const tokens = realTile?.tokens ?? 0;
+        const ambience: AmbienceType = realTile?.ambience ?? 'noon';
+        const forceEgg = Boolean(realTile?.easterEggUnlocked);
+        const bp = buildTileBlueprint(meta.seed, meta.medium);
+        const st = resolveTileState(bp, lit ? tokens : 0, meta.revealOrder + 1, ambience, {
+          forceEasterEgg: forceEgg,
+        });
+        return {
+          meta,
+          rec: { tokens, ambience, forceEgg },
+          bp,
+          st,
+          lit,
+          logicalDate: realTile?.logicalDate ?? null,
+          frozen: Boolean(realTile?.frozen),
+        };
+      }
       const rec = tileRecords[idx] ?? { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false };
       const effectiveMedium = rec.mediumOverride ?? meta.medium;
       const lit = meta.revealOrder < litCount;
@@ -317,9 +433,9 @@ export default function LingyuStudio() {
       const st = resolveTileState(bp, lit ? rec.tokens : 0, meta.revealOrder + 1, rec.ambience, {
         forceEasterEgg: rec.forceEgg,
       });
-      return { meta, rec, bp, st, lit };
+      return { meta, rec, bp, st, lit, logicalDate: null as string | null, frozen: false };
     });
-  }, [planet, tileRecords, litCount]);
+  }, [planet, tileRecords, litCount, dataMode, realSnapshot]);
 
   // 提供给星球总览的运行时数组：48×48 真实表面贴图 + 沿球面法线垂直生长的立体地标锚点！
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
@@ -658,7 +774,7 @@ export default function LingyuStudio() {
   const openTile = (idx: number) => {
     if (phase !== 'idle') return;
     setSelectedIdx(idx);
-    if (!resolvedAll[idx]?.lit) {
+    if (dataMode === 'sandbox' && !resolvedAll[idx]?.lit) {
       setLitCount((c) => Math.max(c, (planet.tiles[idx]?.revealOrder ?? 0) + 1));
     }
     const targetMedium = tileRecords[idx]?.mediumOverride ?? planet.tiles[idx]?.medium ?? 'land';
@@ -982,16 +1098,125 @@ export default function LingyuStudio() {
         </div>
       </section>
 
-      {/* 右侧交互状态栏：所有参数、地皮索引与状态控制均收纳于此，绝不遮挡或挤压中央画布 */}
+      {/* 右侧交互状态栏：支持「🌱 真实养成」与「🛠️ 创意沙盒」双模式一键切换 */}
       {sidebarOpen && (
         <aside className="flex h-full w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-[var(--line)] bg-[var(--card)] p-4">
+          {/* 顶部模式切换胶囊 */}
+          <div className="grid grid-cols-2 rounded-xl bg-[var(--pill)] p-1 text-xs font-medium">
+            <button
+              onClick={() => setDataMode('real')}
+              className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'real' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+            >
+              🌱 真实养成
+            </button>
+            <button
+              onClick={() => setDataMode('sandbox')}
+              className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'sandbox' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+            >
+              🛠️ 创意沙盒
+            </button>
+          </div>
+
+          {/* 真实养成专属控制卡：今日进度 + 04:00 定格倒计时 + 手动补录 + 本机采集器同步 */}
+          {dataMode === 'real' && (
+            <div className="flex flex-col gap-2.5 rounded-xl border border-[var(--line)]/80 bg-[var(--bg)]/60 p-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold">
+                  📅 {realSnapshot?.currentLogicalDate ?? '加载中…'}
+                </span>
+                <button
+                  onClick={() => void refreshRealPlanet(true)}
+                  disabled={syncBusy}
+                  className="cursor-pointer rounded-full border border-[var(--line)] bg-[var(--card)] px-2.5 py-0.5 text-[11px] hover:bg-[var(--pill)] disabled:opacity-50"
+                >
+                  {syncBusy ? '同步中…' : '↻ 刷新同步'}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="rounded-lg bg-[var(--card)] px-2.5 py-1.5">
+                  <div className="text-[var(--mute)]">今日有效 Token</div>
+                  <div className="font-mono text-sm font-semibold tabular-nums">
+                    {fmtTokens(realSnapshot?.todayTokens ?? 0)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-[var(--card)] px-2.5 py-1.5">
+                  <div className="text-[var(--mute)]">距 04:00 定格</div>
+                  <div className="font-mono text-sm font-semibold tabular-nums">{freezeCountdown}</div>
+                </div>
+              </div>
+
+              {/* 手动补录今日 Token */}
+              <div className="flex flex-col gap-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] text-[var(--mute)]">
+                  <span>手动录入今日 Token</span>
+                  <span>累计 {fmtTokens(realSnapshot?.totalTokens ?? 0)}</span>
+                </div>
+                <div className="flex gap-1">
+                  {[10_000, 100_000, 500_000].map((amt) => (
+                    <button
+                      key={amt}
+                      disabled={syncBusy}
+                      onClick={() => void submitManualTokens(amt)}
+                      className="flex-1 cursor-pointer rounded-lg border border-[var(--line)] bg-[var(--card)] py-1 text-[11px] font-medium hover:bg-[var(--pill)] disabled:opacity-50"
+                    >
+                      +{fmtTokens(amt)}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-1.5">
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={manualInput}
+                    onChange={(e) => setManualInput(e.target.value)}
+                    placeholder="输入 Token 数量"
+                    className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-1 text-xs tabular-nums"
+                  />
+                  <button
+                    disabled={syncBusy}
+                    onClick={() => void submitManualTokens(Number(manualInput))}
+                    className="cursor-pointer rounded-lg bg-[var(--fg)] px-3 py-1 text-xs font-medium text-[var(--bg)] disabled:opacity-50"
+                  >
+                    录入
+                  </button>
+                </div>
+              </div>
+
+              {/* 本机采集器同步指令 */}
+              <div className="flex flex-col gap-1 border-t border-[var(--line)]/60 pt-2">
+                <div className="flex items-center justify-between text-[11px] text-[var(--mute)]">
+                  <span>⚡ 本机 Claude / Codex 采集</span>
+                  <button
+                    onClick={() => {
+                      void navigator.clipboard?.writeText('pnpm collect');
+                      setSyncNotice('已复制采集命令：pnpm collect');
+                    }}
+                    className="cursor-pointer text-[var(--fg)] underline-offset-2 hover:underline"
+                  >
+                    复制命令
+                  </button>
+                </div>
+                <code className="block rounded-lg bg-[var(--card)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--fg)]">
+                  pnpm collect
+                </code>
+              </div>
+
+              {syncNotice && (
+                <div className="rounded-lg bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+                  {syncNotice}
+                </div>
+              )}
+            </div>
+          )}
+
           {view === 'planet' ? (
             <>
               <div className="flex flex-col gap-1 border-b border-[var(--line)] pb-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--mute)]">星球档案</span>
                   <span className="rounded-full bg-[var(--pill)] px-2 py-0.5 text-[11px] font-medium">
-                    已亮 {litCount} / 30
+                    已亮 {dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litCount} / 30
                   </span>
                 </div>
                 <div className="text-base font-semibold">{planet.name}</div>
@@ -1031,11 +1256,11 @@ export default function LingyuStudio() {
                   <div className="flex gap-1.5">
                     <input
                       value={planetSeed}
-                      onChange={(e) => setPlanetSeed(e.target.value)}
+                      onChange={(e) => void persistRealPlanetSettings({ planetSeed: e.target.value })}
                       className="min-w-0 flex-1 rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
                     />
                     <button
-                      onClick={() => setPlanetSeed(`LY-${Math.floor(1000 + Math.random() * 9000)}`)}
+                      onClick={() => void persistRealPlanetSettings({ planetSeed: `LY-${Math.floor(1000 + Math.random() * 9000)}` })}
                       className="cursor-pointer rounded-full bg-[var(--fg)] px-3 py-1.5 text-xs font-medium text-[var(--bg)]"
                     >
                       🎲 换一颗
@@ -1043,23 +1268,25 @@ export default function LingyuStudio() {
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="flex justify-between text-xs text-[var(--mute)]">
-                    <span>模拟点亮天数</span>
-                    <b className="text-[var(--fg)]">{litCount} / 30 天</b>
-                  </label>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button onClick={() => setLitCount((c) => Math.min(30, c + 1))} className="cursor-pointer rounded-full bg-[var(--fg)] px-3 py-1.5 text-xs font-medium text-[var(--bg)]">+ 下一天</button>
-                    <button onClick={() => setLitCount(30)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs text-[var(--fg)]">全亮</button>
-                    <button onClick={() => setLitCount(0)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs text-[var(--fg)]">重置</button>
+                {dataMode === 'sandbox' && (
+                  <div className="flex flex-col gap-1.5">
+                    <label className="flex justify-between text-xs text-[var(--mute)]">
+                      <span>模拟点亮天数</span>
+                      <b className="text-[var(--fg)]">{litCount} / 30 天</b>
+                    </label>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button onClick={() => setLitCount((c) => Math.min(30, c + 1))} className="cursor-pointer rounded-full bg-[var(--fg)] px-3 py-1.5 text-xs font-medium text-[var(--bg)]">+ 下一天</button>
+                      <button onClick={() => setLitCount(30)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs text-[var(--fg)]">全亮</button>
+                      <button onClick={() => setLitCount(0)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs text-[var(--fg)]">重置</button>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs text-[var(--mute)]">星球母题（8 种复合生态）</label>
                   <select
                     value={themeOverride}
-                    onChange={(e) => setThemeOverride(e.target.value as 'auto' | PlanetTheme)}
+                    onChange={(e) => void persistRealPlanetSettings({ themeOverride: e.target.value as 'auto' | PlanetTheme })}
                     className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
                   >
                     <option value="auto">按种子随机</option>
@@ -1126,51 +1353,64 @@ export default function LingyuStudio() {
               </div>
 
               <div className="flex flex-col gap-3.5">
-                <div className="flex flex-col gap-1.5">
-                  <label className="flex justify-between text-xs text-[var(--mute)]">
-                    <span>本块地皮 Token（实时同步星球）</span>
-                    <b className="tabular-nums text-[var(--fg)]">{fmtTokens(curRec.tokens)}</b>
-                  </label>
-                  <input
-                    type="range"
-                    min={2.7}
-                    max={7.1}
-                    step={0.01}
-                    value={Math.max(2.7, Math.min(7.1, Math.log10(Math.max(500, curRec.tokens))))}
-                    onChange={(e) => updateCurrentTile({ tokens: Math.round(Math.pow(10, Number(e.target.value))) })}
-                    className="w-full accent-[var(--fg)]"
-                  />
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs text-[var(--mute)]">地皮介质（调试切换，同步回星球）</label>
-                  <select
-                    value={curState.medium}
-                    onChange={(e) => updateCurrentTile({ mediumOverride: e.target.value as MediumType })}
-                    className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
-                  >
-                    {ALL_MEDIA.map((m) => (
-                      <option key={m} value={m}>
-                        {MEDIUM_REGISTRY[m].icon} {MEDIUM_REGISTRY[m].name}（{MEDIUM_REGISTRY[m].subsurfaceLabel}）
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-xs text-[var(--mute)]">时段氛围</label>
-                  <div className="inline-flex w-fit rounded-full bg-[var(--pill)] p-0.5 text-xs">
-                    {(['morning', 'noon', 'dusk', 'night'] as const).map((a) => (
-                      <button
-                        key={a}
-                        onClick={() => updateCurrentTile({ ambience: a })}
-                        className={`cursor-pointer rounded-full px-3 py-1 ${curRec.ambience === a ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)]'}`}
-                      >
-                        {AMBIENCE_REGISTRY[a].label}
-                      </button>
-                    ))}
+                {dataMode === 'real' ? (
+                  <div className="flex items-center justify-between rounded-xl border border-[var(--line)]/70 bg-[var(--bg)]/60 px-3 py-2 text-xs">
+                    <span className="text-[var(--mute)]">
+                      {curEntry.logicalDate
+                        ? `📅 ${curEntry.logicalDate}（${curEntry.frozen ? '已定格' : '今日生长中'}）`
+                        : '尚未破土（累计达 1k Token 自动点亮）'}
+                    </span>
+                    <b className="font-mono tabular-nums">{fmtTokens(curRec.tokens)}</b>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <label className="flex justify-between text-xs text-[var(--mute)]">
+                        <span>本块地皮 Token（实时同步星球）</span>
+                        <b className="tabular-nums text-[var(--fg)]">{fmtTokens(curRec.tokens)}</b>
+                      </label>
+                      <input
+                        type="range"
+                        min={2.7}
+                        max={7.1}
+                        step={0.01}
+                        value={Math.max(2.7, Math.min(7.1, Math.log10(Math.max(500, curRec.tokens))))}
+                        onChange={(e) => updateCurrentTile({ tokens: Math.round(Math.pow(10, Number(e.target.value))) })}
+                        className="w-full accent-[var(--fg)]"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs text-[var(--mute)]">地皮介质（调试切换，同步回星球）</label>
+                      <select
+                        value={curState.medium}
+                        onChange={(e) => updateCurrentTile({ mediumOverride: e.target.value as MediumType })}
+                        className="rounded-lg border border-[var(--line)] bg-[var(--bg)] px-2.5 py-1.5 text-xs"
+                      >
+                        {ALL_MEDIA.map((m) => (
+                          <option key={m} value={m}>
+                            {MEDIUM_REGISTRY[m].icon} {MEDIUM_REGISTRY[m].name}（{MEDIUM_REGISTRY[m].subsurfaceLabel}）
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs text-[var(--mute)]">时段氛围</label>
+                      <div className="inline-flex w-fit rounded-full bg-[var(--pill)] p-0.5 text-xs">
+                        {(['morning', 'noon', 'dusk', 'night'] as const).map((a) => (
+                          <button
+                            key={a}
+                            onClick={() => updateCurrentTile({ ambience: a })}
+                            className={`cursor-pointer rounded-full px-3 py-1 ${curRec.ambience === a ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)]'}`}
+                          >
+                            {AMBIENCE_REGISTRY[a].label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs text-[var(--mute)]">风力 / 风向</label>

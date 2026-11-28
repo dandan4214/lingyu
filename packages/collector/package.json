@@ -6,6 +6,7 @@
     ".": "./src/parser.ts"
   },
   "scripts": {
+    "start": "node src/cli.ts",
     "test": "node --test test/*.test.ts"
   }
 }
