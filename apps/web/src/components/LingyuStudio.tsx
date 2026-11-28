@@ -581,6 +581,14 @@ export default function LingyuStudio() {
     });
   }, [resolvedAll]);
 
+  const syncedPlanet = useMemo(
+    () => ({
+      ...planet,
+      tiles: planet.tiles.map((m, i) => ({ ...m, medium: resolvedAll[i]?.st.medium ?? m.medium })),
+    }),
+    [planet, resolvedAll],
+  );
+
   const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const curState = curEntry.st;
   const curRec = curEntry.rec;
@@ -1069,14 +1077,22 @@ export default function LingyuStudio() {
             }}
             archivedPlanets={realSnapshot?.archivedPlanets ?? []}
             viewingArchiveId={viewingArchive?.id ?? null}
+            isSandboxMode={dataMode === 'sandbox'}
             onContinueCurrent={() => {
               setViewingArchive(null);
               setView('planet');
             }}
-            onOpenSealCeremony={() => setSealOpen(true)}
+            onOpenSealCeremony={() => {
+              setViewingArchive(null);
+              setSealOpen(true);
+            }}
             onInspectArchive={(arc) => {
               setViewingArchive(arc);
               setView('planet');
+            }}
+            onPreviewArchiveCase={(arc) => {
+              setViewingArchive(arc);
+              setSealOpen(true);
             }}
           />
         ) : view === 'planet' ? (
@@ -1679,14 +1695,11 @@ export default function LingyuStudio() {
         onSelectTile={(idx) => openTile(idx)}
       />
 
-      {/* M5：2.5D 可旋转亚克力星球封存展柜 */}
+      {/* M5：2.5D 可旋转亚克力星球封存展柜（使用 useMemo 稳定 planet 引用，60fps 绝不卡顿） */}
       <SealCeremonyModal
         open={sealOpen}
-        planetNumber={realSnapshot?.planetNumber ?? 1}
-        planet={{
-          ...planet,
-          tiles: planet.tiles.map((m, i) => ({ ...m, medium: resolvedAll[i]?.st.medium ?? m.medium })),
-        }}
+        planetNumber={viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1)}
+        planet={syncedPlanet}
         runtimeTiles={runtimeTiles}
         litDays={resolvedAll.filter((r) => r.lit).length}
         totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
@@ -1706,7 +1719,7 @@ export default function LingyuStudio() {
           return map;
         })()}
         busy={syncBusy}
-        isSandboxPreview={dataMode !== 'real'}
+        isSandboxPreview={dataMode !== 'real' || viewingArchive !== null}
         onClose={() => setSealOpen(false)}
         onConfirmSeal={() => void handleConfirmSeal()}
       />

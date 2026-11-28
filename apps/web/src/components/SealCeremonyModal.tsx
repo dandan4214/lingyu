@@ -170,6 +170,12 @@ export function SealCeremonyModal({
 }) {
   const planetCvRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PlanetRenderer | null>(null);
+  const planetRef = useRef(planet);
+  const runtimeTilesRef = useRef(runtimeTiles);
+  const rotYRef = useRef(0.5);
+  planetRef.current = planet;
+  runtimeTilesRef.current = runtimeTiles;
+
   // 默认静置居中（不自动来回晃动），仅在鼠标悬停时随指针 3D 跟随倾斜！
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovering: false });
   const [clockSky, setClockSky] = useState(() => getLocalClockSky(new Date()));
@@ -181,7 +187,7 @@ export function SealCeremonyModal({
     return () => window.clearInterval(id);
   }, [open]);
 
-  // 在亚克力展柜内部以 100% 透明底实时渲染自转像素星球，彻底消除生硬黑框！
+  // 渲染循环仅依赖 open（通过 ref 读取最新 planet/runtimeTiles），彻底消除父组件每秒倒计时导致的 rotY 重置与卡顿！
   useEffect(() => {
     if (!open) return;
     const cv = planetCvRef.current;
@@ -192,21 +198,31 @@ export function SealCeremonyModal({
     const imgData = ctx.createImageData(PLANET_W, PLANET_H);
     let raf = 0;
     let t = 0;
-    let rotY = 0.5;
     let last = performance.now();
 
     const tick = (now: number) => {
       const dt = Math.min(50, now - last) / 16.67;
       last = now;
       t += dt / 60;
-      rotY += 0.008 * dt;
-      // transparentBg = true：星球、星环、微星点直接悬浮融入卡片渐变天光！
-      rendererRef.current!.renderFrame(ctx, imgData, planet, runtimeTiles, rotY, 0.22, -1, -1, true, t, true);
+      rotYRef.current += 0.008 * dt;
+      rendererRef.current!.renderFrame(
+        ctx,
+        imgData,
+        planetRef.current,
+        runtimeTilesRef.current,
+        rotYRef.current,
+        0.22,
+        -1,
+        -1,
+        true,
+        t,
+        true,
+      );
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [open, planet, runtimeTiles]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -237,7 +253,7 @@ export function SealCeremonyModal({
       onClick={onClose}
     >
       <div
-        className="flex w-full max-w-[660px] flex-col items-center justify-center gap-0 md:flex-row md:items-center"
+        className="flex w-full max-w-[740px] flex-col items-center justify-center gap-0 md:flex-row md:items-center"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 左侧主体：大号 2.5D 亚克力标本展柜（静置端正，鼠标悬停实时 3D 倾斜+折射扫光） */}
@@ -257,7 +273,7 @@ export function SealCeremonyModal({
               background: pal.bgGradient,
               boxShadow: `0 32px 68px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.24) inset, 0 0 42px ${pal.rimGlow}`,
             }}
-            className="relative flex w-[360px] flex-col justify-between overflow-hidden rounded-[28px] border border-white/25 p-6 text-white select-none sm:w-[400px]"
+            className="relative flex w-[390px] flex-col justify-between overflow-hidden rounded-[30px] border border-white/25 p-6 text-white select-none sm:w-[460px]"
           >
             {/* 随电脑当前本地时间变换的天光氛围层 */}
             <div className="pointer-events-none absolute inset-0" style={{ background: clockSky.skyOverlay }} />
@@ -306,14 +322,14 @@ export function SealCeremonyModal({
               style={{ transform: 'translateZ(28px)' }}
             >
               <div
-                className="pointer-events-none absolute h-56 w-56 rounded-full blur-3xl"
+                className="pointer-events-none absolute h-64 w-64 rounded-full blur-3xl"
                 style={{ background: pal.haloColor }}
               />
               <canvas
                 ref={planetCvRef}
                 width={PLANET_W}
                 height={PLANET_H}
-                className="pixel-canvas relative h-64 w-64 drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)] sm:h-72 sm:w-72"
+                className="pixel-canvas relative h-72 w-72 drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)] sm:h-80 sm:w-80"
               />
             </div>
 
