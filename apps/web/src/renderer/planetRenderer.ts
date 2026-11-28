@@ -86,10 +86,11 @@ export class PlanetRenderer {
     selectedTile: number,
     darkBg: boolean,
     time: number,
+    transparentBg = false,
   ): void {
     const out = new Uint32Array(imgData.data.buffer);
     const bgRgb = hex(darkBg ? '#141414' : '#F4F4F5');
-    this.buf.fill(pack(bgRgb));
+    this.buf.fill(transparentBg ? 0 : pack(bgRgb));
     this.hitMap.fill(-1);
 
     const cx = PLANET_W >> 1;
@@ -106,7 +107,11 @@ export class PlanetRenderer {
         const sx = Math.floor(valueNoise2(i, 1, 7) * PLANET_W);
         const sy = Math.floor(valueNoise2(i, 2, 13) * PLANET_H);
         const tw = 0.45 + 0.55 * Math.sin(time * 2.2 + i);
-        this.buf[sy * PLANET_W + sx] = pack(mix(bgRgb, [235, 240, 255], tw * 0.6));
+        if (transparentBg) {
+          this.blendPx(sx, sy, [242, 248, 255], tw * 0.48);
+        } else {
+          this.buf[sy * PLANET_W + sx] = pack(mix(bgRgb, [235, 240, 255], tw * 0.6));
+        }
       }
     }
 
