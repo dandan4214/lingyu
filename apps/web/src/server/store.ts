@@ -13,6 +13,7 @@ import {
   TILES_PER_PLANET,
   type AmbienceType,
   type HourlyTokenBucket,
+  type MediumType,
   type PlanetTheme,
 } from '@lingyu/engine';
 
@@ -30,12 +31,29 @@ export interface DailyTileUsage {
   updatedAt: string;
 }
 
+export interface ArchivedPlanetRecord {
+  id: string;
+  planetNumber: number;
+  planetSeed: string;
+  planetName: string;
+  theme: PlanetTheme;
+  startedAt: string;
+  sealedAt: string;
+  litDays: number;
+  totalTokens: number;
+  peakDayTokens: number;
+  dominantAmbience: AmbienceType;
+  mediumCounts: Partial<Record<MediumType, number>>;
+  tiles: HydratedTileRecord[];
+}
+
 export interface StoredPlanetProfile {
   deviceId: string;
   planetSeed: string;
   themeOverride: PlanetTheme | 'auto';
   createdAt: string;
   days: Record<string, DailyTileUsage>;
+  archivedPlanets: ArchivedPlanetRecord[];
 }
 
 export interface HydratedTileRecord {
@@ -51,6 +69,7 @@ export interface HydratedTileRecord {
 
 export interface PlanetSnapshotResponse {
   deviceId: string;
+  planetNumber: number;
   planetSeed: string;
   themeOverride: PlanetTheme | 'auto';
   currentLogicalDate: string;
@@ -60,6 +79,7 @@ export interface PlanetSnapshotResponse {
   todayTileIndex: number | null;
   totalTokens: number;
   tiles: HydratedTileRecord[];
+  archivedPlanets: ArchivedPlanetRecord[];
 }
 
 export interface IncomingHourlyBucket {
@@ -108,6 +128,7 @@ function createDefaultProfile(): StoredPlanetProfile {
     themeOverride: 'auto',
     createdAt: new Date().toISOString(),
     days: {},
+    archivedPlanets: [],
   };
 }
 
@@ -130,6 +151,7 @@ export function loadProfile(customDir?: string): StoredPlanetProfile {
       themeOverride: parsed.themeOverride ?? 'auto',
       createdAt: parsed.createdAt ?? new Date().toISOString(),
       days: parsed.days ?? {},
+      archivedPlanets: Array.isArray(parsed.archivedPlanets) ? parsed.archivedPlanets : [],
     };
   } catch {
     const fallback = createDefaultProfile();
@@ -273,6 +295,70 @@ export function updatePlanetSettings(
   return buildPlanetSnapshot(profile, options.now ?? new Date());
 }
 
+/**
+ * 封存当前星球至个人星系，并生成下一颗全新星球开启新 30 天周期
+ */
+export function sealCurrentPlanetAndStartNext(
+  options: { now?: Date; customDir?: string; nextSeed?: string; force?: boolean } = {},
+): { archived: ArchivedPlanetRecord; snapshot: PlanetSnapshotResponse } {
+  const now = options.now ?? new Date();
+  const profile = loadProfile(options.customDir);
+  const snap = buildPlanetSnapshot(profile, now);
+
+  if (!options.force && snap.litDays < TILES_PER_PLANET) {
+    throw new Error(`当前仅点亮 ${snap.litDays}/${TILES_PER_PLANET} 块地皮，需 30 天全亮后才可正式封存`);
+  }
+
+  const planet = generatePlanet(
+    profile.planetSeed,
+    profile.themeOverride === 'auto' ? {} : { themeOverride: profile.themeOverride },
+  );
+  const mediumCounts: Partial<Record<MediumType, number>> = {};
+  let peakDayTokens = 0;
+  const allBuckets: HourlyTokenBucket[] = [];
+  const dates: string[] = [];
+
+  for (const t of snap.tiles) {
+    if (t.lit) {
+      const m = planet.tiles[t.tileIndex]?.medium ?? 'land';
+      mediumCounts[m] = (mediumCounts[m] ?? 0) + 1;
+      if (t.tokens > peakDayTokens) peakDayTokens = t.tokens;
+      if (t.logicalDate) dates.push(t.logicalDate);
+      allBuckets.push(...hourlyRecordToBuckets(t.hourly));
+    }
+  }
+  dates.sort();
+
+  const archived: ArchivedPlanetRecord = {
+    id: `pl_${crypto.randomBytes(6).toString('hex')}`,
+    planetNumber: profile.archivedPlanets.length + 1,
+    planetSeed: profile.planetSeed,
+    planetName: planet.name,
+    theme: planet.theme,
+    startedAt: dates[0] ?? getLogicalDate(new Date(profile.createdAt)),
+    sealedAt: now.toISOString(),
+    litDays: snap.litDays,
+    totalTokens: snap.totalTokens,
+    peakDayTokens,
+    dominantAmbience: inferAmbienceFromHours(allBuckets),
+    mediumCounts,
+    tiles: snap.tiles.map((t) => ({ ...t, frozen: true })),
+  };
+
+  profile.archivedPlanets = [archived, ...profile.archivedPlanets];
+  const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
+  profile.planetSeed = options.nextSeed?.trim() || `LY-2026-${randSuffix}`;
+  profile.themeOverride = 'auto';
+  profile.createdAt = now.toISOString();
+  profile.days = {};
+
+  saveProfile(profile, options.customDir);
+  return {
+    archived,
+    snapshot: buildPlanetSnapshot(profile, now),
+  };
+}
+
 export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date()): PlanetSnapshotResponse {
   const currentLogicalDate = getLogicalDate(now);
   const byTileIndex = new Map<number, DailyTileUsage>();
@@ -319,6 +405,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
 
   return {
     deviceId: profile.deviceId,
+    planetNumber: profile.archivedPlanets.length + 1,
     planetSeed: profile.planetSeed,
     themeOverride: profile.themeOverride,
     currentLogicalDate,
@@ -328,5 +415,6 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     todayTileIndex: todayDay?.tileIndex ?? null,
     totalTokens,
     tiles,
+    archivedPlanets: profile.archivedPlanets,
   };
 }

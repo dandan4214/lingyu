@@ -26,7 +26,10 @@ import {
   type PlanetTileRuntime,
 } from '@/renderer/planetRenderer';
 import { PixelLaneTransition } from '@/components/PixelLaneTransition';
-import type { PlanetSnapshotResponse } from '@/server/store';
+import { TimelineModal } from '@/components/TimelineModal';
+import { SealCeremonyModal } from '@/components/SealCeremonyModal';
+import { GalaxyView } from '@/components/GalaxyView';
+import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -265,7 +268,10 @@ export default function LingyuStudio() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [freezeCountdown, setFreezeCountdown] = useState('--:--:--');
-  const [view, setView] = useState<'planet' | 'tile'>('planet');
+  const [view, setView] = useState<'planet' | 'tile' | 'galaxy'>('planet');
+  const [timelineOpen, setTimelineOpen] = useState(false);
+  const [sealOpen, setSealOpen] = useState(false);
+  const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
   const [themeOverride, setThemeOverride] = useState<'auto' | PlanetTheme>('auto');
   const [planetDark, setPlanetDark] = useState(false);
@@ -307,10 +313,12 @@ export default function LingyuStudio() {
     backToPlanet: () => {},
   });
 
-  // 1. 生成确定性星球配置
+  // 1. 生成确定性星球配置（支持回看已封存的历史星球）
+  const activeSeed = viewingArchive ? viewingArchive.planetSeed : planetSeed;
+  const activeThemeOverride: 'auto' | PlanetTheme = viewingArchive ? viewingArchive.theme : themeOverride;
   const planet = useMemo(
-    () => generatePlanet(planetSeed, themeOverride === 'auto' ? {} : { themeOverride }),
-    [planetSeed, themeOverride],
+    () => generatePlanet(activeSeed, activeThemeOverride === 'auto' ? {} : { themeOverride: activeThemeOverride }),
+    [activeSeed, activeThemeOverride],
   );
 
   // 2. 单一数据源：30 块地皮的真实养成记录（修改任意地皮 Token/彩蛋，星球总览实时同步！）
@@ -428,9 +436,30 @@ export default function LingyuStudio() {
     }
   };
 
-  // 3. 真实计算全部 30 块地皮的蓝图与状态（支持「真实养成」与「创意沙盒」双数据源无缝切换！）
+  // 3. 真实计算全部 30 块地皮的蓝图与状态（支持「回看封存星球」「真实养成」「创意沙盒」三源切换！）
   const resolvedAll = useMemo(() => {
     return planet.tiles.map((meta, idx) => {
+      if (viewingArchive) {
+        const arcTile = viewingArchive.tiles[idx];
+        const lit = Boolean(arcTile?.lit);
+        const tokens = arcTile?.tokens ?? 0;
+        const ambience: AmbienceType = arcTile?.ambience ?? 'noon';
+        const forceEgg = Boolean(arcTile?.easterEggUnlocked);
+        const bp = buildTileBlueprint(meta.seed, meta.medium);
+        const st = resolveTileState(bp, lit ? tokens : 0, meta.revealOrder + 1, ambience, {
+          forceEasterEgg: forceEgg,
+        });
+        return {
+          meta,
+          rec: { tokens, ambience, forceEgg },
+          bp,
+          st,
+          lit,
+          logicalDate: arcTile?.logicalDate ?? null,
+          frozen: true,
+          hourly: arcTile?.hourly ?? {},
+        };
+      }
       if (dataMode === 'real' && realSnapshot) {
         const realTile = realSnapshot.tiles[idx];
         const lit = Boolean(realTile?.lit);
@@ -449,6 +478,7 @@ export default function LingyuStudio() {
           lit,
           logicalDate: realTile?.logicalDate ?? null,
           frozen: Boolean(realTile?.frozen),
+          hourly: realTile?.hourly ?? {},
         };
       }
       const rec = tileRecords[idx] ?? { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false };
@@ -458,9 +488,43 @@ export default function LingyuStudio() {
       const st = resolveTileState(bp, lit ? rec.tokens : 0, meta.revealOrder + 1, rec.ambience, {
         forceEasterEgg: rec.forceEgg,
       });
-      return { meta, rec, bp, st, lit, logicalDate: null as string | null, frozen: false };
+      return { meta, rec, bp, st, lit, logicalDate: null as string | null, frozen: false, hourly: {} as Record<string, number> };
     });
-  }, [planet, tileRecords, litCount, dataMode, realSnapshot]);
+  }, [planet, tileRecords, litCount, dataMode, realSnapshot, viewingArchive]);
+
+  const handleConfirmSeal = async () => {
+    if (dataMode !== 'real') {
+      setSealOpen(false);
+      setSyncNotice({ text: '预览完成！切回「🌱 真实养成」点亮 30 天即可正式封存星球。' });
+      return;
+    }
+    setSyncBusy(true);
+    try {
+      const res = await fetch('/api/galaxy/archive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(errBody?.error || `HTTP ${res.status}`);
+      }
+      const data = (await res.json()) as { archived: ArchivedPlanetRecord; snapshot: PlanetSnapshotResponse };
+      setRealSnapshot(data.snapshot);
+      setPlanetSeed(data.snapshot.planetSeed);
+      setThemeOverride(data.snapshot.themeOverride);
+      setViewingArchive(null);
+      setSealOpen(false);
+      setView('galaxy');
+      setSyncNotice({
+        text: `🌌 第 ${data.archived.planetNumber} 颗星球「${data.archived.planetName}」已封存入星系，第 ${data.snapshot.planetNumber} 颗星球已启程！`,
+      });
+    } catch (err) {
+      setSyncNotice({ text: `封存失败：${err instanceof Error ? err.message : '请重试'}`, isError: true });
+    } finally {
+      setSyncBusy(false);
+    }
+  };
 
   // 提供给星球总览的运行时数组：48×48 真实表面贴图 + 沿球面法线垂直生长的立体地标锚点！
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
@@ -703,8 +767,9 @@ export default function LingyuStudio() {
     return () => cancelAnimationFrame(raf);
   }, [view, wind, windDir, curState]);
 
-  // 原生非被动 wheel / gesture 监听：100% 锁死只在中央舞台区域内缩放，并在极值处无缝互切星球总览 ↔ 地皮生态箱！
+  // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
+    if (view === 'galaxy') return;
     const el = stageRef.current;
     if (!el) return;
     zoomEdgeAccRef.current = 0;
@@ -915,7 +980,7 @@ export default function LingyuStudio() {
         className="relative flex h-full min-w-0 flex-1 touch-none flex-col items-center justify-center overflow-hidden"
       >
         {/* 顶部悬浮极简视图切换栏 */}
-        <header className="pointer-events-none absolute top-4 right-4 left-4 z-20 flex items-center justify-between gap-2">
+        <header className="pointer-events-none absolute top-4 right-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2">
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3.5 py-1.5 text-xs font-semibold shadow-sm backdrop-blur">
             <span>灵屿 · Token 星球</span>
           </div>
@@ -923,28 +988,98 @@ export default function LingyuStudio() {
           <div className="pointer-events-auto inline-flex rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 p-1 text-xs font-medium shadow-sm backdrop-blur">
             <button
               onClick={() => (view === 'tile' ? backToPlanet() : setView('planet'))}
-              className={`cursor-pointer rounded-full px-3.5 py-1 transition ${view === 'planet' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+              className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'planet' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
-              🪐 星球总览（30 块）
+              🪐 星球总览
             </button>
             <button
               onClick={() => openTile(selectedIdx)}
-              className={`cursor-pointer rounded-full px-3.5 py-1 transition ${view === 'tile' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+              className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'tile' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
-              🧊 地皮 #{selectedIdx + 1} 生态箱
+              🧊 地皮 #{selectedIdx + 1}
+            </button>
+            <button
+              onClick={() => setView('galaxy')}
+              className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'galaxy' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+            >
+              🌌 个人星系（{realSnapshot?.archivedPlanets.length ?? 0}）
             </button>
           </div>
 
-          <button
-            onClick={() => setSidebarOpen((o) => !o)}
-            className="pointer-events-auto cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
-          >
-            {sidebarOpen ? '收起状态栏 ⇥' : '⇤ 展开状态栏'}
-          </button>
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {resolvedAll.filter((r) => r.lit).length >= 30 && !viewingArchive && (
+              <button
+                onClick={() => setSealOpen(true)}
+                className="cursor-pointer rounded-full bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-amber-600"
+              >
+                ✨ 封存星球
+              </button>
+            )}
+            <button
+              onClick={() => setTimelineOpen(true)}
+              className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+            >
+              📅 时间轴
+            </button>
+            <button
+              onClick={() => setSidebarOpen((o) => !o)}
+              className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+            >
+              {sidebarOpen ? '收起 ⇥' : '⇤ 状态栏'}
+            </button>
+          </div>
         </header>
 
-        {/* 舞台核心画布 */}
-        {view === 'planet' ? (
+        {/* 回看已封存历史星球的顶部提示条 */}
+        {viewingArchive && view !== 'galaxy' && (
+          <div className="pointer-events-auto absolute top-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/60 bg-amber-50/95 px-3.5 py-1 text-xs text-amber-900 shadow-sm backdrop-blur dark:bg-amber-950/90 dark:text-amber-100">
+            <span>🔭 正在回看已封存的第 #{viewingArchive.planetNumber} 颗星球「{viewingArchive.planetName}」</span>
+            <button
+              onClick={() => setViewingArchive(null)}
+              className="cursor-pointer rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-600"
+            >
+              返回当前培育星球
+            </button>
+          </div>
+        )}
+
+        {/* 舞台核心画布 / 个人星系视图 */}
+        {view === 'galaxy' ? (
+          <GalaxyView
+            currentPlanet={{
+              planetNumber: realSnapshot?.planetNumber ?? 1,
+              planetName: generatePlanet(
+                realSnapshot?.planetSeed ?? planetSeed,
+                (realSnapshot?.themeOverride ?? themeOverride) === 'auto'
+                  ? {}
+                  : { themeOverride: (realSnapshot?.themeOverride ?? themeOverride) as PlanetTheme },
+              ).name,
+              planetSeed: realSnapshot?.planetSeed ?? planetSeed,
+              theme: generatePlanet(
+                realSnapshot?.planetSeed ?? planetSeed,
+                (realSnapshot?.themeOverride ?? themeOverride) === 'auto'
+                  ? {}
+                  : { themeOverride: (realSnapshot?.themeOverride ?? themeOverride) as PlanetTheme },
+              ).theme,
+              litDays: dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litCount,
+              totalTokens:
+                dataMode === 'real'
+                  ? (realSnapshot?.totalTokens ?? 0)
+                  : resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0),
+            }}
+            archivedPlanets={realSnapshot?.archivedPlanets ?? []}
+            viewingArchiveId={viewingArchive?.id ?? null}
+            onContinueCurrent={() => {
+              setViewingArchive(null);
+              setView('planet');
+            }}
+            onOpenSealCeremony={() => setSealOpen(true)}
+            onInspectArchive={(arc) => {
+              setViewingArchive(arc);
+              setView('planet');
+            }}
+          />
+        ) : view === 'planet' ? (
           <canvas
             ref={planetCanvasRef}
             width={PLANET_W}
@@ -1061,8 +1196,9 @@ export default function LingyuStudio() {
           </div>
         )}
 
-        {/* 底部轻浮标题与缩放胶囊 */}
-        <div className="pointer-events-none absolute right-4 bottom-4 left-4 z-20 flex items-end justify-between gap-3">
+        {/* 底部轻浮标题与缩放胶囊（个人星系页隐藏） */}
+        {view !== 'galaxy' && (
+          <div className="pointer-events-none absolute right-4 bottom-4 left-4 z-20 flex items-end justify-between gap-3">
           <div className="pointer-events-auto rounded-2xl border border-[var(--line)]/60 bg-[var(--card)]/85 px-3.5 py-2 shadow-sm backdrop-blur">
             {view === 'planet' ? (
               <>
@@ -1120,7 +1256,8 @@ export default function LingyuStudio() {
               +
             </button>
           </div>
-        </div>
+          </div>
+        )}
       </section>
 
       {/* 右侧交互状态栏：支持「🌱 真实养成」与「🛠️ 创意沙盒」双模式一键切换 */}
@@ -1521,6 +1658,56 @@ export default function LingyuStudio() {
           )}
         </aside>
       )}
+
+      {/* M5：30 天成长时间轴 + 24 小时作息热力图弹窗 */}
+      <TimelineModal
+        open={timelineOpen}
+        planetName={planet.name}
+        items={resolvedAll.map((r) => ({
+          tileIndex: r.meta.index,
+          revealOrder: r.meta.revealOrder,
+          medium: r.st.medium,
+          lit: r.lit,
+          frozen: r.frozen,
+          logicalDate: r.logicalDate,
+          tokens: r.st.tokens,
+          title: r.st.title,
+          ambience: r.st.ambience,
+          hourly: r.hourly,
+        }))}
+        onClose={() => setTimelineOpen(false)}
+        onSelectTile={(idx) => openTile(idx)}
+      />
+
+      {/* M5：30 天全亮星球封存仪式弹窗 */}
+      <SealCeremonyModal
+        open={sealOpen}
+        planetNumber={realSnapshot?.planetNumber ?? 1}
+        planetName={planet.name}
+        planetSeed={planet.seed}
+        theme={planet.theme}
+        litDays={resolvedAll.filter((r) => r.lit).length}
+        totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
+        peakDayTokens={resolvedAll.reduce((mx, r) => (r.lit && r.st.tokens > mx ? r.st.tokens : mx), 0)}
+        dominantAmbience={(() => {
+          const counts: Record<AmbienceType, number> = { morning: 0, noon: 0, dusk: 0, night: 0 };
+          for (const r of resolvedAll) {
+            if (r.lit) counts[r.st.ambience] += r.st.tokens;
+          }
+          return (Object.entries(counts) as Array<[AmbienceType, number]>).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'noon';
+        })()}
+        mediumCounts={(() => {
+          const map: Partial<Record<MediumType, number>> = {};
+          for (const r of resolvedAll) {
+            if (r.lit) map[r.st.medium] = (map[r.st.medium] ?? 0) + 1;
+          }
+          return map;
+        })()}
+        busy={syncBusy}
+        isSandboxPreview={dataMode !== 'real'}
+        onClose={() => setSealOpen(false)}
+        onConfirmSeal={() => void handleConfirmSeal()}
+      />
     </main>
   );
 }

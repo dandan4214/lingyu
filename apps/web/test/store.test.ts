@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getLogicalDate, ingestHourlyUsage, loadProfile } from '../src/server/store.ts';
+import { getLogicalDate, ingestHourlyUsage, loadProfile, sealCurrentPlanetAndStartNext } from '../src/server/store.ts';
 
 test('store：04:00 切日规则、1k 破土点亮、20M 单小时防刷截断与幂等同步', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-store-test-'));
@@ -51,6 +51,42 @@ test('store：04:00 切日规则、1k 破土点亮、20M 单小时防刷截断�
     // 4. 持久化落盘可重新读取
     const reloaded = loadProfile(tmpDir);
     assert.equal(Object.keys(reloaded.days).length, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('store：30 天全亮星球封存入个人星系并自动开启第 2 颗星球', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-seal-test-'));
+  try {
+    const now = new Date(2026, 10, 30, 14, 0, 0);
+    // 仅点亮 1 天时不允许正式封存
+    ingestHourlyUsage([{ logicalDate: '2026-11-01', hour: 10, tokens: 50_000 }], { mode: 'set', now, customDir: tmpDir });
+    assert.throws(() => sealCurrentPlanetAndStartNext({ now, customDir: tmpDir }), /30 天全亮/);
+
+    // 补齐 30 个有效使用日
+    const buckets = Array.from({ length: 30 }, (_, i) => ({
+      logicalDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      hour: i % 2 === 0 ? 22 : 14,
+      tokens: 100_000 + i * 25_000,
+    }));
+    const full = ingestHourlyUsage(buckets, { mode: 'set', now, customDir: tmpDir });
+    assert.equal(full.snapshot.litDays, 30);
+
+    // 正式封存第 1 颗星球，开启第 2 颗星球
+    const { archived, snapshot } = sealCurrentPlanetAndStartNext({
+      now,
+      customDir: tmpDir,
+      nextSeed: 'LY-2026-NEXT',
+    });
+    assert.equal(archived.planetNumber, 1);
+    assert.equal(archived.litDays, 30);
+    assert.equal(archived.peakDayTokens, 100_000 + 29 * 25_000);
+    assert.equal(snapshot.planetNumber, 2);
+    assert.equal(snapshot.planetSeed, 'LY-2026-NEXT');
+    assert.equal(snapshot.litDays, 0);
+    assert.equal(snapshot.archivedPlanets.length, 1);
+    assert.equal(snapshot.archivedPlanets[0]!.id, archived.id);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
