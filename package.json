@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "packageManager": "pnpm@11.5.2",
   "scripts": {
+    "typecheck": "pnpm --filter @lingyu/web typecheck",
     "test": "pnpm -r test",
     "test:engine": "pnpm --filter @lingyu/engine test",
+    "build": "pnpm --filter @lingyu/web build",
     "dev:web": "pnpm --filter @lingyu/web dev",
     "collect": "pnpm --filter @lingyu/collector start",
-    "collector:sync": "pnpm --filter @lingyu/collector start"
+    "collector:sync": "pnpm --filter @lingyu/collector start",
+    "bundle": "git archive --format=zip --prefix=lingyu/ -o ../lingyu-m5-bundle.zip HEAD"
   }
 }
