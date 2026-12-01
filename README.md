@@ -16,7 +16,8 @@ lingyu/
 │   ├── engine/                 # 核心确定性引擎（星球 15 维生成、30 块 Voronoi、7 级对数曲线、8 介质分类）
 │   ├── collector/              # 本地可审计 CLI 采集器（Claude Code / Codex 日志聚合，排除 cache read）
 │   └── sprites/                # 精灵图集清单与 PNG 热替换约定
-├── docs/                       # 现行中文 PRD 方案与工程分类整理手册
+├── docs/                       # 现行中文 PRD 规格说明书与工程分类整理手册
+│   ├── PRD_灵屿完整需求规格说明书_v3.md
 │   ├── PRD_灵屿现行产品方案_v2.md
 │   └── PROJECT_ARCHITECTURE_分类整理与技术手册.md
 └── supabase/migrations/        # 云端 PostgreSQL / Supabase 建表迁移脚本

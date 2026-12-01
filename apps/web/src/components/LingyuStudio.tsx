@@ -261,8 +261,8 @@ interface TileRecord {
   mediumOverride?: MediumType;
 }
 
-export default function LingyuStudio() {
-  const [dataMode, setDataMode] = useState<'real' | 'sandbox'>('real');
+export default function LingyuStudio({ publicDemo = false }: { publicDemo?: boolean }) {
+  const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
   const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
@@ -283,7 +283,7 @@ export default function LingyuStudio() {
   const [regrowKey, setRegrowKey] = useState(0);
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(TILE_DEFAULT_ZOOM);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(!publicDemo);
   const [showGrid, setShowGrid] = useState(true);
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
@@ -365,8 +365,8 @@ export default function LingyuStudio() {
   };
 
   useEffect(() => {
-    void refreshRealPlanet(false);
-  }, []);
+    if (!publicDemo) void refreshRealPlanet(false);
+  }, [publicDemo]);
 
   useEffect(() => {
     if (!realSnapshot?.nextFreezeIso) return;
@@ -981,7 +981,7 @@ export default function LingyuStudio() {
   const setCurZoom = view === 'planet' ? setPlanetZoom : setTileZoom;
 
   return (
-    <main className="flex h-screen w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)]">
+    <main className={`relative flex w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)] ${publicDemo ? 'h-dvh' : 'h-screen'}`}>
       {/* 中央全屏大舞台：星球与地皮放大居中显示，缩放严格锁定在舞台内部 */}
       <section
         ref={stageRef}
@@ -1010,7 +1010,7 @@ export default function LingyuStudio() {
               onClick={() => setView('galaxy')}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'galaxy' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
-              🌌 个人星系（{realSnapshot?.archivedPlanets.length ?? 0}）
+              {publicDemo ? '🌌 星系展览' : `🌌 个人星系（${realSnapshot?.archivedPlanets.length ?? 0}）`}
             </button>
           </div>
 
@@ -1033,7 +1033,7 @@ export default function LingyuStudio() {
               onClick={() => setSidebarOpen((o) => !o)}
               className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
             >
-              {sidebarOpen ? '收起 ⇥' : '⇤ 状态栏'}
+              {sidebarOpen ? '收起 ⇥' : publicDemo ? '⇤ 沙盒设置' : '⇤ 状态栏'}
             </button>
           </div>
         </header>
@@ -1278,22 +1278,26 @@ export default function LingyuStudio() {
 
       {/* 右侧交互状态栏：支持「🌱 真实养成」与「🛠️ 创意沙盒」双模式一键切换 */}
       {sidebarOpen && (
-        <aside className="flex h-full w-[320px] shrink-0 flex-col gap-4 overflow-y-auto border-l border-[var(--line)] bg-[var(--card)] p-4">
+        <aside className={`flex w-[min(320px,100vw)] shrink-0 flex-col gap-4 overflow-y-auto border-l border-[var(--line)] bg-[var(--card)] p-4 ${publicDemo ? 'absolute inset-y-0 right-0 z-10 pt-40 sm:static sm:h-full sm:pt-4' : 'h-full'}`}>
           {/* 顶部模式切换胶囊 */}
-          <div className="grid grid-cols-2 rounded-xl bg-[var(--pill)] p-1 text-xs font-medium">
-            <button
-              onClick={() => setDataMode('real')}
-              className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'real' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
-            >
-              🌱 真实养成
-            </button>
-            <button
-              onClick={() => setDataMode('sandbox')}
-              className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'sandbox' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
-            >
-              🛠️ 创意沙盒
-            </button>
-          </div>
+          {publicDemo ? (
+            <h2 className="text-sm font-semibold">创意沙盒</h2>
+          ) : (
+            <div className="grid grid-cols-2 rounded-xl bg-[var(--pill)] p-1 text-xs font-medium">
+              <button
+                onClick={() => setDataMode('real')}
+                className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'real' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+              >
+                🌱 真实养成
+              </button>
+              <button
+                onClick={() => setDataMode('sandbox')}
+                className={`cursor-pointer rounded-lg py-1.5 transition ${dataMode === 'sandbox' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
+              >
+                🛠️ 创意沙盒
+              </button>
+            </div>
+          )}
 
           {/* 真实养成专属控制卡：今日进度 + 04:00 定格倒计时 + 手动补录 + 本机采集器同步 */}
           {dataMode === 'real' && (
