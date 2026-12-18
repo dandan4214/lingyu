@@ -310,14 +310,12 @@ def craft_stardust_quill_library(pub: Path) -> dict:
 
     # S1: 露天书堆与翻开古籍讲台
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s1, CX, CY + 6, 18, 9, (28, 30, 62, 165))
     draw_iso_box(s1, CX, CY + 4, 13, 6, 7, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 1)
     draw_open_book(s1, CX, CY - 5, 8)
     draw_book_stack(s1, CX - 12, CY + 4, 2)
 
     # S2: 单层拱窗阅览亭 + 书堆 + 鹅毛笔墨水瓶
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 8, 26, 13, (28, 30, 62, 165))
     draw_iso_box(s2, CX, CY + 6, 20, 10, 16, WALL_TOP, WALL_L, WALL_R, PAL["stone_d"], 2)
     draw_bookshelf_window(s2, CX - 14, CY - 1, 10, 11, 0.5)
     draw_bookshelf_window(s2, CX + 4, CY + 4, 10, 11, -0.5)
@@ -327,7 +325,6 @@ def craft_stardust_quill_library(pub: Path) -> dict:
 
     # S3: 双层藏书主楼（直接立在星光地表上，去掉突兀大底座！）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 12, 36, 17, (28, 30, 62, 165))
     draw_iso_box(s3, CX - 2, CY + 8, 22, 11, 24, WALL_TOP, WALL_L, WALL_R, PAL["stone_d"], 4)
     draw_bookshelf_window(s3, CX - 19, CY + 3, 12, 16, 0.5)
     draw_bookshelf_window(s3, CX + 3, CY + 9, 12, 16, -0.5)
@@ -338,7 +335,6 @@ def craft_stardust_quill_library(pub: Path) -> dict:
 
     # S4: 宏伟星尘大图书馆（直接去掉最下方突兀的星石大底座！建筑、书堆与鹅毛笔稳稳立在星光地基上！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 14, 48, 22, (28, 30, 62, 165))
     # 左翼与右翼藏书分馆直接落地
     draw_iso_box(s4, CX - 26, CY + 8, 12, 6, 20, WOOD_TOP, WALL_L, WALL_R, PAL["stone_d"], 7)
     draw_bookshelf_window(s4, CX - 34, CY + 5, 8, 13, 0.5)

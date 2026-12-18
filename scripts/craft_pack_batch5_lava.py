@@ -1080,7 +1080,6 @@ def craft_lava_minecart_foundry(pub: Path) -> dict:
 
     # S2: 铁轨铺设
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 6, 36, 15, BASALT_XD)
     draw_mine_portal(s2, CX - 18, CY - 2, 1.0)
     draw_iso_rail(s2, CX - 4, CY + 2, 22)
     draw_iso_box(s2, CX + 2, CY + 14, 5, 3, 5, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 73)
@@ -1088,7 +1087,6 @@ def craft_lava_minecart_foundry(pub: Path) -> dict:
 
     # S3: 炽矿矿车
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 8, 46, 18, BASALT_XD)
     draw_mine_portal(s3, CX - 24, CY - 6, 1.1)
     draw_iso_rail(s3, CX - 8, CY - 1, 28)
     draw_minecart(s3, CX + 12, CY + 8, glowing_ore=True)
@@ -1098,7 +1096,6 @@ def craft_lava_minecart_foundry(pub: Path) -> dict:
 
     # S4: 熔岩栈桥矿坑
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 10, 58, 23, BASALT_XD)
     # 贯穿矿坑底部的炽热熔岩裂谷！
     for i in range(-28, 36):
         rx_c = CX + i

@@ -50,6 +50,17 @@
               "dy": 1,
               "color": "#efc247"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -38,
+              "rx": 14,
+              "ry": 8,
+              "count": 2,
+              "color": "#ffe896"
+            }
           ]
         },
         {
@@ -86,6 +97,15 @@
               "dy": -52,
               "span": 46,
               "count": 2
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -38,
+              "rx": 14,
+              "ry": 8,
+              "count": 3,
+              "color": "#ffe896"
             }
           ]
         }
@@ -694,6 +714,15 @@
               "dx": 14,
               "dy": -21,
               "seed": 7
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 12,
+              "rx": 32,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
             }
           ]
         },
@@ -761,6 +790,15 @@
               "ry": 14,
               "count": 7,
               "color": "#ffdf80"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 12,
+              "rx": 32,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
@@ -987,6 +1025,17 @@
               "dy": 0,
               "color": "#efc247"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 46,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
+            }
           ]
         },
         {
@@ -1020,6 +1069,15 @@
               "ry": 14,
               "count": 8,
               "color": "#ffdf80"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 46,
+              "ry": 12,
+              "count": 3,
+              "variant": "bird_fly"
             }
           ]
         }
@@ -1065,6 +1123,17 @@
               "dy": -8,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 12,
+              "rx": 34,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
+            }
           ]
         },
         {
@@ -1098,6 +1167,15 @@
               "ry": 18,
               "count": 10,
               "color": "#ffdf80"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 12,
+              "rx": 34,
+              "ry": 8,
+              "count": 4,
+              "variant": "villager"
             }
           ]
         }
@@ -1138,7 +1216,18 @@
           "stage": 3,
           "label": "狮身人面像",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/starlight-saltflat/stage_3.png"
+          "src": "/assets/landmarks/desert/starlight-saltflat/stage_3.png",
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": -4,
+              "dy": -24,
+              "rx": 18,
+              "ry": 10,
+              "count": 2,
+              "color": "#ffe896"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -1164,6 +1253,15 @@
               "dy": -42,
               "span": 44,
               "count": 2
+            },
+            {
+              "type": "crystal_glint",
+              "dx": -4,
+              "dy": -24,
+              "rx": 18,
+              "ry": 10,
+              "count": 3,
+              "color": "#ffe896"
             }
           ]
         }
@@ -1204,7 +1302,16 @@
           "stage": 3,
           "label": "三连拱桥",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/desert-aqueduct/stage_3.png"
+          "src": "/assets/landmarks/desert/desert-aqueduct/stage_3.png",
+          "animFx": [
+            {
+              "type": "waterfall_spray",
+              "dx": 4,
+              "dy": -14,
+              "height": 18,
+              "width": 3
+            }
+          ]
         },
         {
           "stage": 4,
@@ -1232,6 +1339,13 @@
               "ry": 10,
               "count": 7,
               "color": "#c2e8fa"
+            },
+            {
+              "type": "waterfall_spray",
+              "dx": 4,
+              "dy": -14,
+              "height": 18,
+              "width": 3
             }
           ]
         }
@@ -1269,7 +1383,16 @@
           "stage": 3,
           "label": "巨翼大风车",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/windcatcher-farm/stage_3.png"
+          "src": "/assets/landmarks/desert/windcatcher-farm/stage_3.png",
+          "animFx": [
+            {
+              "type": "rotating_wheel",
+              "dx": -12,
+              "dy": -30,
+              "r": 12,
+              "variant": "windmill"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -1301,6 +1424,13 @@
               "dy": -48,
               "span": 44,
               "count": 3
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": -12,
+              "dy": -30,
+              "r": 12,
+              "variant": "windmill"
             }
           ]
         }
@@ -1451,7 +1581,18 @@
           "stage": 3,
           "label": "绵延巨骨场",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/amber-leviathan/stage_3.png"
+          "src": "/assets/landmarks/desert/amber-leviathan/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 2,
+              "variant": "bug"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -1467,13 +1608,13 @@
           ],
           "animFx": [
             {
-              "type": "fireflies",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": -14,
-              "rx": 38,
-              "ry": 14,
-              "count": 8,
-              "color": "#ffe296"
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 4,
+              "variant": "bug"
             }
           ]
         }
@@ -1522,6 +1663,17 @@
               "dy": -8,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -16,
+              "rx": 28,
+              "ry": 12,
+              "count": 5,
+              "variant": "golden_pollen"
+            }
           ]
         },
         {
@@ -1550,6 +1702,15 @@
               "ry": 14,
               "count": 9,
               "color": "#9ef4ff"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -16,
+              "rx": 28,
+              "ry": 12,
+              "count": 9,
+              "variant": "golden_pollen"
             }
           ]
         }
@@ -5775,6 +5936,17 @@
               "dy": -24,
               "color": "#fff4c0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -22,
+              "rx": 36,
+              "ry": 16,
+              "count": 3,
+              "color": "#ffe89a"
+            }
           ]
         },
         {
@@ -5813,6 +5985,15 @@
               "ry": 24,
               "count": 14,
               "color": "#fff0a0"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -22,
+              "rx": 36,
+              "ry": 16,
+              "count": 5,
+              "color": "#ffe89a"
             }
           ]
         }
@@ -6560,6 +6741,17 @@
               "dy": -5,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 38,
+              "ry": 16,
+              "count": 6,
+              "variant": "golden_pollen"
+            }
           ]
         },
         {
@@ -6582,11 +6774,20 @@
               "rx": 36,
               "ry": 42,
               "count": 18
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 38,
+              "ry": 16,
+              "count": 10,
+              "variant": "golden_pollen"
             }
           ]
         }
       ],
-      "motion": "none",
+      "motion": "breathe",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -6749,6 +6950,17 @@
               "dy": -24,
               "color": "#d498f8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 0,
+              "rx": 30,
+              "ry": 6,
+              "count": 2,
+              "variant": "villager"
+            }
           ]
         },
         {
@@ -6790,6 +7002,15 @@
               "ry": 20,
               "count": 10,
               "color": "#84f2a8"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 0,
+              "rx": 30,
+              "ry": 6,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
@@ -6841,6 +7062,17 @@
               "dy": 0,
               "color": "#efc247"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 34,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
+            }
           ]
         },
         {
@@ -6884,6 +7116,15 @@
               "dy": -20,
               "span": 64,
               "count": 12
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 34,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
@@ -6945,6 +7186,15 @@
               "dx": 28,
               "dy": -24,
               "seed": 5
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 34,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
             }
           ]
         },
@@ -6995,6 +7245,15 @@
               "dy": -22,
               "span": 66,
               "count": 12
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 34,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
@@ -7374,6 +7633,15 @@
               "dy": -36,
               "color": "#fff4b8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_clouds",
+              "dx": 0,
+              "dy": -42,
+              "span": 68,
+              "count": 2
+            }
           ]
         },
         {
@@ -7414,6 +7682,13 @@
               "ry": 30,
               "count": 16,
               "color": "#fff4b8"
+            },
+            {
+              "type": "drifting_clouds",
+              "dx": 0,
+              "dy": -42,
+              "span": 68,
+              "count": 2
             }
           ]
         }
@@ -7472,6 +7747,17 @@
               "dy": -26,
               "color": "#dcfdff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -24,
+              "rx": 34,
+              "ry": 16,
+              "count": 4,
+              "color": "#d8f2ff"
+            }
           ]
         },
         {
@@ -7510,6 +7796,15 @@
               "dy": -52,
               "span": 38,
               "intensity": 1.6
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -24,
+              "rx": 34,
+              "ry": 16,
+              "count": 6,
+              "color": "#d8f2ff"
             }
           ]
         }
@@ -7743,7 +8038,18 @@
           "stage": 3,
           "label": "三塔冰宫",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_3.png"
+          "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_3.png",
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -20,
+              "rx": 38,
+              "ry": 16,
+              "count": 4,
+              "color": "#ccf4ff"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -7781,6 +8087,15 @@
               "dy": -36,
               "span": 64,
               "count": 12
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -20,
+              "rx": 38,
+              "ry": 16,
+              "count": 6,
+              "color": "#ccf4ff"
             }
           ]
         }
@@ -7828,6 +8143,17 @@
               "dy": -4,
               "color": "#76ecff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 42,
+              "ry": 18,
+              "count": 4,
+              "color": "#aeeeff"
+            }
           ]
         },
         {
@@ -7871,6 +8197,15 @@
               "dy": -36,
               "span": 68,
               "count": 14
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 42,
+              "ry": 18,
+              "count": 6,
+              "color": "#aeeeff"
             }
           ]
         }
@@ -7909,7 +8244,25 @@
           "stage": 3,
           "label": "雕花扬琴",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_3.png"
+          "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_3.png",
+          "animFx": [
+            {
+              "type": "harp_pluck",
+              "dx": 0,
+              "dy": -16,
+              "width": 18,
+              "height": 26
+            },
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -30,
+              "rx": 36,
+              "height": 34,
+              "count": 4,
+              "color": "#c8eeff"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -7930,6 +8283,22 @@
               "dy": -58,
               "span": 42,
               "intensity": 1.4
+            },
+            {
+              "type": "harp_pluck",
+              "dx": 0,
+              "dy": -16,
+              "width": 18,
+              "height": 26
+            },
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -30,
+              "rx": 36,
+              "height": 34,
+              "count": 6,
+              "color": "#c8eeff"
             }
           ]
         }
@@ -7988,6 +8357,17 @@
               "dy": -12,
               "color": "#fff4b8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -14,
+              "rx": 36,
+              "ry": 14,
+              "count": 4,
+              "color": "#e2c8ff"
+            }
           ]
         },
         {
@@ -8021,6 +8401,15 @@
               "ry": 24,
               "count": 16,
               "color": "#e8fdff"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -14,
+              "rx": 36,
+              "ry": 14,
+              "count": 6,
+              "color": "#e2c8ff"
             }
           ]
         }
@@ -8129,6 +8518,25 @@
               "dy": -30,
               "color": "#fff4b8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "rotating_wheel",
+              "dx": 0,
+              "dy": -14,
+              "r": 9,
+              "variant": "clock",
+              "color": "#ffe896"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -12,
+              "rx": 36,
+              "ry": 14,
+              "count": 2,
+              "color": "#ffe896"
+            }
           ]
         },
         {
@@ -8162,6 +8570,23 @@
               "ry": 22,
               "count": 14,
               "color": "#ffe89a"
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 0,
+              "dy": -14,
+              "r": 9,
+              "variant": "clock",
+              "color": "#ffe896"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -12,
+              "rx": 36,
+              "ry": 14,
+              "count": 4,
+              "color": "#ffe896"
             }
           ]
         }
@@ -8199,7 +8624,18 @@
           "stage": 3,
           "label": "钟楼拱棚站",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/starlight/comet-rail-station/stage_3.png"
+          "src": "/assets/landmarks/starlight/comet-rail-station/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 52,
+              "ry": 14,
+              "count": 2,
+              "variant": "shooting_star"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -8230,6 +8666,15 @@
               "dy": -48,
               "span": 46,
               "intensity": 1.2
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 52,
+              "ry": 14,
+              "count": 2,
+              "variant": "shooting_star"
             }
           ]
         }
@@ -8640,6 +9085,15 @@
               "dy": -34,
               "span": 52,
               "count": 8
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 34,
+              "ry": 14,
+              "count": 3,
+              "color": "#d8f8ff"
             }
           ]
         },
@@ -8674,6 +9128,15 @@
               "dy": -38,
               "span": 64,
               "count": 12
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 34,
+              "ry": 14,
+              "count": 5,
+              "color": "#d8f8ff"
             }
           ]
         }
@@ -9066,6 +9529,17 @@
               "dy": -20,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 2,
+              "variant": "frog"
+            }
           ]
         },
         {
@@ -9106,11 +9580,20 @@
               "ry": 20,
               "count": 12,
               "color": "#84f2a8"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 3,
+              "variant": "frog"
             }
           ]
         }
       ],
-      "motion": "none",
+      "motion": "breathe",
       "anchorJitter": 0.05
     },
     {
@@ -9275,6 +9758,15 @@
               "ry": 14,
               "count": 7,
               "color": "#84f2a8"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "height": 18,
+              "count": 4,
+              "color": "#a8f29e"
             }
           ]
         },
@@ -9313,6 +9805,15 @@
               "ry": 20,
               "count": 12,
               "color": "#c6ff9c"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "height": 18,
+              "count": 7,
+              "color": "#a8f29e"
             }
           ]
         }
@@ -9392,6 +9893,14 @@
               "dx": 0,
               "dy": -26,
               "seed": 55
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 16,
+              "dy": -18,
+              "r": 8,
+              "variant": "gear",
+              "color": "#a4f692"
             }
           ]
         },
@@ -9440,6 +9949,14 @@
               "ry": 20,
               "count": 9,
               "color": "#84f2a8"
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 16,
+              "dy": -18,
+              "r": 8,
+              "variant": "gear",
+              "color": "#a4f692"
             }
           ]
         }
@@ -10032,6 +10549,11 @@
           ],
           "animFx": [
             {
+              "type": "spooky_grin",
+              "dx": 0,
+              "dy": -18
+            },
+            {
               "type": "ambient_ghosts",
               "dx": 0,
               "dy": -16,
@@ -10086,6 +10608,11 @@
               "ry": 24,
               "count": 16,
               "color": "#84f2a8"
+            },
+            {
+              "type": "spooky_grin",
+              "dx": 0,
+              "dy": -18
             },
             {
               "type": "ambient_ghosts",
@@ -10146,6 +10673,17 @@
               "dy": -6,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 2,
+              "variant": "frog"
+            }
           ]
         },
         {
@@ -10188,6 +10726,15 @@
               "ry": 24,
               "count": 14,
               "color": "#84f2a8"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 3,
+              "variant": "frog"
             }
           ]
         }
@@ -10225,7 +10772,18 @@
           "stage": 3,
           "label": "母子冰窟",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png"
+          "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 32,
+              "ry": 8,
+              "count": 2,
+              "variant": "polar_bear"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -10258,6 +10816,15 @@
               "dy": -36,
               "span": 64,
               "count": 12
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 32,
+              "ry": 8,
+              "count": 2,
+              "variant": "polar_bear"
             }
           ]
         }
@@ -10309,6 +10876,17 @@
               "dy": 4,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 14,
+              "rx": 36,
+              "ry": 6,
+              "count": 2,
+              "variant": "camel"
+            }
           ]
         },
         {
@@ -10337,6 +10915,15 @@
               "ry": 20,
               "count": 10,
               "color": "#ffe89a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 14,
+              "rx": 36,
+              "ry": 6,
+              "count": 3,
+              "variant": "camel"
             }
           ]
         }
@@ -10374,7 +10961,18 @@
           "stage": 3,
           "label": "双峰石拱",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_3.png"
+          "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -34,
+              "rx": 44,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -10397,6 +10995,15 @@
               "ry": 22,
               "count": 10,
               "color": "#ffe29a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -34,
+              "rx": 44,
+              "ry": 12,
+              "count": 3,
+              "variant": "bird_fly"
             }
           ]
         }
@@ -10448,6 +11055,18 @@
               "dy": -26,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "floating_balloon",
+              "dx": -18,
+              "dy": -36,
+              "rx": 8,
+              "ry": 9,
+              "palette": "indigo",
+              "phase": 0.4,
+              "amp": 4
+            }
           ]
         },
         {
@@ -10481,6 +11100,16 @@
               "ry": 28,
               "count": 14,
               "color": "#fff0a0"
+            },
+            {
+              "type": "floating_balloon",
+              "dx": -18,
+              "dy": -36,
+              "rx": 8,
+              "ry": 9,
+              "palette": "indigo",
+              "phase": 0.4,
+              "amp": 4
             }
           ]
         }
@@ -10569,7 +11198,7 @@
           ]
         }
       ],
-      "motion": "none",
+      "motion": "water_bob",
       "anchorJitter": 0.05
     },
     {
@@ -10730,6 +11359,26 @@
               "dy": -40,
               "color": "#9cf4ff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 48,
+              "ry": 12,
+              "count": 2,
+              "variant": "shooting_star"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 32,
+              "ry": 14,
+              "count": 5,
+              "variant": "sakura"
+            }
           ]
         },
         {
@@ -10770,6 +11419,24 @@
               "ry": 26,
               "count": 14,
               "color": "#fff0a0"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -36,
+              "rx": 48,
+              "ry": 12,
+              "count": 2,
+              "variant": "shooting_star"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 32,
+              "ry": 14,
+              "count": 8,
+              "variant": "sakura"
             }
           ]
         }
@@ -11993,7 +12660,14 @@
           "stage": 3,
           "label": "沉睡半身",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/swamp/moss-stone-golem/stage_3.png"
+          "src": "/assets/landmarks/swamp/moss-stone-golem/stage_3.png",
+          "animFx": [
+            {
+              "type": "spooky_grin",
+              "dx": -2,
+              "dy": -32
+            }
+          ]
         },
         {
           "stage": 4,
@@ -12034,6 +12708,11 @@
               "ry": 26,
               "count": 10,
               "color": "#80face"
+            },
+            {
+              "type": "spooky_grin",
+              "dx": -2,
+              "dy": -32
             }
           ]
         }
@@ -12078,6 +12757,17 @@
               "dy": -2,
               "color": "#e0f856"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": 2,
+              "rx": 44,
+              "ry": 18,
+              "count": 4,
+              "color": "#e4ff78"
+            }
           ]
         },
         {
@@ -12119,6 +12809,15 @@
               "ry": 24,
               "count": 14,
               "color": "#e0f856"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": 2,
+              "rx": 44,
+              "ry": 18,
+              "count": 6,
+              "color": "#e4ff78"
             }
           ]
         }
@@ -12157,7 +12856,18 @@
           "stage": 3,
           "label": "河狸木屋",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/swamp/beaver-log-dam/stage_3.png"
+          "src": "/assets/landmarks/swamp/beaver-log-dam/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": -6,
+              "dy": 6,
+              "rx": 28,
+              "ry": 8,
+              "count": 2,
+              "variant": "beaver"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -12199,6 +12909,15 @@
               "ry": 22,
               "count": 10,
               "color": "#ffe89a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": -6,
+              "dy": 6,
+              "rx": 28,
+              "ry": 8,
+              "count": 3,
+              "variant": "beaver"
             }
           ]
         }
@@ -12236,7 +12955,18 @@
           "stage": 3,
           "label": "企鹅栖息群",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_3.png"
+          "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "ry": 10,
+              "count": 3,
+              "variant": "penguin"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -12269,6 +12999,15 @@
               "dy": -52,
               "span": 60,
               "intensity": 1.0
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "ry": 10,
+              "count": 5,
+              "variant": "penguin"
             }
           ]
         }
@@ -12343,6 +13082,26 @@
               "dy": -4,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 10,
+              "dy": 10,
+              "rx": 24,
+              "ry": 6,
+              "count": 2,
+              "variant": "penguin"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 10,
+              "rx": 10,
+              "height": 14,
+              "count": 2,
+              "color": "#ccf6ff"
+            }
           ]
         },
         {
@@ -12380,6 +13139,24 @@
               "dy": -30,
               "span": 62,
               "count": 12
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 10,
+              "dy": 10,
+              "rx": 24,
+              "ry": 6,
+              "count": 2,
+              "variant": "penguin"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 10,
+              "rx": 10,
+              "height": 14,
+              "count": 4,
+              "color": "#ccf6ff"
             }
           ]
         }
@@ -12436,6 +13213,16 @@
               "dy": -18,
               "color": "#9cf4ff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "rotating_wheel",
+              "dx": 16,
+              "dy": -32,
+              "r": 7,
+              "variant": "clock",
+              "color": "#9ceeff"
+            }
           ]
         },
         {
@@ -12474,6 +13261,14 @@
               "dy": -62,
               "span": 60,
               "intensity": 1.05
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 16,
+              "dy": -32,
+              "r": 7,
+              "variant": "clock",
+              "color": "#9ceeff"
             }
           ]
         }
@@ -12609,7 +13404,18 @@
           "stage": 3,
           "label": "雪人家族",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/snowman-workshop/stage_3.png"
+          "src": "/assets/landmarks/ice/snowman-workshop/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 30,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -12650,6 +13456,15 @@
               "ry": 22,
               "count": 10,
               "color": "#ffe89a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 30,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }

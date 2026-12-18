@@ -251,15 +251,13 @@ def craft_hermit_crab_shell_town(pub: Path) -> dict:
 
     # S3：壳顶双渔屋寄居蟹
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX + 2, CY + 10, 32, 12)
     draw_3d_conch_shell(s3, CX - 2, CY - 12, 38, 17.5, apex_dir=-1)
     draw_grounded_crab(s3, CX + 2, CY + 1, 1.12)
     draw_braced_cabin(s3, CX - 10, CY - 26, 7, 8, roof_style="blue", flag=False)
     draw_braced_cabin(s3, CX + 7, CY - 22, 7, 7, roof_style="red", flag=True)
 
-    # S4：巨壳海螺渔村镇（3D 连续螺旋巨壳 + 完整接地投影 + 4 座带木撑渔屋与木梯）
+    # S4：巨壳海螺渔村镇（3D 连续螺旋巨壳 + 4 座带木撑渔屋与木梯）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX + 2, CY + 12, 42, 15)
     draw_3d_conch_shell(s4, CX + 6, CY - 16, 48, 22.0, apex_dir=1)
     draw_grounded_crab(s4, CX - 4, CY + 2, 1.38)
     draw_braced_cabin(s4, CX + 4, CY - 39, 8, 9, roof_style="blue", flag=True)

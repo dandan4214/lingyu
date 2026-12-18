@@ -2739,27 +2739,86 @@ export class DioramaRenderer {
             plotBlend(px + 1, py + flap, [224, 236, 248], 0.9);
             plotBlend(px - 2, py + flap, [200, 218, 236], 0.75);
             plotBlend(px + 2, py + flap, [200, 218, 236], 0.75);
+          } else if (fx.variant === 'shooting_star') {
+            // 🌠 星轨流星周期性划过星光夜空
+            const cycle = (time * 0.28 + i * 0.43) % 1;
+            if (cycle < 0.34) {
+              const u = cycle / 0.34;
+              const sx = bx + fx.dx - fx.rx + Math.round(u * fx.rx * 2);
+              const sy = by + fx.dy - Math.round(fx.ry * 0.5) + Math.round(u * fx.ry);
+              const a = Math.sin(u * Math.PI);
+              plotBlend(sx, sy, [255, 255, 255], a);
+              for (let t = 1; t <= 5; t++) {
+                plotBlend(sx - t * 2, sy - t, [168, 232, 255], a * (1 - t / 6) * 0.85);
+              }
+            }
           } else {
-            const walk = Math.sin(time * (0.42 + (i % 3) * 0.11) + ph);
-            const dirSign = Math.cos(time * (0.42 + (i % 3) * 0.11) + ph) >= 0 ? 1 : -1;
-            const hop = Math.abs(Math.sin(time * 5.2 + ph)) > 0.75 ? -1 : 0;
+            const spd = fx.variant === 'camel' || fx.variant === 'polar_bear' ? 0.26 : fx.variant === 'frog' ? 0.65 : 0.42;
+            const walk = Math.sin(time * (spd + (i % 3) * 0.09) + ph);
+            const dirSign = Math.cos(time * (spd + (i % 3) * 0.09) + ph) >= 0 ? 1 : -1;
+            const hop =
+              fx.variant === 'frog'
+                ? (Math.sin(time * 3.8 + ph) > 0.65 ? -2 : 0)
+                : Math.abs(Math.sin(time * 5.2 + ph)) > 0.75
+                  ? -1
+                  : 0;
             const px = bx + fx.dx + Math.round(walk * fx.rx);
             const py = by + fx.dy + Math.round(Math.sin(ph * 1.7) * fx.ry) + hop;
             if (fx.variant === 'villager') {
               const shirt: RGB = i % 3 === 0 ? [226, 98, 86] : i % 3 === 1 ? [86, 168, 224] : [238, 192, 82];
-              plotBlend(px, py - 3, [255, 224, 190], 0.96); // 头
+              plotBlend(px, py - 3, [255, 224, 190], 0.96);
               plotBlend(px, py - 2, shirt, 0.96);
               plotBlend(px, py - 1, shirt, 0.96);
-              plotBlend(px - (hop ? 1 : 0), py, [56, 62, 78], 0.92); // 腿
+              plotBlend(px - (hop ? 1 : 0), py, [56, 62, 78], 0.92);
               plotBlend(px + (hop ? 1 : 0), py, [56, 62, 78], 0.92);
             } else if (fx.variant === 'sheep') {
               plotBlend(px - 1, py - 1, [252, 250, 244], 0.96);
               plotBlend(px, py - 1, [255, 255, 252], 0.96);
               plotBlend(px + 1, py - 1, [242, 238, 230], 0.96);
               plotBlend(px, py - 2, [255, 255, 252], 0.96);
-              plotBlend(px + dirSign * 2, py - 1, [54, 48, 50], 0.95); // 黑脸
+              plotBlend(px + dirSign * 2, py - 1, [54, 48, 50], 0.95);
               plotBlend(px - 1, py, [64, 56, 58], 0.9);
               plotBlend(px + 1, py, [64, 56, 58], 0.9);
+            } else if (fx.variant === 'camel') {
+              // 🐪 沙漠商队骆驼（驼峰 + 脖颈 + 缓步四肢）
+              plotBlend(px - 1, py - 2, [216, 168, 102], 0.96);
+              plotBlend(px, py - 3, [232, 186, 118], 0.96);
+              plotBlend(px + 1, py - 2, [196, 148, 86], 0.96);
+              plotBlend(px + dirSign * 2, py - 3, [224, 178, 112], 0.96);
+              plotBlend(px + dirSign * 3, py - 3, [196, 148, 86], 0.95);
+              plotBlend(px - 1, py - 1, [168, 122, 68], 0.92);
+              plotBlend(px + 1, py - 1, [168, 122, 68], 0.92);
+              plotBlend(px - 1, py, [142, 102, 58], 0.9);
+              plotBlend(px + 1, py, [142, 102, 58], 0.9);
+            } else if (fx.variant === 'penguin') {
+              // 🐧 摇摆走路帝企鹅（黑背 + 白肚 + 金颈）
+              plotBlend(px, py - 3, [34, 40, 56], 0.96);
+              plotBlend(px + dirSign, py - 2, [255, 188, 66], 0.96);
+              plotBlend(px, py - 2, [34, 40, 56], 0.96);
+              plotBlend(px + dirSign, py - 1, [248, 250, 255], 0.96);
+              plotBlend(px, py - 1, [34, 40, 56], 0.96);
+              plotBlend(px, py, [248, 146, 44], 0.92);
+            } else if (fx.variant === 'polar_bear') {
+              // 🐻‍❄️ 冰原踱步北极熊
+              plotBlend(px - 1, py - 2, [248, 252, 255], 0.96);
+              plotBlend(px, py - 2, [255, 255, 255], 0.96);
+              plotBlend(px + 1, py - 2, [228, 240, 248], 0.96);
+              plotBlend(px + dirSign * 2, py - 2, [248, 252, 255], 0.96);
+              plotBlend(px - 1, py - 1, [212, 228, 240], 0.94);
+              plotBlend(px + 1, py - 1, [212, 228, 240], 0.94);
+              plotBlend(px - 1, py, [196, 214, 228], 0.9);
+              plotBlend(px + 1, py, [196, 214, 228], 0.9);
+            } else if (fx.variant === 'frog') {
+              // 🐸 荷叶跳跃小青蛙
+              plotBlend(px, py - 1, [126, 228, 108], 0.96);
+              plotBlend(px + dirSign, py - 1, [168, 248, 138], 0.96);
+              plotBlend(px - dirSign, py, [84, 172, 74], 0.92);
+            } else if (fx.variant === 'beaver') {
+              // 🦫 搬木头小河狸
+              plotBlend(px - dirSign, py - 1, [138, 86, 52], 0.96);
+              plotBlend(px, py - 1, [164, 104, 62], 0.96);
+              plotBlend(px + dirSign, py - 1, [186, 134, 86], 0.96);
+              plotBlend(px - dirSign * 2, py, [86, 56, 38], 0.92); // 扁尾巴
             } else if (fx.variant === 'bird_walk') {
               plotBlend(px, py - 1, [252, 254, 255], 0.95);
               plotBlend(px + dirSign, py - 2, [252, 254, 255], 0.95);

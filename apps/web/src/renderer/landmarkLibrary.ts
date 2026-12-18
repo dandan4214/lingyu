@@ -208,7 +208,20 @@ export type LandmarkAnimFx =
       rx: number;
       ry: number;
       count: number;
-      variant: 'villager' | 'sheep' | 'bird_walk' | 'bird_fly' | 'beetle' | 'lizard' | 'bug';
+      variant:
+        | 'villager'
+        | 'sheep'
+        | 'bird_walk'
+        | 'bird_fly'
+        | 'beetle'
+        | 'lizard'
+        | 'bug'
+        | 'camel'
+        | 'penguin'
+        | 'polar_bear'
+        | 'frog'
+        | 'beaver'
+        | 'shooting_star';
     }
   | {
       type: 'pearl_shimmer';

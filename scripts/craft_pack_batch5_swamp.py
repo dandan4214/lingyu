@@ -630,7 +630,6 @@ def craft_moss_stone_golem(pub: Path) -> dict:
 
     # S1: 覆苔巨丘
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s1, CX, CY + 6, 30, 12, SWAMP_SHAD)
     draw_mossy_boulder(s1, CX - 10, CY + 2, 16, 11, seed=1)
     draw_mossy_boulder(s1, CX + 12, CY + 4, 14, 10, seed=2)
     draw_mossy_boulder(s1, CX, CY - 2, 20, 13, seed=3)
@@ -640,7 +639,6 @@ def craft_moss_stone_golem(pub: Path) -> dict:
 
     # S2: 巨臂破土
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 10, 38, 15, SWAMP_SHAD)
     # 后方破土苔石丘
     draw_mossy_boulder(s2, CX + 10, CY - 2, 24, 15, seed=10)
     # 粗壮破土石臂与扒地巨拳
@@ -657,7 +655,6 @@ def craft_moss_stone_golem(pub: Path) -> dict:
 
     # S3: 沉睡半身
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 12, 48, 18, SWAMP_SHAD)
     # 沉睡半身躯干（偏后稍倾，宽厚双肩）
     draw_mossy_boulder(s3, CX, CY - 14, 28, 22, seed=21, moss_top=True)
     draw_mossy_boulder(s3, CX - 24, CY - 20, 16, 13, seed=22, moss_top=True)
@@ -678,7 +675,6 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     # S4: 唤醒睁眼巨人
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_pool(s4, CX, CY + 14, 58, 22, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_ground_shadow(s4, CX, CY + 12, 52, 19, SWAMP_SHAD)
     # 周围伴生发光符文石碑
     for rx_m, ry_m, rh_m in ((-50, 8, 18), (50, 4, 20)):
         draw_iso_box(s4, CX + rx_m, CY + ry_m, 5, 3, rh_m, (ST_H, ST_L), (ST_L, ST_M), (ST_M, ST_D), ST_XD, 71)

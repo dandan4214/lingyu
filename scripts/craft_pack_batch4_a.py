@@ -454,7 +454,6 @@ def craft_tuscan_vineyard_winery(pub: Path) -> dict:
     draw_wine_barrel(s1, CX + 20, CY + 8)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 6, 42, 17, (64, 98, 48, 255))
     draw_iso_box(s2, CX + 14, CY - 8, 12, 6, 11, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 31)
     draw_gable_roof(s2, CX + 14, CY - 19, 15, 7, 7, TERRA_L, TERRA_R, PAL["ivory_h"])
     draw_cypress(s2, CX + 34, CY - 8, 22)
@@ -464,7 +463,6 @@ def craft_tuscan_vineyard_winery(pub: Path) -> dict:
     draw_wine_barrel(s2, CX + 14, CY + 8)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 8, 54, 21, (64, 98, 48, 255))
     draw_cypress(s3, CX + 34, CY - 14, 26)
     draw_cypress(s3, CX - 10, CY - 20, 24)
     draw_iso_box(s3, CX + 10, CY - 10, 15, 7, 13, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 32)
@@ -479,7 +477,6 @@ def craft_tuscan_vineyard_winery(pub: Path) -> dict:
     draw_wine_barrel(s3, CX + 17, CY + 10)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 10, 68, 26, (64, 98, 48, 255))
     # 1. 后坡高挑托斯卡纳丝柏林 + 温暖托斯卡纳石砌酒庄与钟楼（坐镇中后方，四周被漫山遍野葡萄园簇拥！）
     for cx_c, cy_c, ch in ((-26, -24, 24), (-16, -26, 27), (32, -22, 28), (42, -16, 24), (54, -10, 22), (-52, -14, 21)):
         draw_cypress(s4, CX + cx_c, CY + cy_c, ch)

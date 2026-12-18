@@ -565,7 +565,6 @@ def craft_silk_road_caravan_inn(pub: Path) -> dict:
     draw_iso_box(s2, CX + 2, CY - 2, 6, 3, 5, (PAL["wood_h"], PAL["wood_l"]), (PAL["wood_l"], PAL["wood_m"]), (PAL["wood_m"], PAL["wood_d"]), PAL["wood_d"], 31)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 8, 44, 18, (162, 126, 76, 255))
     draw_iso_box(s3, CX + 6, CY + 2, 22, 11, 18, ADOBE_TOP, ADOBE_L, ADOBE_R, PAL["wood_d"], 32)
     draw_dome(s3, CX + 12, CY - 16, 11, 8, (RUG_B, PAL["water_h"], PAL["tech_h"], PAL["snow"]), rim=PAL["gold_h"])
     # 拱形驿站大门
@@ -579,7 +578,6 @@ def craft_silk_road_caravan_inn(pub: Path) -> dict:
     _draw_date_palm(s3, CX + 36, CY + 4, 22, 1)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 12, 56, 23, (162, 126, 76, 255))
     # 丝绸之路双层土黄砖砌大商队驿站（波斯蓝金圆顶 + 垛口城墙 + 拱形门廊 + 挂满红金波斯挂毯！）
     draw_iso_box(s4, CX + 8, CY + 4, 28, 14, 18, ADOBE_TOP, ADOBE_L, ADOBE_R, PAL["wood_d"], 33)
     draw_iso_box(s4, CX + 14, CY - 14, 16, 8, 14, ADOBE_TOP, ADOBE_L, ADOBE_R, PAL["wood_d"], 34)

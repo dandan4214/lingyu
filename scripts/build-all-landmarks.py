@@ -299,17 +299,20 @@ def main() -> None:
         "ember-crimson-maple-grove": "tree_sway",
         "fire-lotus-lava-springs": "tree_sway",
         "dragon-egg-hatchery": "breathe",
-        # 其余 4 地貌自然植被/生物
+        # 其余 4 地貌（毒沼/流沙/冰海/液态星光）自然植被与漂浮生物
         "bald-cypress-knees": "tree_sway",
         "swamp-witch-cauldron-tree": "tree_sway",
         "glow-log-firefly-tunnel": "tree_sway",
         "tentacle-bog-pit": "breathe",
         "carnivorous-pitcher-grove": "breathe",
         "spider-silk-canopy-web": "breathe",
+        "giant-toad-lotus-throne": "breathe",
+        "giant-glow-mushroom": "breathe",
         "dragonblood-mesa": "tree_sway",
         "crescent-oasis": "tree_sway",
         "crescent-moon-cradle": "tree_sway",
         "celestial-constellation-whale": "water_bob",
+        "starlight-origami-fleet": "water_bob",
         "polar-icebreaker-harbor": "water_bob",
         "glacial-whale-breach": "water_bob",
     }
@@ -412,21 +415,84 @@ def main() -> None:
         ],
         "magma-beetle-nest": [{"type": "wandering_critters", "dx": 0, "dy": 8, "rx": 34, "ry": 10, "count": 5, "variant": "beetle"}],
 
-        # 其余 4 地貌保留精品动效
+        # ================= 🏜️ 五、流沙（17） =================
+        "windcatcher-farm": [{"type": "rotating_wheel", "dx": -12, "dy": -30, "r": 12, "variant": "windmill"}],
+        "silk-road-caravan-inn": [{"type": "wandering_critters", "dx": 0, "dy": 14, "rx": 36, "ry": 6, "count": 3, "variant": "camel"}],
+        "caravan-bazaar": [{"type": "wandering_critters", "dx": 0, "dy": 12, "rx": 34, "ry": 8, "count": 4, "variant": "villager"}],
+        "sandstone-citadel": [{"type": "wandering_critters", "dx": 0, "dy": 12, "rx": 32, "ry": 8, "count": 3, "variant": "villager"}],
+        "desert-aqueduct": [{"type": "waterfall_spray", "dx": 4, "dy": -14, "height": 18, "width": 3}],
+        "great-pyramid": [{"type": "crystal_glint", "dx": 0, "dy": -38, "rx": 14, "ry": 8, "count": 3, "color": "#ffe896"}],
+        "starlight-saltflat": [{"type": "crystal_glint", "dx": -4, "dy": -24, "rx": 18, "ry": 10, "count": 3, "color": "#ffe896"}],
+        "redrock-arch": [{"type": "wandering_critters", "dx": 0, "dy": -36, "rx": 46, "ry": 12, "count": 3, "variant": "bird_fly"}],
+        "danxia-yardang-arch": [{"type": "wandering_critters", "dx": 0, "dy": -34, "rx": 44, "ry": 12, "count": 3, "variant": "bird_fly"}],
+        "amber-leviathan": [{"type": "wandering_critters", "dx": 0, "dy": 8, "rx": 34, "ry": 10, "count": 4, "variant": "bug"}],
+        "glass-conservatory": [{"type": "drifting_petals", "dx": 0, "dy": -16, "rx": 28, "ry": 12, "count": 9, "variant": "golden_pollen"}],
+        "dragonblood-mesa": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 34, "ry": 16, "count": 9, "variant": "leaf"}],
+        "crescent-oasis": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 34, "ry": 14, "count": 8, "variant": "leaf"}],
+        "cactus-bloom-valley": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 40, "ry": 16, "count": 11, "variant": "golden_pollen"}],
+
+        # ================= 🍄 六、毒沼（17） =================
+        "giant-toad-lotus-throne": [{"type": "wandering_critters", "dx": 0, "dy": 8, "rx": 34, "ry": 10, "count": 3, "variant": "frog"}],
+        "giant-glow-lotus-pavilion": [{"type": "wandering_critters", "dx": 0, "dy": 8, "rx": 34, "ry": 10, "count": 3, "variant": "frog"}],
+        "beaver-log-dam": [{"type": "wandering_critters", "dx": -6, "dy": 6, "rx": 28, "ry": 8, "count": 3, "variant": "beaver"}],
+        "moss-stone-golem": [{"type": "spooky_grin", "dx": -2, "dy": -32}],
+        "ghost-pumpkin-scarecrow-bog": [
+            {"type": "spooky_grin", "dx": 0, "dy": -18},
+            {"type": "ambient_ghosts", "dx": 0, "dy": -16, "rx": 38, "height": 26, "count": 3, "color": "#d8b4ff"},
+        ],
+        "sunken-gator-totem-altar": [{"type": "water_bubbles", "dx": 0, "dy": 8, "rx": 34, "height": 18, "count": 7, "color": "#a8f29e"}],
+        "venom-alchemy-distillery": [{"type": "rotating_wheel", "dx": 16, "dy": -18, "r": 8, "variant": "gear", "color": "#a4f692"}],
+        "slime-mold-network": [{"type": "crystal_glint", "dx": 0, "dy": 2, "rx": 44, "ry": 18, "count": 6, "color": "#e4ff78"}],
+        "giant-glow-mushroom": [{"type": "drifting_petals", "dx": 0, "dy": -24, "rx": 38, "ry": 16, "count": 10, "variant": "golden_pollen"}],
+        "spore-lantern-bridge": [{"type": "wandering_critters", "dx": 0, "dy": 0, "rx": 30, "ry": 6, "count": 3, "variant": "villager"}],
         "bald-cypress-knees": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 42, "ry": 18, "count": 11, "variant": "leaf"}],
         "swamp-witch-cauldron-tree": [
             {"type": "drifting_petals", "dx": 0, "dy": -24, "rx": 36, "ry": 16, "count": 8, "variant": "leaf"},
             {"type": "ambient_ghosts", "dx": 0, "dy": -14, "rx": 34, "height": 26, "count": 2, "color": "#c8a8ff"},
         ],
         "glow-log-firefly-tunnel": [{"type": "drifting_petals", "dx": 0, "dy": -20, "rx": 38, "ry": 16, "count": 9, "variant": "leaf"}],
-        "ghost-pumpkin-scarecrow-bog": [{"type": "ambient_ghosts", "dx": 0, "dy": -16, "rx": 38, "height": 26, "count": 3, "color": "#d8b4ff"}],
         "wisp-lantern-boardwalk": [{"type": "ambient_ghosts", "dx": 0, "dy": -14, "rx": 38, "height": 24, "count": 3, "color": "#a8f4ff"}],
-        "dragonblood-mesa": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 34, "ry": 16, "count": 9, "variant": "leaf"}],
-        "crescent-oasis": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 34, "ry": 14, "count": 8, "variant": "leaf"}],
-        "cactus-bloom-valley": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 40, "ry": 16, "count": 11, "variant": "golden_pollen"}],
-        "crescent-moon-cradle": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 38, "ry": 18, "count": 10, "variant": "sakura"}],
+
+        # ================= ❄️ 七、冰海（17） =================
+        "emperor-penguin-colony": [{"type": "wandering_critters", "dx": 0, "dy": 8, "rx": 38, "ry": 10, "count": 5, "variant": "penguin"}],
+        "polar-bear-glacier-den": [{"type": "wandering_critters", "dx": 0, "dy": 10, "rx": 32, "ry": 8, "count": 2, "variant": "polar_bear"}],
+        "ice-fishing-camp": [
+            {"type": "wandering_critters", "dx": 10, "dy": 10, "rx": 24, "ry": 6, "count": 2, "variant": "penguin"},
+            {"type": "water_bubbles", "dx": 0, "dy": 10, "rx": 10, "height": 14, "count": 4, "color": "#ccf6ff"},
+        ],
+        "polar-research-station": [{"type": "rotating_wheel", "dx": 16, "dy": -32, "r": 7, "variant": "clock", "color": "#9ceeff"}],
+        "walrus-igloo-camp": [{"type": "wandering_critters", "dx": 0, "dy": 10, "rx": 34, "ry": 8, "count": 3, "variant": "villager"}],
+        "snowy-pine-village": [{"type": "wandering_critters", "dx": 0, "dy": 10, "rx": 34, "ry": 8, "count": 3, "variant": "villager"}],
+        "snowman-workshop": [{"type": "wandering_critters", "dx": 0, "dy": 10, "rx": 30, "ry": 8, "count": 3, "variant": "villager"}],
+        "ice-sculpture-carousel": [{"type": "crystal_glint", "dx": 0, "dy": -20, "rx": 38, "ry": 16, "count": 6, "color": "#ccf4ff"}],
+        "frozen-waterfall-cliff": [{"type": "crystal_glint", "dx": 0, "dy": -16, "rx": 42, "ry": 18, "count": 6, "color": "#aeeeff"}],
+        "frozen-mammoth-glacier": [{"type": "crystal_glint", "dx": 0, "dy": -16, "rx": 34, "ry": 14, "count": 5, "color": "#d8f8ff"}],
         "blue-ice-hotspring-valley": [{"type": "water_bubbles", "dx": 0, "dy": 2, "rx": 34, "height": 26, "count": 8, "color": "#ccf6ff"}],
         "frozen-bubble-lake": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 42, "height": 22, "count": 7, "color": "#dff8ff"}],
+
+        # ================= ✨ 八、液态星光（17） =================
+        "constellation-harp-arch": [
+            {"type": "harp_pluck", "dx": 0, "dy": -16, "width": 18, "height": 26},
+            {"type": "musical_notes", "dx": 0, "dy": -30, "rx": 36, "height": 34, "count": 6, "color": "#c8eeff"},
+        ],
+        "starlight-balloon-port": [
+            {"type": "floating_balloon", "dx": -18, "dy": -36, "rx": 8, "ry": 9, "palette": "indigo", "phase": 0.4, "amp": 4},
+            {"type": "floating_balloon", "dx": 22, "dy": -42, "rx": 7, "ry": 8, "palette": "teal", "phase": 2.1, "amp": 5},
+        ],
+        "comet-rail-station": [{"type": "wandering_critters", "dx": 0, "dy": -36, "rx": 52, "ry": 14, "count": 2, "variant": "shooting_star"}],
+        "celestial-sundial-plaza": [
+            {"type": "rotating_wheel", "dx": 0, "dy": -14, "r": 9, "variant": "clock", "color": "#ffe896"},
+            {"type": "crystal_glint", "dx": 0, "dy": -12, "rx": 36, "ry": 14, "count": 4, "color": "#ffe896"},
+        ],
+        "crescent-star-anchor": [{"type": "crystal_glint", "dx": 0, "dy": -24, "rx": 34, "ry": 16, "count": 6, "color": "#d8f2ff"}],
+        "nebula-crystal-lotus": [{"type": "crystal_glint", "dx": 0, "dy": -14, "rx": 36, "ry": 14, "count": 6, "color": "#e2c8ff"}],
+        "constellation-glass-observatory": [
+            {"type": "wandering_critters", "dx": 0, "dy": -36, "rx": 48, "ry": 12, "count": 2, "variant": "shooting_star"},
+            {"type": "drifting_petals", "dx": 0, "dy": -20, "rx": 32, "ry": 14, "count": 8, "variant": "sakura"},
+        ],
+        "stardust-quill-library": [{"type": "crystal_glint", "dx": 0, "dy": -22, "rx": 36, "ry": 16, "count": 5, "color": "#ffe89a"}],
+        "floating-star-citadel": [{"type": "drifting_clouds", "dx": 0, "dy": -42, "span": 68, "count": 2}],
+        "crescent-moon-cradle": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 38, "ry": 18, "count": 10, "variant": "sakura"}],
     }
 
     # 按地貌兜底闲暇动效，确保 136/136 套奇观 100% 鲜活动起来！
