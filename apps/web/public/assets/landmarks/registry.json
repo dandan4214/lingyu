@@ -89,7 +89,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "crescent-oasis",
@@ -188,7 +189,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "dragonblood-mesa",
@@ -290,7 +292,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "sky-balloon-port",
@@ -474,7 +478,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "monument-triad",
@@ -570,7 +575,8 @@
       ],
       "aliases": [
         "star-arch-sanctum"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "sandstone-citadel",
@@ -713,7 +719,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "cactus-bloom-valley",
@@ -777,6 +784,20 @@
               "color": "#efc247"
             }
           ]
+        }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "mini_cactus",
+          "src": "/assets/landmarks/props/mini_cactus.png",
+          "anchorX": 11,
+          "anchorY": 23,
+          "minStage": 2,
+          "countMin": 4,
+          "countMax": 6,
+          "flex": 0.12
         }
       ]
     },
@@ -856,7 +877,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "redrock-arch",
@@ -931,7 +953,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "caravan-bazaar",
@@ -1009,7 +1033,8 @@
       ],
       "aliases": [
         "desert-circus-tent"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "starlight-saltflat",
@@ -1073,7 +1098,8 @@
       ],
       "aliases": [
         "golden-sphinx"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "desert-aqueduct",
@@ -1136,7 +1162,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "windcatcher-farm",
@@ -1206,7 +1233,8 @@
       ],
       "aliases": [
         "desert-windmill-barn"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "desert-hotspring",
@@ -1313,7 +1341,9 @@
       ],
       "aliases": [
         "dragonfly-lava-pool"
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "amber-leviathan",
@@ -1363,7 +1393,9 @@
       ],
       "aliases": [
         "desert-bone-graveyard"
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "glass-conservatory",
@@ -1433,7 +1465,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "sakura-shrine-hill",
@@ -1508,7 +1541,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "terraced-rice-mill",
@@ -1818,6 +1852,33 @@
             }
           ]
         }
+      ],
+      "waterLayer": "submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "coral_pink",
+          "src": "/assets/landmarks/props/coral_pink.png",
+          "anchorX": 14,
+          "anchorY": 21,
+          "minStage": 2,
+          "countMin": 2,
+          "countMax": 4,
+          "inheritWaterLayer": true,
+          "flex": 0.15
+        },
+        {
+          "id": "coral_teal",
+          "src": "/assets/landmarks/props/coral_teal.png",
+          "anchorX": 14,
+          "anchorY": 21,
+          "minStage": 3,
+          "countMin": 2,
+          "countMax": 3,
+          "inheritWaterLayer": true,
+          "flex": 0.15
+        }
       ]
     },
     {
@@ -1898,7 +1959,9 @@
       ],
       "aliases": [
         "atlantis-poseidon-ruins"
-      ]
+      ],
+      "waterLayer": "half_submerged",
+      "anchorJitter": 0.05
     },
     {
       "id": "floating-raft-village",
@@ -2050,7 +2113,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "surface",
+      "anchorJitter": 0.05
     },
     {
       "id": "sunflower-windmill-farm",
@@ -2105,7 +2170,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "giant-banyan-treehouse",
@@ -2165,7 +2232,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "botanical-glass-dome",
@@ -2233,7 +2301,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "megalith-stonehenge-ring",
@@ -2288,7 +2357,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "clocktower-town-square",
@@ -2344,7 +2414,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "sea-stack-natural-arch",
@@ -2504,6 +2575,33 @@
             }
           ]
         }
+      ],
+      "waterLayer": "half_submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "kelp_tall",
+          "src": "/assets/landmarks/props/kelp_tall.png",
+          "anchorX": 12,
+          "anchorY": 34,
+          "minStage": 1,
+          "countMin": 3,
+          "countMax": 5,
+          "inheritWaterLayer": true,
+          "flex": 0.55
+        },
+        {
+          "id": "kelp_short",
+          "src": "/assets/landmarks/props/kelp_short.png",
+          "anchorX": 12,
+          "anchorY": 34,
+          "minStage": 2,
+          "countMin": 3,
+          "countMax": 4,
+          "inheritWaterLayer": true,
+          "flex": 0.45
+        }
       ]
     },
     {
@@ -2562,7 +2660,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "surface",
+      "anchorJitter": 0.05
     },
     {
       "id": "hydrothermal-black-smoker",
@@ -2665,7 +2765,10 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "crystal-jellyfish-bell",
@@ -2727,6 +2830,33 @@
               "color": "#d498f8"
             }
           ]
+        }
+      ],
+      "waterLayer": "half_submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "jelly_cyan",
+          "src": "/assets/landmarks/props/jelly_cyan.png",
+          "anchorX": 12,
+          "anchorY": 18,
+          "minStage": 2,
+          "countMin": 3,
+          "countMax": 4,
+          "inheritWaterLayer": true,
+          "flex": 0.5
+        },
+        {
+          "id": "jelly_lilac",
+          "src": "/assets/landmarks/props/jelly_lilac.png",
+          "anchorX": 12,
+          "anchorY": 18,
+          "minStage": 3,
+          "countMin": 2,
+          "countMax": 3,
+          "inheritWaterLayer": true,
+          "flex": 0.5
         }
       ]
     },
@@ -2872,7 +3002,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "half_submerged",
+      "anchorJitter": 0.05
     },
     {
       "id": "abyssal-octopus-lair",
@@ -2992,7 +3124,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "half_submerged",
+      "anchorJitter": 0.05
     },
     {
       "id": "crystal-manta-school",
@@ -3126,7 +3260,10 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "flame-fern-primeval-forest",
@@ -3257,7 +3394,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "magma-beetle-nest",
@@ -3400,7 +3539,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "volcanic-lizard-habitat",
@@ -3538,7 +3678,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "hermit-crab-shell-town",
@@ -4180,7 +4321,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "bamboo-koi-courtyard",
@@ -4286,7 +4429,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "honeycomb-flower-estate",
@@ -4367,7 +4511,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "magma-phoenix-pyre-nest",
@@ -4474,7 +4619,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "geothermal-obsidian-gearworks",
@@ -4558,7 +4704,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "crimson-obsidian-geode-forest",
@@ -4660,6 +4807,20 @@
             }
           ]
         }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "crimson_crystal",
+          "src": "/assets/landmarks/props/crimson_crystal.png",
+          "anchorX": 11,
+          "anchorY": 23,
+          "minStage": 2,
+          "countMin": 4,
+          "countMax": 6,
+          "flex": 0.04
+        }
       ]
     },
     {
@@ -4760,6 +4921,20 @@
             }
           ]
         }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "star_mote",
+          "src": "/assets/landmarks/props/star_mote.png",
+          "anchorX": 10,
+          "anchorY": 16,
+          "minStage": 2,
+          "countMin": 4,
+          "countMax": 6,
+          "flex": 0.45
+        }
       ]
     },
     {
@@ -4852,7 +5027,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "abyssal-anglerfish-trench",
@@ -4950,6 +5126,21 @@
             }
           ]
         }
+      ],
+      "waterLayer": "submerged",
+      "anchorJitter": 0.05,
+      "scatterProps": [
+        {
+          "id": "lantern_small",
+          "src": "/assets/landmarks/props/lanternfish_small.png",
+          "anchorX": 13,
+          "anchorY": 15,
+          "minStage": 2,
+          "countMin": 3,
+          "countMax": 5,
+          "inheritWaterLayer": true,
+          "flex": 0.45
+        }
       ]
     },
     {
@@ -5033,7 +5224,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "surface",
+      "anchorJitter": 0.05
     },
     {
       "id": "obsidian-forge",
@@ -5141,7 +5334,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "volcano-caldera-shrine",
@@ -5233,7 +5427,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "magma-bridge-gate",
@@ -5352,7 +5547,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "volcanic-fossil-bed",
@@ -5539,6 +5735,30 @@
             }
           ]
         }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "shroom_purple",
+          "src": "/assets/landmarks/props/shroom_purple.png",
+          "anchorX": 11,
+          "anchorY": 21,
+          "minStage": 2,
+          "countMin": 3,
+          "countMax": 4,
+          "flex": 0.2
+        },
+        {
+          "id": "shroom_cyan",
+          "src": "/assets/landmarks/props/shroom_cyan.png",
+          "anchorX": 11,
+          "anchorY": 21,
+          "minStage": 3,
+          "countMin": 2,
+          "countMax": 4,
+          "flex": 0.2
+        }
       ]
     },
     {
@@ -5624,7 +5844,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "spore-lantern-bridge",
@@ -5719,7 +5941,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "walrus-igloo-camp",
@@ -5814,7 +6037,8 @@
       ],
       "aliases": [
         "aurora-igloo-village"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "snowy-pine-village",
@@ -5920,7 +6144,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "nordic-snowglobe-village",
@@ -6036,7 +6261,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "starlight-astrolabe",
@@ -6108,7 +6334,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "crescent-moon-cradle",
@@ -6214,7 +6441,9 @@
       ],
       "aliases": [
         "starlight-glow-sacred-tree"
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "floating-star-citadel",
@@ -6310,7 +6539,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "crescent-star-anchor",
@@ -6407,7 +6637,8 @@
       ],
       "aliases": [
         "suspended-crystal-palace"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "carnivorous-pitcher-grove",
@@ -6454,7 +6685,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "spider-silk-canopy-web",
@@ -6506,7 +6739,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "nordic-stave-chapel",
@@ -6572,7 +6807,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "ice-sculpture-carousel",
@@ -6648,7 +6884,8 @@
       ],
       "aliases": [
         "polar-ice-sculpture-palace"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "frozen-waterfall-cliff",
@@ -6733,7 +6970,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "constellation-harp-arch",
@@ -6789,7 +7028,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "nebula-crystal-lotus",
@@ -6878,7 +7118,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "astral-hourglass-tower",
@@ -6933,7 +7174,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "celestial-sundial-plaza",
@@ -7015,7 +7257,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "comet-rail-station",
@@ -7081,7 +7324,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "starlight-mirror-fountain",
@@ -7144,7 +7388,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "dreamcatcher-star-loom",
@@ -7210,7 +7455,8 @@
       ],
       "aliases": [
         "starlight-ferris-wheel"
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "polar-icebreaker-harbor",
@@ -7305,7 +7551,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "blue-ice-hotspring-valley",
@@ -7419,7 +7666,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "frozen-mammoth-glacier",
@@ -7496,7 +7745,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "aurora-reindeer-sleigh-post",
@@ -7597,7 +7847,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "glacial-whale-breach",
@@ -7683,7 +7934,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "swamp-witch-cauldron-tree",
@@ -7801,7 +8054,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "giant-toad-lotus-throne",
@@ -7883,7 +8137,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "glow-log-firefly-tunnel",
@@ -7984,7 +8239,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "sunken-gator-totem-altar",
@@ -8070,7 +8327,9 @@
       ],
       "aliases": [
         "swamp-giant-gator-marsh"
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "venom-alchemy-distillery",
@@ -8191,7 +8450,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "conch-shell-concert-hall",
@@ -8438,6 +8698,19 @@
             }
           ]
         }
+      ],
+      "anchorJitter": 0.05,
+      "scatterProps": [
+        {
+          "id": "vine_trellis",
+          "src": "/assets/landmarks/props/vine_trellis.png",
+          "anchorX": 15,
+          "anchorY": 19,
+          "minStage": 2,
+          "countMin": 4,
+          "countMax": 6,
+          "flex": 0.12
+        }
       ]
     },
     {
@@ -8535,7 +8808,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "ember-crimson-maple-grove",
@@ -8618,7 +8892,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "ghost-pumpkin-scarecrow-bog",
@@ -8725,7 +9001,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "giant-glow-lotus-pavilion",
@@ -8816,7 +9093,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "polar-bear-glacier-den",
@@ -8884,7 +9162,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "silk-road-caravan-inn",
@@ -8961,7 +9240,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "danxia-yardang-arch",
@@ -9019,7 +9299,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "starlight-balloon-port",
@@ -9101,7 +9382,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "starlight-origami-fleet",
@@ -9183,7 +9465,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "stardust-music-box-stage",
@@ -9290,7 +9573,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "constellation-glass-observatory",
@@ -9384,7 +9668,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "dragon-egg-hatchery",
@@ -9475,7 +9760,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "dallol-sulfur-springs",
@@ -9576,7 +9862,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "basalt-giants-causeway",
@@ -9661,7 +9949,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "lava-minecart-foundry",
@@ -9762,7 +10052,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "santorini-cliff-town",
@@ -10228,7 +10519,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "wisp-lantern-boardwalk",
@@ -10323,7 +10616,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "moss-stone-golem",
@@ -10399,7 +10693,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "slime-mold-network",
@@ -10482,7 +10777,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "beaver-log-dam",
@@ -10559,7 +10856,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "emperor-penguin-colony",
@@ -10626,6 +10924,30 @@
               "intensity": 1.0
             }
           ]
+        }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "penguin_stand",
+          "src": "/assets/landmarks/props/penguin_stand.png",
+          "anchorX": 11,
+          "anchorY": 19,
+          "minStage": 2,
+          "countMin": 3,
+          "countMax": 5,
+          "flex": 0.06
+        },
+        {
+          "id": "penguin_slide",
+          "src": "/assets/landmarks/props/penguin_slide.png",
+          "anchorX": 11,
+          "anchorY": 19,
+          "minStage": 3,
+          "countMin": 2,
+          "countMax": 3,
+          "flex": 0.08
         }
       ]
     },
@@ -10713,7 +11035,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "polar-research-station",
@@ -10805,7 +11128,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "frozen-bubble-lake",
@@ -10880,7 +11204,9 @@
             }
           ]
         }
-      ]
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08
     },
     {
       "id": "snowman-workshop",
@@ -10956,7 +11282,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "hobbit-hill-burrows",
@@ -11050,7 +11377,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "terracotta-excavation-pit",
@@ -11121,7 +11449,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "great-wall-beacon-tower",
@@ -11190,7 +11519,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "red-barn-sheep-pasture",
@@ -11265,6 +11595,19 @@
               "color": "#fff0a0"
             }
           ]
+        }
+      ],
+      "anchorJitter": 0.05,
+      "scatterProps": [
+        {
+          "id": "grazing_sheep",
+          "src": "/assets/landmarks/props/grazing_sheep.png",
+          "anchorX": 12,
+          "anchorY": 16,
+          "minStage": 3,
+          "countMin": 4,
+          "countMax": 6,
+          "flex": 0.08
         }
       ]
     },
@@ -11348,6 +11691,30 @@
             }
           ]
         }
+      ],
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "dand_gold",
+          "src": "/assets/landmarks/props/dandelion_gold.png",
+          "anchorX": 12,
+          "anchorY": 29,
+          "minStage": 2,
+          "countMin": 2,
+          "countMax": 4,
+          "flex": 0.48
+        },
+        {
+          "id": "dand_puff",
+          "src": "/assets/landmarks/props/dandelion_puff.png",
+          "anchorX": 12,
+          "anchorY": 29,
+          "minStage": 3,
+          "countMin": 3,
+          "countMax": 4,
+          "flex": 0.52
+        }
       ]
     },
     {
@@ -11430,7 +11797,8 @@
             }
           ]
         }
-      ]
+      ],
+      "anchorJitter": 0.05
     },
     {
       "id": "nautilus-subsea-dome",
@@ -11538,7 +11906,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "submerged",
+      "anchorJitter": 0.05
     },
     {
       "id": "abyssal-maelstrom-vortex",
@@ -11601,7 +11971,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "surface",
+      "anchorJitter": 0.05
     },
     {
       "id": "seahorse-seagrass-meadow",
@@ -11684,6 +12056,55 @@
               "color": "#dcfdff"
             }
           ]
+        }
+      ],
+      "waterLayer": "submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "grass_tall",
+          "src": "/assets/landmarks/props/seagrass_tall.png",
+          "anchorX": 13,
+          "anchorY": 29,
+          "minStage": 1,
+          "countMin": 3,
+          "countMax": 4,
+          "inheritWaterLayer": true,
+          "flex": 0.5
+        },
+        {
+          "id": "grass_short",
+          "src": "/assets/landmarks/props/seagrass_short.png",
+          "anchorX": 13,
+          "anchorY": 29,
+          "minStage": 2,
+          "countMin": 2,
+          "countMax": 3,
+          "inheritWaterLayer": true,
+          "flex": 0.45
+        },
+        {
+          "id": "sh_gold",
+          "src": "/assets/landmarks/props/seahorse_gold.png",
+          "anchorX": 12,
+          "anchorY": 24,
+          "minStage": 3,
+          "countMin": 1,
+          "countMax": 2,
+          "inheritWaterLayer": true,
+          "flex": 0.35
+        },
+        {
+          "id": "sh_coral",
+          "src": "/assets/landmarks/props/seahorse_coral.png",
+          "anchorX": 12,
+          "anchorY": 24,
+          "minStage": 3,
+          "countMin": 1,
+          "countMax": 2,
+          "inheritWaterLayer": true,
+          "flex": 0.35
         }
       ]
     },
@@ -11792,7 +12213,9 @@
             }
           ]
         }
-      ]
+      ],
+      "waterLayer": "surface",
+      "anchorJitter": 0.05
     },
     {
       "id": "anemone-clownfish-city",
@@ -11875,6 +12298,55 @@
               "color": "#dcfdff"
             }
           ]
+        }
+      ],
+      "waterLayer": "submerged",
+      "allowFlip": true,
+      "anchorJitter": 0.08,
+      "scatterProps": [
+        {
+          "id": "anem_pink",
+          "src": "/assets/landmarks/props/anemone_pink.png",
+          "anchorX": 16,
+          "anchorY": 24,
+          "minStage": 2,
+          "countMin": 2,
+          "countMax": 3,
+          "inheritWaterLayer": true,
+          "flex": 0.4
+        },
+        {
+          "id": "anem_aqua",
+          "src": "/assets/landmarks/props/anemone_aqua.png",
+          "anchorX": 16,
+          "anchorY": 24,
+          "minStage": 2,
+          "countMin": 1,
+          "countMax": 2,
+          "inheritWaterLayer": true,
+          "flex": 0.4
+        },
+        {
+          "id": "anem_gold",
+          "src": "/assets/landmarks/props/anemone_gold.png",
+          "anchorX": 16,
+          "anchorY": 24,
+          "minStage": 3,
+          "countMin": 1,
+          "countMax": 2,
+          "inheritWaterLayer": true,
+          "flex": 0.4
+        },
+        {
+          "id": "clown_pair",
+          "src": "/assets/landmarks/props/clownfish_pair.png",
+          "anchorX": 13,
+          "anchorY": 16,
+          "minStage": 3,
+          "countMin": 2,
+          "countMax": 3,
+          "inheritWaterLayer": true,
+          "flex": 0.55
         }
       ]
     }

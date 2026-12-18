@@ -76,6 +76,16 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
       const diskPath = path.join(publicRoot, st.src.replace(/^\//, ''));
       assert.ok(fs.existsSync(diskPath), `缺失奇观阶段贴图: ${diskPath}`);
     }
+    for (const prop of lm.scatterProps ?? []) {
+      const propPath = path.join(publicRoot, prop.src.replace(/^\//, ''));
+      assert.ok(fs.existsSync(propPath), `缺失奇观随机散件贴图: ${propPath}`);
+    }
+    if (lm.medium === 'water') {
+      assert.ok(
+        lm.waterLayer === 'submerged' || lm.waterLayer === 'half_submerged' || lm.waterLayer === 'surface',
+        `纯水域奇观 ${lm.id} 应明确声明 waterLayer`,
+      );
+    }
     assert.equal(pickLandmarkStage(lm, 0.05).stage, 1);
     assert.equal(pickLandmarkStage(lm, 0.4).stage, 2);
     assert.equal(pickLandmarkStage(lm, 0.7).stage, 3);

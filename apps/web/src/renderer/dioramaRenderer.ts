@@ -721,7 +721,7 @@ export class DioramaRenderer {
   private landmarkOverride: string | null = 'auto';
   private landmarkStageOverride: 1 | 2 | 3 | 4 | null = null;
   private persistedLandmarkId: string | null = null;
-  private activeLandmark: { meta: LandmarkMeta; stage: LandmarkStageSpec; u: number; v: number } | null = null;
+  private activeLandmark: { meta: LandmarkMeta; stage: LandmarkStageSpec; u: number; v: number; flipX: boolean } | null = null;
   private unsubLandmarks: (() => void) | null = null;
 
   constructor(options?: { enableLandmarks?: boolean }) {
@@ -855,6 +855,20 @@ export class DioramaRenderer {
       }
       return { u: bestU, v: bestV };
     }
+    // 非地形绑定奇观按 tileSeed 给予安全范围内的轻微随机偏移，彻底打破每块地皮死锁正中心的呆板感！
+    if (!meta.terrainOverlay) {
+      const jitter = meta.anchorJitter ?? (meta.category === 'nature' ? 0.08 : 0.055);
+      if (jitter > 0) {
+        const rng = createRng(seedNum ^ 0x51a7b3d1);
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const cu = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
+          const cv = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
+          if (isInsideFootprint(cu, cv, seedNum, medium)) {
+            return { u: cu, v: cv };
+          }
+        }
+      }
+    }
     return { u: 0.5, v: 0.5 };
   }
 
@@ -894,7 +908,8 @@ export class DioramaRenderer {
           pendingStage = stage;
           pendingBitmap = bitmap;
           const anchorUV = this.resolveLandmarkAnchorUV(meta, state.medium, seedNum);
-          this.activeLandmark = { meta, stage, u: anchorUV.u, v: anchorUV.v };
+          const flipX = Boolean(meta.allowFlip) && ((hashString(`${state.tileSeed}:lmFlip`) & 1) === 1);
+          this.activeLandmark = { meta, stage, u: anchorUV.u, v: anchorUV.v, flipX };
         }
       }
     }
@@ -918,7 +933,16 @@ export class DioramaRenderer {
       const bx = Math.round(pos.x);
       // 奇观锚点对齐 2:1 等距底面中心，下沉 1px 严密扎根进已整平的沙丘台基
       const by = Math.round(pos.y - elev) + 1;
-      mountedLandmarkSprite = buildLandmarkPixelSprite(pendingMeta, pendingStage, pendingBitmap, bx, by, pos.depth, ambTone);
+      mountedLandmarkSprite = buildLandmarkPixelSprite(
+        pendingMeta,
+        pendingStage,
+        pendingBitmap,
+        bx,
+        by,
+        pos.depth,
+        ambTone,
+        { flipX: this.activeLandmark.flipX },
+      );
       const curLandmarkKey = `${pendingMeta.id}:s${pendingStage.stage}`;
       if (sameTileTokenChanged && prevLandmarkKey !== curLandmarkKey) {
         this.holoScans.set(`${mountedLandmarkSprite.species}@${bx},${by}`, this.curTime);
@@ -965,6 +989,65 @@ export class DioramaRenderer {
     if (mountedLandmarkSprite) {
       builtSprites.push(mountedLandmarkSprite);
     }
+
+    // 进阶模块化随机散件（scatterProps）：按 tileSeed 预分配固定坐标（严格遵守生长位置锁定不变量），
+    // 在整块地皮上独立随机摆布并参与真实 2.5D 深度排序与水下折射！
+    if (pendingMeta && pendingStage && this.activeLandmark && pendingMeta.scatterProps && pendingMeta.scatterProps.length > 0) {
+      const scatterRng = createRng(hashString(`${state.tileSeed}:scatter:${pendingMeta.id}`));
+      const placedUV: Array<{ u: number; v: number }> = [];
+      const heroClearR = Math.max(0.16, pendingMeta.footprintRadius * 0.72);
+      for (const prop of pendingMeta.scatterProps) {
+        const count =
+          prop.countMin + Math.floor(scatterRng() * Math.max(1, prop.countMax - prop.countMin + 1));
+        const propBitmap = landmarkStore.getBitmap(prop.src, prop.anchorX, prop.anchorY);
+        for (let k = 0; k < count; k++) {
+          let chosenU: number | null = null;
+          let chosenV: number | null = null;
+          const propFlip = scatterRng() < 0.5;
+          for (let tries = 0; tries < 24; tries++) {
+            const cu = 0.16 + scatterRng() * 0.68;
+            const cv = 0.16 + scatterRng() * 0.68;
+            if (!isInsideFootprint(cu, cv, seedNum, state.medium)) continue;
+            if (Math.hypot(cu - this.activeLandmark.u, cv - this.activeLandmark.v) < heroClearR) continue;
+            if (placedUV.some((p) => Math.hypot(cu - p.u, cv - p.v) < 0.115)) continue;
+            if (state.medium === 'coast') {
+              const sd = coastSeaSigned(cu, cv, seedNum);
+              if (prop.inheritWaterLayer ? sd < 0.02 : sd > -0.04) continue;
+            }
+            chosenU = cu;
+            chosenV = cv;
+            break;
+          }
+          if (chosenU === null || chosenV === null) continue;
+          placedUV.push({ u: chosenU, v: chosenV });
+          if (pendingStage.stage < prop.minStage || !propBitmap) continue;
+          const pPos = projectUV(chosenU, chosenV);
+          const pElev = Math.round(surfaceHeight(state.medium, chosenU, chosenV, seedNum, state.activeSlots, effectiveOasis, lmFlat));
+          const pbx = Math.round(pPos.x);
+          const pby = Math.round(pPos.y - pElev) + 1;
+          const waterTag =
+            prop.inheritWaterLayer && pendingMeta.waterLayer && pendingMeta.waterLayer !== 'surface'
+              ? pendingMeta.waterLayer
+              : 'surface';
+          const propSprite = buildLandmarkPixelSprite(
+            pendingMeta,
+            pendingStage,
+            propBitmap,
+            pbx,
+            pby,
+            pPos.depth,
+            ambTone,
+            {
+              flipX: propFlip,
+              speciesOverride: `landmark_prop:${pendingMeta.id}:${prop.id}:${k}:${waterTag}`,
+              flexOverride: prop.flex ?? (pendingMeta.category === 'nature' ? 0.38 : 0.08),
+            },
+          );
+          builtSprites.push(propSprite);
+        }
+      }
+    }
+
     builtSprites.sort((a, b) => a.depth - b.depth);
     this.sprites = builtSprites;
   }
@@ -1824,6 +1907,69 @@ export class DioramaRenderer {
           }
           stamp(ap.x - 4, ap.y - 2, hex('#76ecff'), true);
           stamp(ap.x - 4, ap.y - 3, hex('#e6fdff'), true);
+        }
+      } else if (lmId === 'anemone-clownfish-city') {
+        // 海葵小丑鱼城：海底柔软彩色海葵触手簇与游动小丑鱼剖面
+        const anemCols = [hex('#f47c9e'), hex('#ff9c54'), hex('#5ae6d0'), hex('#d488f8')];
+        for (let k = 0; k < 10; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.14 + ((k * 0.17) % 0.72);
+          const base = sideToXY(side, t, 0.84, blockThick);
+          const cc = anemCols[k % anemCols.length]!;
+          for (let dx = -3; dx <= 3; dx++) {
+            for (let dy = -6; dy <= 0; dy++) {
+              if (Math.abs(dx) <= 1 || (dy < -2 && (dx + dy) % 2 === 0)) {
+                stamp(base.x + dx, base.y + dy, cc, dy <= -5);
+              }
+            }
+          }
+          if (k % 3 === 1) {
+            const fp = sideToXY(side, t + 0.03, 0.56, blockThick);
+            stamp(fp.x - 1, fp.y, hex('#ff7828'), true);
+            stamp(fp.x, fp.y, hex('#ffffff'), true);
+            stamp(fp.x + 1, fp.y, hex('#ff7828'), true);
+          }
+        }
+      } else if (lmId === 'seahorse-seagrass-meadow') {
+        // 海马海草床：海底直立摇曳海草茎与中层金橙小海马剖面
+        for (let k = 0; k < 14; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.12 + ((k * 0.13) % 0.76);
+          for (let s = 0; s < 22; s++) {
+            const df = 0.86 - s / 34;
+            const p = sideToXY(side, t + Math.sin(s * 0.4 + k) * 0.02, df, blockThick);
+            stamp(p.x, p.y, s % 3 === 0 ? hex('#5ac878') : hex('#2f8858'));
+          }
+          if (k % 4 === 0) {
+            const sp = sideToXY(side, t, 0.48, blockThick);
+            stamp(sp.x, sp.y - 2, hex('#ffbe46'), true);
+            stamp(sp.x, sp.y - 1, hex('#f09432'), true);
+            stamp(sp.x, sp.y, hex('#f09432'), true);
+            stamp(sp.x - 1, sp.y + 1, hex('#ffbe46'), true);
+          }
+        }
+      } else if (lmId === 'nautilus-subsea-dome') {
+        // 鹦鹉螺海底实验穹顶：深海铜锚桩、微光海底管缆与上升气泡剖面
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.18 + ((k * 0.17) % 0.64);
+          for (let s = 0; s < 16; s++) {
+            const p = sideToXY(side, t, 0.86 - s / 28, blockThick);
+            stamp(p.x, p.y, s % 4 === 0 ? hex('#8ef4ff') : hex('#587694'), s % 4 === 0);
+          }
+        }
+      } else if (lmId === 'hydrothermal-black-smoker') {
+        // 深海热泉黑烟囱：海底炽橙热液裂隙与深灰矿物烟柱剖面
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.18 + ((k * 0.19) % 0.64);
+          const base = sideToXY(side, t, 0.84, blockThick);
+          stamp(base.x, base.y, hex('#ff7c28'), true);
+          stamp(base.x + 1, base.y, hex('#ffb848'), true);
+          for (let s = 1; s < 18; s++) {
+            const p = sideToXY(side, t + Math.sin(s * 0.5 + k) * 0.02, 0.82 - s / 26, blockThick);
+            stamp(p.x, p.y, s < 6 ? hex('#3a3e48') : hex('#545a66'));
+          }
         }
       } else {
         for (let k = 0; k < 6 + Math.round(R * 6); k++) {
@@ -3178,7 +3324,7 @@ export class DioramaRenderer {
           const ry = Math.max(3, Math.round(rx * 0.44));
           drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'ellipse', shadowTint, 0.08);
         }
-      } else if (o.kind === 'building' || o.kind === 'plant') {
+      } else if (!o.species.startsWith('landmark_prop:') && (o.kind === 'building' || o.kind === 'plant')) {
         const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.68), 6, 18) : clamp(Math.round(o.maxD * 0.44), 3, 9);
         const ry = Math.max(2, Math.round(rx * 0.45));
         const skirtCol = o.kind === 'building' ? ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0])) : undefined;
@@ -3209,9 +3355,27 @@ export class DioramaRenderer {
           scanFrac = 2;
         }
       }
-      const isSubmergedJelly = o.species.startsWith('landmark:crystal-jellyfish-bell');
-      const isKelp = o.species.startsWith('landmark:kelp-forest-sanctuary');
-      const isCoral = o.species.startsWith('landmark:leviathan-coral-reef');
+      const isPropSprite = o.species.startsWith('landmark_prop:');
+      const isMainLandmark = o.species.startsWith('landmark:');
+      const propWaterMode = isPropSprite
+        ? o.species.endsWith(':submerged')
+          ? 'submerged'
+          : o.species.endsWith(':half_submerged')
+            ? 'half_submerged'
+            : 'surface'
+        : null;
+      const activeWaterLayer = isPropSprite
+        ? propWaterMode
+        : isMainLandmark
+          ? (this.activeLandmark?.meta.waterLayer ??
+            (o.species.startsWith('landmark:crystal-jellyfish-bell')
+              ? 'half_submerged'
+              : o.species.startsWith('landmark:kelp-forest-sanctuary')
+                ? 'half_submerged'
+                : o.species.startsWith('landmark:leviathan-coral-reef')
+                  ? 'submerged'
+                  : 'surface'))
+          : 'surface';
       const isVolcanicFossil = o.species.startsWith('landmark:volcanic-fossil-bed');
       const isSnowglobe = o.species.startsWith('landmark:nordic-snowglobe-village');
       const isSpiderCave = o.species.startsWith('landmark:spider-silk-canopy-web');
@@ -3245,8 +3409,9 @@ export class DioramaRenderer {
             this.setPx(x, y, o.col[i]!);
           }
         } else {
-          const isSubmergedKelpRoot = isKelp && o.py[i]! > 0;
-          const isSubmergedCoral = isCoral && o.py[i]! > -4;
+          const isSubmergedPx =
+            activeWaterLayer === 'submerged' ||
+            (activeWaterLayer === 'half_submerged' && o.py[i]! >= -2);
           if (isSnowglobe && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
             const c32 = o.col[i]!;
             const r = c32 & 0xff;
@@ -3288,19 +3453,38 @@ export class DioramaRenderer {
             } else {
               this.setPx(x, y, c32);
             }
-          } else if ((isSubmergedJelly || isSubmergedKelpRoot || isSubmergedCoral) && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+          } else if (isSubmergedPx && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
             const c32 = o.col[i]!;
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
-            // 水下折射透视：将水母、珊瑚大礁沉水区与深海巨藻根系半透明融进蔚蓝海水层！
-            const depthFade = isSubmergedKelpRoot ? clamp(1 - o.py[i]! / 38, 0.34, 0.78) : isSubmergedCoral ? 0.78 : 0.72;
-            const refracted: RGB = [
-              Math.round(r * 0.76 + 24 * 0.24),
-              Math.round(g * 0.86 + 108 * 0.14),
-              Math.round(b * 0.94 + 168 * 0.06),
-            ];
-            blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, depthFade);
+            // 水下折射透视：将海葵/小丑鱼/灯笼鱼/海马/海底穹顶/珊瑚/水母下体真正沉入清澈海水中！
+            // 高亮荧光自发光像素（诱饵/珍珠/发光触手尖/舷窗）保留穿透水面的澄澈亮光，其余色块按深度柔和折射进蔚蓝水体。
+            const maxC = Math.max(r, g, b);
+            const minC = Math.min(r, g, b);
+            const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+            const isGlowThru = maxC >= 235 && sat >= 0.35;
+            if (isGlowThru) {
+              const glowTint: RGB = [
+                Math.round(r * 0.9 + 56 * 0.1),
+                Math.round(g * 0.94 + 178 * 0.06),
+                Math.round(b * 0.96 + 225 * 0.04),
+              ];
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, glowTint, 0.92);
+            } else {
+              // 顶部略浅、底部更深沉，叠加微弱水波焦散闪烁，营造“透过透明海水俯瞰海底”的真实质感
+              const caustic = 0.5 + 0.5 * Math.sin(time * 2.4 + x * 0.18 + y * 0.22);
+              const depthFade =
+                activeWaterLayer === 'half_submerged'
+                  ? clamp(0.84 - o.py[i]! * 0.012, 0.44, 0.82)
+                  : clamp(0.76 - o.py[i]! * 0.005 + caustic * 0.06, 0.56, 0.84);
+              const refracted: RGB = [
+                Math.round(r * 0.64 + 26 * 0.36),
+                Math.round(g * 0.78 + 116 * 0.22),
+                Math.round(b * 0.90 + 176 * 0.10),
+              ];
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, depthFade);
+            }
           } else {
             this.setPx(x, y, o.col[i]!);
           }

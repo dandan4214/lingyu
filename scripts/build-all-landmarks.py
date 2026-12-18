@@ -36,6 +36,7 @@ from craft_pack_ice import build_pack_ice
 from craft_pack_land_lava import build_pack_land_lava
 from craft_pack_star_water import build_pack_star_water
 from craft_pack_swamp import build_pack_swamp
+from craft_scatter_props import build_scatter_props
 
 
 def load_desert_batch1():
@@ -237,14 +238,50 @@ def main() -> None:
         "sunken-gator-totem-altar": ["swamp-giant-gator-marsh"],
     }
 
+    # 纯水域深度层级配置：沉水生态真正沉入清澈海水中折射，半沉水下半折射上半露水，船只/浮排稳浮水面
+    WATER_LAYERS: dict[str, str] = {
+        "anemone-clownfish-city": "submerged",
+        "abyssal-anglerfish-trench": "submerged",
+        "seahorse-seagrass-meadow": "submerged",
+        "nautilus-subsea-dome": "submerged",
+        "hydrothermal-black-smoker": "submerged",
+        "leviathan-coral-reef": "submerged",
+        "crystal-manta-school": "submerged",
+        "crystal-jellyfish-bell": "half_submerged",
+        "kelp-forest-sanctuary": "half_submerged",
+        "giant-pearl-clam-palace": "half_submerged",
+        "abyssal-octopus-lair": "half_submerged",
+        "salt-stack-whirlpool": "half_submerged",
+        "sunken-galleon-treasure": "surface",
+        "floating-raft-village": "surface",
+        "sea-otter-shell-raft-cove": "surface",
+        "siren-harp-reef": "surface",
+        "abyssal-maelstrom-vortex": "surface",
+    }
+
+    scatter_map = build_scatter_props(pub)
+
     raw_all = desert_b1 + desert_b2 + desert_rest + nature_biomes + fantasy_biomes + batch4 + batch5
     dedup: dict[str, dict] = {}
     for m in raw_all:
         if m["medium"] == "sand" or m["id"] in KEPT_NON_SAND:
+            patched = dict(m)
             aliases = SEMANTIC_ALIASES.get(m["id"])
             if aliases:
-                m = {**m, "aliases": aliases}
-            dedup[m["id"]] = m
+                patched["aliases"] = aliases
+            if m["medium"] == "water":
+                patched["waterLayer"] = WATER_LAYERS.get(m["id"], "surface")
+            # 群落/自然奇观启用安全随机偏移与 50% 镜像翻转，避免每块地皮死锁正中与单一朝向
+            if not patched.get("terrainOverlay") and m["medium"] != "coast":
+                if m.get("category") == "nature":
+                    patched.setdefault("allowFlip", True)
+                    patched.setdefault("anchorJitter", 0.08)
+                else:
+                    patched.setdefault("anchorJitter", 0.05)
+            props = scatter_map.get(m["id"])
+            if props:
+                patched["scatterProps"] = props
+            dedup[m["id"]] = patched
     all_metas = list(dedup.values())
 
     (pub / "registry.json").write_text(

@@ -133,6 +133,12 @@ def main() -> int:
             errors.append(f"[{medium}/{lid}] 阶段数应为 4，实际 {len(stages)}")
             continue
 
+        # 1b. 散件 (scatterProps) 贴图完整性检查
+        for prop in lm.get("scatterProps", []):
+            pp = PUB_ROOT / prop["src"].lstrip("/")
+            if not pp.exists():
+                errors.append(f"[{medium}/{lid}] 缺少散件贴图: {prop['src']}")
+
         paths = []
         for st in stages:
             p = PUB_ROOT / st["src"].lstrip("/")

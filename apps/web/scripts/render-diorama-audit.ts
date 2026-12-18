@@ -161,6 +161,13 @@ for (const lm of reg.landmarks) {
     const bmp = buildDecodedBitmap(diskPath, st.src, lm.anchorX, lm.anchorY);
     landmarkStore.hydrateBitmap(st.src, lm.anchorX, lm.anchorY, bmp);
   }
+  for (const prop of lm.scatterProps ?? []) {
+    const diskPath = path.join(publicRoot, prop.src.replace(/^\//, ''));
+    if (fs.existsSync(diskPath)) {
+      const bmp = buildDecodedBitmap(diskPath, prop.src, prop.anchorX, prop.anchorY);
+      landmarkStore.hydrateBitmap(prop.src, prop.anchorX, prop.anchorY, bmp);
+    }
+  }
 }
 
 const outDir = process.env.DIORAMA_AUDIT_OUT_DIR || '/tmp/lingyu-diorama-audit';

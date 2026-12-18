@@ -171,6 +171,23 @@ export interface LandmarkStageSpec {
   animFx?: LandmarkAnimFx[];
 }
 
+export type LandmarkWaterLayer = 'surface' | 'half_submerged' | 'submerged';
+
+export interface LandmarkScatterPropSpec {
+  id: string;
+  src: string;
+  anchorX: number;
+  anchorY: number;
+  /** 从哪一成长阶段开始解锁（严格遵守生长位置锁定不变量，已出现散件绝不位移） */
+  minStage: 1 | 2 | 3 | 4;
+  countMin: number;
+  countMax: number;
+  /** 是否继承主奇观的水下折射透视 */
+  inheritWaterLayer?: boolean;
+  /** 微风/水流摇曳弹性 */
+  flex?: number;
+}
+
 export interface LandmarkMeta {
   id: string;
   /** 语义别名 / 历史兼容 ID，用于解耦历史文件名 ID 与语义名称的映射 */
@@ -192,6 +209,14 @@ export interface LandmarkMeta {
   groundShadow?: 'diamond' | 'soft' | 'none';
   /** 地貌级程序化地形改造模式（如 rice_terraces 梯田水化、volcanic_fossil_bed 火山玄武岩化石台地） */
   terrainOverlay?: 'rice_terraces' | 'volcanic_fossil_bed';
+  /** 纯水域深度层级：submerged=整株沉入透明海水中折射；half_submerged=下半沉水上半露水；surface=浮于水面 */
+  waterLayer?: LandmarkWaterLayer;
+  /** 按 tileSeed 决定的安全随机锚点偏移半径（UV 空间，0 表示锁定中心） */
+  anchorJitter?: number;
+  /** 是否允许按 tileSeed 做 50% 概率水平镜像翻转以丰富随机构图 */
+  allowFlip?: boolean;
+  /** 进阶模块化随机散件：按 tileSeed 在整块地皮上独立随机摆布并参与 2.5D 深度排序 */
+  scatterProps?: LandmarkScatterPropSpec[];
   /** 来源标签（如 sample-generated / itch / voxel / custom） */
   sourceTag?: string;
   /** 4 阶成长形态定义 */
@@ -310,6 +335,7 @@ export function buildLandmarkPixelSprite(
   by: number,
   depth: number,
   ambTone: (c: RGB) => RGB,
+  options?: { flipX?: boolean; speciesOverride?: string; flexOverride?: number },
 ): PixelSprite {
   const n = bitmap.pixels.length;
   const px = new Int16Array(n);
@@ -321,6 +347,7 @@ export function buildLandmarkPixelSprite(
   const regrowAt = new Float32Array(n);
   const edge = new Uint8Array(n);
 
+  const flipSign = options?.flipX ? -1 : 1;
   const totalH = Math.max(1, bitmap.heightPx);
   const groundTop = hex(MEDIUM_REGISTRY[meta.medium].top[0]);
   const groundBase = hex(MEDIUM_REGISTRY[meta.medium].top[2]);
@@ -335,7 +362,7 @@ export function buildLandmarkPixelSprite(
     meta.medium === 'sand' || meta.medium === 'land' || meta.medium === 'coast' || meta.medium === 'swamp';
   for (let i = 0; i < n; i++) {
     const p = bitmap.pixels[i]!;
-    px[i] = p.dx;
+    px[i] = p.dx * flipSign;
     py[i] = p.dy;
     let rgb = p.rgb;
     if (!p.emissive) {
@@ -356,8 +383,8 @@ export function buildLandmarkPixelSprite(
     edge[i] = 0;
   }
 
-  const glows = (stage.glows ?? []).map((g) => ({
-    x: g.dx,
+  const glows = (options?.speciesOverride ? [] : (stage.glows ?? [])).map((g) => ({
+    x: g.dx * flipSign,
     y: g.dy,
     c: hex(g.color),
     isBeacon: g.isBeacon,
@@ -368,17 +395,18 @@ export function buildLandmarkPixelSprite(
     by,
     depth,
     kind: 'building',
-    species: `landmark:${meta.id}:s${stage.stage}`,
+    species: options?.speciesOverride ?? `landmark:${meta.id}:s${stage.stage}`,
     sheddable: false,
     // 树林/植物/巨藻类奇观赋予柔和微风摇曳弹性，建筑类保持稳固不动
     flex:
-      meta.category === 'nature' ||
+      options?.flexOverride ??
+      (meta.category === 'nature' ||
       meta.id === 'giant-banyan-treehouse' ||
       meta.id === 'sakura-shrine-hill' ||
       meta.id === 'crescent-moon-cradle' ||
       meta.id === 'dragonblood-mesa'
         ? 0.42
-        : 0.04,
+        : 0.04),
     shakePos: 0,
     shakeVel: 0,
     shakes: 0,
@@ -415,7 +443,7 @@ function isLuminousPixel(r: number, g: number, b: number): boolean {
  * 浏览器端异步奇观美术库加载器（带全局 LRU 内存淘汰上限 + 变更订阅）
  * 即使美术库扩充至数百上千套奇观，解码位图常驻内存也恒定控制在 <= 36 张（< 2MB）！
  */
-const MAX_CACHED_BITMAPS = 36;
+const MAX_CACHED_BITMAPS = 64;
 
 class LandmarkAssetStore {
   private registry: LandmarkRegistry | null = null;
