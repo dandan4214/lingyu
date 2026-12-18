@@ -169,9 +169,9 @@ def main() -> int:
         if any(kw in name for kw in SPRAWL_KEYWORDS) and lm.get("logicalWidth", 0) < 132:
             warnings.append(f"[{medium}/{lid} {name}] 属于群落/广域型奇观，但逻辑宽度仅 {lm.get('logicalWidth')}px，易中心扎堆")
 
-        # 6. 动效覆盖提示
+        # 6. 动效覆盖强制检查（全 136 套奇观 S4 必须拥有闲暇 60fps 动态特效！）
         s4 = stages[3]
-        if not s4.get("animFx") and lm.get("category") != "nature":
+        if not s4.get("animFx"):
             warnings.append(f"[{medium}/{lid} {name}] S4 尚未配置 animFx 专属动效")
 
     # 别名与主 ID 冲突检查

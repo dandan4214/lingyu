@@ -158,6 +158,40 @@ export type LandmarkAnimFx =
       height: number;
       count: number;
       color?: string;
+    }
+  | {
+      type: 'drifting_petals';
+      dx: number;
+      dy: number;
+      rx: number;
+      ry: number;
+      count: number;
+      variant: 'sakura' | 'dandelion' | 'maple' | 'leaf' | 'golden_pollen';
+    }
+  | {
+      type: 'ocean_spray';
+      dx: number;
+      dy: number;
+      rx: number;
+      count: number;
+    }
+  | {
+      type: 'water_bubbles';
+      dx: number;
+      dy: number;
+      rx: number;
+      height: number;
+      count: number;
+      color?: string;
+    }
+  | {
+      type: 'ambient_ghosts';
+      dx: number;
+      dy: number;
+      rx: number;
+      height: number;
+      count: number;
+      color?: string;
     };
 
 export interface LandmarkStageSpec {
@@ -397,16 +431,41 @@ export function buildLandmarkPixelSprite(
     kind: 'building',
     species: options?.speciesOverride ?? `landmark:${meta.id}:s${stage.stage}`,
     sheddable: false,
-    // 树林/植物/巨藻类奇观赋予柔和微风摇曳弹性，建筑类保持稳固不动
+    // 树林/花海/蒲公英/巨藻/藤蔓/触手类奇观赋予随风摇曳弹性（风暴天气下摆动更明显），船只轻晃，纯石构建筑稳固不动
     flex:
       options?.flexOverride ??
-      (meta.category === 'nature' ||
-      meta.id === 'giant-banyan-treehouse' ||
-      meta.id === 'sakura-shrine-hill' ||
-      meta.id === 'crescent-moon-cradle' ||
-      meta.id === 'dragonblood-mesa'
-        ? 0.42
-        : 0.04),
+      (meta.id === 'giant-dandelion-meadow' ||
+      meta.id === 'kelp-forest-sanctuary' ||
+      meta.id === 'bald-cypress-knees' ||
+      meta.id === 'tentacle-bog-pit' ||
+      meta.id === 'abyssal-octopus-lair' ||
+      meta.id === 'anemone-clownfish-city' ||
+      meta.id === 'seahorse-seagrass-meadow' ||
+      meta.id === 'flame-fern-primeval-forest'
+        ? 0.56
+        : meta.category === 'nature' ||
+            meta.id === 'giant-banyan-treehouse' ||
+            meta.id === 'sakura-shrine-hill' ||
+            meta.id === 'crescent-moon-cradle' ||
+            meta.id === 'dragonblood-mesa' ||
+            meta.id === 'crescent-oasis' ||
+            meta.id === 'tuscan-vineyard-winery' ||
+            meta.id === 'bamboo-koi-courtyard' ||
+            meta.id === 'honeycomb-flower-estate' ||
+            meta.id === 'sunflower-windmill-farm' ||
+            meta.id === 'mangrove-stilt-houses' ||
+            meta.id === 'hobbit-hill-burrows' ||
+            meta.id === 'swamp-witch-cauldron-tree' ||
+            meta.id === 'glow-log-firefly-tunnel' ||
+            meta.id === 'snowy-pine-village' ||
+            meta.id === 'tropical-tiki-beach-bar'
+          ? 0.44
+          : meta.id === 'sunken-galleon-treasure' ||
+              meta.id === 'floating-raft-village' ||
+              meta.id === 'sea-otter-shell-raft-cove' ||
+              meta.id === 'polar-icebreaker-harbor'
+            ? 0.22
+            : 0.04),
     shakePos: 0,
     shakeVel: 0,
     shakes: 0,

@@ -261,6 +261,91 @@ def main() -> None:
 
     scatter_map = build_scatter_props(pub)
 
+    # 全 8 大地貌闲暇 60fps 动态特效增强表（花瓣/蒲公英绒毛/枫叶/落叶/花粉/浪花/气泡/小幽灵）
+    # 按奇观题材自动追加到 S3/S4（去重同类 type），并确保 136/136 套全部拥有鲜活的闲暇动效！
+    IDLE_FX_ENRICH: dict[str, list[dict]] = {
+        # 🌸 樱花 / 花房 / 竹林 / 崖城花瀑 -> 樱粉飘花
+        "sakura-shrine-hill": [{"type": "drifting_petals", "dx": 0, "dy": -24, "rx": 42, "ry": 20, "count": 14, "variant": "sakura"}],
+        "botanical-glass-dome": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 30, "ry": 16, "count": 10, "variant": "sakura"}],
+        "santorini-cliff-town": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 36, "ry": 14, "count": 9, "variant": "sakura"}],
+        "bamboo-koi-courtyard": [{"type": "drifting_petals", "dx": 0, "dy": -22, "rx": 40, "ry": 18, "count": 11, "variant": "leaf"}],
+        # 🌼 巨型蒲公英 -> 随风飘舞的白色绒毛小伞！
+        "giant-dandelion-meadow": [{"type": "drifting_petals", "dx": 0, "dy": -34, "rx": 44, "ry": 20, "count": 16, "variant": "dandelion"}],
+        # 🍁 枫林 / 火焰巨蕨 -> 随风飘落红枫叶
+        "ember-crimson-maple-grove": [{"type": "drifting_petals", "dx": 0, "dy": -24, "rx": 44, "ry": 20, "count": 14, "variant": "maple"}],
+        "flame-fern-primeval-forest": [{"type": "drifting_petals", "dx": 0, "dy": -20, "rx": 42, "ry": 16, "count": 11, "variant": "maple"}],
+        # 🍃 树屋 / 霍比特 / 红树林 / 落羽杉 / 葡萄庄园 / 龙血树 / 绿洲 / 星湾圣树 / 女巫树 / 萤火虫圣树 -> 随风落叶
+        "giant-banyan-treehouse": [{"type": "drifting_petals", "dx": 0, "dy": -30, "rx": 44, "ry": 20, "count": 12, "variant": "leaf"}],
+        "hobbit-hill-burrows": [{"type": "drifting_petals", "dx": 0, "dy": -22, "rx": 42, "ry": 16, "count": 10, "variant": "leaf"}],
+        "mangrove-stilt-houses": [
+            {"type": "drifting_petals", "dx": 0, "dy": -22, "rx": 40, "ry": 16, "count": 10, "variant": "leaf"},
+            {"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 8},
+        ],
+        "bald-cypress-knees": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 42, "ry": 18, "count": 11, "variant": "leaf"}],
+        "tuscan-vineyard-winery": [{"type": "drifting_petals", "dx": 0, "dy": -16, "rx": 46, "ry": 18, "count": 11, "variant": "leaf"}],
+        "dragonblood-mesa": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 34, "ry": 16, "count": 9, "variant": "leaf"}],
+        "crescent-oasis": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 34, "ry": 14, "count": 8, "variant": "leaf"}],
+        "crescent-moon-cradle": [{"type": "drifting_petals", "dx": 0, "dy": -26, "rx": 38, "ry": 18, "count": 10, "variant": "sakura"}],
+        "swamp-witch-cauldron-tree": [
+            {"type": "drifting_petals", "dx": 0, "dy": -24, "rx": 36, "ry": 16, "count": 8, "variant": "leaf"},
+            {"type": "ambient_ghosts", "dx": 0, "dy": -14, "rx": 34, "height": 26, "count": 2, "color": "#c8a8ff"},
+        ],
+        "glow-log-firefly-tunnel": [{"type": "drifting_petals", "dx": 0, "dy": -20, "rx": 38, "ry": 16, "count": 9, "variant": "leaf"}],
+        # 🌻 花海 / 向日葵 / 仙人掌花谷 / 佛怒红莲 -> 暖金飘浮花粉
+        "honeycomb-flower-estate": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 44, "ry": 16, "count": 14, "variant": "golden_pollen"}],
+        "sunflower-windmill-farm": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 44, "ry": 16, "count": 13, "variant": "golden_pollen"}],
+        "cactus-bloom-valley": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 40, "ry": 16, "count": 11, "variant": "golden_pollen"}],
+        "fire-lotus-lava-springs": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 40, "ry": 16, "count": 12, "variant": "golden_pollen"}],
+        # 👻 幽灵帆船 / 幽灵南瓜 / 鬼火小径 -> 闲暇飘荡小幽灵
+        "sunken-galleon-treasure": [
+            {"type": "ambient_ghosts", "dx": 0, "dy": -16, "rx": 36, "height": 28, "count": 3, "color": "#b8f6ff"},
+            {"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 8},
+        ],
+        "ghost-pumpkin-scarecrow-bog": [{"type": "ambient_ghosts", "dx": 0, "dy": -16, "rx": 38, "height": 26, "count": 3, "color": "#d8b4ff"}],
+        "wisp-lantern-boardwalk": [{"type": "ambient_ghosts", "dx": 0, "dy": -14, "rx": 38, "height": 24, "count": 3, "color": "#a8f4ff"}],
+        # 🫧 水下生态 -> 晶莹上升气泡 ○
+        "anemone-clownfish-city": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 44, "height": 34, "count": 9}],
+        "seahorse-seagrass-meadow": [{"type": "water_bubbles", "dx": 0, "dy": 6, "rx": 42, "height": 34, "count": 9}],
+        "abyssal-anglerfish-trench": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 38, "height": 32, "count": 8, "color": "#9ceeff"}],
+        "nautilus-subsea-dome": [{"type": "water_bubbles", "dx": 0, "dy": 2, "rx": 40, "height": 36, "count": 10}],
+        "leviathan-coral-reef": [{"type": "water_bubbles", "dx": 0, "dy": 6, "rx": 46, "height": 32, "count": 10}],
+        "kelp-forest-sanctuary": [{"type": "water_bubbles", "dx": 0, "dy": 6, "rx": 46, "height": 36, "count": 10}],
+        "crystal-jellyfish-bell": [{"type": "water_bubbles", "dx": 0, "dy": 6, "rx": 44, "height": 34, "count": 8, "color": "#d8c4ff"}],
+        "crystal-manta-school": [{"type": "water_bubbles", "dx": 0, "dy": 6, "rx": 44, "height": 30, "count": 8}],
+        "abyssal-octopus-lair": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 40, "height": 32, "count": 9}],
+        "salt-stack-whirlpool": [
+            {"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 38, "height": 30, "count": 8},
+            {"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 40, "count": 8},
+        ],
+        "giant-pearl-clam-palace": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 36, "count": 8}],
+        # 🌊 滨海 / 浪礁 / 漩涡 / 破冰船 -> 闲暇海浪飞沫
+        "surf-shack-barrel-wave": [{"type": "ocean_spray", "dx": 6, "dy": 6, "rx": 38, "count": 12}],
+        "puffin-sea-cliff": [{"type": "ocean_spray", "dx": 0, "dy": 10, "rx": 42, "count": 10}],
+        "sea-stack-natural-arch": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 40, "count": 10}],
+        "harbor-wooden-crane-pier": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 40, "count": 9}],
+        "pirate-shipwreck-cove": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 40, "count": 9}],
+        "abyssal-maelstrom-vortex": [{"type": "ocean_spray", "dx": 0, "dy": 4, "rx": 42, "count": 12}],
+        "siren-harp-reef": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 36, "count": 8}],
+        "sea-turtle-lagoon": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 8}],
+        "whale-fall-rib-cove": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 8}],
+        "glacial-whale-breach": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 10}],
+        "polar-icebreaker-harbor": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 38, "count": 9}],
+        "blue-ice-hotspring-valley": [{"type": "water_bubbles", "dx": 0, "dy": 2, "rx": 34, "height": 26, "count": 8, "color": "#ccf6ff"}],
+        "frozen-bubble-lake": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 42, "height": 22, "count": 7, "color": "#dff8ff"}],
+    }
+
+    # 按地貌兜底闲暇动效，确保 136/136 套奇观 100% 鲜活动起来！
+    BIOME_FALLBACK_FX: dict[str, list[dict]] = {
+        "water": [{"type": "water_bubbles", "dx": 0, "dy": 4, "rx": 36, "height": 28, "count": 7}],
+        "coast": [{"type": "ocean_spray", "dx": 0, "dy": 8, "rx": 36, "count": 8}],
+        "land": [{"type": "drifting_petals", "dx": 0, "dy": -18, "rx": 38, "ry": 14, "count": 8, "variant": "leaf"}],
+        "sand": [{"type": "fireflies", "dx": 0, "dy": -14, "rx": 38, "ry": 14, "count": 8, "color": "#ffe296"}],
+        "lava": [{"type": "volcanic_ash_dust", "dx": 0, "dy": -12, "rx": 36, "ry": 14, "count": 9}],
+        "swamp": [{"type": "purple_spores", "dx": 0, "dy": -12, "rx": 38, "ry": 14, "count": 9}],
+        "ice": [{"type": "snowfall", "dx": 0, "dy": -26, "span": 76, "count": 12}],
+        "starlight": [{"type": "fireflies", "dx": 0, "dy": -18, "rx": 42, "ry": 18, "count": 10, "color": "#c8eeff"}],
+    }
+
     raw_all = desert_b1 + desert_b2 + desert_rest + nature_biomes + fantasy_biomes + batch4 + batch5
     dedup: dict[str, dict] = {}
     for m in raw_all:
@@ -281,6 +366,27 @@ def main() -> None:
             props = scatter_map.get(m["id"])
             if props:
                 patched["scatterProps"] = props
+
+            # 注入闲暇 60fps 动态特效到 S3 & S4（已有同类 type 则不重复堆叠）
+            stages = [dict(st) for st in patched.get("stages", [])]
+            extra_fx = IDLE_FX_ENRICH.get(m["id"], [])
+            for idx_st in (2, 3):
+                if idx_st >= len(stages):
+                    continue
+                cur_fx = list(stages[idx_st].get("animFx") or [])
+                existing_types = {fx.get("type") for fx in cur_fx}
+                for fx in extra_fx:
+                    if fx["type"] not in existing_types:
+                        fx_copy = dict(fx)
+                        if idx_st == 2 and "count" in fx_copy:
+                            fx_copy["count"] = max(2, int(round(fx_copy["count"] * 0.6)))
+                        cur_fx.append(fx_copy)
+                        existing_types.add(fx["type"])
+                if idx_st == 3 and not cur_fx:
+                    cur_fx.extend(BIOME_FALLBACK_FX.get(m["medium"], []))
+                if cur_fx:
+                    stages[idx_st]["animFx"] = cur_fx
+            patched["stages"] = stages
             dedup[m["id"]] = patched
     all_metas = list(dedup.values())
 

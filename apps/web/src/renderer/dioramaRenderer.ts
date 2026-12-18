@@ -2607,6 +2607,88 @@ export class DioramaRenderer {
             plotBlend(nx + 3, ny - 1, col, alpha);
           }
         }
+      } else if (fx.type === 'drifting_petals') {
+        // 🌸🌼🍁🍃 树/花/蒲公英/枫林专属闲暇动态特效：花瓣、蒲公英绒毛、落叶与花粉随真实风向风速 (wv) 飘舞！
+        const windShift = wv * 14;
+        const palMap: Record<typeof fx.variant, RGB[]> = {
+          sakura: [[255, 200, 222], [255, 232, 242], [246, 158, 194]],
+          dandelion: [[255, 255, 255], [234, 248, 255], [255, 252, 226]],
+          maple: [[255, 114, 52], [246, 174, 58], [218, 64, 42]],
+          leaf: [[138, 212, 102], [96, 176, 82], [182, 232, 126]],
+          golden_pollen: [[255, 232, 108], [255, 248, 178], [244, 188, 66]],
+        };
+        const cols = palMap[fx.variant];
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 1.93 + 0.5;
+          const speed = fx.variant === 'dandelion' ? 0.18 : 0.22;
+          const life = (time * (speed + (i % 3) * 0.04) + i / fx.count) % 1;
+          const baseX = Math.sin(ph * 2.1) * fx.rx;
+          const driftX = (life - 0.35) * windShift + Math.sin(time * 2.2 + ph) * 5.5;
+          const driftY =
+            fx.variant === 'dandelion' || fx.variant === 'golden_pollen'
+              ? Math.cos(ph * 1.4) * fx.ry - life * 22 + Math.sin(time * 2.6 + ph) * 3
+              : -fx.ry + life * (fx.ry * 2.1);
+          const alpha = Math.sin(life * Math.PI) * 0.92;
+          if (alpha < 0.08) continue;
+          const px = Math.round(bx + fx.dx + baseX + driftX);
+          const py = Math.round(by + fx.dy + driftY);
+          const col = cols[i % cols.length]!;
+          plotBlend(px, py, col, alpha);
+          if (fx.variant === 'dandelion') {
+            // 蒲公英白色小绒伞（十字羽冠 + 细柄）
+            plotBlend(px - 1, py - 1, col, alpha * 0.72);
+            plotBlend(px + 1, py - 1, col, alpha * 0.72);
+            plotBlend(px, py + 1, [224, 236, 214], alpha * 0.65);
+          } else if (fx.variant === 'sakura' || fx.variant === 'maple' || fx.variant === 'leaf') {
+            const flip = Math.sin(time * 4.5 + ph) > 0 ? 1 : -1;
+            plotBlend(px + flip, py, col, alpha * 0.85);
+            plotBlend(px, py + 1, col, alpha * 0.65);
+          }
+        }
+      } else if (fx.type === 'ocean_spray') {
+        // 🌊 滨海/水域闲暇浪花飞沫与水面泡沫涟漪（随风速增强）
+        const windBoost = 1 + Math.min(1.2, Math.abs(wv) * 0.45);
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.17;
+          const life = (time * (0.48 * windBoost + (i % 3) * 0.09) + i / fx.count) % 1;
+          const sx = bx + fx.dx + Math.round(Math.sin(ph * 1.6) * fx.rx + life * wv * 4);
+          const arcY = -Math.sin(life * Math.PI) * (5 + (i % 3) * 2.5);
+          const sy = by + fx.dy + Math.round(Math.cos(ph * 1.1) * 7 + arcY);
+          const alpha = Math.sin(life * Math.PI) * 0.86;
+          plotBlend(sx, sy, [240, 252, 255], alpha);
+          plotBlend(sx + 1, sy, [176, 236, 255], alpha * 0.72);
+        }
+      } else if (fx.type === 'water_bubbles') {
+        // 🫧 海底/温泉晶莹中空上升气泡 ○
+        const col: RGB = fx.color ? hex(fx.color) : [196, 246, 255];
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 1.83;
+          const life = (time * (0.28 + (i % 3) * 0.06) + i / fx.count) % 1;
+          const px = bx + fx.dx + Math.round(Math.sin(ph * 1.9) * fx.rx + Math.sin(time * 2.6 + ph) * 2.8);
+          const py = by + fx.dy - Math.round(life * fx.height);
+          const alpha = Math.sin(life * Math.PI) * 0.82;
+          if (alpha < 0.08) continue;
+          plotBlend(px, py - 1, col, alpha * 0.75);
+          plotBlend(px - 1, py, col, alpha * 0.75);
+          plotBlend(px + 1, py, col, alpha * 0.75);
+          plotBlend(px, py + 1, col, alpha * 0.75);
+          plotBlend(px - 1, py - 1, [255, 255, 255], alpha * 0.92);
+        }
+      } else if (fx.type === 'ambient_ghosts') {
+        // 👻 幽灵帆船/鬼火小径/幽灵南瓜田闲暇飘荡小幽灵
+        const col: RGB = fx.color ? hex(fx.color) : [196, 250, 255];
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.41;
+          const life = (time * (0.16 + (i % 2) * 0.04) + i / fx.count) % 1;
+          const px = bx + fx.dx + Math.round(Math.sin(time * 0.9 + ph) * fx.rx);
+          const py = by + fx.dy - Math.round(life * fx.height + Math.sin(time * 2.4 + ph) * 2.5);
+          const alpha = Math.sin(life * Math.PI) * 0.68;
+          if (alpha < 0.08) continue;
+          const pts = [[-1, -2], [0, -2], [1, -2], [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-2, 1], [0, 1], [2, 1]];
+          for (const [dx, dy] of pts) plotBlend(px + dx!, py + dy!, col, alpha);
+          plotBlend(px - 1, py - 1, [30, 38, 56], alpha * 1.1);
+          plotBlend(px + 1, py - 1, [30, 38, 56], alpha * 1.1);
+        }
       }
     }
   }
@@ -2805,7 +2887,7 @@ export class DioramaRenderer {
         lmId === 'magma-beetle-nest' ||
         lmId === 'volcanic-lizard-habitat'
       ) {
-        if (lmId === 'dragon-egg-hatchery') best.jumpVel = -1.4;
+        if (lmId === 'dragon-egg-hatchery' && best.jumpY >= -0.5) best.jumpVel = -1.4;
         const fCols: RGB[] = [[255, 244, 152], [255, 148, 42], [244, 72, 34]];
         for (let i = 0; i < 12; i++) {
           spawn({
@@ -2915,7 +2997,7 @@ export class DioramaRenderer {
         lmId === 'aurora-reindeer-sleigh-post' ||
         lmId === 'celestial-constellation-whale'
       ) {
-        best.jumpVel = -1.6;
+        if (best.jumpY >= -0.5) best.jumpVel = -1.5;
         for (let i = 0; i < 3; i++) {
           spawn({
             x: cx + (i - 1) * 12,
@@ -3032,7 +3114,7 @@ export class DioramaRenderer {
 
     // 4. 活体动物（鲸鱼/乌贼/海龟/白鹿/企鹅/北极熊/独角鲸/骆驼/星海巨水母）：轻跳 + 爱心/水花
     if (['giantWhale', 'giantSquid', 'giantTurtle', 'whiteDeer', 'penguins', 'polarBear', 'narwhal', 'camelCaravan', 'astralJelly'].includes(sp)) {
-      best.jumpVel = -1.7;
+      if (best.jumpY >= -0.5) best.jumpVel = -1.6;
       this.fxParticles.push({
         x: best.bx, y: best.by - best.height - 3, vx: 0, vy: -0.32,
         life: 0, maxLife: 1.2, c: pack([255, 110, 150]), gravity: 0, shape: 'heart',
@@ -3573,13 +3655,13 @@ export class DioramaRenderer {
         this.robot.draw(this.frameBuf, DIORAMA_W, DIORAMA_H, ambTone, isNight);
         robotDrawn = true;
       }
-      // 弹簧阻尼摇摆 + 点击弹跳物理更新
+      // 弹簧阻尼摇摆 + 点击弹跳物理更新（严格限幅防连点起飞或剧烈振荡）
       const acc = -0.22 * o.shakePos - 0.18 * o.shakeVel;
-      o.shakeVel += acc * dt;
-      o.shakePos += o.shakeVel * dt;
+      o.shakeVel = clamp(o.shakeVel + acc * dt, -4.5, 4.5);
+      o.shakePos = clamp(o.shakePos + o.shakeVel * dt, -6, 6);
       if (o.jumpY !== 0 || o.jumpVel !== 0) {
         o.jumpVel += 0.18 * dt;
-        o.jumpY += o.jumpVel * dt;
+        o.jumpY = Math.max(-10, o.jumpY + o.jumpVel * dt);
         if (o.jumpY > 0) { o.jumpY = 0; o.jumpVel = 0; }
       }
       const jOff = Math.round(o.jumpY);

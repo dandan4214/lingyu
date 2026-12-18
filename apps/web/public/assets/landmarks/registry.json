@@ -148,6 +148,17 @@
               "dy": -2,
               "color": "#efc247"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 34,
+              "ry": 14,
+              "count": 5,
+              "variant": "leaf"
+            }
           ]
         },
         {
@@ -186,6 +197,15 @@
               "ry": 12,
               "count": 6,
               "color": "#c2e8fa"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 34,
+              "ry": 14,
+              "count": 8,
+              "variant": "leaf"
             }
           ]
         }
@@ -246,6 +266,17 @@
               "dy": -10,
               "color": "#efc247"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 34,
+              "ry": 16,
+              "count": 5,
+              "variant": "leaf"
+            }
           ]
         },
         {
@@ -289,6 +320,15 @@
               "ry": 18,
               "count": 8,
               "color": "#fff0a0"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 34,
+              "ry": 16,
+              "count": 9,
+              "variant": "leaf"
             }
           ]
         }
@@ -760,6 +800,17 @@
               "dy": -38,
               "color": "#fce0e4"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 40,
+              "ry": 16,
+              "count": 7,
+              "variant": "golden_pollen"
+            }
           ]
         },
         {
@@ -782,6 +833,17 @@
               "dx": 24,
               "dy": -38,
               "color": "#efc247"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 40,
+              "ry": 16,
+              "count": 11,
+              "variant": "golden_pollen"
             }
           ]
         }
@@ -1388,6 +1450,17 @@
               "dy": -4,
               "color": "#ffdc76"
             }
+          ],
+          "animFx": [
+            {
+              "type": "fireflies",
+              "dx": 0,
+              "dy": -14,
+              "rx": 38,
+              "ry": 14,
+              "count": 8,
+              "color": "#ffe296"
+            }
           ]
         }
       ],
@@ -1505,6 +1578,17 @@
               "dy": -4,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 42,
+              "ry": 20,
+              "count": 8,
+              "variant": "sakura"
+            }
           ]
         },
         {
@@ -1538,6 +1622,15 @@
               "ry": 26,
               "count": 16,
               "color": "#ffd2e0"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 42,
+              "ry": 20,
+              "count": 14,
+              "variant": "sakura"
             }
           ]
         }
@@ -1727,7 +1820,16 @@
           "stage": 3,
           "label": "双囱蒸汽轮",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_3.png"
+          "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_3.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 5
+            }
+          ]
         },
         {
           "stage": 4,
@@ -1758,6 +1860,13 @@
               "dx": 6,
               "dy": -43,
               "seed": 5
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 9
             }
           ]
         }
@@ -1825,6 +1934,14 @@
               "rx": 48,
               "ry": 18,
               "count": 7
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 46,
+              "height": 32,
+              "count": 6
             }
           ]
         },
@@ -1849,6 +1966,14 @@
               "ry": 22,
               "count": 11,
               "color": "#ff9642"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 46,
+              "height": 32,
+              "count": 10
             }
           ]
         }
@@ -1925,6 +2050,23 @@
               "dy": -4,
               "color": "#76ecff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 38,
+              "height": 30,
+              "count": 5
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 5
+            }
           ]
         },
         {
@@ -1953,6 +2095,21 @@
               "dy": -2,
               "height": 10,
               "width": 3
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 38,
+              "height": 30,
+              "count": 8
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 8
             }
           ]
         }
@@ -2147,7 +2304,18 @@
           "stage": 3,
           "label": "葵海风车",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_3.png"
+          "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_3.png",
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 44,
+              "ry": 16,
+              "count": 8,
+              "variant": "golden_pollen"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2167,6 +2335,15 @@
               "dx": 28,
               "dy": -13,
               "seed": 2
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 44,
+              "ry": 16,
+              "count": 13,
+              "variant": "golden_pollen"
             }
           ]
         }
@@ -2204,7 +2381,18 @@
           "stage": 3,
           "label": "暖灯主屋",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_3.png"
+          "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_3.png",
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -30,
+              "rx": 44,
+              "ry": 20,
+              "count": 7,
+              "variant": "leaf"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2229,6 +2417,15 @@
               "dx": 18,
               "dy": -46,
               "seed": 4
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -30,
+              "rx": 44,
+              "ry": 20,
+              "count": 12,
+              "variant": "leaf"
             }
           ]
         }
@@ -2265,7 +2462,18 @@
           "stage": 3,
           "label": "棕榈花房",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/botanical-glass-dome/stage_3.png"
+          "src": "/assets/landmarks/land/botanical-glass-dome/stage_3.png",
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 30,
+              "ry": 16,
+              "count": 6,
+              "variant": "sakura"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2298,6 +2506,15 @@
               "ry": 16,
               "count": 8,
               "color": "#fff4b0"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 30,
+              "ry": 16,
+              "count": 10,
+              "variant": "sakura"
             }
           ]
         }
@@ -2447,13 +2664,31 @@
           "stage": 3,
           "label": "绿苔象鼻拱",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_3.png"
+          "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_3.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 6
+            }
+          ]
         },
         {
           "stage": 4,
           "label": "海崖象鼻拱",
           "minRichness": 0.82,
-          "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_4.png"
+          "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_4.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 10
+            }
+          ]
         }
       ]
     },
@@ -2487,7 +2722,16 @@
           "stage": 3,
           "label": "渔港鱼市",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_3.png"
+          "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_3.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 5
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2521,6 +2765,13 @@
               "ry": 8,
               "count": 4,
               "color": "#8ee8ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 40,
+              "count": 9
             }
           ]
         }
@@ -2556,7 +2807,17 @@
           "stage": 3,
           "label": "散落藻丛",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_3.png"
+          "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_3.png",
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 46,
+              "height": 36,
+              "count": 6
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2572,6 +2833,14 @@
               "ry": 16,
               "count": 10,
               "color": "#ffd25a"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 46,
+              "height": 36,
+              "count": 10
             }
           ]
         }
@@ -2634,7 +2903,25 @@
           "stage": 3,
           "label": "破帆鬼船",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_3.png"
+          "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_3.png",
+          "animFx": [
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -16,
+              "rx": 36,
+              "height": 28,
+              "count": 2,
+              "color": "#b8f6ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 5
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2657,6 +2944,22 @@
               "ry": 14,
               "count": 7,
               "color": "#8ee8ff"
+            },
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -16,
+              "rx": 36,
+              "height": 28,
+              "count": 3,
+              "color": "#b8f6ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 8
             }
           ]
         }
@@ -2800,7 +3103,18 @@
           "stage": 3,
           "label": "浮海巨母",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_3.png"
+          "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_3.png",
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 44,
+              "height": 34,
+              "count": 5,
+              "color": "#d8c4ff"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2828,6 +3142,15 @@
               "ry": 16,
               "count": 7,
               "color": "#d498f8"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 44,
+              "height": 34,
+              "count": 8,
+              "color": "#d8c4ff"
             }
           ]
         }
@@ -2946,6 +3269,13 @@
               "ry": 16,
               "count": 7,
               "color": "#e0faff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 36,
+              "count": 5
             }
           ]
         },
@@ -2999,6 +3329,13 @@
               "ry": 22,
               "count": 14,
               "color": "#e8fbff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 36,
+              "count": 8
             }
           ]
         }
@@ -3083,6 +3420,14 @@
               "ry": 15,
               "count": 7,
               "color": "#ffd87a"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 40,
+              "height": 32,
+              "count": 5
             }
           ]
         },
@@ -3121,6 +3466,14 @@
               "ry": 18,
               "count": 9,
               "color": "#c6f2ff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 40,
+              "height": 32,
+              "count": 9
             }
           ]
         }
@@ -3214,6 +3567,14 @@
               "ry": 22,
               "count": 8,
               "color": "#dffcff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 44,
+              "height": 30,
+              "count": 5
             }
           ]
         },
@@ -3257,6 +3618,14 @@
               "ry": 28,
               "count": 14,
               "color": "#e8fdff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 44,
+              "height": 30,
+              "count": 8
             }
           ]
         }
@@ -3349,6 +3718,15 @@
               "ry": 20,
               "count": 8,
               "color": "#ffaa38"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 42,
+              "ry": 16,
+              "count": 7,
+              "variant": "maple"
             }
           ]
         },
@@ -3391,6 +3769,15 @@
               "ry": 26,
               "count": 14,
               "color": "#ffba42"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 42,
+              "ry": 16,
+              "count": 11,
+              "variant": "maple"
             }
           ]
         }
@@ -3847,6 +4234,13 @@
               "ry": 12,
               "count": 6,
               "color": "#a8ecff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 5
             }
           ]
         },
@@ -3885,6 +4279,13 @@
               "ry": 16,
               "count": 8,
               "color": "#d8f8ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 8
             }
           ]
         }
@@ -4200,6 +4601,13 @@
               "ry": 11,
               "count": 6,
               "color": "#a8ecff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 5
             }
           ]
         },
@@ -4243,6 +4651,13 @@
               "ry": 20,
               "count": 11,
               "color": "#c6f6ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 8
             }
           ]
         }
@@ -4383,6 +4798,15 @@
               "ry": 13,
               "count": 6,
               "color": "#ff8844"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 40,
+              "ry": 18,
+              "count": 7,
+              "variant": "leaf"
             }
           ]
         },
@@ -4426,6 +4850,15 @@
               "ry": 22,
               "count": 10,
               "color": "#e2ff9c"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 40,
+              "ry": 18,
+              "count": 11,
+              "variant": "leaf"
             }
           ]
         }
@@ -4472,6 +4905,15 @@
               "ry": 16,
               "count": 8,
               "color": "#ffe870"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 44,
+              "ry": 16,
+              "count": 8,
+              "variant": "golden_pollen"
             }
           ]
         },
@@ -4508,6 +4950,15 @@
               "ry": 22,
               "count": 14,
               "color": "#ffdf60"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 44,
+              "ry": 16,
+              "count": 14,
+              "variant": "golden_pollen"
             }
           ]
         }
@@ -5081,6 +5532,17 @@
               "dy": -8,
               "color": "#fff2a8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 38,
+              "height": 32,
+              "count": 5,
+              "color": "#9ceeff"
+            }
           ]
         },
         {
@@ -5123,6 +5585,15 @@
               "ry": 22,
               "count": 12,
               "color": "#fff0a0"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 38,
+              "height": 32,
+              "count": 8,
+              "color": "#9ceeff"
             }
           ]
         }
@@ -6393,6 +6864,17 @@
               "dy": -14,
               "color": "#f29cff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 38,
+              "ry": 18,
+              "count": 6,
+              "variant": "sakura"
+            }
           ]
         },
         {
@@ -6435,6 +6917,15 @@
               "rx": 46,
               "ry": 44,
               "count": 18
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 38,
+              "ry": 18,
+              "count": 10,
+              "variant": "sakura"
             }
           ]
         }
@@ -6683,6 +7174,16 @@
               "dy": -34,
               "color": "#84f2a8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "purple_spores",
+              "dx": 0,
+              "dy": -12,
+              "rx": 38,
+              "ry": 14,
+              "count": 9
+            }
           ]
         }
       ],
@@ -6736,6 +7237,16 @@
               "dx": 3,
               "dy": -1,
               "color": "#ff4444"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "purple_spores",
+              "dx": 0,
+              "dy": -12,
+              "rx": 38,
+              "ry": 14,
+              "count": 9
             }
           ]
         }
@@ -7509,6 +8020,13 @@
               "dx": 7,
               "dy": -28,
               "seed": 61
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 5
             }
           ]
         },
@@ -7548,6 +8066,13 @@
               "dy": -34,
               "span": 64,
               "count": 12
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 9
             }
           ]
         }
@@ -7612,6 +8137,15 @@
               "dx": 10,
               "dy": 8,
               "seed": 73
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 2,
+              "rx": 34,
+              "height": 26,
+              "count": 5,
+              "color": "#ccf6ff"
             }
           ]
         },
@@ -7663,6 +8197,15 @@
               "dy": -36,
               "span": 64,
               "count": 10
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 2,
+              "rx": 34,
+              "height": 26,
+              "count": 8,
+              "color": "#ccf6ff"
             }
           ]
         }
@@ -7888,6 +8431,13 @@
               "dy": -34,
               "span": 54,
               "count": 10
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 6
             }
           ]
         },
@@ -7931,6 +8481,13 @@
               "ry": 22,
               "count": 10,
               "color": "#e2fbff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 10
             }
           ]
         }
@@ -8003,6 +8560,24 @@
               "rx": 18,
               "ry": 12,
               "count": 6
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 36,
+              "ry": 16,
+              "count": 5,
+              "variant": "leaf"
+            },
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -14,
+              "rx": 34,
+              "height": 26,
+              "count": 2,
+              "color": "#c8a8ff"
             }
           ]
         },
@@ -8051,6 +8626,24 @@
               "ry": 22,
               "count": 10,
               "color": "#84f2a8"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 36,
+              "ry": 16,
+              "count": 8,
+              "variant": "leaf"
+            },
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -14,
+              "rx": 34,
+              "height": 26,
+              "count": 2,
+              "color": "#c8a8ff"
             }
           ]
         }
@@ -8194,6 +8787,15 @@
               "ry": 18,
               "count": 9,
               "color": "#84f2a8"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 38,
+              "ry": 16,
+              "count": 5,
+              "variant": "leaf"
             }
           ]
         },
@@ -8236,6 +8838,15 @@
               "ry": 24,
               "count": 16,
               "color": "#84f2a8"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 38,
+              "ry": 16,
+              "count": 9,
+              "variant": "leaf"
             }
           ]
         }
@@ -8667,6 +9278,17 @@
               "dy": -8,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -16,
+              "rx": 46,
+              "ry": 18,
+              "count": 7,
+              "variant": "leaf"
+            }
           ]
         },
         {
@@ -8695,6 +9317,15 @@
               "ry": 20,
               "count": 10,
               "color": "#ffe89a"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -16,
+              "rx": 46,
+              "ry": 18,
+              "count": 11,
+              "variant": "leaf"
             }
           ]
         }
@@ -8764,6 +9395,17 @@
               "dy": -16,
               "color": "#ffdf78"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 40,
+              "ry": 16,
+              "count": 7,
+              "variant": "golden_pollen"
+            }
           ]
         },
         {
@@ -8805,6 +9447,15 @@
               "ry": 24,
               "count": 16,
               "color": "#ffd25a"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 40,
+              "ry": 16,
+              "count": 12,
+              "variant": "golden_pollen"
             }
           ]
         }
@@ -8848,6 +9499,17 @@
               "dy": -36,
               "color": "#ff9e38"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 44,
+              "ry": 20,
+              "count": 8,
+              "variant": "maple"
+            }
           ]
         },
         {
@@ -8889,6 +9551,15 @@
               "ry": 28,
               "count": 14,
               "color": "#ffaa38"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -24,
+              "rx": 44,
+              "ry": 20,
+              "count": 14,
+              "variant": "maple"
             }
           ]
         }
@@ -8952,6 +9623,17 @@
               "dy": -24,
               "color": "#84f2a8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -16,
+              "rx": 38,
+              "height": 26,
+              "count": 2,
+              "color": "#d8b4ff"
+            }
           ]
         },
         {
@@ -8998,6 +9680,15 @@
               "ry": 24,
               "count": 16,
               "color": "#84f2a8"
+            },
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -16,
+              "rx": 38,
+              "height": 26,
+              "count": 3,
+              "color": "#d8b4ff"
             }
           ]
         }
@@ -10099,6 +10790,17 @@
               "dy": -16,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 36,
+              "ry": 14,
+              "count": 5,
+              "variant": "sakura"
+            }
           ]
         },
         {
@@ -10139,6 +10841,15 @@
               "dy": -46,
               "span": 64,
               "count": 3
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -18,
+              "rx": 36,
+              "ry": 14,
+              "count": 9,
+              "variant": "sakura"
             }
           ]
         }
@@ -10181,6 +10892,24 @@
               "dy": -12,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 40,
+              "ry": 16,
+              "count": 6,
+              "variant": "leaf"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 5
+            }
           ]
         },
         {
@@ -10218,6 +10947,22 @@
               "ry": 22,
               "count": 12,
               "color": "#ffe89a"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 40,
+              "ry": 16,
+              "count": 10,
+              "variant": "leaf"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 38,
+              "count": 8
             }
           ]
         }
@@ -10267,6 +11012,15 @@
               "dy": -6,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 6,
+              "dy": 6,
+              "rx": 38,
+              "count": 7
+            }
           ]
         },
         {
@@ -10304,6 +11058,13 @@
               "ry": 18,
               "count": 12,
               "color": "#e2f8ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 6,
+              "dy": 6,
+              "rx": 38,
+              "count": 12
             }
           ]
         }
@@ -10339,7 +11100,16 @@
           "stage": 3,
           "label": "海拱栖崖",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png"
+          "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 10,
+              "rx": 42,
+              "count": 6
+            }
+          ]
         },
         {
           "stage": 4,
@@ -10371,6 +11141,13 @@
               "ry": 20,
               "count": 10,
               "color": "#e8faff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 10,
+              "rx": 42,
+              "count": 10
             }
           ]
         }
@@ -10480,7 +11257,18 @@
           "stage": 3,
           "label": "垂挂松萝",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_3.png"
+          "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_3.png",
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 42,
+              "ry": 18,
+              "count": 7,
+              "variant": "leaf"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -10516,6 +11304,15 @@
               "ry": 24,
               "count": 10,
               "color": "#84f2a8"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -26,
+              "rx": 42,
+              "ry": 18,
+              "count": 11,
+              "variant": "leaf"
             }
           ]
         }
@@ -10572,6 +11369,17 @@
               "dy": -16,
               "color": "#74eaff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -14,
+              "rx": 38,
+              "height": 24,
+              "count": 2,
+              "color": "#a8f4ff"
+            }
           ]
         },
         {
@@ -10613,6 +11421,15 @@
               "rx": 48,
               "ry": 22,
               "count": 10
+            },
+            {
+              "type": "ambient_ghosts",
+              "dx": 0,
+              "dy": -14,
+              "rx": 38,
+              "height": 24,
+              "count": 3,
+              "color": "#a8f4ff"
             }
           ]
         }
@@ -11161,7 +11978,18 @@
           "stage": 3,
           "label": "多层叠泡",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_3.png"
+          "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_3.png",
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 42,
+              "height": 22,
+              "count": 4,
+              "color": "#dff8ff"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -11201,6 +12029,15 @@
               "ry": 22,
               "count": 12,
               "color": "#9cf4ff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 42,
+              "height": 22,
+              "count": 7,
+              "color": "#dff8ff"
             }
           ]
         }
@@ -11329,6 +12166,17 @@
               "dy": 1,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 42,
+              "ry": 16,
+              "count": 6,
+              "variant": "leaf"
+            }
           ]
         },
         {
@@ -11374,6 +12222,15 @@
               "ry": 24,
               "count": 14,
               "color": "#ffe89a"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -22,
+              "rx": 42,
+              "ry": 16,
+              "count": 10,
+              "variant": "leaf"
             }
           ]
         }
@@ -11648,6 +12505,17 @@
               "dy": -44,
               "color": "#fff8dc"
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -34,
+              "rx": 44,
+              "ry": 20,
+              "count": 10,
+              "variant": "dandelion"
+            }
           ]
         },
         {
@@ -11688,6 +12556,15 @@
               "ry": 28,
               "count": 14,
               "color": "#fff8d6"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -34,
+              "rx": 44,
+              "ry": 20,
+              "count": 16,
+              "variant": "dandelion"
             }
           ]
         }
@@ -11856,6 +12733,16 @@
               "dy": 4,
               "color": "#76ecff"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 2,
+              "rx": 40,
+              "height": 36,
+              "count": 6
+            }
           ]
         },
         {
@@ -11903,6 +12790,14 @@
               "ry": 22,
               "count": 12,
               "color": "#dcfdff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 2,
+              "rx": 40,
+              "height": 36,
+              "count": 10
             }
           ]
         }
@@ -11940,7 +12835,16 @@
           "stage": 3,
           "label": "漂木漩涡",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_3.png"
+          "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_3.png",
+          "animFx": [
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 4,
+              "rx": 42,
+              "count": 7
+            }
+          ]
         },
         {
           "stage": 4,
@@ -11968,6 +12872,13 @@
               "ry": 24,
               "count": 12,
               "color": "#aef4ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 4,
+              "rx": 42,
+              "count": 12
             }
           ]
         }
@@ -12012,6 +12923,16 @@
               "dy": -16,
               "color": "#ffe89a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 42,
+              "height": 34,
+              "count": 5
+            }
           ]
         },
         {
@@ -12054,6 +12975,14 @@
               "ry": 24,
               "count": 14,
               "color": "#dcfdff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 42,
+              "height": 34,
+              "count": 9
             }
           ]
         }
@@ -12167,6 +13096,13 @@
               "height": 34,
               "count": 7,
               "color": "#a8f2ff"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 36,
+              "count": 5
             }
           ]
         },
@@ -12210,6 +13146,13 @@
               "ry": 26,
               "count": 14,
               "color": "#fff4c0"
+            },
+            {
+              "type": "ocean_spray",
+              "dx": 0,
+              "dy": 8,
+              "rx": 36,
+              "count": 8
             }
           ]
         }
@@ -12254,6 +13197,16 @@
               "dy": -14,
               "color": "#ffb8d8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 44,
+              "height": 34,
+              "count": 5
+            }
           ]
         },
         {
@@ -12296,6 +13249,14 @@
               "ry": 24,
               "count": 14,
               "color": "#dcfdff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 44,
+              "height": 34,
+              "count": 9
             }
           ]
         }
