@@ -35,6 +35,17 @@
           "dy": -12,
           "color": "#ffe28a"
         }
+      ],
+      "animFx": [
+        {
+          "type": "musical_notes",
+          "dx": 0,
+          "dy": -26,
+          "rx": 36,
+          "height": 34,
+          "count": 7,
+          "color": "#ffe890"
+        }
       ]
     },
     {
@@ -60,6 +71,15 @@
         }
       ],
       "animFx": [
+        {
+          "type": "musical_notes",
+          "dx": 0,
+          "dy": -26,
+          "rx": 36,
+          "height": 34,
+          "count": 7,
+          "color": "#ffe890"
+        },
         {
           "type": "fireflies",
           "dx": -8,

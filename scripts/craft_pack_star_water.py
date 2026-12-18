@@ -437,147 +437,216 @@ def craft_abyssal_anglerfish_trench(pub: Path) -> dict:
 
     def draw_angler(img: Image.Image, cx: int, cy: int, scale: float, facing: int = -1) -> None:
         """
-        灵动鲜明、一眼认出的经典深海灯笼鱼：
-        - 偏修长流畅的鱼形轮廓（不肥圆像石头！）：圆润鱼首平滑收窄成灵活摆动的细尾柄 + 宽大燕尾荧光青鳍
-        - 飘逸半透青绿色背鳍、胸鳍与腹鳍（带发光鳍条）
-        - 清晰上翘大嘴 + 绯红口腔 + 参差弯曲雪白尖牙
-        - 灵动明亮大圆眼（白虹膜+黑瞳+高光点）+ 额前细长弯弓钓竿挂着一颗炽亮暖金大灯笼！
+        真正 3/4 等距立体视角的深海发光灯笼鱼（facing=-1 朝向前左下方，facing=1 朝向前右下方）：
+        - 尾部收向后上方，圆润厚实的鱼身向前下方饱满延展；
+        - 巨型大嘴朝向【前下方】大张，深暗口腔清晰可见，上下颌环形排列尖锐半透冰白长牙；
+        - 双眼呈 3/4 透视分布（近侧大眼 + 远侧眉骨微露眼），额前细长弯弓钓竿高高拱向前方，
+          璀璨发光灯笼诱饵正好垂悬在巨口正前方！
         """
-        # 1. 优雅分叉燕尾形荧光青尾鳍
-        tx = cx - facing * int(round(19 * scale))
-        ty = cy + int(round(1 * scale))
-        t_len = max(6, int(round(14 * scale)))
+        s = scale
+        f = facing  # -1 = forward-left, +1 = forward-right
+
+        # 1. 后上方优雅分叉荧光青尾鳍（沿 2:1 等距轴向后上方延展）
+        tx = cx - f * int(round(19 * s))
+        ty = cy - int(round(6.5 * s))
+        t_len = max(6, int(round(13 * s)))
         for i in range(t_len):
             u = i / max(1, t_len - 1)
-            px = tx - facing * i
-            outer = int(round((2.2 + u * 10.5) * scale))
-            inner = int(round(max(0.0, (u - 0.35) * 6.5) * scale))
+            px = tx - f * i
+            py_base = ty - int(round(u * 4.5 * s))
+            outer = int(round((2.2 + u * 9.5) * s))
+            inner = int(round(max(0.0, (u - 0.35) * 5.8) * s))
             for dy in range(-outer, outer + 1):
                 if abs(dy) < inner:
                     continue
                 is_edge = abs(dy) >= outer - 1 or abs(dy) == inner
                 c = FIN_L if (is_edge or abs(dy) % 3 == 0) else FIN_D
-                put(img, px, ty + dy, c)
+                put(img, px, py_base + dy, c)
 
-        # 2. 飘逸波浪荧光青背鳍与腹鳍
-        for i in range(max(6, int(round(14 * scale)))):
-            u = i / max(1.0, 14 * scale)
-            fx = cx - facing * int(round((1 + i * 1.15) * scale))
-            fy = cy - int(round((8.5 - u * 4.2) * scale))
-            fh = max(2, int(round(math.sin(u * math.pi) * 7.5 * scale)))
+        # 2. 飘逸波浪荧光青背鳍（从后背脊拱起）
+        d_steps = max(6, int(round(15 * s)))
+        for i in range(d_steps):
+            u = i / max(1, d_steps - 1)
+            fx = cx - f * int(round((17 - u * 16) * s))
+            fy = cy - int(round((8.0 + math.sin(u * math.pi) * 3.2) * s))
+            fh = max(2, int(round(math.sin(u * math.pi) * 7.2 * s)))
             for dz in range(fh):
                 put(img, fx, fy - dz, FIN_L if (dz >= fh - 2 or i % 3 == 0) else FIN_D)
-        # 腹鳍
-        for i in range(max(4, int(round(9 * scale)))):
-            u = i / max(1.0, 9 * scale)
-            fx = cx - facing * int(round((5 + i * 1.1) * scale))
-            fy = cy + int(round((7.5 - u * 3.5) * scale))
-            fh = max(2, int(round(math.sin(u * math.pi) * 4.5 * scale)))
-            for dz in range(fh):
-                put(img, fx, fy + dz, FIN_L if dz == fh - 1 else FIN_D)
 
-        # 3. 流畅修长鱼形躯干（纵向较扁、前后流线收尾，彻底告别圆石头！）
-        steps = max(22, int(round(38 * scale)))
+        # 3. 远侧小胸鳍（从远侧颊后微探出，增强 3/4 立体感）
+        for k in range(max(3, int(round(6 * s)))):
+            u = k / max(1.0, 6 * s)
+            px = cx + f * int(round((12 + k * 0.9) * s))
+            py = cy - int(round((1.5 + u * 2.5) * s))
+            fh = max(1, int(round((1.0 - u * 0.5) * 2.8 * s)))
+            for dy in range(-fh, fh + 1):
+                put(img, px, py + dy, FIN_L if dy == -fh else FIN_D)
+
+        # 4. 3/4 等距饱满流线躯干（从后上尾柄 -> 浑圆肌肉躯干 -> 前下硕大鱼首！）
+        steps = max(24, int(round(40 * s)))
         for i in range(steps):
-            u = i / max(1, steps - 1)  # 0=尾柄, 1=鱼吻
-            bx = cx - facing * int(round((19 - u * 33) * scale))
-            by = cy + int(round((1 - math.sin(u * math.pi) * 2.2) * scale))
-            # 鱼体高度（纵向比之前扁 30%，一眼看出是鱼！）
-            ry = (2.2 + 8.6 * (math.sin(u * math.pi * 0.82) ** 0.85)) * scale
-            rx = max(1.5, ry * 0.88)
+            u = i / max(1, steps - 1)  # 0=后上尾柄, 1=前下鱼首
+            bx = cx - f * int(round((19 - u * 28) * s))
+            by = cy + int(round((-6.5 + u * 8.5 - math.sin(u * math.pi) * 2.0) * s))
+            # 尾部收细 -> 中前段厚实饱满圆润（真正 3/4 立体灯笼鱼体态）
+            ry = (2.6 + 9.2 * (math.sin(u * math.pi * 0.72 + 0.08) ** 0.78)) * s
+            rx = ry * (0.95 + 0.16 * u)
             iry, irx = max(1, int(math.ceil(ry))), max(1, int(math.ceil(rx)))
             for dy in range(-iry, iry + 1):
                 for dx in range(-irx, irx + 1):
                     if (dx / max(0.5, rx)) ** 2 + (dy / max(0.5, ry)) ** 2 <= 1.0:
+                        nx = dx / max(1.0, rx)
                         ny = dy / max(1.0, ry)
-                        if ny < -0.52:
+                        light = -nx * 0.35 - ny * 0.75
+                        if light > 0.52:
                             c = FISH_H
-                        elif ny < -0.10:
+                        elif light > 0.12:
                             c = FISH_L
-                        elif ny < 0.35:
+                        elif light > -0.28:
                             c = FISH_M
-                        elif ny < 0.68:
+                        elif light > -0.62:
                             c = FISH_D
                         else:
-                            c = BELLY_C if u > 0.38 else FISH_XD
+                            c = BELLY_C if (u > 0.45 and ny > 0.65) else FISH_XD
                         put(img, bx + dx, by + dy, c)
-            # 发光荧光青侧线星点（深海鱼灵动点睛）
-            if 0.2 < u < 0.72 and i % 5 == 0:
-                put(img, bx, by, FIN_L)
+            # 发光荧光青侧线星点
+            if 0.16 < u < 0.68 and i % 5 == 0:
+                put(img, bx, by - int(round(ry * 0.15)), FIN_L)
 
-        # 4. 经典大嘴笑弧与雪白错落尖牙（清晰上翘鱼嘴！）
-        mx = cx + facing * int(round(13 * scale))
-        my = cy + int(round(2.5 * scale))
-        jlen = max(5, int(round(11 * scale)))
-        for k in range(jlen):
-            u = k / max(1, jlen - 1)
-            qx = mx - facing * int(round(k * 0.92))
-            qy = my - int(round(u * 2.5 * scale))
-            gh = max(1, int(round((1.0 - abs(u - 0.4) * 1.45) * 4.8 * scale)))
-            for dy in range(-gh, gh + 1):
-                put(img, qx, qy + dy, MOUTH_R if (u > 0.5 and abs(dy) < gh - 1) else MOUTH_D)
-        # 清晰上翘下颌唇线
-        for k in range(jlen + 2):
-            u = k / max(1, jlen + 1)
-            jx = mx + facing * int(round(2 * scale)) - facing * int(round(k * 1.02))
-            jy = my + int(round((4.5 - u * 2.0) * scale))
-            put(img, jx, jy, FISH_L)
-            put(img, jx, jy + 1, FISH_D)
-        # 参差雪白尖牙
-        nt = max(4, int(round(5 * scale)))
-        for ti in range(nt):
-            u = ti / max(1, nt - 1)
-            tx_t = mx + facing * int(round(1 * scale)) - facing * int(round(u * jlen * 0.85))
-            th = max(2, int(round((2.6 - u * 0.8) * scale)))
-            for dz in range(th):
-                put(img, tx_t, my + int(round((3.6 - u * 1.4) * scale)) - dz, PAL["snow"])
-            for dz in range(max(1, th - 1)):
-                put(img, tx_t - facing, my - int(round((2.6 + u * 1.4) * scale)) + dz, PAL["ivory_h"])
+        # 5. 核心修复：朝向【前下方】大张的 3/4 等距巨型獠牙大口！
+        mx = cx + f * int(round(10.5 * s))
+        my = cy + int(round(5.0 * s))
+        m_rx = max(4.0, 9.2 * s)
+        m_ry = max(3.0, 6.2 * s)
+        # 5a. 厚实前突的下颌骨外缘（标志性深海灯笼鱼地包天下巴，朝前下方张开！）
+        jaw_rx = m_rx + 2.2 * s
+        jaw_ry = m_ry + 2.0 * s
+        for dy in range(0, int(math.ceil(jaw_ry)) + 2):
+            for dx in range(-int(math.ceil(jaw_rx)) - 1, int(math.ceil(jaw_rx)) + 2):
+                nx = dx / max(1.0, jaw_rx)
+                ny = dy / max(1.0, jaw_ry)
+                d2 = nx * nx + ny * ny
+                if 0.62 <= d2 <= 1.04:
+                    c = FISH_L if (ny < 0.55 and nx * f > -0.2) else (FISH_M if ny < 0.82 else FISH_D)
+                    put(img, mx + dx, my + dy + int(round(1.0 * s)), c)
 
-        # 5. 灵动明亮大鱼眼（暖白虹膜 + 黑瞳 + 高光）
-        ex = cx + facing * int(round(7 * scale))
-        ey = cy - int(round(4.5 * scale))
-        er = max(2, int(round(2.5 * scale)))
-        for dy in range(-er, er + 1):
-            for dx in range(-er, er + 1):
-                if dx * dx + dy * dy <= er * er + 0.2:
-                    if dx == facing * (er // 2) and dy == 0:
-                        c = (16, 18, 32, 255)
-                    elif dx == -facing and dy == -1:
+        # 5b. 深邃暗黑口腔内腔（朝向前下方敞开的 U 形大洞！）
+        MOUTH_DEEP = (16, 8, 22, 255)
+        for dy in range(-int(math.ceil(m_ry)), int(math.ceil(m_ry)) + 1):
+            for dx in range(-int(math.ceil(m_rx)), int(math.ceil(m_rx)) + 1):
+                # 微微随 3/4 朝向倾斜的椭圆口腔
+                tx_m = dx + f * dy * 0.18
+                nx = tx_m / max(1.0, m_rx)
+                ny = dy / max(1.0, m_ry)
+                d2 = nx * nx + ny * ny
+                if d2 <= 1.0:
+                    if d2 < 0.36:
+                        c = MOUTH_DEEP
+                    elif ny > 0.25 and d2 < 0.75:
+                        c = MOUTH_R  # 口腔内深暗绯红舌底
+                    else:
+                        c = MOUTH_D
+                    put(img, mx + dx, my + dy, c)
+
+        # 5c. 上颌吻部唇缘（覆盖口腔顶缘，自然衔接鱼首）
+        for dx in range(-int(math.ceil(m_rx)), int(math.ceil(m_rx)) + 1):
+            u = dx / max(1.0, m_rx)
+            if abs(u) <= 1.0:
+                uy = my - int(round(math.sqrt(max(0.0, 1.0 - u * u)) * m_ry))
+                put(img, mx + dx, uy, FISH_L if u * f > 0 else FISH_M)
+                put(img, mx + dx, uy - 1, FISH_H if u * f > 0.1 else FISH_L)
+
+        # 5d. 半透冰白尖锐獠牙（沿下颌与上颌整圈向内弯曲排列，清晰框住暗黑口腔！）
+        TOOTH_HI = (242, 252, 255, 255)
+        TOOTH_TR = (176, 232, 248, 255)
+        n_low = max(5, int(round(7 * s)))
+        for ti in range(n_low):
+            ang = math.radians(15 + (ti / max(1, n_low - 1)) * 150)  # 沿下颌弧线分布
+            bx_t = mx + int(round(math.cos(ang) * m_rx * 0.96))
+            by_t = my + int(round(math.sin(ang) * m_ry * 0.96))
+            # 牙齿向口腔内上方尖锐伸出（前中牙最长！）
+            center_boost = math.sin((ti + 0.5) / n_low * math.pi)
+            t_len_px = max(2, int(round((2.6 + center_boost * 2.8) * s)))
+            for dz in range(t_len_px):
+                inward_x = int(round(-math.cos(ang) * dz * 0.35))
+                put(img, bx_t + inward_x, by_t - dz, TOOTH_HI if dz >= t_len_px - 2 else TOOTH_TR)
+
+        n_up = max(4, int(round(6 * s)))
+        for ti in range(n_up):
+            ang = math.radians(200 + (ti / max(1, n_up - 1)) * 140)  # 沿上颌弧线分布
+            bx_t = mx + int(round(math.cos(ang) * m_rx * 0.92))
+            by_t = my + int(round(math.sin(ang) * m_ry * 0.92))
+            center_boost = math.sin((ti + 0.5) / n_up * math.pi)
+            t_len_px = max(2, int(round((2.0 + center_boost * 2.0) * s)))
+            for dz in range(t_len_px):
+                inward_x = int(round(-math.cos(ang) * dz * 0.3))
+                put(img, bx_t + inward_x, by_t + dz, TOOTH_HI if dz == t_len_px - 1 else TOOTH_TR)
+
+        # 6. 3/4 立体双眼（近侧明亮幽光大眼 + 远侧眉骨微露眼，瞬间确立前向 3/4 视角！）
+        # 近侧大眼
+        ex1 = cx + f * int(round(3.5 * s))
+        ey1 = cy - int(round(5.0 * s))
+        er1 = max(2, int(round(2.6 * s)))
+        for dy in range(-er1, er1 + 1):
+            for dx in range(-er1, er1 + 1):
+                if dx * dx + dy * dy <= er1 * er1 + 0.2:
+                    if dx == f * (er1 // 2) and dy == 0:
+                        c = (14, 16, 28, 255)
+                    elif dx == -f and dy == -1:
                         c = PAL["snow"]
                     else:
-                        c = LURE_Y if dy > 0 else PAL["snow"]
-                    put(img, ex + dx, ey + dy, c)
+                        c = LURE_Y if dy > 0 else LURE_G
+                    put(img, ex1 + dx, ey1 + dy, c)
+        # 远侧微露眼（位于口角远侧眉骨处）
+        if s >= 0.7:
+            ex2 = cx + f * int(round(13.5 * s))
+            ey2 = cy - int(round(3.5 * s))
+            er2 = max(1, int(round(1.8 * s)))
+            for dy in range(-er2, er2 + 1):
+                for dx in range(-er2, er2 + 1):
+                    if dx * dx + dy * dy <= er2 * er2 + 0.2:
+                        c = (14, 16, 28, 255) if (dx == f and dy == 0) else LURE_G
+                        put(img, ex2 + dx, ey2 + dy, c)
 
-        # 6. 透明荧光小胸鳍（画在鱼体侧面增强鱼类辨识！）
-        px0 = cx + facing * int(round(1 * scale))
-        py0 = cy + int(round(2.5 * scale))
-        for k in range(max(4, int(round(7 * scale)))):
-            u = k / max(1.0, 7 * scale)
-            fh = max(1, int(round(math.sin(u * math.pi) * 3.5 * scale)))
+        # 7. 近侧半透荧光青胸鳍（从近侧颊后向后下方扇形展开）
+        px0 = cx - f * int(round(2.5 * s))
+        py0 = cy + int(round(3.0 * s))
+        p_len = max(4, int(round(8.5 * s)))
+        for k in range(p_len):
+            u = k / max(1, p_len - 1)
+            fh = max(1, int(round(math.sin(u * math.pi) * 4.0 * s)))
             for dy in range(-fh, fh + 1):
-                put(img, px0 - facing * k, py0 + dy, FIN_L if dy <= 0 else FIN_D)
+                put(img, px0 - f * k, py0 + int(round(u * 2.5 * s)) + dy, FIN_L if dy <= 0 else FIN_D)
 
-        # 7. 额前优雅弧形钓竿 + 璀璨暖金发光大灯笼！
-        lx0, ly0 = cx + facing * int(round(6 * scale)), cy - int(round(8.5 * scale))
-        lx1, ly1 = cx + facing * int(round(23 * scale)), cy - int(round(2.5 * scale))
-        l_steps = max(16, int(round(30 * scale)))
+        # 8. 额前细长弯弓钓竿（Illicium）高高拱向前方，发光诱饵（Esca）正好垂悬在巨口正前方！
+        lx0, ly0 = cx + f * int(round(7.5 * s)), cy - int(round(9.0 * s))
+        lx1, ly1 = cx + f * int(round(23.5 * s)), cy + int(round(2.0 * s))
+        l_steps = max(18, int(round(34 * s)))
         for i in range(l_steps):
             u = i / max(1, l_steps - 1)
-            px = int(round(lx0 + (lx1 - lx0) * u))
-            py = int(round(ly0 + (ly1 - ly0) * u - math.sin(u * math.pi) * 13 * scale))
-            put(img, px, py, LURE_Y if u > 0.72 else FISH_H)
-            put(img, px, py + 1, FISH_M if u < 0.72 else LURE_O)
-        # 耀眼暖金发光大灯笼（带微光晕环）
-        lr = max(3, int(round(4.4 * scale)))
-        for dy in range(-lr - 1, lr + 2):
-            for dx in range(-lr - 1, lr + 2):
+            # 高拱弧形钓竿向前弯曲垂落至巨口正前方
+            arch = math.sin(u * math.pi) * 14.5 * s
+            fwd = math.sin(u * math.pi) * 4.0 * s
+            px = int(round(lx0 + (lx1 - lx0) * u + f * fwd))
+            py = int(round(ly0 + (ly1 - ly0) * u - arch))
+            put(img, px, py, LURE_Y if u > 0.76 else FISH_H)
+            put(img, px, py + 1, FISH_M if u < 0.76 else LURE_O)
+
+        # 璀璨发光生物灯笼诱饵（正好垂挂在大张的獠牙巨口正前方！）
+        lr = max(3, int(round(4.6 * s)))
+        lure_cy = ly1 + int(round(2.5 * s))
+        for dy in range(-lr - 2, lr + 3):
+            for dx in range(-lr - 2, lr + 3):
                 d = math.hypot(dx, dy)
                 if d <= lr:
-                    c = LURE_C if d < lr * 0.45 else (LURE_Y if d < lr * 0.8 else LURE_O)
-                    put(img, lx1 + dx, ly1 + 2 + dy, c)
-                elif d <= lr + 1.2 and (dx + dy) % 2 == 0:
-                    put(img, lx1 + dx, ly1 + 2 + dy, LURE_G)
+                    c = LURE_C if d < lr * 0.48 else (LURE_Y if d < lr * 0.82 else LURE_O)
+                    put(img, lx1 + dx, lure_cy + dy, c)
+                elif d <= lr + 1.8 and (dx + dy) % 2 == 0:
+                    put(img, lx1 + dx, lure_cy + dy, LURE_G)
+        # 诱饵下垂的 3 条微光触丝
+        for fx_off, flen in ((-2, 3), (0, 4), (2, 3)):
+            for dz in range(1, max(2, int(round(flen * s)))):
+                put(img, lx1 + fx_off, lure_cy + lr + dz, LURE_G if dz % 2 == 1 else LURE_Y)
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_water_shadow_and_foam(s1, CX, CY + 6, 16, 6)
@@ -627,7 +696,7 @@ def craft_abyssal_anglerfish_trench(pub: Path) -> dict:
                     "label": "灯笼鱼沉渊巢",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
-                    "glows": [{"dx": -24, "dy": -12, "color": "#fff4b0"}, {"dx": -14, "dy": 10, "color": "#ffe488"}, {"dx": 20, "dy": 12, "color": "#ffe488"}],
+                    "glows": [{"dx": -22, "dy": -4, "color": "#fff4b0"}, {"dx": -14, "dy": 14, "color": "#ffe488"}, {"dx": 20, "dy": 16, "color": "#ffe488"}],
                     "animFx": [
                         {"type": "swimming_fish", "dx": 0, "dy": 12, "rx": 54, "ry": 18, "count": 9, "color": "#96e8ff"},
                         {"type": "fireflies", "dx": -10, "dy": -10, "rx": 48, "ry": 22, "count": 12, "color": "#fff0a0"},

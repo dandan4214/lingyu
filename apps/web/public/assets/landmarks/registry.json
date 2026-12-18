@@ -1513,13 +1513,13 @@
     {
       "id": "terraced-rice-mill",
       "name": "元阳水化梯田",
-      "subtitle": "蜿蜒秧田 → 等高线水车 → 山脊水房梯田 → 九层云雾元阳梯田",
+      "subtitle": "山泉石碑 → 竹槽水车 → 青瓦农舍 → 哈尼青瓦水车磨坊",
       "theme": "land",
       "medium": "land",
       "category": "nature",
-      "logicalWidth": 116,
-      "logicalHeight": 118,
-      "anchorX": 58,
+      "logicalWidth": 124,
+      "logicalHeight": 120,
+      "anchorX": 62,
       "anchorY": 92,
       "footprintRadius": 0.27,
       "groundShadow": "none",
@@ -1527,64 +1527,63 @@
       "stages": [
         {
           "stage": 1,
-          "label": "蜿蜒秧田",
+          "label": "山泉石碑",
           "minRichness": 0.0,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "等高水车田",
+          "label": "竹槽水车",
           "minRichness": 0.28,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "山脊水房田",
+          "label": "青瓦农舍",
           "minRichness": 0.58,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_3.png",
           "animFx": [
             {
               "type": "chimney_smoke",
-              "dx": 14,
-              "dy": -22,
+              "dx": 8,
+              "dy": -18,
               "seed": 2
             }
           ]
         },
         {
           "stage": 4,
-          "label": "元阳云雾梯田",
+          "label": "青瓦水车磨坊",
           "minRichness": 0.82,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_4.png",
           "glows": [
             {
-              "dx": 17,
-              "dy": -10,
+              "dx": 3,
+              "dy": -21,
               "color": "#fff0a0"
             },
             {
-              "dx": -12,
-              "dy": -22,
-              "color": "#fff0a0"
+              "dx": -11,
+              "dy": -5,
+              "color": "#ffe28a"
+            },
+            {
+              "dx": 17,
+              "dy": -5,
+              "color": "#ffe28a"
             }
           ],
           "animFx": [
             {
               "type": "chimney_smoke",
-              "dx": 17,
-              "dy": -18,
+              "dx": 9,
+              "dy": -28,
               "seed": 2
-            },
-            {
-              "type": "chimney_smoke",
-              "dx": -12,
-              "dy": -30,
-              "seed": 7
             },
             {
               "type": "fireflies",
               "dx": 0,
-              "dy": -10,
+              "dy": -8,
               "rx": 38,
               "ry": 18,
               "count": 12,
@@ -2175,12 +2174,12 @@
       "theme": "land",
       "medium": "land",
       "category": "wonder",
-      "logicalWidth": 156,
-      "logicalHeight": 138,
-      "anchorX": 78,
-      "anchorY": 106,
-      "footprintRadius": 0.36,
-      "groundShadow": "soft",
+      "logicalWidth": 168,
+      "logicalHeight": 146,
+      "anchorX": 84,
+      "anchorY": 114,
+      "footprintRadius": 0.38,
+      "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
@@ -2208,18 +2207,28 @@
           "glows": [
             {
               "dx": 0,
-              "dy": -16,
+              "dy": -22,
               "color": "#fff0a0"
+            },
+            {
+              "dx": -12,
+              "dy": 6,
+              "color": "#ffe89a"
+            },
+            {
+              "dx": 12,
+              "dy": 6,
+              "color": "#ffe89a"
             }
           ],
           "animFx": [
             {
               "type": "fireflies",
               "dx": 0,
-              "dy": -18,
-              "rx": 24,
-              "ry": 12,
-              "count": 6,
+              "dy": -24,
+              "rx": 34,
+              "ry": 16,
+              "count": 8,
               "color": "#fff4b0"
             }
           ]
@@ -2449,15 +2458,15 @@
     {
       "id": "kelp-forest-sanctuary",
       "name": "深海巨藻森林",
-      "subtitle": "海底藻根 → 破水巨藻 → 挂果藻林 → 扎根深海的巨藻大森林",
+      "subtitle": "海底藻根 → 破水巨藻 → 散落藻丛 → 扎根深海的广域巨藻林",
       "theme": "water",
       "medium": "water",
       "category": "nature",
-      "logicalWidth": 172,
-      "logicalHeight": 156,
-      "anchorX": 86,
-      "anchorY": 102,
-      "footprintRadius": 0.38,
+      "logicalWidth": 184,
+      "logicalHeight": 144,
+      "anchorX": 92,
+      "anchorY": 92,
+      "footprintRadius": 0.42,
       "groundShadow": "none",
       "stages": [
         {
@@ -2474,7 +2483,7 @@
         },
         {
           "stage": 3,
-          "label": "挂果藻林",
+          "label": "散落藻丛",
           "minRichness": 0.58,
           "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_3.png"
         },
@@ -2488,8 +2497,8 @@
               "type": "swimming_fish",
               "dx": 0,
               "dy": 8,
-              "rx": 48,
-              "ry": 14,
+              "rx": 58,
+              "ry": 16,
               "count": 10,
               "color": "#ffd25a"
             }
@@ -2661,45 +2670,50 @@
     {
       "id": "crystal-jellyfish-bell",
       "name": "深海荧光水母群",
-      "subtitle": "水下幼母 → 双伞海月 → 水中水母群 → 蔚蓝深海水母星海",
+      "subtitle": "破水幼母 → 双星海月 → 浮海巨母 → 半潜发光巨水母星海",
       "theme": "water",
       "medium": "water",
       "category": "nature",
-      "logicalWidth": 156,
-      "logicalHeight": 128,
-      "anchorX": 78,
-      "anchorY": 66,
-      "footprintRadius": 0.34,
+      "logicalWidth": 176,
+      "logicalHeight": 140,
+      "anchorX": 88,
+      "anchorY": 74,
+      "footprintRadius": 0.4,
       "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "水下幼母",
+          "label": "破水幼母",
           "minRichness": 0.0,
           "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "双伞海月",
+          "label": "双星海月",
           "minRichness": 0.28,
           "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "水中水母",
+          "label": "浮海巨母",
           "minRichness": 0.58,
           "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_3.png"
         },
         {
           "stage": 4,
-          "label": "深海水母海",
+          "label": "巨水母星海",
           "minRichness": 0.82,
           "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_4.png",
           "glows": [
             {
-              "dx": 0,
-              "dy": 10,
+              "dx": -4,
+              "dy": -12,
               "color": "#dcfdff"
+            },
+            {
+              "dx": 38,
+              "dy": 12,
+              "color": "#f2c8ff"
             }
           ],
           "animFx": [
@@ -2707,9 +2721,9 @@
               "type": "swimming_fish",
               "dx": 0,
               "dy": 14,
-              "rx": 44,
-              "ry": 14,
-              "count": 6,
+              "rx": 54,
+              "ry": 16,
+              "count": 7,
               "color": "#d498f8"
             }
           ]
@@ -2719,7 +2733,7 @@
     {
       "id": "giant-pearl-clam-palace",
       "name": "深海巨贝珍珠宫",
-      "subtitle": "闭合珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
+      "subtitle": "微启珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
       "theme": "water",
       "medium": "water",
       "category": "wonder",
@@ -2732,14 +2746,14 @@
       "stages": [
         {
           "stage": 1,
-          "label": "闭合珍珠贝",
+          "label": "微启珍珠贝",
           "minRichness": 0.0,
           "src": "/assets/landmarks/water/giant-pearl-clam-palace/stage_1.png",
           "glows": [
             {
               "dx": 2,
-              "dy": -2,
-              "color": "#fff2c6"
+              "dy": -3,
+              "color": "#fff8dc"
             }
           ]
         },
@@ -2752,7 +2766,7 @@
             {
               "dx": 3,
               "dy": -4,
-              "color": "#fff4cc"
+              "color": "#fff6d8"
             }
           ],
           "animFx": [
@@ -2776,7 +2790,12 @@
             {
               "dx": 4,
               "dy": -8,
-              "color": "#fff8dc"
+              "color": "#fffbe8"
+            },
+            {
+              "dx": 1,
+              "dy": -11,
+              "color": "#c6f4ff"
             }
           ],
           "animFx": [
@@ -2808,8 +2827,18 @@
           "glows": [
             {
               "dx": 5,
-              "dy": -11,
-              "color": "#fffbe8"
+              "dy": -13,
+              "color": "#ffffff"
+            },
+            {
+              "dx": 0,
+              "dy": -17,
+              "color": "#b4f6ff"
+            },
+            {
+              "dx": 10,
+              "dy": -9,
+              "color": "#ffd0e8"
             },
             {
               "dx": -14,
@@ -2838,8 +2867,8 @@
               "dy": -22,
               "rx": 36,
               "ry": 22,
-              "count": 12,
-              "color": "#dcfaff"
+              "count": 14,
+              "color": "#e8fbff"
             }
           ]
         }
@@ -4885,18 +4914,18 @@
           "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_4.png",
           "glows": [
             {
-              "dx": -24,
-              "dy": -12,
+              "dx": -22,
+              "dy": -4,
               "color": "#fff4b0"
             },
             {
               "dx": -14,
-              "dy": 10,
+              "dy": 14,
               "color": "#ffe488"
             },
             {
               "dx": 20,
-              "dy": 12,
+              "dy": 16,
               "color": "#ffe488"
             }
           ],
@@ -5515,15 +5544,15 @@
     {
       "id": "tentacle-bog-pit",
       "name": "深沼章鱼巨怪坑",
-      "subtitle": "暗瞳沼洼 → 双触手潜伏 → 章鱼头破沼 → 深渊克拉肯章鱼王",
+      "subtitle": "暗瞳沼洼 → 四腕破沼 → 巨颅缠木 → 深渊克拉肯章鱼王",
       "theme": "swamp",
       "medium": "swamp",
       "category": "nature",
-      "logicalWidth": 148,
-      "logicalHeight": 134,
-      "anchorX": 74,
+      "logicalWidth": 184,
+      "logicalHeight": 144,
+      "anchorX": 92,
       "anchorY": 98,
-      "footprintRadius": 0.36,
+      "footprintRadius": 0.4,
       "groundShadow": "none",
       "stages": [
         {
@@ -5534,24 +5563,24 @@
         },
         {
           "stage": 2,
-          "label": "双触手潜伏",
+          "label": "四腕破沼",
           "minRichness": 0.28,
           "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "章鱼头破沼",
+          "label": "巨颅缠木",
           "minRichness": 0.58,
           "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_3.png",
           "glows": [
             {
-              "dx": -6,
-              "dy": -11,
+              "dx": -11,
+              "dy": -6,
               "color": "#84f2a8"
             },
             {
-              "dx": 6,
-              "dy": -11,
+              "dx": 3,
+              "dy": -6,
               "color": "#84f2a8"
             }
           ]
@@ -5563,17 +5592,30 @@
           "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_4.png",
           "glows": [
             {
-              "dx": -8,
-              "dy": -17,
+              "dx": -15,
+              "dy": -9,
               "color": "#84f2a8"
             },
             {
-              "dx": 8,
-              "dy": -17,
+              "dx": 3,
+              "dy": -9,
               "color": "#84f2a8"
+            },
+            {
+              "dx": -6,
+              "dy": -24,
+              "color": "#d498f8"
             }
           ],
           "animFx": [
+            {
+              "type": "purple_spores",
+              "dx": 0,
+              "dy": -14,
+              "rx": 54,
+              "ry": 24,
+              "count": 12
+            },
             {
               "type": "chimney_smoke",
               "dx": 0,
@@ -6611,39 +6653,39 @@
     {
       "id": "frozen-waterfall-cliff",
       "name": "极地蓝冰山大裂谷",
-      "subtitle": "蓝冰小山 → 双冰裂谷 → 冰桥峡谷 → 极地蓝冰山幽蓝大裂谷",
+      "subtitle": "幽蓝冰裂 → 双脊裂谷 → 冰桥绝壁 → 极地蓝冰山幽青大裂谷",
       "theme": "ice",
       "medium": "ice",
       "category": "nature",
-      "logicalWidth": 186,
-      "logicalHeight": 154,
-      "anchorX": 93,
-      "anchorY": 104,
-      "footprintRadius": 0.36,
+      "logicalWidth": 184,
+      "logicalHeight": 146,
+      "anchorX": 92,
+      "anchorY": 96,
+      "footprintRadius": 0.4,
       "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "蓝冰小山",
+          "label": "幽蓝冰裂",
           "minRichness": 0.0,
           "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "双冰裂谷",
+          "label": "双脊裂谷",
           "minRichness": 0.28,
           "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "冰桥峡谷",
+          "label": "冰桥绝壁",
           "minRichness": 0.58,
           "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_3.png",
           "glows": [
             {
               "dx": 0,
-              "dy": -6,
-              "color": "#9cf4ff"
+              "dy": -4,
+              "color": "#76ecff"
             }
           ]
         },
@@ -6655,17 +6697,22 @@
           "glows": [
             {
               "dx": 0,
-              "dy": -8,
-              "color": "#ccf8ff"
+              "dy": -4,
+              "color": "#9cf8ff"
             },
             {
               "dx": -34,
-              "dy": -48,
-              "color": "#e2fbff"
+              "dy": 12,
+              "color": "#76ecff"
             },
             {
-              "dx": 34,
-              "dy": -44,
+              "dx": 32,
+              "dy": -12,
+              "color": "#76ecff"
+            },
+            {
+              "dx": -30,
+              "dy": -58,
               "color": "#e2fbff"
             }
           ],
@@ -6674,15 +6721,15 @@
               "type": "aurora_ribbon",
               "dx": 0,
               "dy": -68,
-              "span": 62,
-              "intensity": 1.1
+              "span": 66,
+              "intensity": 1.15
             },
             {
               "type": "snowfall",
               "dx": 0,
-              "dy": -38,
-              "span": 64,
-              "count": 12
+              "dy": -36,
+              "span": 68,
+              "count": 14
             }
           ]
         }
@@ -8183,6 +8230,17 @@
               "dy": -12,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -26,
+              "rx": 36,
+              "height": 34,
+              "count": 7,
+              "color": "#ffe890"
+            }
           ]
         },
         {
@@ -8208,6 +8266,15 @@
             }
           ],
           "animFx": [
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -26,
+              "rx": 36,
+              "height": 34,
+              "count": 7,
+              "color": "#ffe890"
+            },
             {
               "type": "fireflies",
               "dx": -8,
@@ -9121,46 +9188,62 @@
     {
       "id": "stardust-music-box-stage",
       "name": "星尘音乐盒旋转水晶芭蕾台",
-      "subtitle": "发条底座 → 透明音筒 → 琴键拱门 → 旋转水晶八音盒芭蕾圣台",
+      "subtitle": "鎏金发条座 → 机械音梳盒 → 星图敞盖盒 → 星尘水晶芭蕾八音盒",
       "theme": "starlight",
       "medium": "starlight",
       "category": "wonder",
       "logicalWidth": 184,
-      "logicalHeight": 150,
+      "logicalHeight": 152,
       "anchorX": 92,
-      "anchorY": 102,
-      "footprintRadius": 0.36,
+      "anchorY": 104,
+      "footprintRadius": 0.4,
       "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "发条底座",
+          "label": "鎏金发条座",
           "minRichness": 0.0,
           "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "透明音筒",
+          "label": "机械音梳盒",
           "minRichness": 0.28,
           "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_2.png",
           "glows": [
             {
-              "dx": 0,
-              "dy": -14,
-              "color": "#f6c0ce"
+              "dx": -6,
+              "dy": -5,
+              "color": "#ffe890"
             }
           ]
         },
         {
           "stage": 3,
-          "label": "琴键拱门",
+          "label": "星图敞盖盒",
           "minRichness": 0.58,
           "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_3.png",
           "glows": [
             {
+              "dx": -18,
+              "dy": -24,
+              "color": "#bfe8ff"
+            },
+            {
+              "dx": 11,
+              "dy": -4,
+              "color": "#ffe890"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "musical_notes",
               "dx": 0,
-              "dy": -20,
-              "color": "#fff4c0"
+              "dy": -34,
+              "rx": 36,
+              "height": 36,
+              "count": 8,
+              "color": "#ffe890"
             }
           ]
         },
@@ -9171,29 +9254,38 @@
           "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_4.png",
           "glows": [
             {
-              "dx": 0,
-              "dy": -22,
+              "dx": 14,
+              "dy": -20,
               "color": "#fff4d6"
             },
             {
-              "dx": -32,
-              "dy": -26,
-              "color": "#ffe89a"
+              "dx": -22,
+              "dy": -28,
+              "color": "#bfe8ff"
             },
             {
-              "dx": 30,
-              "dy": -30,
-              "color": "#ff9ad5"
+              "dx": 38,
+              "dy": 4,
+              "color": "#ffe890"
             }
           ],
           "animFx": [
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -34,
+              "rx": 36,
+              "height": 36,
+              "count": 8,
+              "color": "#ffe890"
+            },
             {
               "type": "fireflies",
               "dx": 0,
               "dy": -24,
               "rx": 48,
               "ry": 26,
-              "count": 16,
+              "count": 14,
               "color": "#fff0b0"
             }
           ]
@@ -9905,13 +9997,6 @@
           ],
           "animFx": [
             {
-              "type": "waterfall_spray",
-              "dx": 20,
-              "dy": -14,
-              "height": 26,
-              "width": 10
-            },
-            {
               "type": "swimming_fish",
               "dx": 24,
               "dy": 16,
@@ -9919,6 +10004,15 @@
               "ry": 12,
               "count": 6,
               "color": "#a8f4ff"
+            },
+            {
+              "type": "fireflies",
+              "dx": 22,
+              "dy": -8,
+              "rx": 34,
+              "ry": 18,
+              "count": 12,
+              "color": "#e2f8ff"
             }
           ]
         }
@@ -9927,7 +10021,7 @@
     {
       "id": "puffin-sea-cliff",
       "name": "海鹦悬崖",
-      "subtitle": "海岸岩壁 → 绿茵崖顶 → 海鹦巢洞 → 海鹦满崖起飞",
+      "subtitle": "海礁初露 → 翠顶筑巢 → 海拱栖崖 → 海鹦悬崖圣地",
       "theme": "coast",
       "medium": "coast",
       "category": "nature",
@@ -9940,25 +10034,25 @@
       "stages": [
         {
           "stage": 1,
-          "label": "海岸岩壁",
+          "label": "海礁初露",
           "minRichness": 0.0,
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "绿茵崖顶",
+          "label": "翠顶筑巢",
           "minRichness": 0.28,
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "海鹦巢洞",
+          "label": "海拱栖崖",
           "minRichness": 0.58,
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png"
         },
         {
           "stage": 4,
-          "label": "海鹦满崖起飞",
+          "label": "海鹦悬崖圣地",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_4.png",
           "animFx": [
@@ -9970,11 +10064,22 @@
               "count": 3
             },
             {
-              "type": "waterfall_spray",
-              "dx": 18,
-              "dy": 6,
-              "height": 14,
-              "width": 14
+              "type": "swimming_fish",
+              "dx": 14,
+              "dy": 16,
+              "rx": 42,
+              "ry": 12,
+              "count": 6,
+              "color": "#a8f4ff"
+            },
+            {
+              "type": "fireflies",
+              "dx": 12,
+              "dy": -6,
+              "rx": 44,
+              "ry": 20,
+              "count": 10,
+              "color": "#e8faff"
             }
           ]
         }
@@ -10057,26 +10162,26 @@
     {
       "id": "bald-cypress-knees",
       "name": "落羽杉气根林",
-      "subtitle": "沼泽膝根 → 巨杉树干 → 垂挂松萝 → 浓雾古杉林",
+      "subtitle": "拱根幼杉 → 双杉涉水 → 垂挂松萝 → 浓雾古杉林",
       "theme": "swamp",
       "medium": "swamp",
       "category": "nature",
-      "logicalWidth": 176,
-      "logicalHeight": 142,
-      "anchorX": 88,
-      "anchorY": 96,
-      "footprintRadius": 0.38,
-      "groundShadow": "soft",
+      "logicalWidth": 178,
+      "logicalHeight": 146,
+      "anchorX": 89,
+      "anchorY": 98,
+      "footprintRadius": 0.4,
+      "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "沼泽膝根",
+          "label": "拱根幼杉",
           "minRichness": 0.0,
           "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "巨杉树干",
+          "label": "双杉涉水",
           "minRichness": 0.28,
           "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_2.png"
         },
@@ -10382,26 +10487,26 @@
     {
       "id": "beaver-log-dam",
       "name": "河狸水坝湿地",
-      "subtitle": "啃断树桩 → 枝条木坝 → 河狸木屋 → 蓄水河狸湿地",
+      "subtitle": "湿地小溪 → 跨河木坝 → 河狸木屋 → 蓄水飞瀑河狸湿地",
       "theme": "swamp",
       "medium": "swamp",
       "category": "sanctuary",
-      "logicalWidth": 174,
-      "logicalHeight": 134,
-      "anchorX": 87,
-      "anchorY": 90,
-      "footprintRadius": 0.38,
-      "groundShadow": "soft",
+      "logicalWidth": 180,
+      "logicalHeight": 140,
+      "anchorX": 90,
+      "anchorY": 92,
+      "footprintRadius": 0.4,
+      "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "啃断树桩",
+          "label": "湿地小溪",
           "minRichness": 0.0,
           "src": "/assets/landmarks/swamp/beaver-log-dam/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "枝条木坝",
+          "label": "跨河木坝",
           "minRichness": 0.28,
           "src": "/assets/landmarks/swamp/beaver-log-dam/stage_2.png"
         },
@@ -10413,30 +10518,35 @@
         },
         {
           "stage": 4,
-          "label": "蓄水河狸湿地",
+          "label": "蓄水飞瀑湿地",
           "minRichness": 0.82,
           "src": "/assets/landmarks/swamp/beaver-log-dam/stage_4.png",
           "glows": [
             {
-              "dx": 7,
-              "dy": -15,
+              "dx": 9,
+              "dy": -31,
               "color": "#ffe89a"
+            },
+            {
+              "dx": 41,
+              "dy": -32,
+              "color": "#ffdf80"
             }
           ],
           "animFx": [
             {
               "type": "waterfall_spray",
-              "dx": -18,
-              "dy": 8,
-              "height": 18,
-              "width": 8
+              "dx": -11,
+              "dy": 4,
+              "height": 16,
+              "width": 7
             },
             {
               "type": "waterfall_spray",
-              "dx": 16,
-              "dy": 8,
-              "height": 18,
-              "width": 8
+              "dx": 4,
+              "dy": -5,
+              "height": 16,
+              "width": 7
             },
             {
               "type": "fireflies",
@@ -10945,15 +11055,15 @@
     {
       "id": "terracotta-excavation-pit",
       "name": "兵马俑考古坑",
-      "subtitle": "黄土探方 → 初露陶俑 → 军阵方坑 → 战车考古大棚",
+      "subtitle": "黄土探方 → 初露陶俑 → 持戟军阵坑 → 战车战马考古大棚",
       "theme": "land",
       "medium": "land",
       "category": "wonder",
-      "logicalWidth": 178,
-      "logicalHeight": 134,
-      "anchorX": 89,
-      "anchorY": 86,
-      "footprintRadius": 0.36,
+      "logicalWidth": 184,
+      "logicalHeight": 142,
+      "anchorX": 92,
+      "anchorY": 90,
+      "footprintRadius": 0.4,
       "groundShadow": "none",
       "stages": [
         {
@@ -10970,7 +11080,7 @@
         },
         {
           "stage": 3,
-          "label": "军阵方坑",
+          "label": "持戟军阵坑",
           "minRichness": 0.58,
           "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_3.png"
         },
@@ -10981,34 +11091,29 @@
           "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_4.png",
           "glows": [
             {
+              "dx": -50,
+              "dy": -12,
+              "color": "#ffe89a"
+            },
+            {
               "dx": -28,
-              "dy": -20,
-              "color": "#ffe89a"
-            },
-            {
-              "dx": 2,
-              "dy": -26,
+              "dy": -23,
               "color": "#fff4b8"
-            },
-            {
-              "dx": 32,
-              "dy": -18,
-              "color": "#ffe89a"
             }
           ],
           "animFx": [
             {
               "type": "volcanic_ash_dust",
-              "dx": 0,
-              "dy": 4,
-              "rx": 50,
-              "ry": 22,
+              "dx": 4,
+              "dy": 6,
+              "rx": 54,
+              "ry": 24,
               "count": 14
             },
             {
               "type": "fireflies",
-              "dx": 0,
-              "dy": -12,
+              "dx": -18,
+              "dy": -14,
               "rx": 44,
               "ry": 18,
               "count": 10,
@@ -11021,16 +11126,16 @@
     {
       "id": "great-wall-beacon-tower",
       "name": "烽火长城段",
-      "subtitle": "夯土烽墩 → 砖石城墙 → 雄伟敌楼 → 烽火狼烟长城",
+      "subtitle": "夯土烽墩 → 连绵砖墙 → 敌楼长城 → 烽火狼烟万里长城",
       "theme": "land",
       "medium": "land",
       "category": "wonder",
-      "logicalWidth": 176,
-      "logicalHeight": 142,
-      "anchorX": 88,
-      "anchorY": 96,
-      "footprintRadius": 0.36,
-      "groundShadow": "soft",
+      "logicalWidth": 180,
+      "logicalHeight": 144,
+      "anchorX": 90,
+      "anchorY": 98,
+      "footprintRadius": 0.4,
+      "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
@@ -11040,7 +11145,7 @@
         },
         {
           "stage": 2,
-          "label": "砖石城墙",
+          "label": "连绵砖墙",
           "minRichness": 0.28,
           "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_2.png"
         },
@@ -11247,56 +11352,56 @@
     },
     {
       "id": "moated-drawbridge-castle",
-      "name": "护城河吊桥古堡",
-      "subtitle": "古堡石基 → 城墙箭垛 → 尖顶塔楼 → 吊桥旗帜古堡",
+      "name": "中世纪山丘古堡",
+      "subtitle": "石阶拱门基座 → 城墙圆塔庭院 → 钴蓝尖顶主堡 → 欧式童话山丘古堡",
       "theme": "land",
       "medium": "land",
       "category": "wonder",
-      "logicalWidth": 176,
-      "logicalHeight": 146,
-      "anchorX": 88,
-      "anchorY": 98,
-      "footprintRadius": 0.36,
-      "groundShadow": "soft",
+      "logicalWidth": 180,
+      "logicalHeight": 152,
+      "anchorX": 90,
+      "anchorY": 106,
+      "footprintRadius": 0.4,
+      "groundShadow": "none",
       "stages": [
         {
           "stage": 1,
-          "label": "古堡石基",
+          "label": "石阶门基",
           "minRichness": 0.0,
           "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "城墙箭垛",
+          "label": "城墙庭院",
           "minRichness": 0.28,
           "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "尖顶塔楼",
+          "label": "尖顶主堡",
           "minRichness": 0.58,
           "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_3.png",
           "glows": [
             {
-              "dx": 0,
-              "dy": -26,
+              "dx": 2,
+              "dy": -24,
               "color": "#ffe89a"
             }
           ]
         },
         {
           "stage": 4,
-          "label": "吊桥旗帜古堡",
+          "label": "童话山丘古堡",
           "minRichness": 0.82,
           "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_4.png",
           "glows": [
             {
-              "dx": 2,
-              "dy": -6,
+              "dx": 12,
+              "dy": -4,
               "color": "#ffe89a"
             },
             {
-              "dx": 14,
+              "dx": 20,
               "dy": 4,
               "color": "#fff0a0"
             },
@@ -11310,8 +11415,8 @@
             {
               "type": "fireflies",
               "dx": 0,
-              "dy": -12,
-              "rx": 52,
+              "dy": -10,
+              "rx": 54,
               "ry": 24,
               "count": 14,
               "color": "#ffe89a"
@@ -11319,8 +11424,8 @@
             {
               "type": "drifting_clouds",
               "dx": 0,
-              "dy": -64,
-              "span": 62,
+              "dy": -68,
+              "span": 64,
               "count": 3
             }
           ]
@@ -11392,23 +11497,23 @@
           "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_4.png",
           "glows": [
             {
-              "dx": -8,
-              "dy": -18,
+              "dx": -4,
+              "dy": -20,
               "color": "#ffe89a"
             },
             {
-              "dx": -46,
+              "dx": -44,
               "dy": 4,
               "color": "#76ecff"
             },
             {
-              "dx": 38,
+              "dx": 40,
               "dy": 4,
               "color": "#76ecff"
             },
             {
-              "dx": -11,
-              "dy": 22,
+              "dx": -13,
+              "dy": 23,
               "color": "#fff4b8"
             }
           ],
@@ -11438,14 +11543,14 @@
     {
       "id": "abyssal-maelstrom-vortex",
       "name": "大漩涡深渊",
-      "subtitle": "水面涡纹 → 旋转涡流 → 漂木漩涡 → 深渊巨眼漩涡",
+      "subtitle": "水面涡纹 → 旋转涡流 → 漂木漩涡 → 无底深渊漩涡",
       "theme": "water",
       "medium": "water",
       "category": "wonder",
       "logicalWidth": 176,
       "logicalHeight": 128,
       "anchorX": 88,
-      "anchorY": 76,
+      "anchorY": 74,
       "footprintRadius": 0.36,
       "groundShadow": "none",
       "stages": [
@@ -11469,37 +11574,30 @@
         },
         {
           "stage": 4,
-          "label": "深渊巨眼漩涡",
+          "label": "无底深渊漩涡",
           "minRichness": 0.82,
           "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4.png",
           "glows": [
             {
-              "dx": 0,
-              "dy": 14,
-              "color": "#76ecff"
+              "dx": -14,
+              "dy": 8,
+              "color": "#48d4f0"
             },
             {
-              "dx": 0,
-              "dy": 4,
-              "color": "#fff4b8"
+              "dx": 16,
+              "dy": 12,
+              "color": "#76ecff"
             }
           ],
           "animFx": [
             {
-              "type": "waterfall_spray",
-              "dx": 0,
-              "dy": 6,
-              "height": 18,
-              "width": 44
-            },
-            {
               "type": "fireflies",
               "dx": 0,
-              "dy": 2,
-              "rx": 54,
-              "ry": 22,
-              "count": 14,
-              "color": "#9cf4ff"
+              "dy": 4,
+              "rx": 58,
+              "ry": 24,
+              "count": 12,
+              "color": "#aef4ff"
             }
           ]
         }
@@ -11508,14 +11606,14 @@
     {
       "id": "seahorse-seagrass-meadow",
       "name": "海马海草床",
-      "subtitle": "稀疏海草 → 茂密草甸 → 成对海马 → 海马育儿群",
+      "subtitle": "稀疏海草 → 茂密草甸 → 主角金海马 → 金琥珀大王海马海草床",
       "theme": "water",
       "medium": "water",
       "category": "nature",
-      "logicalWidth": 174,
-      "logicalHeight": 138,
-      "anchorX": 87,
-      "anchorY": 94,
+      "logicalWidth": 176,
+      "logicalHeight": 140,
+      "anchorX": 88,
+      "anchorY": 96,
       "footprintRadius": 0.36,
       "groundShadow": "none",
       "stages": [
@@ -11533,12 +11631,12 @@
         },
         {
           "stage": 3,
-          "label": "成对海马",
+          "label": "主角金海马",
           "minRichness": 0.58,
           "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_3.png",
           "glows": [
             {
-              "dx": -14,
+              "dx": -12,
               "dy": -16,
               "color": "#ffe89a"
             }
@@ -11546,24 +11644,24 @@
         },
         {
           "stage": 4,
-          "label": "海马育儿群",
+          "label": "金琥珀海马床",
           "minRichness": 0.82,
           "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_4.png",
           "glows": [
             {
-              "dx": -2,
-              "dy": -28,
+              "dx": -10,
+              "dy": -26,
               "color": "#fff0a0"
             },
             {
-              "dx": 34,
-              "dy": -18,
-              "color": "#9cf4ff"
+              "dx": 38,
+              "dy": -16,
+              "color": "#ffb8c8"
             },
             {
-              "dx": -36,
-              "dy": -14,
-              "color": "#ffb8c8"
+              "dx": -48,
+              "dy": 2,
+              "color": "#9cf4ff"
             }
           ],
           "animFx": [
@@ -11596,10 +11694,10 @@
       "theme": "water",
       "medium": "water",
       "category": "sanctuary",
-      "logicalWidth": 168,
-      "logicalHeight": 140,
-      "anchorX": 84,
-      "anchorY": 96,
+      "logicalWidth": 172,
+      "logicalHeight": 142,
+      "anchorX": 86,
+      "anchorY": 98,
       "footprintRadius": 0.36,
       "groundShadow": "none",
       "stages": [
@@ -11616,7 +11714,7 @@
           "src": "/assets/landmarks/water/siren-harp-reef/stage_2.png",
           "glows": [
             {
-              "dx": 0,
+              "dx": 6,
               "dy": -16,
               "color": "#ffe89a"
             }
@@ -11629,14 +11727,25 @@
           "src": "/assets/landmarks/water/siren-harp-reef/stage_3.png",
           "glows": [
             {
-              "dx": 4,
+              "dx": 14,
               "dy": -20,
               "color": "#9cf4ff"
             },
             {
-              "dx": 24,
-              "dy": 6,
+              "dx": 34,
+              "dy": 8,
               "color": "#fff4b8"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -34,
+              "rx": 36,
+              "height": 34,
+              "count": 7,
+              "color": "#a8f2ff"
             }
           ]
         },
@@ -11647,28 +11756,30 @@
           "src": "/assets/landmarks/water/siren-harp-reef/stage_4.png",
           "glows": [
             {
-              "dx": 4,
+              "dx": 10,
               "dy": -44,
               "color": "#fff8d6"
             },
             {
-              "dx": 34,
-              "dy": 6,
+              "dx": 44,
+              "dy": 8,
               "color": "#fff4b8"
             },
             {
-              "dx": -24,
-              "dy": -14,
-              "color": "#ffb8d8"
+              "dx": -14,
+              "dy": -8,
+              "color": "#a8f2ff"
             }
           ],
           "animFx": [
             {
-              "type": "waterfall_spray",
-              "dx": -18,
-              "dy": 14,
-              "height": 14,
-              "width": 32
+              "type": "musical_notes",
+              "dx": 0,
+              "dy": -34,
+              "rx": 36,
+              "height": 34,
+              "count": 7,
+              "color": "#a8f2ff"
             },
             {
               "type": "fireflies",
@@ -11676,7 +11787,7 @@
               "dy": -20,
               "rx": 52,
               "ry": 26,
-              "count": 16,
+              "count": 14,
               "color": "#fff4c0"
             }
           ]
@@ -11691,9 +11802,9 @@
       "medium": "water",
       "category": "nature",
       "logicalWidth": 176,
-      "logicalHeight": 136,
+      "logicalHeight": 138,
       "anchorX": 88,
-      "anchorY": 92,
+      "anchorY": 94,
       "footprintRadius": 0.36,
       "groundShadow": "none",
       "stages": [
@@ -11716,8 +11827,8 @@
           "src": "/assets/landmarks/water/anemone-clownfish-city/stage_3.png",
           "glows": [
             {
-              "dx": -6,
-              "dy": -12,
+              "dx": -16,
+              "dy": -14,
               "color": "#ffb8d8"
             }
           ]
@@ -11729,19 +11840,19 @@
           "src": "/assets/landmarks/water/anemone-clownfish-city/stage_4.png",
           "glows": [
             {
-              "dx": -12,
-              "dy": -24,
+              "dx": -20,
+              "dy": -20,
               "color": "#ff9ad5"
             },
             {
-              "dx": 16,
-              "dy": -20,
-              "color": "#ffe89a"
+              "dx": 34,
+              "dy": -14,
+              "color": "#9cf4ff"
             },
             {
-              "dx": 36,
-              "dy": -12,
-              "color": "#9cf4ff"
+              "dx": 12,
+              "dy": 6,
+              "color": "#ffe89a"
             }
           ],
           "animFx": [

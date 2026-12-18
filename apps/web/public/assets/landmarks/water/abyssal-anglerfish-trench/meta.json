@@ -58,18 +58,18 @@
       "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_4.png",
       "glows": [
         {
-          "dx": -24,
-          "dy": -12,
+          "dx": -22,
+          "dy": -4,
           "color": "#fff4b0"
         },
         {
           "dx": -14,
-          "dy": 10,
+          "dy": 14,
           "color": "#ffe488"
         },
         {
           "dx": 20,
-          "dy": 12,
+          "dy": 16,
           "color": "#ffe488"
         }
       ],

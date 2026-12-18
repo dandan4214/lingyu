@@ -82,11 +82,41 @@ def craft_dragon_egg_hatchery(pub: Path) -> dict:
     W, H = 156, 132
     CX, CY = 78, 88
 
-    DRG_XD = (118, 22, 24, 255)
-    DRG_D = (168, 34, 28, 255)
-    DRG_M = (214, 58, 34, 255)
-    DRG_L = (244, 108, 44, 255)
-    DRG_H = (255, 198, 88, 255)
+    DRG_XD = (96, 14, 24, 255)
+    DRG_D = (154, 22, 34, 255)
+    DRG_M = (208, 38, 44, 255)
+    DRG_L = (244, 76, 62, 255)
+    DRG_H = (255, 148, 108, 255)
+
+    BLY_D = (184, 122, 24, 255)
+    BLY_M = (238, 184, 52, 255)
+    BLY_H = (255, 240, 152, 255)
+
+    MEM_D = (210, 74, 22, 255)
+    MEM_M = (248, 134, 34, 255)
+    MEM_L = (255, 194, 72, 255)
+    MEM_H = (255, 238, 142, 255)
+
+    def _fill_poly(img: Image.Image, pts: list[tuple[float, float]], color_fn) -> None:
+        """实心扫描线多边形填充（彻底杜绝龙翼膜梳齿状透明缝隙！）"""
+        ys = [p[1] for p in pts]
+        y_min = int(math.floor(min(ys)))
+        y_max = int(math.ceil(max(ys)))
+        n = len(pts)
+        for y in range(y_min, y_max + 1):
+            xs: list[float] = []
+            for i in range(n):
+                x0, y0 = pts[i]
+                x1, y1 = pts[(i + 1) % n]
+                if (y0 <= y < y1) or (y1 <= y < y0):
+                    t = (y - y0) / (y1 - y0)
+                    xs.append(x0 + t * (x1 - x0))
+            xs.sort()
+            for j in range(0, len(xs) - 1, 2):
+                for x in range(int(math.floor(xs[j])), int(math.ceil(xs[j + 1])) + 1):
+                    c = color_fn(x, y)
+                    if c is not None:
+                        put(img, x, y, c)
 
     def draw_nest_ring(img: Image.Image, cx: int, cy: int, rx: int, ry: int, ember_lvl: int = 1) -> None:
         # 接地暗影与外溢余烬裂隙
@@ -170,105 +200,218 @@ def craft_dragon_egg_hatchery(pub: Path) -> dict:
                 else:
                     c = pal4[0]
                 put(img, cx + dx, cy + dy, c)
-        # 裂壳时露出破壳小龙爪
+        # 裂壳时露出破壳小龙吻、金瞳与小龙爪
         if cracked:
-            for sx in (-3, 3):
-                put(img, cx + sx, cy - 3, DRG_L)
-                put(img, cx + sx, cy - 4, DRG_H)
-                put(img, cx + sx + (1 if sx > 0 else -1), cy - 3, DRG_M)
+            # 破壳缝中探出的小红龙吻与亮金眼
+            for dx in (-2, -1, 0, 1):
+                put(img, cx + dx, cy - 5, DRG_L if dx < 0 else DRG_M)
+                put(img, cx + dx, cy - 4, DRG_M if dx < 1 else DRG_D)
+            put(img, cx - 1, cy - 5, PAL["gold_h"])
+            put(img, cx + 1, cy - 5, PAL["snow"])
+            for sx in (-4, 4):
+                put(img, cx + sx, cy - 2, DRG_L)
+                put(img, cx + sx, cy - 3, BLY_H)
+                put(img, cx + sx + (1 if sx > 0 else -1), cy - 2, DRG_M)
             draw_sparkle(img, cx, cy - ry - 2, PAL["snow"], PAL["gold_h"])
 
     def draw_baby_dragon(img: Image.Image, cx: int, by: int) -> None:
-        """破壳而出的红金幼龙：展开双翼、高昂龙首、张口喷出弧形烈焰！"""
-        # 1. 后翼（向右上展开的暗红蝙蝠膜翼 + 金骨肋）
-        wing_r_pts = [(cx + 4, by - 14), (cx + 16, by - 32), (cx + 28, by - 26), (cx + 22, by - 12)]
-        for i in range(1, 14):
-            u = i / 13.0
-            x_top = int(round(cx + 4 + 24 * u))
-            y_top = int(round(by - 14 - 18 * math.sin(u * math.pi * 0.85)))
-            y_bot = int(round(by - 10 - 6 * math.sin(u * math.pi)))
-            for py in range(y_top, y_bot + 1):
-                c = DRG_H if py == y_top else (DRG_M if (py - y_top) % 4 == 0 else DRG_D)
-                put(img, x_top, py, c)
-        draw_thick_seg(img, cx + 4, by - 14, cx + 16, by - 31, 1.4, 0.9, (DRG_XD, DRG_D, DRG_L, DRG_H))
-        draw_thick_seg(img, cx + 16, by - 31, cx + 28, by - 25, 1.0, 0.7, (DRG_XD, DRG_D, DRG_L, DRG_H))
-        draw_line(img, cx + 16, by - 30, cx + 22, by - 13, DRG_L)
+        """
+        1× 与 2× 视角皆一眼可辨的破壳喷火红金幼龙：
+        - 宽大清晰的展翅蝙蝠状龙翼（实心炽橙发光翼膜 + 深绯红翼骨 + 扇贝下缘）
+        - 放大高辨识度龙首（双根上翘金角 + 凌厉金白龙瞳 + 立体长吻 + 张口喷出炽白金橙烈焰弧！）
+        - 饱满绯红鳞躯 + 明亮金腹鳞甲 + 紧抓蛋壳利爪 + 盘绕蛋壳的带刺长龙尾！
+        """
+        # 1. 右后展翼（向右上宽大舒展的实心蝙蝠翼膜 + 扇贝弧下缘 + 绯红翼骨）
+        rw_poly = [
+            (cx + 4, by - 14),   # 肩关节
+            (cx + 18, by - 36),  # 翼肘高点
+            (cx + 38, by - 31),  # 外翼尖
+            (cx + 31, by - 25),  # 扇贝凹1
+            (cx + 33, by - 17),  # 中翼指尖
+            (cx + 25, by - 16),  # 扇贝凹2
+            (cx + 23, by - 11),  # 内翼指尖
+            (cx + 14, by - 12),  # 扇贝凹3
+            (cx + 6, by - 9),    # 翼根连躯干
+        ]
+        _fill_poly(
+            img,
+            rw_poly,
+            lambda x, y: MEM_H
+            if (by - y > 22 and x < cx + 28)
+            else (MEM_L if (by - y > 16) else (MEM_M if (x + y) % 3 != 0 else MEM_D)),
+        )
+        # 右翼深绯红粗壮翼骨与辐射指骨 + 金色翼爪
+        draw_thick_seg(img, cx + 4, by - 14, cx + 18, by - 36, 1.8, 1.3, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        draw_thick_seg(img, cx + 18, by - 36, cx + 38, by - 31, 1.3, 0.8, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        draw_line(img, cx + 18, by - 35, cx + 33, by - 17, DRG_D)
+        draw_line(img, cx + 18, by - 34, cx + 23, by - 11, DRG_D)
+        put(img, cx + 18, by - 37, BLY_H)
+        put(img, cx + 19, by - 38, BLY_H)
 
-        # 2. 前翼（向左上舒展）
-        for i in range(1, 13):
-            u = i / 12.0
-            x_top = int(round(cx - 2 - 22 * u))
-            y_top = int(round(by - 15 - 19 * math.sin(u * math.pi * 0.85)))
-            y_bot = int(round(by - 11 - 5 * math.sin(u * math.pi)))
-            for py in range(y_top, y_bot + 1):
-                c = DRG_H if py == y_top else (DRG_L if (py - y_top) % 4 == 0 else DRG_M)
-                put(img, x_top, py, c)
-        draw_thick_seg(img, cx - 2, by - 15, cx - 14, by - 33, 1.5, 1.0, (DRG_XD, DRG_D, DRG_L, DRG_H))
-        draw_thick_seg(img, cx - 14, by - 33, cx - 24, by - 26, 1.1, 0.7, (DRG_XD, DRG_D, DRG_L, DRG_H))
-        draw_line(img, cx - 14, by - 32, cx - 18, by - 14, DRG_H)
+        # 2. 左展翼（向左上高高扬起，与龙颈清晰分离）
+        lw_poly = [
+            (cx - 2, by - 15),   # 左肩
+            (cx - 14, by - 39),  # 左翼肘高点
+            (cx - 32, by - 34),  # 左外翼尖
+            (cx - 25, by - 27),  # 扇贝凹1
+            (cx - 26, by - 20),  # 左中指尖
+            (cx - 19, by - 19),  # 扇贝凹2
+            (cx - 16, by - 14),  # 左内指尖
+            (cx - 9, by - 14),   # 扇贝凹3
+            (cx - 4, by - 10),   # 左翼根
+        ]
+        _fill_poly(
+            img,
+            lw_poly,
+            lambda x, y: MEM_H
+            if (by - y > 24 and x > cx - 24)
+            else (MEM_L if (by - y > 18) else (MEM_M if (x + y) % 3 != 0 else MEM_D)),
+        )
+        draw_thick_seg(img, cx - 2, by - 15, cx - 14, by - 39, 1.8, 1.3, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        draw_thick_seg(img, cx - 14, by - 39, cx - 32, by - 34, 1.3, 0.8, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        draw_line(img, cx - 14, by - 38, cx - 26, by - 20, DRG_D)
+        draw_line(img, cx - 14, by - 37, cx - 16, by - 14, DRG_D)
+        put(img, cx - 14, by - 40, BLY_H)
+        put(img, cx - 15, by - 41, BLY_H)
 
-        # 3. 卷曲龙尾（向右下方盘绕）
-        tail_pts = [(cx + 5, by - 5), (cx + 15, by - 2), (cx + 21, by - 7), (cx + 18, by - 13)]
+        # 3. 盘绕破壳蛋周边的带刺长龙尾（向右下方伸出再上扬卷起）
+        tail_pts = [
+            (cx + 6, by - 4, 2.8),
+            (cx + 16, by, 2.3),
+            (cx + 25, by - 3, 1.9),
+            (cx + 30, by - 10, 1.5),
+            (cx + 26, by - 16, 1.1),
+        ]
         for i in range(len(tail_pts) - 1):
-            draw_thick_seg(img, tail_pts[i][0], tail_pts[i][1], tail_pts[i + 1][0], tail_pts[i + 1][1], 2.2 - i * 0.5, 1.6 - i * 0.4, (DRG_XD, DRG_D, DRG_M, DRG_L))
-        # 尾尖火焰菱刺
-        put(img, cx + 18, by - 14, DRG_H)
-        put(img, cx + 17, by - 15, PAL["gold_h"])
+            x0, y0, r0 = tail_pts[i]
+            x1, y1, r1 = tail_pts[i + 1]
+            draw_thick_seg(img, x0, y0, x1, y1, r0, r1, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        # 龙尾背部的金色尖刺
+        for sx, sy in ((cx + 14, by - 2), (cx + 22, by - 5), (cx + 28, by - 9), (cx + 28, by - 14)):
+            put(img, sx, sy, BLY_H)
+            put(img, sx, sy - 1, BLY_M)
+        # 尾尖锋利金红矛刺
+        for dx, dy, col in ((0, 0, DRG_L), (-1, -1, DRG_H), (1, -1, DRG_M), (0, -2, BLY_H), (-1, -2, BLY_H)):
+            put(img, cx + 25 + dx, by - 17 + dy, col)
 
-        # 4. 饱满幼龙躯干与金腹鳞（紧贴破壳口，零缝隙）
+        # 4. 饱满挺拔的幼龙躯干 + 分节明亮金腹鳞甲（稳稳立于破蛋口，零缝隙）
+        def body_fn(x: int, y: int, nx: float, ny: float) -> RGBA:
+            # 胸前金色腹鳞（带清晰的水平节纹）
+            if -0.52 <= nx <= 0.22 and ny > -0.45:
+                if (y - by) % 3 == 0:
+                    return BLY_D
+                return BLY_H if nx < -0.10 else BLY_M
+            light = -nx * 0.55 - ny * 0.45
+            if light > 0.48:
+                return DRG_H
+            if light > 0.15:
+                return DRG_L
+            if light > -0.25:
+                return DRG_M
+            if light > -0.58:
+                return DRG_D
+            return DRG_XD
+
+        _ellipse(img, cx, by - 9, 9.2, 10.2, body_fn)
+
+        # 紧抓蛋壳边缘的两只强壮带爪前足
+        for side in (-1, 1):
+            fx = cx + side * 6
+            draw_thick_seg(img, fx, by - 5, fx + side * 3, by, 2.0, 1.5, (DRG_XD, DRG_D, DRG_M, DRG_L))
+            # 三根亮金小爪指
+            put(img, fx + side * 2, by + 1, BLY_H)
+            put(img, fx + side * 3, by + 2, BLY_H)
+            put(img, fx + side * 4, by + 1, BLY_M)
+
+        # 5. 强健 S 形昂起龙颈 + 背部金棘
+        draw_thick_seg(img, cx - 1, by - 16, cx - 4, by - 25, 4.0, 3.2, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        # 颈前金色喉鳞
+        for dz in range(7):
+            put(img, cx - 4 - (dz // 3), by - 17 - dz, BLY_H if dz % 2 == 0 else BLY_M)
+        # 颈背金色背棘
+        for dx, dy in ((2, -19), (1, -22), (0, -25)):
+            put(img, cx + dx, by + dy, BLY_H)
+            put(img, cx + dx + 1, by + dy, BLY_M)
+
+        # 6. 放大高辨识度幼龙头部（朝左前昂首喷火！）
+        hx, hy = cx - 6, by - 28
         _ellipse(
             img,
-            cx,
-            by - 8,
-            8.5,
-            9.5,
-            lambda x, y, nx, ny: PAL["gold_h"]
-            if (nx < 0.15 and ny > -0.25 and abs(nx) < 0.48)
-            else (DRG_L if (-nx - ny) > 0.35 else (DRG_M if (-nx - ny) > -0.2 else DRG_D)),
+            hx,
+            hy,
+            7.2,
+            5.4,
+            lambda x, y, nx, ny: DRG_H
+            if (-nx - ny) > 0.72
+            else (DRG_L if ny < -0.1 else (DRG_M if ny < 0.45 else DRG_D)),
         )
-        # 强壮小爪紧抓蛋壳边缘
-        for sx in (-6, 5):
-            draw_thick_seg(img, cx + sx, by - 3, cx + sx + (-2 if sx < 0 else 2), by + 1, 1.8, 1.2, (DRG_XD, DRG_D, DRG_L, DRG_H))
+        # 粗壮突出的上龙吻 + 鼻孔
+        draw_thick_seg(img, hx - 4, hy - 1, hx - 12, hy, 2.8, 2.0, (DRG_D, DRG_M, DRG_L, DRG_H))
+        put(img, hx - 11, hy - 1, DRG_XD)  # 鼻孔
+        put(img, hx - 12, hy - 2, DRG_H)   # 鼻尖高光
+        # 清晰张开的下颚（与上吻间露出炽亮喉腔与尖牙！）
+        draw_thick_seg(img, hx - 3, hy + 3, hx - 10, hy + 6, 1.8, 1.2, (DRG_XD, DRG_D, DRG_M, DRG_L))
+        # 口腔内炽白金火光 + 白色小尖牙
+        for mx in range(-9, -3):
+            put(img, hx + mx, hy + 2, PAL["gold_h"] if mx < -5 else PAL["lava_l"])
+            put(img, hx + mx, hy + 3, PAL["snow"] if mx < -6 else PAL["gold_h"])
+        put(img, hx - 10, hy + 1, PAL["snow"])  # 上尖牙
+        put(img, hx - 8, hy + 1, PAL["snow"])
+        put(img, hx - 9, hy + 4, PAL["snow"])   # 下尖牙
 
-        # 5. S 形昂起龙颈与带角龙首（朝左前张口）
-        draw_thick_seg(img, cx - 1, by - 15, cx - 4, by - 23, 3.6, 2.8, (DRG_XD, DRG_D, DRG_M, DRG_L))
-        _ellipse(
-            img,
-            cx - 6,
-            by - 26,
-            6.5,
-            4.8,
-            lambda x, y, nx, ny: DRG_H if (-nx - ny) > 0.65 else (DRG_L if ny < 0.1 else DRG_M),
-        )
-        # 龙吻与张开的上下颚
-        draw_thick_seg(img, cx - 10, by - 27, cx - 15, by - 26, 2.2, 1.4, (DRG_D, DRG_M, DRG_L, DRG_H))
-        draw_thick_seg(img, cx - 10, by - 23, cx - 14, by - 21, 1.5, 1.0, (DRG_XD, DRG_D, DRG_M, DRG_L))
-        # 一对向后翘起的金色龙角 + 炯炯金瞳
-        draw_line(img, cx - 3, by - 30, cx + 2, by - 35, PAL["gold_h"])
-        draw_line(img, cx - 6, by - 30, cx - 2, by - 35, PAL["gold_l"])
-        put(img, cx - 8, by - 27, PAL["snow"])
-        put(img, cx - 9, by - 27, PAL["gold_h"])
+        # 凌厉的深红眉棱 + 炽亮琥珀金白龙瞳（一眼聚焦！）
+        for bx_o in (-5, -4, -3, -2):
+            put(img, hx + bx_o, hy - 3, DRG_XD)
+        put(img, hx - 4, hy - 2, PAL["snow"])
+        put(img, hx - 3, hy - 2, PAL["gold_h"])
+        put(img, hx - 4, hy - 1, PAL["gold_h"])
+        put(img, hx - 3, hy - 1, DRG_XD)  # 竖瞳
 
-        # 6. 从口中喷薄而出的炽热弧形龙息火焰！
-        for s in range(28):
-            u = s / 27.0
-            fx = cx - 15 - u * 26
-            fy = by - 24 + u * 6 - math.sin(u * math.pi) * 6
-            fr = 1.6 + u * 3.8 * math.sin(u * math.pi * 0.85 + 0.15)
+        # 两根醒目向后上方优雅弯翘的粗金色龙角！
+        draw_thick_seg(img, hx + 2, hy - 4, hx + 10, hy - 12, 1.6, 0.7, (BLY_D, BLY_M, BLY_H, PAL["snow"]))
+        draw_thick_seg(img, hx - 2, hy - 4, hx + 5, hy - 13, 1.5, 0.7, (BLY_D, BLY_M, BLY_H, PAL["snow"]))
+        # 颊侧下颌小金刺
+        put(img, hx + 3, hy + 2, BLY_M)
+        put(img, hx + 4, hy + 2, BLY_H)
+
+        # 7. 从张开的龙口喷薄而出的炽热白金橙弧形龙息烈焰（双遍绘制：先外焰后炽白内芯，避免后圈盖住亮芯！）
+        # Pass 1: 炽橙红动态外焰包络 + 尾端火舌分叉
+        for s in range(34):
+            u = s / 33.0
+            fx = (hx - 12) - u * 34.0
+            fy = (hy + 2) + u * 4.5 - math.sin(u * math.pi) * 7.0
+            # 前段收窄、中段膨胀、尾端随火舌收尖
+            fr = 1.6 + 4.2 * math.sin(u * math.pi * 0.90 + 0.10) * (1.0 - 0.18 * u)
             ir = max(1, int(math.ceil(fr)))
             for dy in range(-ir, ir + 1):
                 for dx in range(-ir, ir + 1):
                     d = math.hypot(dx, dy) / max(0.5, fr)
-                    if d <= 1.0:
-                        if d < 0.38 and u < 0.72:
-                            c = PAL["snow"]
-                        elif d < 0.68:
-                            c = PAL["gold_h"] if u < 0.6 else PAL["lava_h"]
-                        elif d < 0.88:
-                            c = PAL["lava_l"]
-                        else:
-                            c = PAL["lava_m"]
+                    jag = (hash2(int(fx) + dx, int(fy) + dy, 709) - 0.5) * (0.45 * u)
+                    if d + jag <= 1.0:
+                        c = PAL["lava_l"] if d < 0.72 else PAL["lava_m"]
                         put(img, int(round(fx)) + dx, int(round(fy)) + dy, c)
+        # Pass 2: 耀眼金黄中焰 + 龙口喷出的炽白高热火芯
+        for s in range(28):
+            u = s / 27.0
+            fx = (hx - 12) - u * 27.0
+            fy = (hy + 2) + u * 3.5 - math.sin(u * math.pi * 0.92) * 5.8
+            fr_y = (1.3 + 2.5 * math.sin(u * math.pi * 0.85 + 0.15)) * (1.0 - 0.35 * u)
+            ir = max(1, int(math.ceil(fr_y)))
+            for dy in range(-ir, ir + 1):
+                for dx in range(-ir, ir + 1):
+                    d = math.hypot(dx, dy) / max(0.5, fr_y)
+                    if d <= 1.0:
+                        c = PAL["snow"] if (d < 0.45 and u < 0.62) else PAL["gold_h"]
+                        put(img, int(round(fx)) + dx, int(round(fy)) + dy, c)
+        # 烈焰前端飞溅的炽亮火花与火舌尖
+        for ex, ey, col in (
+            (-45, -1, PAL["gold_h"]),
+            (-47, -4, PAL["lava_l"]),
+            (-43, 4, PAL["lava_l"]),
+            (-38, -8, PAL["gold_h"]),
+            (-50, 1, PAL["lava_m"]),
+        ):
+            put(img, hx + ex, hy + ey, col)
 
     EGG_RUBY = (DRG_XD, DRG_D, DRG_M, DRG_H)
     EGG_AMBER = (PAL["lava_d"], PAL["lava_m"], PAL["lava_l"], PAL["gold_h"])
@@ -299,12 +442,11 @@ def craft_dragon_egg_hatchery(pub: Path) -> dict:
 
     # S4: 幼龙破壳喷火
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 环绕巢穴的高耸黑曜石龙角尖岩群（打破对称）
-    _draw_obsidian_spire(s4, CX - 42, CY - 2, 34, 8, -5)
-    _draw_obsidian_spire(s4, CX - 24, CY - 14, 38, 8, -2)
-    _draw_obsidian_spire(s4, CX + 18, CY - 16, 36, 7, 2)
-    _draw_obsidian_spire(s4, CX + 40, CY - 4, 30, 8, 5)
-    _draw_obsidian_spire(s4, CX + 48, CY + 8, 18, 5, 4)
+    # 黑曜石龙角尖岩分列巢穴左右外侧（给中央展翼幼龙与龙息留出绝对干净的剪影背景！）
+    _draw_obsidian_spire(s4, CX - 48, CY + 2, 32, 7, -5)
+    _draw_obsidian_spire(s4, CX - 38, CY - 8, 22, 6, -3)
+    _draw_obsidian_spire(s4, CX + 40, CY - 6, 30, 7, 4)
+    _draw_obsidian_spire(s4, CX + 49, CY + 6, 20, 6, 5)
     draw_nest_ring(s4, CX, CY + 6, 40, 18, ember_lvl=4)
     # 两侧未孵化的发光龙蛋
     draw_dragon_egg(s4, CX - 20, CY + 7, 7, 10, EGG_AMBER)
@@ -312,7 +454,7 @@ def craft_dragon_egg_hatchery(pub: Path) -> dict:
     # 中央破开的大龙蛋残壳 + 破壳展翼喷火幼龙！
     draw_dragon_egg(s4, CX + 2, CY + 9, 12, 14, EGG_RUBY, shattered=True)
     draw_baby_dragon(s4, CX + 2, CY + 2)
-    draw_sparkle(s4, CX - 34, CY - 18, PAL["snow"], PAL["gold_h"])
+    draw_sparkle(s4, CX - 36, CY - 22, PAL["snow"], PAL["gold_h"])
 
     base = "/assets/landmarks/lava/dragon-egg-hatchery"
     return save_landmark(

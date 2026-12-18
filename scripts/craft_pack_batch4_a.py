@@ -234,14 +234,24 @@ def craft_conch_shell_concert_hall(pub: Path) -> dict:
             "stages": [
                 {"stage": 1, "label": "沙滩彩螺", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "半埋巨螺", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "螺旋舞台", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": -6, "dy": -12, "color": "#ffe28a"}]},
+                {
+                    "stage": 3,
+                    "label": "螺旋舞台",
+                    "minRichness": 0.58,
+                    "src": f"{base}/stage_3.png",
+                    "glows": [{"dx": -6, "dy": -12, "color": "#ffe28a"}],
+                    "animFx": [{"type": "musical_notes", "dx": 0, "dy": -26, "rx": 36, "height": 34, "count": 7, "color": "#ffe890"}],
+                },
                 {
                     "stage": 4,
                     "label": "海螺音乐厅",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [{"dx": -6, "dy": -16, "color": "#ffdf88"}, {"dx": -38, "dy": 2, "color": "#fff0a0"}, {"dx": 4, "dy": 12, "color": "#fff0a0"}],
-                    "animFx": [{"type": "fireflies", "dx": -8, "dy": -24, "rx": 44, "ry": 22, "count": 12, "color": "#ffe89a"}],
+                    "animFx": [
+                        {"type": "musical_notes", "dx": 0, "dy": -26, "rx": 36, "height": 34, "count": 7, "color": "#ffe890"},
+                        {"type": "fireflies", "dx": -8, "dy": -24, "rx": 44, "ry": 22, "count": 12, "color": "#ffe89a"},
+                    ],
                 },
             ],
         },
@@ -415,11 +425,11 @@ def craft_tuscan_vineyard_winery(pub: Path) -> dict:
                 c = PAL["leaf_m"] if dx < 0 else (PAL["pine_l"] if dx == 0 else PAL["pine_d"])
                 put(img, cx + dx, by - dz, c)
 
-    def draw_vine_row(img: Image.Image, x0: int, y0: int, length: int) -> None:
-        # 大气立体葡萄棚架：高立木柱 + 顶横梁 + 茂密翠绿葡萄藤叶 + 垂挂饱满大串紫红葡萄！
+    def draw_vine_row(img: Image.Image, x0: int, y0: int, length: int, slope_dir: int = 1) -> None:
+        """大幅舒展的立体葡萄藤棚架（高立木柱 + 顶横梁 + 饱满葱郁葡萄藤叶 + 成串垂挂紫红大葡萄！）"""
         for i in range(length):
             px = x0 + i
-            py = y0 + i // 2
+            py = y0 + (i // 2) * slope_dir
             if i % 8 == 0 or i == length - 1:
                 for dz in range(11):
                     put(img, px, py - dz, PAL["wood_m"] if dz > 2 else PAL["wood_d"])
@@ -432,58 +442,77 @@ def craft_tuscan_vineyard_winery(pub: Path) -> dict:
                     continue
                 c = PAL["leaf_h"] if (dz >= 10 or (i + dz) % 3 == 0) else (PAL["leaf_l"] if dz >= 7 else PAL["pine_l"])
                 put(img, px, py - dz, c)
-            # 清晰饱满的大串紫红葡萄（成簇垂挂在棚架下，一眼认出葡萄园！）
+            # 清晰饱满的大串紫红葡萄（成簇垂挂在棚架下，一眼认出漫山葡萄园！）
             if i % 5 == 2 and i < length - 2:
                 for dy_g, gw in ((0, 2), (1, 2), (2, 1), (3, 1)):
                     for gx in range(-gw, gw + 1):
-                        put(img, px + gx, py - 5 + dy_g, GRAPE_H if (gx <= 0 and dy_g < 2) else GRAPE_P)
+                        c_g = PAL["shroom_p"] if (gx == -1 and dy_g == 0) else (GRAPE_H if (gx <= 0 and dy_g < 2) else GRAPE_P)
+                        put(img, px + gx, py - 5 + dy_g, c_g)
 
     def draw_wine_barrel(img: Image.Image, bx: int, by: int) -> None:
         _ellipse(img, bx, by - 3, 4, 3, lambda x, y, nx, ny: PAL["obs_m"] if abs(nx) > 0.65 else (PAL["wood_h"] if ny < 0 else PAL["wood_m"]))
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_vine_row(s1, CX - 22, CY - 2, 26)
-    draw_vine_row(s1, CX - 14, CY + 8, 26)
-    draw_wine_barrel(s1, CX + 18, CY + 8)
+    draw_vine_row(s1, CX - 34, CY - 4, 34)
+    draw_vine_row(s1, CX - 24, CY + 8, 34)
+    draw_wine_barrel(s1, CX + 20, CY + 8)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 6, 36, 15, (64, 98, 48, 255))
-    draw_iso_box(s2, CX + 14, CY - 6, 12, 6, 11, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 31)
-    draw_gable_roof(s2, CX + 14, CY - 17, 15, 7, 7, TERRA_L, TERRA_R, PAL["ivory_h"])
-    draw_cypress(s2, CX + 32, CY - 6, 22)
-    draw_vine_row(s2, CX - 32, CY - 4, 28)
-    draw_vine_row(s2, CX - 24, CY + 8, 30)
-    draw_wine_barrel(s2, CX + 18, CY + 10)
+    draw_ground_shadow(s2, CX, CY + 6, 42, 17, (64, 98, 48, 255))
+    draw_iso_box(s2, CX + 14, CY - 8, 12, 6, 11, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 31)
+    draw_gable_roof(s2, CX + 14, CY - 19, 15, 7, 7, TERRA_L, TERRA_R, PAL["ivory_h"])
+    draw_cypress(s2, CX + 34, CY - 8, 22)
+    draw_vine_row(s2, CX - 44, CY - 6, 36)
+    draw_vine_row(s2, CX - 36, CY + 6, 38)
+    draw_vine_row(s2, CX + 12, CY + 10, 28, slope_dir=-1)
+    draw_wine_barrel(s2, CX + 14, CY + 8)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 8, 46, 19, (64, 98, 48, 255))
-    draw_cypress(s3, CX + 36, CY - 12, 26)
-    draw_cypress(s3, CX - 10, CY - 18, 24)
-    draw_iso_box(s3, CX + 16, CY - 8, 15, 7, 13, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 32)
-    draw_gable_roof(s3, CX + 16, CY - 21, 18, 9, 8, TERRA_L, TERRA_R, PAL["ivory_h"])
-    draw_vine_row(s3, CX - 42, CY - 6, 34)
-    draw_vine_row(s3, CX - 34, CY + 6, 36)
-    draw_vine_row(s3, CX - 24, CY + 18, 32)
-    draw_wine_barrel(s3, CX + 22, CY + 12)
-    draw_wine_barrel(s3, CX + 30, CY + 10)
+    draw_ground_shadow(s3, CX, CY + 8, 54, 21, (64, 98, 48, 255))
+    draw_cypress(s3, CX + 34, CY - 14, 26)
+    draw_cypress(s3, CX - 10, CY - 20, 24)
+    draw_iso_box(s3, CX + 10, CY - 10, 15, 7, 13, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 32)
+    draw_gable_roof(s3, CX + 10, CY - 23, 18, 9, 8, TERRA_L, TERRA_R, PAL["ivory_h"])
+    # 左坡 + 前坡 + 右坡舒展葡萄藤排架
+    draw_vine_row(s3, CX - 56, CY - 8, 42)
+    draw_vine_row(s3, CX - 48, CY + 4, 44)
+    draw_vine_row(s3, CX - 36, CY + 16, 40)
+    draw_vine_row(s3, CX + 22, CY + 8, 34, slope_dir=-1)
+    draw_vine_row(s3, CX + 26, CY + 20, 34, slope_dir=-1)
+    draw_wine_barrel(s3, CX + 8, CY + 12)
+    draw_wine_barrel(s3, CX + 17, CY + 10)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 12, 56, 23, (64, 98, 48, 255))
-    # 后右：精致托斯卡纳红瓦小酒庄与丝柏树（退居后方衬托大片葡萄园！）
-    for cx_c, cy_c, ch in ((-12, -20, 26), (-4, -24, 24), (44, -12, 28), (52, -4, 24)):
+    draw_ground_shadow(s4, CX, CY + 10, 68, 26, (64, 98, 48, 255))
+    # 1. 后坡高挑托斯卡纳丝柏林 + 温暖托斯卡纳石砌酒庄与钟楼（坐镇中后方，四周被漫山遍野葡萄园簇拥！）
+    for cx_c, cy_c, ch in ((-26, -24, 24), (-16, -26, 27), (32, -22, 28), (42, -16, 24), (54, -10, 22), (-52, -14, 21)):
         draw_cypress(s4, CX + cx_c, CY + cy_c, ch)
-    draw_iso_box(s4, CX + 22, CY - 10, 16, 8, 14, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 34)
-    draw_gable_roof(s4, CX + 22, CY - 24, 19, 10, 8, TERRA_L, TERRA_R, PAL["ivory_h"])
-    draw_iso_box(s4, CX + 32, CY - 22, 7, 4, 14, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 35)
-    draw_gable_roof(s4, CX + 32, CY - 36, 9, 5, 6, TERRA_L, TERRA_R, PAL["ivory_h"])
-    for wx, wy in ((16, -15), (26, -15), (32, -30)):
+    draw_iso_box(s4, CX + 6, CY - 12, 16, 8, 14, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 34)
+    draw_gable_roof(s4, CX + 6, CY - 26, 19, 10, 8, TERRA_L, TERRA_R, PAL["ivory_h"])
+    draw_iso_box(s4, CX + 18, CY - 24, 7, 4, 15, TUS_TOP, TUS_L, TUS_R, PAL["wood_d"], 35)
+    draw_gable_roof(s4, CX + 18, CY - 39, 9, 5, 6, TERRA_L, TERRA_R, PAL["ivory_h"])
+    # 酒庄石拱酒窖门与暖金窗
+    for dz_d in range(7):
+        for dx_d in (-2, -1, 0, 1, 2):
+            if dz_d == 6 and abs(dx_d) == 2:
+                continue
+            put(s4, CX + 2 + dx_d, CY - 6 - dz_d, PAL["wood_d"] if dx_d % 2 == 0 else PAL["wood_m"])
+    for wx, wy in ((-1, -17), (10, -17), (18, -32)):
         put(s4, CX + wx, CY + wy, PAL["gold_h"])
-    # 绝对主角（占据 65% 画面！）：4 排高大茂密、挂满串串饱满紫葡萄的立体葡萄藤棚架 + 露天橡木桶！
-    draw_vine_row(s4, CX - 48, CY - 10, 38)
-    draw_vine_row(s4, CX - 42, CY + 2, 42)
-    draw_vine_row(s4, CX - 34, CY + 14, 42)
-    draw_vine_row(s4, CX - 18, CY + 22, 30)
-    for bx, by in ((18, 14), (27, 12), (36, 10), (24, 20), (34, 18)):
+        put(s4, CX + wx, CY + wy - 1, PAL["snow"])
+
+    # 2. 铺满整块 186px 宽幅地皮的漫山等距葡萄藤棚架（左坡 4 排 + 前坡 2 排 + 右坡 3 排，串串紫红葡萄沉甸甸垂挂！）
+    # 左坡与左后坡 4 排长棚架
+    draw_vine_row(s4, CX - 72, CY - 12, 42, slope_dir=1)
+    draw_vine_row(s4, CX - 66, CY - 1, 46, slope_dir=1)
+    draw_vine_row(s4, CX - 58, CY + 10, 48, slope_dir=1)
+    draw_vine_row(s4, CX - 42, CY + 20, 44, slope_dir=1)
+    # 右坡与右前坡 3 排等距镜像斜排棚架（填满右侧山坡！）
+    draw_vine_row(s4, CX + 30, CY + 4, 42, slope_dir=-1)
+    draw_vine_row(s4, CX + 26, CY + 16, 46, slope_dir=-1)
+    draw_vine_row(s4, CX + 14, CY + 26, 44, slope_dir=-1)
+    # 庭院中心露天橡木酒桶群
+    for bx, by in ((2, 10), (11, 8), (20, 6), (6, 17), (15, 15)):
         draw_wine_barrel(s4, CX + bx, CY + by)
 
     base = "/assets/landmarks/land/tuscan-vineyard-winery"

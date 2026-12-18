@@ -436,156 +436,126 @@ def craft_vending_caravan(pub: Path) -> dict:
 
 
 def craft_terraced_rice_mill(pub: Path) -> dict:
-    """陆地 04：元阳水化梯田（v3 深化：顺应真实地形等高线的元阳水田+土地描边+绿麦交错，配合实机 terrainOverlay 整块地皮联动水化梯田！）"""
-    W, H = 116, 118
-    CX, CY = 58, 92
+    """陆地 04：元阳水化梯田（v4 引擎 3D 融合精修：彻底剥离精灵内冗余的平面画圈梯田！仅保留精雕山顶冠心建筑，底部羽化草土裙边 100% 对齐引擎 rice_terraces 顶层草色 #6fa04e / #88b862，融为一体！）"""
+    W, H = 124, 120
+    CX, CY = 62, 92
 
-    def draw_waterwheel(img: Image.Image, wx: int, wy: int, r: int = 8) -> None:
-        for deg in range(0, 360, 12):
+    TERRACE_GRASS_A = (111, 160, 78, 255)   # #6fa04e — 严格对齐引擎原生梯田顶层草色
+    TERRACE_GRASS_B = (136, 184, 98, 255)   # #88b862 — 严格对齐引擎原生梯田顶层亮草
+    TERRACE_EARTH = (126, 98, 62, 255)
+    TILE_H = (126, 148, 162, 255)           # 云南哈尼青瓦高光
+    TILE_M = (86, 108, 122, 255)            # 云南哈尼青瓦中调
+    TILE_D = (56, 72, 86, 255)              # 云南哈尼青瓦暗面
+
+    def draw_crown_skirt(img: Image.Image, cx: int, cy: int, rx: int, ry: int) -> None:
+        """极小范围羽化草土裙边（严格对齐 #6fa04e / #88b862），无缝锚入引擎 3D 梯田最高台，绝不额外画外圈梯田！"""
+        for dy in range(-ry, ry + 1):
+            for dx in range(-rx, rx + 1):
+                d = math.hypot(dx / max(1, rx), dy / max(1, ry))
+                if d > 1.0:
+                    continue
+                if d > 0.72 and ((dx * 7 + dy * 13) % 3 == 0):
+                    continue  # 外缘柔和像素羽化，自然渗入 3D 梯田顶面
+                if d < 0.45 and (dx + dy) % 3 == 0:
+                    c = TERRACE_EARTH
+                else:
+                    c = TERRACE_GRASS_B if (dx < 2 and dy < 1) else TERRACE_GRASS_A
+                put(img, cx + dx, cy + dy, c)
+
+    def draw_waterwheel(img: Image.Image, wx: int, wy: int, r: int = 9) -> None:
+        for deg in range(0, 360, 10):
             rad = math.radians(deg)
             x = wx + int(round(math.cos(rad) * r * 0.68))
             y = wy + int(round(math.sin(rad) * r))
             put(img, x, y, PAL["wood_h"] if deg < 180 else PAL["wood_d"])
             put(img, x + 1, y, PAL["wood_m"])
-        for deg in (0, 60, 120, 180, 240, 300):
+        for deg in (0, 45, 90, 135, 180, 225, 270, 315):
             rad = math.radians(deg)
             draw_line(img, wx, wy, wx + int(round(math.cos(rad) * r * 0.68)), wy + int(round(math.sin(rad) * r)), PAL["wood_l"])
         put(img, wx, wy, PAL["gold_h"])
-        for sx in (-3, 0, 3):
-            put(img, wx + sx, wy + r, PAL["water_p"])
+        for sx in (-4, -1, 2, 4):
+            put(img, wx + sx, wy + r + 1, PAL["water_p"] if sx % 2 == 0 else PAL["water_h"])
 
-    def draw_yuanyang_contour_hill(img: Image.Image, cx: int, cy: int, rad_x: int, rad_y: int, num_bands: int, show_wheat: bool = True) -> None:
-        # 用真实连续 2D 有机山坡高度场生成等高线梯田：
-        # 每一层自动水化或种绿麦，外围自动生成土地+草埂描边（完全复刻元阳梯田例片逻辑！）
-        def hill_h(dx: int, dy: int) -> float:
-            nx = dx / max(1, rad_x)
-            ny = dy / max(1, rad_y)
-            # 双山脊有机起伏地形（左后高、右前低，带自然 S 弯山谷）
-            ridge1 = math.exp(-((nx + 0.25) ** 2 * 1.4 + (ny + 0.35) ** 2 * 1.8))
-            ridge2 = 0.68 * math.exp(-((nx - 0.38) ** 2 * 1.9 + (ny - 0.05) ** 2 * 2.1))
-            swirl = math.sin(nx * 3.8 + ny * 2.2) * 0.12 + math.cos(nx * 2.4 - ny * 3.1) * 0.08
-            return max(0.0, (ridge1 + ridge2 + swirl) * num_bands)
+    def draw_bamboo_sluice(img: Image.Image, x0: int, y0: int, x1: int, y1: int) -> None:
+        """架空竹槽引水渠 + 飞溅白水花"""
+        for px, py in ((x0 + 2, y0), (x1 - 2, y1)):
+            draw_line(img, px, py + 7, px, py, PAL["wood_d"])
+        draw_line(img, x0, y0, x1, y1, PAL["leaf_h"])
+        draw_line(img, x0, y0 + 1, x1, y1 + 1, PAL["wood_m"])
+        draw_line(img, x0, y0 - 1, x1, y1 - 1, PAL["water_p"])
 
-        # 从后往前扫描，每层等高线抬高 2px，呈现清晰立体的等高线层叠！
-        for dy in range(-rad_y, rad_y + 1):
-            for dx in range(-rad_x, rad_x + 1):
-                # 有机不规则外轮廓（绝非死板椭圆！）
-                ang = math.atan2(dy / max(1, rad_y), dx / max(1, rad_x))
-                edge_r = 1.0 + 0.14 * math.sin(ang * 3 + 0.7) + 0.09 * math.cos(ang * 5 - 0.4)
-                d_norm = math.hypot(dx / max(1, rad_x), dy / max(1, rad_y)) / edge_r
-                if d_norm > 1.0:
-                    continue
-                hv = hill_h(dx, dy)
-                band = int(math.floor(hv))
-                if band <= 0 and d_norm > 0.85:
-                    continue
-                b_r = int(math.floor(hill_h(dx + 1, dy)))
-                b_d = int(math.floor(hill_h(dx, dy + 1)))
-                b_l = int(math.floor(hill_h(dx - 1, dy)))
-                b_u = int(math.floor(hill_h(dx, dy - 1)))
-                is_dike = (band != b_r) or (band != b_d) or (band != b_l) or (band != b_u) or (d_norm > 0.94)
-                elev = band * 2
-                py = cy + dy - elev
-                px = cx + dx
-                if is_dike:
-                    # 精致 1px 土地+草埂描边，把 75% 视觉面积留给清澈水田与翠绿麦浪（精准复刻元阳例片！）
-                    c = PAL["wood_m"] if (band > b_d or band > b_r) else PAL["leaf_m"]
-                    put(img, px, py, c)
-                    if band > b_d:
-                        put(img, px, py + 1, PAL["wood_d"])
-                else:
-                    # 按等高线层自然交替：清澈水化镜面梯田 vs 翠绿麦苗/稻田
-                    is_water = (band % 3) != 1 or not show_wheat
-                    if is_water:
-                        shimmer = ((dx + dy * 2) % 7) == 0
-                        c = PAL["water_p"] if shimmer else (PAL["water_h"] if (dx + band * 3) < 6 else PAL["water_l"])
-                    else:
-                        stalk = ((dx + dy) % 3) == 0
-                        c = PAL["leaf_p"] if stalk else (PAL["leaf_h"] if dx < 6 else PAL["leaf_l"])
-                    put(img, px, py, c)
-
-    def draw_hillside_hut(img: Image.Image, mx: int, my: int, with_wheel: bool = True) -> None:
-        draw_iso_box(img, mx, my, 7, 4, 7, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_m"], 138)
-        put(img, mx - 2, my - 3, PAL["gold_h"])
-        put(img, mx + 2, my - 3, PAL["gold_h"])
-        draw_gable_roof(img, mx, my - 7, 9, 5, 6, PAL["pine_l"], PAL["pine_d"], PAL["ivory_h"], upturn=True)
-        if with_wheel:
-            draw_waterwheel(img, mx - 10, my - 2, r=7)
-
-    def draw_peak_terraces(img: Image.Image, cx: int, cy: int, layers: int, max_rx: int, max_ry: int, step_h: int = 3) -> int:
-        """在上一版轻盈草水梯田基础上，把中心几圈草水田逐层抬高（薄草埂+清澈水镜面+翠绿稻田，无厚棕土堆！），自然隆起成中心山顶！"""
-        for k in range(layers):
-            t = k / max(1, layers)
-            rx = max(9, int(round(max_rx * (1.0 - t * 0.72))))
-            ry = max(5, int(round(max_ry * (1.0 - t * 0.72))))
-            ly = cy + 6 - k * step_h
-            # 极薄 2px 翠绿草埂台壁（绝不堆棕色大土山！）
-            for dz in range(1, step_h):
-                for dy in range(-ry, ry + 1):
-                    for dx in range(-rx, rx + 1):
-                        d = math.hypot(dx / max(1, rx), dy / max(1, ry))
-                        if d <= 1.0 and dy >= 0:
-                            c = PAL["leaf_d"] if dx > 0 else PAL["leaf_m"]
-                            put(img, cx + dx, ly + dy + dz, c)
-            # 顶面：清澈天空蓝水镜梯田与翠绿稻浪交替，仅 1px 细草埂描边！
-            is_water = (k % 2 == 0)
-            for dy in range(-ry, ry + 1):
-                for dx in range(-rx, rx + 1):
-                    d = math.hypot(dx / max(1, rx), dy / max(1, ry))
-                    if d <= 1.0:
-                        if d > 0.90:
-                            c = PAL["leaf_h"] if dy < 0 else PAL["leaf_m"]
-                        elif is_water:
-                            shimmer = ((dx + dy * 2 + k) % 7 == 0)
-                            c = PAL["water_p"] if shimmer else (PAL["water_h"] if dx < 4 else PAL["water_l"])
-                        else:
-                            stalk = ((dx + dy) % 3 == 0)
-                            c = PAL["leaf_p"] if stalk else (PAL["leaf_h"] if dx < 4 else PAL["leaf_l"])
-                        put(img, cx + dx, ly + dy, c)
-        return cy + 6 - (layers - 1) * step_h
-
-    # ① 初阶：中心微微抬高 2 层草水梯田 + 引水竹闸
+    # ① 初阶：山泉石碑标记（小草裙 + 青石泉碑 + 竹筒引泉）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    top1 = draw_peak_terraces(s1, CX, CY, layers=2, max_rx=22, max_ry=10, step_h=3)
-    for sx in (-4, 4):
-        for dy in range(7):
-            put(s1, CX + sx, top1 - dy, PAL["wood_m"])
-    draw_line(s1, CX - 5, top1 - 7, CX + 5, top1 - 7, PAL["wood_h"])
+    draw_crown_skirt(s1, CX, CY + 2, 13, 6)
+    draw_iso_box(s1, CX, CY + 1, 5, 3, 10, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 131)
+    put(s1, CX, CY - 5, PAL["water_p"])
+    put(s1, CX, CY - 4, PAL["water_h"])
+    # 碑旁引水小竹筒与清泉
+    draw_line(s1, CX + 4, CY - 3, CX + 10, CY, PAL["leaf_h"])
+    put(s1, CX + 11, CY + 1, PAL["water_p"])
+    put(s1, CX + 10, CY + 2, PAL["water_h"])
+    draw_bamboo_stalk(s1, CX - 8, CY + 1, 11, 1)
 
-    # ② 二阶：3 层轻盈抬高的中心草水田 + 木水车
+    # ② 二阶：竹木水车与引水竹槽
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    top2 = draw_peak_terraces(s2, CX, CY, layers=3, max_rx=30, max_ry=13, step_h=3)
-    draw_waterwheel(s2, CX - 4, top2 - 4, r=8)
-    draw_bamboo_stalk(s2, CX + 9, top2, 14, 1)
+    draw_crown_skirt(s2, CX, CY + 2, 17, 7)
+    draw_iso_box(s2, CX + 4, CY + 1, 7, 4, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 132)
+    draw_bamboo_sluice(s2, CX - 14, CY - 8, CX - 3, CY - 3)
+    draw_waterwheel(s2, CX - 5, CY - 3, r=9)
+    draw_bamboo_stalk(s2, CX + 11, CY + 1, 16, 1)
+    draw_bamboo_stalk(s2, CX + 14, CY + 2, 13, 1)
 
-    # ③ 三阶：4 层逐级抬高的草水梯田山顶 + 青瓦水房与水车
+    # ③ 三阶：温馨青瓦农舍 + 侧挂木水车 + 竹林
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    top3 = draw_peak_terraces(s3, CX, CY + 2, layers=4, max_rx=38, max_ry=16, step_h=3)
-    draw_bamboo_stalk(s3, CX + 13, top3 + 2, 18, 1)
-    draw_iso_box(s3, CX + 1, top3, 9, 4, 8, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_m"], 133)
-    put(s3, CX - 2, top3 - 4, PAL["gold_h"])
-    put(s3, CX + 4, top3 - 4, PAL["gold_h"])
-    draw_gable_roof(s3, CX + 1, top3 - 8, 12, 5, 6, PAL["pine_l"], PAL["pine_d"], PAL["ivory_h"], upturn=True)
-    draw_waterwheel(s3, CX - 10, top3 - 1, r=9)
+    draw_crown_skirt(s3, CX, CY + 3, 21, 9)
+    draw_bamboo_stalk(s3, CX + 16, CY + 1, 20, 1)
+    draw_bamboo_stalk(s3, CX + 19, CY + 3, 16, 1)
+    draw_iso_box(s3, CX + 3, CY + 1, 10, 5, 10, IVORY_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 133)
+    put(s3, CX - 1, CY - 4, PAL["gold_h"])
+    put(s3, CX + 6, CY - 4, PAL["gold_h"])
+    draw_gable_roof(s3, CX + 3, CY - 9, 13, 6, 7, TILE_M, TILE_D, TILE_H, upturn=True)
+    draw_bamboo_sluice(s3, CX - 18, CY - 9, CX - 8, CY - 4)
+    draw_waterwheel(s3, CX - 10, CY - 2, r=9)
 
-    # ④ 四阶：5 层逐层抬高的中心草水山顶梯田 + 峰顶重檐青瓦水房与翠竹大水车（自然融入整块元阳水化梯田！）
+    # ④ 四阶：诗意云南哈尼重檐青瓦木屋水车磨坊 + 悬挑木质观景露台 + 暖红灯笼 + 翠竹丛（稳坐 3D 梯田之巅，绝无双层贴图割裂！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    top4 = draw_peak_terraces(s4, CX, CY + 2, layers=5, max_rx=46, max_ry=19, step_h=3)
-    draw_bamboo_stalk(s4, CX + 15, top4 + 2, 22, 2)
-    draw_bamboo_stalk(s4, CX - 16, top4 + 3, 18, 1)
-    draw_iso_box(s4, CX + 2, top4, 10, 5, 9, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_m"], 134)
-    put(s4, CX - 2, top4 - 4, PAL["gold_h"])
-    put(s4, CX + 5, top4 - 4, PAL["gold_h"])
-    draw_gable_roof(s4, CX + 2, top4 - 9, 13, 6, 6, PAL["pine_l"], PAL["pine_d"], PAL["gold_h"], upturn=True)
-    draw_iso_box(s4, CX + 2, top4 - 15, 7, 3, 6, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_m"], 135)
-    put(s4, CX + 2, top4 - 18, PAL["gold_h"])
-    draw_gable_roof(s4, CX + 2, top4 - 21, 9, 4, 5, PAL["pine_l"], PAL["pine_d"], PAL["gold_h"], upturn=True)
-    draw_waterwheel(s4, CX - 12, top4 + 2, r=10)
-    for lx, ly in ((-24, CY + 10), (24, CY + 10)):
-        for dy in range(6):
-            put(s4, CX + lx, ly - dy, PAL["wood_d"])
-        put(s4, CX + lx, ly - 6, PAL["gold_h"])
-        put(s4, CX + lx, ly - 5, PAL["cloth_h"])
+    draw_crown_skirt(s4, CX, CY + 4, 25, 10)
+    # 屋后摇曳翠竹丛
+    draw_bamboo_stalk(s4, CX + 20, CY + 1, 26, 2)
+    draw_bamboo_stalk(s4, CX + 24, CY + 3, 20, 1)
+    draw_bamboo_stalk(s4, CX - 20, CY + 1, 22, 1)
+    # 吊脚木构底层 + 悬挑前木质观景露台（带木护栏！）
+    draw_iso_box(s4, CX + 2, CY + 5, 16, 8, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 134)
+    # 观景露台前缘木护栏
+    for rx_r in range(-14, 17, 4):
+        ry_r = 5 + int(round(8 * (1 - abs(rx_r) / 16.0)))
+        for dz in range(4):
+            put(s4, CX + 2 + rx_r, CY + ry_r - 4 - dz, PAL["wood_h"] if dz == 3 else PAL["wood_m"])
+    draw_line(s4, CX - 12, CY + 3, CX + 2, CY + 10, PAL["wood_h"])
+    draw_line(s4, CX + 2, CY + 10, CX + 18, CY + 3, PAL["wood_h"])
+    # 一层白墙木柱磨坊主体 + 暖光花格窗
+    draw_iso_box(s4, CX + 3, CY, 12, 6, 11, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_d"], 135)
+    for wx in (-2, 4, 9):
+        put(s4, CX + wx, CY - 5, PAL["gold_h"])
+        put(s4, CX + wx, CY - 6, PAL["snow"])
+    # 一层飞檐青瓦大坡顶
+    draw_gable_roof(s4, CX + 3, CY - 11, 16, 7, 7, TILE_M, TILE_D, TILE_H, upturn=True)
+    # 二层重檐阁楼 + 暖窗 + 青瓦飞檐顶
+    draw_iso_box(s4, CX + 3, CY - 17, 8, 4, 8, IVORY_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 136)
+    put(s4, CX + 1, CY - 21, PAL["gold_h"])
+    put(s4, CX + 5, CY - 21, PAL["gold_h"])
+    draw_gable_roof(s4, CX + 3, CY - 25, 11, 5, 6, TILE_M, TILE_D, TILE_H, upturn=True)
+    put(s4, CX + 3, CY - 32, PAL["gold_h"])
+    # 左侧大木水车 + 高架引水竹槽与白水花
+    draw_bamboo_sluice(s4, CX - 24, CY - 11, CX - 11, CY - 5)
+    draw_waterwheel(s4, CX - 13, CY - 1, r=11)
+    # 观景露台双盏暖红木柱灯笼
+    for lx, ly in ((-11, 2), (17, 2)):
+        for dz in range(7):
+            put(s4, CX + lx, CY + ly - dz, PAL["wood_d"])
+        put(s4, CX + lx, CY + ly - 7, PAL["cloth_h"])
+        put(s4, CX + lx, CY + ly - 6, PAL["gold_h"])
+        put(s4, CX + lx, CY + ly - 8, PAL["gold_h"])
 
     base_url = "/assets/landmarks/land/terraced-rice-mill"
     return save_landmark(
@@ -594,7 +564,7 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
         {
             "id": "terraced-rice-mill",
             "name": "元阳水化梯田",
-            "subtitle": "蜿蜒秧田 → 等高线水车 → 山脊水房梯田 → 九层云雾元阳梯田",
+            "subtitle": "山泉石碑 → 竹槽水车 → 青瓦农舍 → 哈尼青瓦水车磨坊",
             "theme": "land",
             "medium": "land",
             "category": "nature",
@@ -606,19 +576,22 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
             "groundShadow": "none",
             "terrainOverlay": "rice_terraces",
             "stages": [
-                {"stage": 1, "label": "蜿蜒秧田", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
-                {"stage": 2, "label": "等高水车田", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
-                {"stage": 3, "label": "山脊水房田", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "animFx": [{"type": "chimney_smoke", "dx": 14, "dy": -22, "seed": 2}]},
+                {"stage": 1, "label": "山泉石碑", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
+                {"stage": 2, "label": "竹槽水车", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
+                {"stage": 3, "label": "青瓦农舍", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "animFx": [{"type": "chimney_smoke", "dx": 8, "dy": -18, "seed": 2}]},
                 {
                     "stage": 4,
-                    "label": "元阳云雾梯田",
+                    "label": "青瓦水车磨坊",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
-                    "glows": [{"dx": 17, "dy": -10, "color": "#fff0a0"}, {"dx": -12, "dy": -22, "color": "#fff0a0"}],
+                    "glows": [
+                        {"dx": 3, "dy": -21, "color": "#fff0a0"},
+                        {"dx": -11, "dy": -5, "color": "#ffe28a"},
+                        {"dx": 17, "dy": -5, "color": "#ffe28a"},
+                    ],
                     "animFx": [
-                        {"type": "chimney_smoke", "dx": 17, "dy": -18, "seed": 2},
-                        {"type": "chimney_smoke", "dx": -12, "dy": -30, "seed": 7},
-                        {"type": "fireflies", "dx": 0, "dy": -10, "rx": 38, "ry": 18, "count": 12, "color": "#fff0a0"},
+                        {"type": "chimney_smoke", "dx": 9, "dy": -28, "seed": 2},
+                        {"type": "fireflies", "dx": 0, "dy": -8, "rx": 38, "ry": 18, "count": 12, "color": "#fff0a0"},
                     ],
                 },
             ],

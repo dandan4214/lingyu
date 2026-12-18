@@ -5,12 +5,12 @@
   "theme": "land",
   "medium": "land",
   "category": "wonder",
-  "logicalWidth": 156,
-  "logicalHeight": 138,
-  "anchorX": 78,
-  "anchorY": 106,
-  "footprintRadius": 0.36,
-  "groundShadow": "soft",
+  "logicalWidth": 168,
+  "logicalHeight": 146,
+  "anchorX": 84,
+  "anchorY": 114,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
@@ -38,18 +38,28 @@
       "glows": [
         {
           "dx": 0,
-          "dy": -16,
+          "dy": -22,
           "color": "#fff0a0"
+        },
+        {
+          "dx": -12,
+          "dy": 6,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 12,
+          "dy": 6,
+          "color": "#ffe89a"
         }
       ],
       "animFx": [
         {
           "type": "fireflies",
           "dx": 0,
-          "dy": -18,
-          "rx": 24,
-          "ry": 12,
-          "count": 6,
+          "dy": -24,
+          "rx": 34,
+          "ry": 16,
+          "count": 8,
           "color": "#fff4b0"
         }
       ]

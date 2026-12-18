@@ -354,74 +354,207 @@ def build_land_extra(pub: Path) -> list[dict]:
         [{"dx": -28, "dy": 3, "color": "#fff0a0"}], [{"type": "swimming_fish", "dx": 0, "dy": 6, "rx": 28, "ry": 9, "count": 5, "color": "#ff8844"}],
     )))
 
-    # 08. 多边形通透植物园玻璃花房（v4 绿意盎然重做：玻璃穹顶内满溢浓郁翠绿热带植栽树冠、棕榈叶、蕨类与点缀彩花，透过清透玻璃骨架清晰可见生机绿意！）
-    W, H, CX, CY = 156, 138, 78, 106
+    # 08. 多边形通透植物园玻璃花房（v5 彻底重做：更大更高的宏伟八角玻璃温室，内部棕榈/热带树冠与花床 100% 严格裁切包裹于玻璃穹顶内部，明亮玻璃肋骨与反光面覆盖于树冠前方！）
+    W, H, CX, CY = 168, 146, 84, 114
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        rx = 14 + st * 5
-        ry = max(6, int(rx * 0.44))
-        wall_h = 13 + st * 5
-        roof_h = 11 + st * 4
-        # 1. 八边形石砌低矮花坛基座
-        poly_pts = [(-rx, 0), (-rx // 2, ry), (rx // 2, ry), (rx, 0)]
-        for dy in range(4):
-            for i in range(len(poly_pts) - 1):
-                x1, y1 = poly_pts[i]
-                x2, y2 = poly_pts[i + 1]
-                draw_line(im, CX + x1, CY + y1 + 2 - dy, CX + x2, CY + y2 + 2 - dy, PAL["ivory_h"] if i == 0 else (PAL["ivory_d"] if i == 1 else PAL["stone_m"]))
-        # 2. 饱满浓郁的室内翠绿植物群落（底层翠绿灌木丛 + 中层大棕榈冠层 + 顶层茂密绿叶 + 零星彩花点缀！）
-        draw_canopy(im, CX, CY - wall_h // 2 + 2, max(8, rx - 4), max(6, wall_h // 2 + 1), LEAF5, 381 + st)
+        rx = [18, 25, 33, 43][st - 1]
+        ry = max(8, int(round(rx * 0.44)))
+        base_h = [4, 5, 6, 7][st - 1]
+        wall_h = [15, 21, 28, 35][st - 1]
+        roof_h = [11, 15, 20, 25][st - 1]
+        # 八边形前后顶点（严格 2:1 等距比例）
+        front_pts = [(-rx, 0), (-rx // 2, ry), (rx // 2, ry), (rx, 0)]
+        back_pts = [(-rx, 0), (-rx // 2, -ry), (rx // 2, -ry), (rx, 0)]
+        floor_y = CY - base_h
+        eave_y = floor_y - wall_h
+        top_y = eave_y - roof_h
+
+        def _poly_y(x_rel: float, pts: list[tuple[int, int]]) -> float:
+            for idx_p in range(len(pts) - 1):
+                x1, y1 = pts[idx_p]
+                x2, y2 = pts[idx_p + 1]
+                if x1 <= x_rel <= x2:
+                    u = (x_rel - x1) / max(1, x2 - x1)
+                    return y1 + (y2 - y1) * u
+            return 0.0
+
+        def _inside_glass(px: int, py: int) -> bool:
+            xr = px - CX
+            if abs(xr) > rx - 2:
+                return False
+            # 底部必须高于石砌基座内沿（严禁任何树叶或树干探出玻璃框外或向下漏出！）
+            y_bot = floor_y + _poly_y(xr, front_pts) - 2
+            if py > y_bot:
+                return False
+            # 顶部必须在拱形多边形玻璃穹顶轮廓以内
+            if py >= eave_y + _poly_y(xr, back_pts):
+                return True
+            # 穹顶区（从 eave_y 到 top_y，微拱曲线收拢）
+            if py < top_y + 2:
+                return False
+            t_roof = (eave_y - py) / max(1.0, float(roof_h))
+            max_xr = rx * math.cos(min(1.0, max(0.0, t_roof)) * math.pi * 0.48) - 2.0
+            return abs(xr) <= max(1.0, max_xr)
+
+        # 1. 干净利落的阶梯式石砌八角基座（带柔和暖白石阶与灰石底座，零悬浮感）
+        for step in (0, 1):
+            srx = rx + (3 if step == 0 else 0)
+            sry = ry + (2 if step == 0 else 0)
+            sh = 3 if step == 0 else base_h
+            spts = [(-srx, 0), (-srx // 2, sry), (srx // 2, sry), (srx, 0)]
+            for dy_s in range(sh):
+                for i in range(len(spts) - 1):
+                    x1, y1 = spts[i]
+                    x2, y2 = spts[i + 1]
+                    col = PAL["ivory_h"] if i == 0 else (PAL["ivory_m"] if i == 1 else PAL["stone_m"])
+                    if dy_s == 0:
+                        col = PAL["stone_d"]
+                    draw_line(im, CX + x1, CY + y1 - dy_s, CX + x2, CY + y2 - dy_s, col)
+        # 室内深棕泥土与石板温室地板
+        for py in range(floor_y - ry, floor_y + ry + 1):
+            for px in range(CX - rx + 2, CX + rx - 1):
+                xr = px - CX
+                if floor_y + _poly_y(xr, back_pts) <= py <= floor_y + _poly_y(xr, front_pts):
+                    c = PAL["wood_m"] if (px + py) % 3 != 0 else PAL["wood_d"]
+                    if abs(xr) <= 4:
+                        c = PAL["stone_l"] if (px + py) % 2 == 0 else PAL["stone_m"]
+                    put(im, px, py, c)
+
+        # 2. 后侧玻璃骨架（画在室内植物后方，营造前后纵深透视！）
+        for i in range(len(back_pts) - 1):
+            x1, y1 = back_pts[i]
+            x2, y2 = back_pts[i + 1]
+            draw_line(im, CX + x1, eave_y + y1, CX + x2, eave_y + y2, PAL["water_h"])
+        for x1, y1 in back_pts[1:-1]:
+            draw_line(im, CX + x1, floor_y + y1, CX + x1, eave_y + y1, PAL["water_l"])
+            draw_line(im, CX + x1, eave_y + y1, CX, top_y, PAL["water_h"])
+
+        # 3. 浓郁茂盛的室内热带植物群落（画在独立图层并 100% 严格裁切至玻璃穹顶内部空间！）
+        interior = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        # 底层丰满热带灌木与蕨类丛
+        draw_canopy(interior, CX, floor_y - wall_h // 3, max(9, int(rx * 0.68)), max(6, wall_h // 3 + 2), LEAF5, 381 + st)
         if st >= 2:
-            draw_canopy(im, CX - rx // 2 + 3, CY - 2, max(6, rx // 2 - 2), max(5, wall_h // 3 + 2), LEAF5, 385 + st)
-            draw_canopy(im, CX + rx // 2 - 3, CY - 2, max(6, rx // 2 - 2), max(5, wall_h // 3 + 2), LEAF5, 389 + st)
-        draw_palm(im, CX, CY - 1, -1, wall_h + 4)
+            draw_canopy(interior, CX - rx // 2 + 5, floor_y - 5, max(7, rx // 3 + 2), max(5, wall_h // 4 + 2), LEAF5, 385 + st)
+            draw_canopy(interior, CX + rx // 2 - 5, floor_y - 5, max(7, rx // 3 + 2), max(5, wall_h // 4 + 2), LEAF5, 389 + st)
+        # 中央挺拔热带大棕榈（高度严格控制在温室穹顶内部）
+        palm_h = min(wall_h + roof_h // 2 - 5, 11 + st * 8)
+        draw_palm(interior, CX, floor_y - 2, -1, palm_h)
         if st >= 3:
-            draw_palm(im, CX - rx // 3, CY + 1, -1, max(9, wall_h - 2))
-            draw_palm(im, CX + rx // 3, CY + 1, 1, max(9, wall_h - 3))
-        # 点缀在浓绿植栽间的红陶盆栽与各色温室小花
-        for fx, fy, fc in ((-14, 1, PAL["sakura_h"]), (-7, 3, PAL["gold_h"]), (0, 4, PAL["cloth_h"]), (7, 3, PAL["shroom_h"]), (14, 1, PAL["sakura_h"]), (-4, -6, PAL["gold_h"]), (5, -5, PAL["sakura_h"])):
-            if abs(fx) < rx - 3:
-                put(im, CX + fx, CY + fy, PAL["wood_m"])
-                put(im, CX + fx, CY + fy - 1, PAL["leaf_h"])
-                put(im, CX + fx, CY + fy - 2, fc)
-                put(im, CX + fx + 1, CY + fy - 1, PAL["leaf_l"])
-        # 3. 八角多边形折面通透玻璃外墙（清晰白骨框架 + 柔和反光斜纹，绝不遮挡内部绿意！）
-        for i in range(len(poly_pts) - 1):
-            x1, y1 = poly_pts[i]
-            x2, y2 = poly_pts[i + 1]
+            draw_palm(interior, CX - rx // 3, floor_y, -1, max(10, palm_h - 8))
+            draw_palm(interior, CX + rx // 3, floor_y, 1, max(10, palm_h - 9))
+            draw_canopy(interior, CX, eave_y - 3, max(10, int(rx * 0.48)), max(6, roof_h // 3 + 1), LEAF5, 393 + st)
+        if st == 4:
+            # 四阶皇家温室：盛开的热带樱粉兰花树冠 + 多彩室内花圃！
+            draw_canopy(interior, CX - 12, floor_y - wall_h // 2 - 2, 12, 7, SAKURA5, 397)
+            draw_canopy(interior, CX + 13, floor_y - wall_h // 2, 11, 6, LEAF5, 398)
+        # 室内红陶花盆与温室彩花（严格在地板范围内）
+        flower_spots = [
+            (-26, 2, PAL["sakura_h"]), (-17, 5, PAL["gold_h"]), (-8, 8, PAL["cloth_h"]),
+            (0, 9, PAL["sakura_p"]), (9, 8, PAL["gold_h"]), (18, 5, PAL["shroom_h"]),
+            (26, 2, PAL["sakura_h"]), (-12, -3, PAL["gold_h"]), (12, -2, PAL["sakura_h"]),
+        ]
+        for fx, fy, fc in flower_spots:
+            if abs(fx) < rx - 5:
+                fy_clamped = min(fy, int(ry * 0.65))
+                put(interior, CX + fx, floor_y + fy_clamped, PAL["wood_m"])
+                put(interior, CX + fx, floor_y + fy_clamped - 1, PAL["leaf_h"])
+                put(interior, CX + fx, floor_y + fy_clamped - 2, fc)
+                put(interior, CX + fx + 1, floor_y + fy_clamped - 1, PAL["leaf_l"])
+
+        # 严格裁切：仅保留 100% 位于玻璃温室内部的植物像素！
+        ipx = interior.load()
+        for py in range(top_y, floor_y + ry + 2):
+            for px in range(CX - rx, CX + rx + 1):
+                if 0 <= px < W and 0 <= py < H:
+                    c_in = ipx[px, py]
+                    if c_in[3] > 0 and _inside_glass(px, py):
+                        put(im, px, py, c_in)
+
+        # 4. 通透玻璃幕墙微光蒙版（覆盖在树冠前方，清晰呈现“树在玻璃罩内”的通透感！）
+        glass_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        for py in range(top_y + 1, floor_y + ry + 1):
+            for px in range(CX - rx + 1, CX + rx):
+                if _inside_glass(px, py):
+                    # 斜向通透玻璃高光反光带
+                    diag = (px - CX) + (py - top_y)
+                    if diag % 14 in (0, 1):
+                        put(glass_layer, px, py, (242, 252, 255, 118))
+                    elif py < eave_y:
+                        put(glass_layer, px, py, (206, 242, 255, 48))
+                    else:
+                        put(glass_layer, px, py, (192, 236, 252, 36))
+        im.alpha_composite(glass_layer)
+
+        # 5. 明亮洁白的前景八角玻璃钢骨立柱、横梁与拱形穹顶肋骨（清晰覆盖在植物前方！）
+        for i in range(len(front_pts) - 1):
+            x1, y1 = front_pts[i]
+            x2, y2 = front_pts[i + 1]
             steps = max(1, abs(x2 - x1))
             for s in range(steps + 1):
                 u = s / steps
                 px = CX + int(round(x1 + (x2 - x1) * u))
-                by_e = CY + int(round(y1 + (y2 - y1) * u))
-                is_corner = s == 0 or s == steps or s == steps // 2
+                by_e = floor_y + int(round(y1 + (y2 - y1) * u))
+                is_corner = (s == 0 or s == steps or (st >= 3 and s == steps // 2))
                 for dy in range(wall_h + 1):
-                    if is_corner or dy == 0 or dy == wall_h:
-                        put(im, px, by_e - dy, PAL["snow"] if i < 2 else PAL["ivory_h"])
-                    elif (px + dy) % 8 == 0:
-                        put(im, px, by_e - dy, PAL["water_p"])
-        # 4. 多边形棱锥通透玻璃穹顶
-        top_y = CY - wall_h - roof_h
-        for x1, y1 in poly_pts:
-            draw_line(im, CX + x1, CY + y1 - wall_h, CX, top_y, PAL["snow"])
-        for t in (0.35, 0.7):
-            for i in range(len(poly_pts) - 1):
-                x1, y1 = poly_pts[i]
-                x2, y2 = poly_pts[i + 1]
-                ax = CX + int(round(x1 * (1 - t)))
-                ay = CY + int(round((y1 - wall_h) * (1 - t) + (top_y - CY) * t))
-                bx = CX + int(round(x2 * (1 - t)))
-                by_p = CY + int(round((y2 - wall_h) * (1 - t) + (top_y - CY) * t))
+                    if is_corner or dy == 0 or dy == wall_h or (st >= 3 and dy == wall_h // 2):
+                        c_rib = PAL["snow"] if (i < 2 and (is_corner or dy == wall_h)) else PAL["ivory_h"]
+                        put(im, px, by_e - dy, c_rib)
+        # 拱形多边形玻璃穹顶主肋骨（微弧上收至顶冠，完美包覆树顶！）
+        for x1, y1 in front_pts:
+            sx0, sy0 = CX + x1, eave_y + y1
+            steps_r = max(12, roof_h * 2)
+            for s in range(steps_r + 1):
+                t = s / steps_r
+                cur_x = CX + int(round(x1 * math.cos(t * math.pi * 0.48)))
+                cur_y = int(round(sy0 * (1.0 - t) + top_y * t - math.sin(t * math.pi) * 2.5))
+                put(im, cur_x, cur_y, PAL["snow"])
+                if abs(x1) == rx // 2:
+                    put(im, cur_x + (1 if x1 < 0 else -1), cur_y, PAL["water_p"])
+        # 穹顶横向玻璃环带
+        for t in (0.36, 0.70):
+            ring_scale = math.cos(t * math.pi * 0.48)
+            for i in range(len(front_pts) - 1):
+                x1, y1 = front_pts[i]
+                x2, y2 = front_pts[i + 1]
+                ax = CX + int(round(x1 * ring_scale))
+                ay = int(round((eave_y + y1) * (1.0 - t) + top_y * t - math.sin(t * math.pi) * 2.5))
+                bx = CX + int(round(x2 * ring_scale))
+                by_p = int(round((eave_y + y2) * (1.0 - t) + top_y * t - math.sin(t * math.pi) * 2.5))
                 draw_line(im, ax, ay, bx, by_p, PAL["water_p"])
-        put(im, CX, top_y - 1, PAL["gold_h"])
-        put(im, CX, top_y - 2, PAL["snow"])
+
+        # 6. 四阶专属升级：皇家玻璃拱门玄关 + 顶层玻璃采光小灯亭与金饰尖顶！
+        if st == 4:
+            # 顶层八角采光小灯亭（紧扣主穹顶顶部，零断层）
+            cup_y = top_y + 2
+            draw_iso_box(im, CX, cup_y, 8, 4, 8, (PAL["snow"], PAL["water_p"]), (PAL["water_p"], PAL["water_h"]), (PAL["water_h"], PAL["water_l"]), PAL["snow"], 399)
+            draw_dome(im, CX, cup_y - 7, 8, 6, (PAL["water_l"], PAL["water_h"], PAL["water_p"], PAL["snow"]), rim=PAL["gold_h"], finial=PAL["gold_h"])
+            # 正前方玻璃拱门门廊 + 阶梯石阶 + 两侧暖光门灯
+            gx, gy = CX, floor_y + ry + 3
+            draw_iso_box(im, gx, gy + 3, 10, 5, 3, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 401)
+            for dx_g in range(-7, 8):
+                for dz_g in range(13):
+                    if dz_g > 9 and abs(dx_g) > 5:
+                        continue
+                    is_frame = (abs(dx_g) >= 6 or dz_g == 0 or dz_g == 12 or dx_g == 0)
+                    c_g = PAL["snow"] if is_frame else (PAL["gold_h"] if (dz_g in (5, 6) and abs(dx_g) <= 3) else PAL["water_p"])
+                    put(im, gx + dx_g, gy - dz_g, c_g)
+            draw_dome(im, gx, gy - 12, 8, 5, (PAL["water_l"], PAL["water_h"], PAL["water_p"], PAL["snow"]), rim=PAL["snow"])
+            for lx in (-12, 12):
+                draw_line(im, gx + lx, gy + 1, gx + lx, gy - 6, PAL["stone_d"])
+                put(im, gx + lx, gy - 7, PAL["gold_h"])
+                put(im, gx + lx, gy - 8, PAL["snow"])
+        else:
+            put(im, CX, top_y - 1, PAL["gold_h"])
+            put(im, CX, top_y - 2, PAL["snow"])
         imgs.append(im)
     out.append(save_landmark(pub / "land/botanical-glass-dome", imgs, make_meta(
         "botanical-glass-dome", "多边形植物园玻璃花房", "六角花罩 → 多边形花房 → 棕榈植物园 → 皇家八角玻璃植物园",
-        "land", "wonder", W, H, CX, CY, 0.36, "soft",
+        "land", "wonder", W, H, CX, CY, 0.38, "none",
         ["六角花罩", "多边花房", "棕榈花房", "八角植物园"],
-        [{"dx": 0, "dy": -16, "color": "#fff0a0"}], [{"type": "fireflies", "dx": 0, "dy": -18, "rx": 24, "ry": 12, "count": 6, "color": "#fff4b0"}],
+        [{"dx": 0, "dy": -22, "color": "#fff0a0"}, {"dx": -12, "dy": 6, "color": "#ffe89a"}, {"dx": 12, "dy": 6, "color": "#ffe89a"}],
+        [{"type": "fireflies", "dx": 0, "dy": -24, "rx": 34, "ry": 16, "count": 8, "color": "#fff4b0"}],
     )))
 
     # 09. 红枫露天温泉旅馆
@@ -1052,37 +1185,52 @@ def build_coast_extra(pub: Path) -> list[dict]:
 def build_water_extra(pub: Path) -> list[dict]:
     out: list[dict] = []
 
-    # 05. 深海巨藻森林（v3 野生错落重做：高高低低、长长短短、疏密聚散自然摇曳的野生巨藻丛林 + 舒展侧叶片与发光金气囊！）
-    W, H, CX, CY = 172, 156, 86, 102
-    # 手工编排自然聚散的巨藻株位：(offset_x, base_dy, above_h, root_d, lean, freq, phase, thick)
+    # 05. 深海巨藻森林（v4 破除中心扎堆重做：184×144 宽幅水域，左偏后一簇茂密高挑主藻丛 + 周围全海域边缘错落散落数十株高矮不一的独立摇曳巨藻！）
+    W, H, CX, CY = 184, 144, 92, 92
+    # 手工编排非对称布局：(offset_x, base_dy, above_h, root_d, lean, freq, phase, thick)
+    # 先放偏左后的主巨藻簇（4 株），再向整块水域四周边缘非对称散落独立高矮巨藻！
     KELP_SPEC = [
-        (-8, -4, 34, 22, -0.08, 0.16, 0.3, 2),
-        (10, 2, 26, 20, 0.10, 0.19, 1.5, 2),
-        (-24, 6, 18, 16, -0.14, 0.22, 2.7, 1),
-        (26, -2, 22, 18, 0.12, 0.20, 4.1, 1),
-        (-2, -10, 48, 24, 0.05, 0.14, 0.9, 2),
-        (-38, 2, 30, 18, -0.16, 0.17, 3.4, 2),
-        (38, 6, 16, 14, 0.15, 0.24, 5.0, 1),
-        (18, -8, 42, 22, 0.09, 0.15, 2.1, 2),
-        (-18, 12, 14, 12, -0.10, 0.25, 1.2, 1),
-        (-48, 8, 20, 14, -0.18, 0.21, 4.5, 1),
-        (48, 2, 34, 18, 0.16, 0.16, 0.6, 2),
-        (-30, -8, 54, 24, -0.07, 0.13, 2.9, 2),
-        (6, 14, 20, 12, 0.08, 0.23, 3.8, 1),
-        (30, 12, 28, 15, 0.14, 0.18, 5.4, 1),
-        (-12, -14, 60, 26, -0.04, 0.12, 1.7, 2),
-        (22, -12, 50, 24, 0.07, 0.14, 4.8, 2),
+        # 偏左后主巨藻簇（off-center lush cluster）
+        (-24, -8, 52, 24, -0.06, 0.14, 0.4, 2),
+        (-16, -4, 42, 22, 0.07, 0.16, 1.8, 2),
+        (-32, -2, 36, 20, -0.11, 0.18, 3.1, 2),
+        (-20, 2, 28, 18, 0.05, 0.20, 4.4, 1),
+        # 远右与右前分散独立巨藻
+        (36, -10, 38, 20, 0.12, 0.16, 1.1, 2),
+        (54, 2, 26, 16, 0.15, 0.21, 2.6, 1),
+        (20, 14, 18, 14, 0.08, 0.23, 5.0, 1),
+        (-52, 6, 24, 16, -0.15, 0.20, 0.9, 1),
+        # 扩充外圈非对称独立株（S3）
+        (46, -14, 46, 22, 0.09, 0.15, 3.7, 2),
+        (-62, -2, 32, 18, -0.16, 0.18, 2.2, 1),
+        (-42, 16, 20, 14, -0.12, 0.24, 4.8, 1),
+        (64, -4, 22, 14, 0.17, 0.22, 1.5, 1),
+        (6, -18, 30, 18, -0.05, 0.19, 3.3, 1),
+        (38, 16, 24, 14, 0.13, 0.21, 5.6, 1),
+        # S4 终极满海域错落散落巨藻（高矮悬殊、边缘舒展、留出通透水道！）
+        (-28, -14, 62, 26, -0.04, 0.12, 1.3, 2),
+        (-12, -12, 56, 24, 0.06, 0.13, 2.9, 2),
+        (-70, 8, 26, 15, -0.18, 0.19, 4.1, 1),
+        (-56, -12, 40, 18, -0.13, 0.16, 0.5, 2),
+        (68, 8, 34, 16, 0.16, 0.17, 2.4, 2),
+        (54, 16, 16, 12, 0.14, 0.25, 3.9, 1),
+        (-14, 20, 22, 12, -0.08, 0.22, 1.9, 1),
+        (10, 22, 14, 11, 0.09, 0.26, 4.7, 1),
+        (26, -18, 44, 20, 0.07, 0.15, 0.8, 2),
+        (-46, -16, 28, 16, -0.10, 0.20, 5.2, 1),
     ]
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        # 非对称海底暗绿礁盘基座
-        draw_dome(im, CX - 6, CY + 24, 16 + st * 8, 6 + st, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
-        if st >= 3:
-            draw_dome(im, CX + 24, CY + 22, 12 + st * 3, 5 + st // 2, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
-        cnt = [4, 8, 12, 16][st - 1]
-        scale_h = [0.46, 0.68, 0.86, 1.0][st - 1]
-        # 按 y 深度从后往前画，自然前后遮挡
+        # 非对称海底小礁石（分别托住主藻簇与远处零星藻株，彻底告别中心一大坨！）
+        draw_dome(im, CX - 24, CY + 22, 14 + st * 4, 5 + st // 2, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
+        if st >= 2:
+            draw_dome(im, CX + 38, CY + 18, 9 + st * 2, 4, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
+        if st >= 4:
+            draw_dome(im, CX - 56, CY + 20, 10, 4, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
+            draw_dome(im, CX + 62, CY + 22, 9, 4, (PAL["obs_d"], PAL["stone_d"], PAL["pine_d"], PAL["pine_l"]))
+        cnt = [4, 8, 14, len(KELP_SPEC)][st - 1]
+        scale_h = [0.48, 0.68, 0.84, 1.0][st - 1]
         subset = sorted(KELP_SPEC[:cnt], key=lambda item: item[1])
         for idx, (ox0, by0, ah_base, rd, lean, freq, phase, thick) in enumerate(subset):
             kx = CX + ox0
@@ -1091,19 +1239,19 @@ def build_water_extra(pub: Path) -> list[dict]:
             root_d = int(round(rd * (0.65 + 0.35 * scale_h)))
             for dy in range(-root_d, above_h):
                 py = ky - dy
-                sway = math.sin(dy * freq + phase) * (2.6 + (dy / max(1, above_h)) * 2.8) + max(0, dy) * lean
+                sway = math.sin(dy * freq + phase) * (2.6 + (dy / max(1, above_h)) * 3.0) + max(0, dy) * lean
                 px = kx + int(round(sway))
-                w = thick if dy < above_h * 0.65 else 1
+                w = thick if dy < above_h * 0.62 else 1
                 for dx in range(-w, w + 1):
                     if dy < 0:
                         c = PAL["pine_l"] if dx <= 0 else PAL["pine_d"]
                     else:
                         c = PAL["leaf_h"] if dx < 0 else (PAL["leaf_l"] if dx == 0 else PAL["pine_d"])
                     put(im, px + dx, py, c)
-                # 舒展摇曳的宽大侧叶片（错落生于茎干两侧，彻底打破光杆感！）
+                # 舒展摇曳的宽大侧叶片
                 if dy > 4 and dy < above_h - 3 and (dy + idx * 3) % 7 == 0:
                     side = 1 if ((dy // 7 + idx) % 2 == 0) else -1
-                    leaf_len = 4 + (idx % 3) + (1 if dy < above_h * 0.6 else 0)
+                    leaf_len = 4 + (idx % 3) + (1 if dy < above_h * 0.55 else 0)
                     for lx in range(1, leaf_len + 1):
                         ly = py - int(round(math.sin(lx / leaf_len * 2.2) * 1.5)) + (lx // 3)
                         put(im, px + side * lx, ly, PAL["leaf_h"] if lx < leaf_len - 1 else PAL["neon_g"])
@@ -1114,7 +1262,7 @@ def build_water_extra(pub: Path) -> list[dict]:
             for wx in (-3, -2, 2, 3):
                 put(im, surf_x + wx, ky, PAL["snow"] if abs(wx) == 2 else PAL["water_h"])
             # 顶部自然飘垂的藻梢与金绿浮囊果
-            top_x = kx + int(round(math.sin(above_h * freq + phase) * 5.2 + above_h * lean))
+            top_x = kx + int(round(math.sin(above_h * freq + phase) * 5.4 + above_h * lean))
             top_y = ky - above_h
             put(im, top_x, top_y, PAL["leaf_h"])
             if st >= 2 and (idx % 2 == 0 or above_h > 30):
@@ -1122,10 +1270,10 @@ def build_water_extra(pub: Path) -> list[dict]:
                 put(im, top_x, top_y - 1, PAL["neon_g"])
         imgs.append(im)
     out.append(save_landmark(pub / "water/kelp-forest-sanctuary", imgs, make_meta(
-        "kelp-forest-sanctuary", "深海巨藻森林", "海底藻根 → 破水巨藻 → 挂果藻林 → 扎根深海的巨藻大森林",
-        "water", "nature", W, H, CX, CY, 0.38, "none",
-        ["海底藻根", "破水巨藻", "挂果藻林", "深海巨藻林"],
-        None, [{"type": "swimming_fish", "dx": 0, "dy": 8, "rx": 48, "ry": 14, "count": 10, "color": "#ffd25a"}],
+        "kelp-forest-sanctuary", "深海巨藻森林", "海底藻根 → 破水巨藻 → 散落藻丛 → 扎根深海的广域巨藻林",
+        "water", "nature", W, H, CX, CY, 0.42, "none",
+        ["海底藻根", "破水巨藻", "散落藻丛", "深海巨藻林"],
+        None, [{"type": "swimming_fish", "dx": 0, "dy": 8, "rx": 58, "ry": 16, "count": 10, "color": "#ffd25a"}],
     )))
 
     # 06. 深海幽灵沉船（v3 彻底重做：优雅弧形古典三桅幽灵帆船！彻底去掉尾箱子，画出清晰弯曲船首、弧形木壳、三道鼓风破帆与幽绿船尾灯！）
@@ -1309,33 +1457,139 @@ def build_water_extra(pub: Path) -> list[dict]:
         None, [{"type": "swimming_fish", "dx": 0, "dy": -2, "rx": 40, "ry": 15, "count": 10, "color": "#7ce8ff"}],
     )))
 
-    # 12. 荧光海月水母群（v2 潜入水中！全部水母位于 CY 水面以下，经引擎水下折射透视融进海水中，上方带轻柔水面涟漪，绝不漂浮在空中！）
-    W, H, CX, CY = 156, 128, 78, 66
+    # 12. 荧光海月水母群（v3 标志性重做：1 只巨型主角发光水母半沉海中、半破水面而出，洁白吃水浪花环绕发光伞盖、荧光触须沉入海底 + 5~6 只通透小发光水母随机散布全海域！）
+    W, H, CX, CY = 176, 140, 88, 74
+    JELLY_PALS = [
+        (PAL["shroom_m"], PAL["shroom_h"], PAL["tech_m"], PAL["tech_h"], PAL["snow"]),
+        (PAL["water_m"], PAL["tech_m"], PAL["tech_h"], PAL["snow"], PAL["snow"]),
+        (PAL["sakura_d"], PAL["sakura_m"], PAL["sakura_h"], PAL["sakura_p"], PAL["snow"]),
+    ]
+
+    def draw_hero_jelly(im: Image.Image, jx: int, wy: int, rx: int, bell_h: int, tent_len: int) -> None:
+        # 1. 水下拖曳的荧光丝带口腕与发光珠串触须（从水面 wy 向下深沉海中！）
+        n_tent = max(7, rx // 2 + 2)
+        for i in range(n_tent):
+            u = (i / max(1, n_tent - 1)) * 2.0 - 1.0
+            tx0 = jx + int(round(u * (rx - 3)))
+            ln = int(round(tent_len * (0.62 + 0.38 * (1.0 - abs(u) * 0.65))))
+            is_ribbon = (abs(u) < 0.45)
+            for dy in range(1, ln + 1):
+                sway = int(round(math.sin(dy * 0.24 + i * 1.3) * (1.6 + dy * 0.04)))
+                px = tx0 + sway
+                py = wy + dy
+                if is_ribbon:
+                    c = PAL["sakura_p"] if dy % 4 == 0 else (PAL["shroom_h"] if dy < ln * 0.65 else PAL["shroom_m"])
+                    put(im, px, py, c)
+                    put(im, px + 1, py, PAL["tech_h"] if dy % 5 == 0 else PAL["shroom_m"])
+                else:
+                    c = PAL["snow"] if dy % 6 == 0 else (PAL["tech_h"] if dy < ln * 0.6 else PAL["tech_m"])
+                    put(im, px, py, c)
+
+        # 2. 破水而出的清脆白浪吃水环（紧贴半潜伞盖与海面交界！）
+        foam_rx = rx + 4
+        foam_ry = max(4, int(round(rx * 0.34)))
+        for deg in range(0, 360, 6):
+            rad = math.radians(deg)
+            fx = jx + int(round(math.cos(rad) * foam_rx))
+            fy = wy + int(round(math.sin(rad) * foam_ry))
+            put(im, fx, fy, PAL["snow"] if deg % 18 == 0 else PAL["water_p"])
+            if deg % 12 == 0:
+                fx2 = jx + int(round(math.cos(rad) * (foam_rx + 3)))
+                fy2 = wy + int(round(math.sin(rad) * (foam_ry + 1.5)))
+                put(im, fx2, fy2, PAL["water_h"])
+
+        # 3. 半浮出海面的发光透明巨型伞盖（穹顶饱满通透，带内部发光马蹄腺体、放射荧光肋与扇贝裙边！）
+        skirt = max(3, rx // 4)
+        for dy in range(-bell_h, skirt + 1):
+            for dx in range(-rx, rx + 1):
+                if dy <= 0:
+                    d = math.hypot(dx / max(1, rx), dy / max(1, bell_h))
+                    if d > 1.0:
+                        continue
+                else:
+                    # 水面处波浪状扇贝伞缘
+                    scallop = math.sin(dx * 0.55) * 1.2
+                    max_s = math.sqrt(max(0.0, 1.0 - (dx / max(1, rx)) ** 2)) * skirt + scallop
+                    if dy > max_s:
+                        continue
+                    d = math.hypot(dx / max(1, rx), dy / max(1, skirt + 2))
+                nx = dx / max(1, rx)
+                ny = dy / max(1, bell_h)
+                # 内部发光脉纹与荧光心核
+                rib = abs(math.sin(nx * math.pi * 4.0)) < 0.14
+                core = math.hypot(nx * 1.4, (ny + 0.38) * 1.5) < 0.48
+                rim_edge = (d > 0.84) or (dy > skirt - 2)
+                if core:
+                    c = PAL["snow"] if (dx + dy) % 3 == 0 else PAL["sakura_p"]
+                elif rim_edge:
+                    c = PAL["shroom_h"] if nx < 0.25 else PAL["shroom_m"]
+                elif rib:
+                    c = PAL["snow"] if ny < -0.2 else PAL["tech_h"]
+                else:
+                    light = -nx * 0.45 - ny * 0.6
+                    if light > 0.45:
+                        c = PAL["snow"]
+                    elif light > 0.12:
+                        c = PAL["tech_h"]
+                    elif light > -0.22:
+                        c = PAL["tech_m"]
+                    else:
+                        c = PAL["shroom_h"]
+                put(im, jx + dx, wy + dy, c)
+        # 前缘吃水白浪点缀（覆盖在伞盖底缘前方，强化半沉半浮的真实入水感！）
+        for deg in range(15, 166, 9):
+            rad = math.radians(deg)
+            fx = jx + int(round(math.cos(rad) * (rx + 2)))
+            fy = wy + int(round(math.sin(rad) * foam_ry))
+            put(im, fx, fy, PAL["snow"])
+            put(im, fx, fy + 1, PAL["water_p"])
+
+    def draw_small_jelly(im: Image.Image, jx: int, jy: int, rx: int, ry: int, tent_len: int, pal_idx: int = 0) -> None:
+        pal = JELLY_PALS[pal_idx % len(JELLY_PALS)]
+        # 水下细触须
+        for i in range(-2, 3):
+            tx = jx + int(round(i * rx * 0.34))
+            ln = max(5, tent_len - abs(i) * 2)
+            for dy in range(1, ln + 1):
+                ox = int(round(math.sin(dy * 0.35 + i + jx) * 1.0))
+                put(im, tx + ox, jy + dy, pal[3] if dy < ln // 2 else pal[1])
+        # 通透小发光伞盖
+        draw_dome(im, jx, jy, rx, ry, (pal[0], pal[1], pal[2], pal[4]))
+        put(im, jx - max(1, rx // 3), jy - max(1, ry // 2), PAL["snow"])
+        # 轻柔水面涟漪弧
+        for wx in (-rx - 1, -rx, rx, rx + 1):
+            put(im, jx + wx, jy + 1, PAL["water_p"] if abs(wx) == rx else PAL["water_h"])
+
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        # 水母群分布在海面之下不同深度的水中（y = CY+6 .. CY+28）
-        jellies = [(0, 12, 9 + st * 2)]
-        if st >= 2:
-            jellies.append((-28, 16, 8 + st))
+        # 后排散布的小水母（非对称随机错落）
         if st >= 3:
-            jellies.append((28, 14, 8 + st))
-            jellies.append((-12, 24, 7))
+            draw_small_jelly(im, CX - 46, CY - 14, 7, 5, 11, 1)
+            draw_small_jelly(im, CX + 44, CY - 12, 8, 6, 12, 2)
         if st == 4:
-            jellies.append((18, 26, 7))
-            jellies.append((2, 4, 7))
-        for jx, jy, jr in jellies:
-            draw_dome(im, CX + jx, CY + jy, jr, max(4, jr - 3), (PAL["shroom_m"], PAL["shroom_h"], PAL["tech_h"], PAL["snow"]))
-            draw_willow(im, CX + jx, CY + jy + 1, jr - 2, 5, 11 + st * 2, PAL["shroom_h"], PAL["tech_h"], PAL["sakura_p"], 440 + jx)
-            # 水母正上方柔和的微光水波纹（凸显水母在水下！）
-            for rx in (-jr, -jr + 2, jr - 2, jr):
-                put(im, CX + jx + rx, CY + jy - jr + 1, PAL["water_h"])
+            draw_small_jelly(im, CX + 18, CY - 22, 6, 4, 9, 0)
+            draw_small_jelly(im, CX - 60, CY + 8, 7, 5, 11, 2)
+        # 标志性主角巨型发光水母（半沉海下、半浮出海面！）
+        h_rx = [12, 17, 22, 27][st - 1]
+        h_bh = [11, 16, 22, 29][st - 1]
+        h_tl = [16, 24, 33, 42][st - 1]
+        draw_hero_jelly(im, CX - 4, CY + 2, h_rx, h_bh, h_tl)
+        # 前排散布的通透小发光水母
+        if st >= 2:
+            draw_small_jelly(im, CX + 38, CY + 14, 7 + st // 2, 5, 10 + st, 1)
+            draw_small_jelly(im, CX - 40, CY + 18, 6 + st // 2, 5, 10 + st, 0)
+        if st == 4:
+            draw_small_jelly(im, CX + 58, CY + 4, 8, 6, 13, 0)
+            draw_small_jelly(im, CX - 22, CY + 28, 7, 5, 11, 1)
+            draw_small_jelly(im, CX + 24, CY + 26, 6, 4, 10, 2)
         imgs.append(im)
     out.append(save_landmark(pub / "water/crystal-jellyfish-bell", imgs, make_meta(
-        "crystal-jellyfish-bell", "深海荧光水母群", "水下幼母 → 双伞海月 → 水中水母群 → 蔚蓝深海水母星海",
-        "water", "nature", W, H, CX, CY, 0.34, "none",
-        ["水下幼母", "双伞海月", "水中水母", "深海水母海"],
-        [{"dx": 0, "dy": 10, "color": "#dcfdff"}], [{"type": "swimming_fish", "dx": 0, "dy": 14, "rx": 44, "ry": 14, "count": 6, "color": "#d498f8"}],
+        "crystal-jellyfish-bell", "深海荧光水母群", "破水幼母 → 双星海月 → 浮海巨母 → 半潜发光巨水母星海",
+        "water", "nature", W, H, CX, CY, 0.40, "none",
+        ["破水幼母", "双星海月", "浮海巨母", "巨水母星海"],
+        [{"dx": -4, "dy": -12, "color": "#dcfdff"}, {"dx": 38, "dy": 12, "color": "#f2c8ff"}],
+        [{"type": "swimming_fish", "dx": 0, "dy": 14, "rx": 54, "ry": 16, "count": 7, "color": "#d498f8"}],
     )))
 
     # 13. 复古黄铜深海潜球科考站

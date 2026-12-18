@@ -5,10 +5,10 @@
   "theme": "water",
   "medium": "water",
   "category": "sanctuary",
-  "logicalWidth": 168,
-  "logicalHeight": 140,
-  "anchorX": 84,
-  "anchorY": 96,
+  "logicalWidth": 172,
+  "logicalHeight": 142,
+  "anchorX": 86,
+  "anchorY": 98,
   "footprintRadius": 0.36,
   "groundShadow": "none",
   "stages": [
@@ -25,7 +25,7 @@
       "src": "/assets/landmarks/water/siren-harp-reef/stage_2.png",
       "glows": [
         {
-          "dx": 0,
+          "dx": 6,
           "dy": -16,
           "color": "#ffe89a"
         }
@@ -38,14 +38,25 @@
       "src": "/assets/landmarks/water/siren-harp-reef/stage_3.png",
       "glows": [
         {
-          "dx": 4,
+          "dx": 14,
           "dy": -20,
           "color": "#9cf4ff"
         },
         {
-          "dx": 24,
-          "dy": 6,
+          "dx": 34,
+          "dy": 8,
           "color": "#fff4b8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "musical_notes",
+          "dx": 0,
+          "dy": -34,
+          "rx": 36,
+          "height": 34,
+          "count": 7,
+          "color": "#a8f2ff"
         }
       ]
     },
@@ -56,28 +67,30 @@
       "src": "/assets/landmarks/water/siren-harp-reef/stage_4.png",
       "glows": [
         {
-          "dx": 4,
+          "dx": 10,
           "dy": -44,
           "color": "#fff8d6"
         },
         {
-          "dx": 34,
-          "dy": 6,
+          "dx": 44,
+          "dy": 8,
           "color": "#fff4b8"
         },
         {
-          "dx": -24,
-          "dy": -14,
-          "color": "#ffb8d8"
+          "dx": -14,
+          "dy": -8,
+          "color": "#a8f2ff"
         }
       ],
       "animFx": [
         {
-          "type": "waterfall_spray",
-          "dx": -18,
-          "dy": 14,
-          "height": 14,
-          "width": 32
+          "type": "musical_notes",
+          "dx": 0,
+          "dy": -34,
+          "rx": 36,
+          "height": 34,
+          "count": 7,
+          "color": "#a8f2ff"
         },
         {
           "type": "fireflies",
@@ -85,7 +98,7 @@
           "dy": -20,
           "rx": 52,
           "ry": 26,
-          "count": 16,
+          "count": 14,
           "color": "#fff4c0"
         }
       ]

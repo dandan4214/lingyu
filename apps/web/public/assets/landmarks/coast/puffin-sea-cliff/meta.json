@@ -1,7 +1,7 @@
 {
   "id": "puffin-sea-cliff",
   "name": "海鹦悬崖",
-  "subtitle": "海岸岩壁 → 绿茵崖顶 → 海鹦巢洞 → 海鹦满崖起飞",
+  "subtitle": "海礁初露 → 翠顶筑巢 → 海拱栖崖 → 海鹦悬崖圣地",
   "theme": "coast",
   "medium": "coast",
   "category": "nature",
@@ -14,25 +14,25 @@
   "stages": [
     {
       "stage": 1,
-      "label": "海岸岩壁",
+      "label": "海礁初露",
       "minRichness": 0.0,
       "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "绿茵崖顶",
+      "label": "翠顶筑巢",
       "minRichness": 0.28,
       "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_2.png"
     },
     {
       "stage": 3,
-      "label": "海鹦巢洞",
+      "label": "海拱栖崖",
       "minRichness": 0.58,
       "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png"
     },
     {
       "stage": 4,
-      "label": "海鹦满崖起飞",
+      "label": "海鹦悬崖圣地",
       "minRichness": 0.82,
       "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_4.png",
       "animFx": [
@@ -44,11 +44,22 @@
           "count": 3
         },
         {
-          "type": "waterfall_spray",
-          "dx": 18,
-          "dy": 6,
-          "height": 14,
-          "width": 14
+          "type": "swimming_fish",
+          "dx": 14,
+          "dy": 16,
+          "rx": 42,
+          "ry": 12,
+          "count": 6,
+          "color": "#a8f4ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 12,
+          "dy": -6,
+          "rx": 44,
+          "ry": 20,
+          "count": 10,
+          "color": "#e8faff"
         }
       ]
     }

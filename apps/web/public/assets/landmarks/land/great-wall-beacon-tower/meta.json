@@ -1,16 +1,16 @@
 {
   "id": "great-wall-beacon-tower",
   "name": "烽火长城段",
-  "subtitle": "夯土烽墩 → 砖石城墙 → 雄伟敌楼 → 烽火狼烟长城",
+  "subtitle": "夯土烽墩 → 连绵砖墙 → 敌楼长城 → 烽火狼烟万里长城",
   "theme": "land",
   "medium": "land",
   "category": "wonder",
-  "logicalWidth": 176,
-  "logicalHeight": 142,
-  "anchorX": 88,
-  "anchorY": 96,
-  "footprintRadius": 0.36,
-  "groundShadow": "soft",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 98,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
@@ -20,7 +20,7 @@
     },
     {
       "stage": 2,
-      "label": "砖石城墙",
+      "label": "连绵砖墙",
       "minRichness": 0.28,
       "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_2.png"
     },

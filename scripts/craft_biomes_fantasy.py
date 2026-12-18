@@ -993,25 +993,89 @@ def craft_witch_cauldron_hut(pub: Path) -> dict:
 
 
 def craft_tentacle_bog_pit(pub: Path) -> dict:
-    """毒沼 03：深沼章鱼巨怪坑（v3 经典深海克拉肯海怪重做：粗壮 S 形弯曲高举卷曲的霸气吸盘触手环绕巨型章鱼头，告别蜘蛛腿！）"""
-    W, H = 148, 134
-    CX, CY = 74, 98
-    BOG_POOL = (PAL["obs_d"], PAL["shroom_d"], PAL["shroom_m"], PAL["neon_g"])
+    """毒沼 03：深沼章鱼巨怪坑（v4 饥荒/真实深渊沼泽巨章彻底重做：紫靛鼓囊章鱼头 + 荧光斑纹 + 琥珀翠绿横瞳 + 8条3D S形粗细渐变卷曲吸盘触腕！）"""
+    W, H = 184, 144
+    CX, CY = 92, 98
 
-    def draw_kraken_tentacle(img: Image.Image, sx: int, sy: int, h: int, curl: int = 1, thick: int = 4) -> None:
-        """霸气弯曲高举的深海章鱼触须：底部粗壮破沼，中段大幅 S 形蜿蜒，顶端优雅内卷成螺旋勾，内侧排列清晰荧光吸盘！"""
-        for i in range(h):
-            t = i / max(1, h - 1)
-    # 毒沼克拉肯章鱼怪（v2 彻底重做：抛弃塑料僵硬紫章鱼！改用三次贝塞尔盘绕螺旋触腕 + 深渊墨绿苔藓斑纹 + 幽暗深邃多目巨颅 + 沸腾毒泡泥潭！）
-    K_XD = (30, 38, 48, 255)
-    K_D = (48, 62, 74, 255)
-    K_M = (76, 94, 106, 255)
-    K_L = (114, 134, 138, 255)
-    K_H = (162, 184, 174, 255)
-    SUCK_G = (164, 246, 152, 255)
-    SUCK_D = (74, 128, 86, 255)
+    # 暗紫幽绿沸腾沼池色板
+    BOG_POOL = (
+        (22, 32, 36, 255),
+        (36, 52, 56, 255),
+        (54, 70, 82, 255),
+        (92, 132, 112, 255),
+    )
+    # 紫靛深渊章鱼体色（5阶无描边立体色阶）
+    OCT_XD = (36, 22, 56, 255)
+    OCT_D = (58, 34, 88, 255)
+    OCT_M = (88, 52, 130, 255)
+    OCT_L = (126, 80, 174, 255)
+    OCT_H = (172, 126, 218, 255)
+    # 浅薰衣草粉嫩吸盘色板
+    CUP_L = (244, 208, 234, 255)
+    CUP_M = (214, 162, 206, 255)
+    CUP_D = (150, 96, 152, 255)
+    # 腐木苔藓圆木色板
+    LOG_XD = (52, 36, 24, 255)
+    LOG_D = (80, 54, 34, 255)
+    LOG_M = (112, 76, 48, 255)
+    LOG_L = (146, 102, 66, 255)
+    MOSS_M = (66, 114, 62, 255)
+    MOSS_L = (104, 156, 84, 255)
 
-    def draw_bog_tentacle(
+    def draw_bog_bubbles(img: Image.Image, bubbles: list[tuple[int, int, int]]) -> None:
+        for bx, by, br in bubbles:
+            for dy in range(-br, br + 1):
+                for dx in range(-br, br + 1):
+                    d2 = dx * dx + dy * dy
+                    if d2 <= br * br:
+                        if dx < 0 and dy < 0:
+                            c = PAL["neon_g"] if br >= 2 else PAL["shroom_h"]
+                        elif d2 >= (br - 1) ** 2:
+                            c = BOG_POOL[0]
+                        else:
+                            c = PAL["shroom_m"]
+                        put(img, bx + dx, by + dy, c)
+            if br >= 2:
+                put(img, bx - br + 1, by - br + 1, PAL["tech_h"])
+
+    def draw_ripple(img: Image.Image, rx_c: int, ry_c: int, rx: int, ry: int) -> None:
+        for deg in range(0, 360, 16):
+            rad = math.radians(deg)
+            px = int(round(rx_c + math.cos(rad) * rx))
+            py = int(round(ry_c + math.sin(rad) * ry))
+            put(img, px, py, BOG_POOL[3] if deg % 32 == 0 else BOG_POOL[1])
+
+    def draw_mossy_log(img: Image.Image, x0: float, y0: float, x1: float, y1: float, r: float) -> None:
+        steps = max(8, int(math.hypot(x1 - x0, y1 - y0) * 1.6))
+        for i in range(steps + 1):
+            u = i / steps
+            px = x0 + (x1 - x0) * u
+            py = y0 + (y1 - y0) * u
+            ir = max(1, int(math.ceil(r)))
+            ix, iy = int(round(px)), int(round(py))
+            for dy in range(-ir, ir + 1):
+                for dx in range(-ir, ir + 1):
+                    if dx * dx + dy * dy <= r * r + 0.2:
+                        lt = (-dx * 0.4 - dy * 0.8) / max(1.0, r)
+                        if dy < -r * 0.35 and ((ix + iy) % 4 != 0) and 0.15 < u < 0.85:
+                            c = MOSS_L if lt > 0.35 else MOSS_M
+                        elif lt > 0.45:
+                            c = LOG_L
+                        elif lt > 0.0:
+                            c = LOG_M
+                        elif lt > -0.5:
+                            c = LOG_D
+                        else:
+                            c = LOG_XD
+                        put(img, ix + dx, iy + dy, c)
+        # 木端切面
+        ex, ey = int(round(x1)), int(round(y1))
+        for dy in range(-int(r), int(r) + 1):
+            for dx in range(-int(r * 0.7), int(r * 0.7) + 1):
+                if (dx / max(1.0, r * 0.7)) ** 2 + (dy / max(1.0, r)) ** 2 <= 1.0:
+                    put(img, ex + dx, ey + dy, PAL["sand_l"] if abs(dx) + abs(dy) <= r * 0.55 else LOG_D)
+
+    def draw_octopus_tentacle(
         img: Image.Image,
         p0: tuple[float, float],
         p1: tuple[float, float],
@@ -1020,118 +1084,219 @@ def craft_tentacle_bog_pit(pub: Path) -> dict:
         r0: float,
         r1: float,
         curl_dir: int = 1,
+        curl_turns: float = 1.15,
+        sucker_side: int = 1,
+        with_ripple: bool = True,
     ) -> None:
+        """粗细渐变的3D S形卷曲章鱼触手 + 浅薰衣草粉嫩吸盘 + 破水水波纹"""
+        if with_ripple:
+            draw_ripple(img, int(round(p0[0])), int(round(p0[1])) + 1, int(round(r0 * 1.9)), max(2, int(round(r0 * 0.75))))
         pts: list[tuple[float, float]] = []
-        for i in range(32):
-            t = i / 31.0
+        seg_n = 38
+        for i in range(seg_n):
+            t = i / (seg_n - 1)
             mt = 1.0 - t
             x = mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0]
             y = mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1]
             pts.append((x, y))
+        # 顶端优雅螺旋内卷
         tx, ty = pts[-1]
         ang0 = math.atan2(pts[-1][1] - pts[-2][1], pts[-1][0] - pts[-2][0])
-        for k in range(1, 11):
-            u = k / 10.0
-            a = ang0 + curl_dir * u * math.pi * 1.15
-            rad = max(2.8, r1 * 2.1) * (1.0 - u * 0.5)
-            tx += math.cos(a) * rad * 0.36
-            ty += math.sin(a) * rad * 0.36
+        curl_n = 14
+        for k in range(1, curl_n + 1):
+            u = k / curl_n
+            a = ang0 + curl_dir * u * math.pi * curl_turns
+            step_len = max(1.1, r1 * 1.35) * (1.0 - u * 0.58)
+            tx += math.cos(a) * step_len
+            ty += math.sin(a) * step_len
             pts.append((tx, ty))
+
         tot = max(1, len(pts) - 1)
+        suckers: list[tuple[int, int, float]] = []
         for idx, (x, y) in enumerate(pts):
             t = idx / tot
-            r = r0 * ((1.0 - t) ** 0.85) + r1 * (t ** 0.85)
+            # 粗到细自然锥形过渡
+            r = r0 * ((1.0 - t) ** 0.78) + r1 * (t ** 0.78)
+            if t > 0.78:
+                r = max(1.0, r * (1.0 - (t - 0.78) * 1.8))
             ir = max(1, int(math.ceil(r)))
             ix, iy = int(round(x)), int(round(y))
             for dy in range(-ir, ir + 1):
                 for dx in range(-ir, ir + 1):
-                    if dx * dx + dy * dy <= (r + 0.1) ** 2:
-                        lt = (-dx * 0.6 - dy * 0.75) / max(1.0, r)
-                        c = K_H if lt > 0.55 else (K_L if lt > 0.12 else (K_M if lt > -0.3 else (K_D if lt > -0.68 else K_XD)))
+                    if dx * dx + dy * dy <= (r + 0.15) ** 2:
+                        lt = (-dx * 0.55 - dy * 0.75) / max(1.0, r)
+                        if lt > 0.54:
+                            c = OCT_H
+                        elif lt > 0.14:
+                            c = OCT_L
+                        elif lt > -0.24:
+                            c = OCT_M
+                        elif lt > -0.62:
+                            c = OCT_D
+                        else:
+                            c = OCT_XD
                         put(img, ix + dx, iy + dy, c)
-            if idx % 4 == 2 and r >= 1.7:
-                sx = ix + int(round(curl_dir * r * 0.45))
-                sy = iy + int(round(r * 0.55))
-                put(img, sx, sy, SUCK_G)
-                put(img, sx, sy + 1, SUCK_D)
+            # 计算法向量放置内侧浅粉薰衣草吸盘
+            if 3 <= idx <= tot - 5 and idx % 4 == 0 and r >= 1.6:
+                nx_v = pts[min(tot, idx + 1)][0] - pts[max(0, idx - 1)][0]
+                ny_v = pts[min(tot, idx + 1)][1] - pts[max(0, idx - 1)][1]
+                ln = max(0.01, math.hypot(nx_v, ny_v))
+                px_n = -ny_v / ln * sucker_side
+                py_n = nx_v / ln * sucker_side
+                sx = int(round(x + px_n * (r * 0.72)))
+                sy = int(round(y + py_n * (r * 0.72) + 0.5))
+                suckers.append((sx, sy, r))
 
-    def draw_bog_kraken_head(img: Image.Image, hx: int, hy: int, rx: int, ry: int) -> None:
-        # 真实章鱼不规则斜倾“长瓶/葫芦囊状”头颅（上斜鼓、颈部收束、绝非死板圆球！）
-        tall_ry = int(round(ry * 1.38))
-        for dy in range(-tall_ry, ry // 2 + 4):
-            ny = dy / max(1, tall_ry)  # -1=顶囊, +0.35=颈部
-            # 不规则瓶子/葫芦曲线：顶部略向右后倾且鼓大，中下段收窄成瓶颈！
-            tilt_x = -ny * rx * 0.28 + math.sin(ny * 3.0) * rx * 0.10
-            if ny < -0.15:
-                w_m = 1.08 * math.sqrt(max(0.0, 1.0 - ((ny + 0.15) / 0.85) ** 2))
+        # 吸盘最后覆盖渲染，保证清晰锐利不被触手主体吃掉！
+        for sx, sy, r in suckers:
+            put(img, sx, sy, CUP_L)
+            if r >= 2.8:
+                put(img, sx + 1, sy, CUP_M)
+                put(img, sx, sy + 1, CUP_D)
+                put(img, sx + 1, sy + 1, OCT_XD)
             else:
-                w_m = max(0.56, 1.08 - (ny + 0.15) * 0.58)
-            hw = int(round(rx * w_m))
+                put(img, sx, sy + 1, CUP_D)
+
+    def draw_octopus_mantle(img: Image.Image, hx: int, hy: int, rx: int, ry: int, spotted: bool = False) -> None:
+        """经典饥荒/深渊巨章鼓囊紫靛头颅（后斜梨形囊体 + 荧光斑点 + 深眉骨凶猛琥珀绿横瞳双目！）"""
+        tall_ry = int(round(ry * 1.28))
+        # 头部入水阴影与波纹
+        draw_ripple(img, hx, hy + ry // 2 + 4, int(rx * 1.25), max(4, ry // 3))
+        for dy in range(-tall_ry, ry // 2 + 5):
+            ny = dy / max(1, tall_ry)
+            # 顶部圆鼓略向后左倾、中下段收窄至眉骨与腮部
+            tilt_x = ny * rx * 0.22 - math.sin(ny * 2.8) * rx * 0.08
+            if ny < -0.10:
+                u = (ny + 0.10) / -0.90
+                w_m = 1.06 * math.sqrt(max(0.0, 1.0 - u * u))
+            else:
+                w_m = max(0.68, 1.06 - (ny + 0.10) * 0.42)
+            hw = max(1, int(round(rx * w_m)))
             for dx in range(-hw, hw + 1):
                 nx = dx / max(1.0, hw)
-                lt = -nx * 0.55 - ny * 0.62
-                moss = ((dx // 3 + dy // 3) % 5 == 0) and ny < -0.1
-                if moss:
-                    c = PAL["leaf_m"] if lt > 0 else PAL["pine_d"]
-                elif lt > 0.52:
-                    c = K_H
+                lt = -nx * 0.52 - ny * 0.60
+                # 顶部肉棱肌理微起伏
+                ridge = math.sin(nx * 5.0) * 0.08
+                lt += ridge
+                if lt > 0.54:
+                    c = OCT_H
                 elif lt > 0.14:
-                    c = K_L
-                elif lt > -0.25:
-                    c = K_M
-                elif lt > -0.62:
-                    c = K_D
+                    c = OCT_L
+                elif lt > -0.24:
+                    c = OCT_M
+                elif lt > -0.60:
+                    c = OCT_D
                 else:
-                    c = K_XD
+                    c = OCT_XD
                 put(img, hx + int(round(tilt_x)) + dx, hy + dy, c)
-        # 眉骨深陷的冷冽发光荧光绿横瞳双目（位于瓶身中下颈部）
-        eye_y = hy + ry // 5
-        eye_sep = max(4, rx // 2)
+
+        # 终极形态荧光斑纹（发光青绿/亮紫生物发光斑点）
+        if spotted:
+            spot_coords = [
+                (-0.48, -0.62, 2), (-0.12, -0.78, 2), (0.34, -0.66, 2),
+                (-0.62, -0.26, 2), (0.04, -0.44, 3), (0.52, -0.30, 2),
+                (-0.34, -0.18, 2), (0.28, -0.16, 2),
+            ]
+            for sx_n, sy_n, sr in spot_coords:
+                ny = sy_n
+                tilt_x = ny * rx * 0.22 - math.sin(ny * 2.8) * rx * 0.08
+                scx = hx + int(round(tilt_x + sx_n * rx * 0.85))
+                scy = hy + int(round(sy_n * tall_ry))
+                for sdy in range(-sr + 1, sr):
+                    for sdx in range(-sr + 1, sr):
+                        if sdx * sdx + sdy * sdy <= (sr - 0.5) ** 2:
+                            put(img, scx + sdx, scy + sdy, PAL["neon_g"] if (sdx == 0 and sdy == 0) else PAL["shroom_h"])
+
+        # 眉骨深陷的凶猛发光琥珀-翠绿横瞳章鱼双目
+        eye_y = hy + int(round(ry * 0.16))
+        eye_sep = max(5, int(round(rx * 0.46)))
         for side in (-1, 1):
             ex = hx + side * eye_sep
-            for dx in range(-3, 4):
-                put(img, ex + dx, eye_y - 3, K_XD)
-                put(img, ex + dx, eye_y - 2, K_H if dx * side < 0 else K_D)
-            for dy in (-1, 0, 1):
-                for dx in (-2, -1, 0, 1, 2):
-                    if abs(dx) + abs(dy) <= 2:
-                        c = K_XD if (dy == 0 and abs(dx) <= 1) else (PAL["gold_h"] if dy < 0 else PAL["neon_g"])
+            # 怒眉肉棱（外高内低，威严霸气）
+            for dx in range(-4, 5):
+                brow_y = eye_y - 4 + (1 if dx * side < 0 else 0)
+                put(img, ex + dx, brow_y, OCT_H if dx * side > 0 else OCT_L)
+                put(img, ex + dx, brow_y + 1, OCT_XD)
+            # 发光琥珀翠绿虹膜 + 标志性水平长方横瞳
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-3, -2, -1, 0, 1, 2, 3):
+                    if (dx / 3.2) ** 2 + (dy / 2.2) ** 2 <= 1.0:
+                        if dy == 0 and abs(dx) <= 2:
+                            c = OCT_XD  # 章鱼标志性水平横瞳！
+                        elif dy < 0:
+                            c = PAL["gold_h"] if abs(dx) <= 1 else PAL["gold_m"]
+                        else:
+                            c = PAL["neon_g"] if abs(dx) <= 1 else PAL["gold_m"]
                         put(img, ex + dx, eye_y + dy, c)
-        for dx in range(-rx, rx + 1, 4):
-            put(img, hx + dx, hy + ry // 2 + 3, PAL["neon_g"] if (dx // 4) % 2 == 0 else SUCK_D)
+            # 眼神高光点
+            put(img, ex - 1, eye_y - 1, PAL["snow"])
 
+    # S1: 暗紫幽绿沸腾沼池 + 2 条卷曲触手尖破水探出
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s1, CX, CY + 2, 18, 8, BOG_POOL, PAL["pine_d"], PAL["obs_d"])
-    put(s1, CX - 4, CY, PAL["neon_g"])
-    put(s1, CX + 4, CY, PAL["neon_g"])
-    # 先竖直冲出水面再卷曲！
-    draw_bog_tentacle(s1, (CX + 8, CY + 3), (CX + 9, CY - 8), (CX + 12, CY - 18), (CX + 18, CY - 20), 3.0, 1.1, curl_dir=1)
+    draw_pool(s1, CX, CY + 4, 28, 12, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_bog_bubbles(s1, [(CX - 10, CY + 2, 2), (CX + 4, CY + 8, 2), (CX - 2, CY - 1, 1), (CX + 14, CY + 2, 1)])
+    draw_octopus_tentacle(s1, (CX - 12, CY + 3), (CX - 15, CY - 7), (CX - 20, CY - 15), (CX - 26, CY - 16), 3.4, 1.1, curl_dir=-1, curl_turns=1.05, sucker_side=1)
+    draw_octopus_tentacle(s1, (CX + 11, CY + 6), (CX + 14, CY - 3), (CX + 20, CY - 9), (CX + 25, CY - 8), 3.0, 1.0, curl_dir=1, curl_turns=0.95, sucker_side=-1)
 
+    # S2: 4 条粗壮渐细卷曲触腕（带浅粉吸盘）破沼升起
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s2, CX, CY + 3, 25, 11, BOG_POOL, PAL["pine_d"], PAL["obs_d"])
-    draw_bog_tentacle(s2, (CX - 15, CY + 4), (CX - 16, CY - 12), (CX - 20, CY - 26), (CX - 28, CY - 28), 4.0, 1.3, curl_dir=-1)
-    draw_bog_tentacle(s2, (CX + 15, CY + 4), (CX + 16, CY - 12), (CX + 20, CY - 26), (CX + 28, CY - 28), 4.0, 1.3, curl_dir=1)
-    draw_bog_kraken_head(s2, CX, CY - 2, rx=10, ry=9)
+    draw_pool(s2, CX, CY + 5, 42, 17, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_bog_bubbles(s2, [(CX - 4, CY + 4, 2), (CX + 8, CY + 10, 2), (CX - 18, CY + 11, 2), (CX + 20, CY + 1, 1)])
+    # 后左高扬触手
+    draw_octopus_tentacle(s2, (CX - 16, CY - 1), (CX - 19, CY - 16), (CX - 28, CY - 28), (CX - 38, CY - 26), 4.4, 1.2, curl_dir=-1, curl_turns=1.15, sucker_side=1)
+    # 后右卷曲触手
+    draw_octopus_tentacle(s2, (CX + 14, CY - 2), (CX + 18, CY - 14), (CX + 26, CY - 24), (CX + 35, CY - 22), 4.2, 1.2, curl_dir=1, curl_turns=1.1, sucker_side=-1)
+    # 前左探出触手
+    draw_octopus_tentacle(s2, (CX - 22, CY + 10), (CX - 30, CY + 4), (CX - 38, CY - 4), (CX - 44, CY + 2), 3.8, 1.1, curl_dir=1, curl_turns=1.0, sucker_side=1)
+    # 前右S形卷曲触手
+    draw_octopus_tentacle(s2, (CX + 18, CY + 11), (CX + 26, CY + 5), (CX + 36, CY - 2), (CX + 44, CY + 4), 4.0, 1.1, curl_dir=-1, curl_turns=1.05, sucker_side=-1)
 
+    # S3: 紫靛巨型章鱼头破沼现身（琥珀翠绿怒目）+ 6 条触腕缠绕青苔枯木
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 5, 32, 14, BOG_POOL, PAL["pine_d"], PAL["obs_d"])
-    draw_bog_tentacle(s3, (CX - 22, CY + 4), (CX - 23, CY - 16), (CX - 26, CY - 34), (CX - 36, CY - 36), 4.8, 1.4, curl_dir=-1)
-    draw_bog_tentacle(s3, (CX + 22, CY + 4), (CX + 23, CY - 16), (CX + 26, CY - 34), (CX + 36, CY - 36), 4.8, 1.4, curl_dir=1)
-    draw_bog_kraken_head(s3, CX, CY - 8, rx=14, ry=13)
-    draw_bog_tentacle(s3, (CX - 14, CY + 10), (CX - 15, CY - 4), (CX - 20, CY - 16), (CX - 28, CY - 14), 4.2, 1.3, curl_dir=-1)
-    draw_bog_tentacle(s3, (CX + 14, CY + 10), (CX + 15, CY - 4), (CX + 20, CY - 16), (CX + 28, CY - 14), 4.2, 1.3, curl_dir=1)
+    draw_pool(s3, CX, CY + 6, 56, 22, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_bog_bubbles(s3, [(CX - 24, CY + 14, 2), (CX + 14, CY + 16, 2), (CX + 34, CY + 4, 2)])
+    # 两侧青苔朽木
+    draw_mossy_log(s3, CX - 56, CY + 4, CX - 32, CY + 16, 4.2)
+    draw_mossy_log(s3, CX + 34, CY + 14, CX + 58, CY + 2, 4.0)
+    # 后排2条高扬触手
+    draw_octopus_tentacle(s3, (CX - 22, CY - 4), (CX - 28, CY - 24), (CX - 38, CY - 38), (CX - 50, CY - 34), 5.0, 1.3, curl_dir=-1, curl_turns=1.2, sucker_side=1)
+    draw_octopus_tentacle(s3, (CX + 20, CY - 6), (CX + 26, CY - 22), (CX + 36, CY - 34), (CX + 48, CY - 30), 4.8, 1.3, curl_dir=1, curl_turns=1.15, sucker_side=-1)
+    # 紫靛巨型章鱼头（略偏后左，打破对称）
+    draw_octopus_mantle(s3, CX - 4, CY - 8, rx=16, ry=15, spotted=False)
+    # 中排2条缠绕左右青苔枯木的触手！
+    draw_octopus_tentacle(s3, (CX - 28, CY + 6), (CX - 40, CY + 2), (CX - 46, CY + 12), (CX - 56, CY + 14), 4.6, 1.2, curl_dir=-1, curl_turns=1.1, sucker_side=1)
+    draw_octopus_tentacle(s3, (CX + 26, CY + 4), (CX + 40, CY + 2), (CX + 48, CY + 10), (CX + 58, CY + 12), 4.6, 1.2, curl_dir=1, curl_turns=1.1, sucker_side=-1)
+    # 前排2条卷曲触手
+    draw_octopus_tentacle(s3, (CX - 14, CY + 14), (CX - 20, CY + 22), (CX - 32, CY + 26), (CX - 40, CY + 20), 4.2, 1.2, curl_dir=1, curl_turns=1.05, sucker_side=1)
+    draw_octopus_tentacle(s3, (CX + 12, CY + 14), (CX + 18, CY + 24), (CX + 30, CY + 26), (CX + 38, CY + 18), 4.2, 1.2, curl_dir=-1, curl_turns=1.05, sucker_side=-1)
 
+    # S4: 终极深渊沼泽章鱼巨怪（184×144 广域铺满！发光斑纹巨颅 + 8条不对称有机盘绕3D触腕！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s4, CX, CY + 6, 40, 17, BOG_POOL, PAL["pine_d"], PAL["obs_d"])
-    # 全部 6 条触手均“先竖直破水冲天、再于中上段外翻螺旋卷曲”！
-    draw_bog_tentacle(s4, (CX - 20, CY), (CX - 20, CY - 24), (CX - 24, CY - 44), (CX - 34, CY - 46), 5.2, 1.5, curl_dir=-1)
-    draw_bog_tentacle(s4, (CX + 20, CY), (CX + 20, CY - 24), (CX + 24, CY - 44), (CX + 34, CY - 46), 5.2, 1.5, curl_dir=1)
-    # 破泥而出的斜倾瓶状克拉肯巨颅
-    draw_bog_kraken_head(s4, CX, CY - 12, rx=17, ry=16)
-    draw_bog_tentacle(s4, (CX - 32, CY + 6), (CX - 33, CY - 14), (CX - 38, CY - 30), (CX - 48, CY - 28), 5.2, 1.5, curl_dir=-1)
-    draw_bog_tentacle(s4, (CX + 32, CY + 6), (CX + 33, CY - 14), (CX + 38, CY - 30), (CX + 48, CY - 28), 5.2, 1.5, curl_dir=1)
-    draw_bog_tentacle(s4, (CX - 16, CY + 13), (CX - 17, CY - 4), (CX - 22, CY - 18), (CX - 32, CY - 16), 4.6, 1.4, curl_dir=-1)
-    draw_bog_tentacle(s4, (CX + 16, CY + 13), (CX + 17, CY - 4), (CX + 22, CY - 18), (CX + 32, CY - 16), 4.6, 1.4, curl_dir=1)
+    draw_pool(s4, CX, CY + 6, 72, 27, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_bog_bubbles(s4, [
+        (CX - 38, CY + 18, 2), (CX - 6, CY + 24, 3), (CX + 26, CY + 20, 2),
+        (CX + 50, CY + 6, 2), (CX - 54, CY + 2, 2), (CX + 10, CY - 14, 2),
+    ])
+    # 两侧朽木残桩与苔藓圆木
+    draw_mossy_log(s4, CX - 70, CY + 2, CX - 42, CY + 18, 4.6)
+    draw_mossy_log(s4, CX + 40, CY + 18, CX + 72, CY + 4, 4.4)
+    # 1 & 2: 后排左/右擎天冲出并卷曲的巨型S形触腕（不对称高低错落！）
+    draw_octopus_tentacle(s4, (CX - 26, CY - 6), (CX - 34, CY - 32), (CX - 48, CY - 52), (CX - 64, CY - 46), 6.0, 1.4, curl_dir=-1, curl_turns=1.25, sucker_side=1)
+    draw_octopus_tentacle(s4, (CX + 18, CY - 10), (CX + 26, CY - 34), (CX + 44, CY - 48), (CX + 58, CY - 40), 5.6, 1.4, curl_dir=1, curl_turns=1.2, sucker_side=-1)
+    # 3: 远后中偏右偷袭挥舞触腕
+    draw_octopus_tentacle(s4, (CX + 38, CY - 4), (CX + 54, CY - 18), (CX + 68, CY - 26), (CX + 76, CY - 16), 4.8, 1.2, curl_dir=1, curl_turns=1.15, sucker_side=-1)
+    # 巨型发光斑纹深渊章鱼头（偏后左雄踞沼心）
+    draw_octopus_mantle(s4, CX - 6, CY - 12, rx=20, ry=19, spotted=True)
+    # 4 & 5: 中排粗壮缠绕左右青苔圆木的触腕
+    draw_octopus_tentacle(s4, (CX - 34, CY + 6), (CX - 50, CY - 2), (CX - 62, CY + 12), (CX - 76, CY + 10), 5.4, 1.3, curl_dir=-1, curl_turns=1.15, sucker_side=1)
+    draw_octopus_tentacle(s4, (CX + 26, CY + 4), (CX + 44, CY - 2), (CX + 58, CY + 12), (CX + 74, CY + 14), 5.4, 1.3, curl_dir=1, curl_turns=1.15, sucker_side=-1)
+    # 6 & 7: 前排向地块前缘舒展盘曲的吸盘触腕
+    draw_octopus_tentacle(s4, (CX - 20, CY + 14), (CX - 32, CY + 24), (CX - 48, CY + 30), (CX - 58, CY + 22), 5.0, 1.3, curl_dir=1, curl_turns=1.15, sucker_side=1)
+    draw_octopus_tentacle(s4, (CX + 14, CY + 14), (CX + 28, CY + 26), (CX + 44, CY + 30), (CX + 56, CY + 22), 5.0, 1.3, curl_dir=-1, curl_turns=1.15, sucker_side=-1)
+    # 8: 正前方短促蓄势勾起的第 8 条触腕
+    draw_octopus_tentacle(s4, (CX - 2, CY + 18), (CX + 2, CY + 28), (CX - 10, CY + 34), (CX - 18, CY + 30), 4.2, 1.2, curl_dir=1, curl_turns=1.05, sucker_side=1)
+    draw_sparkle(s4, CX - 24, CY - 34, PAL["tech_h"], PAL["neon_g"])
+    draw_sparkle(s4, CX + 20, CY - 28, PAL["shroom_p"], PAL["shroom_h"])
 
     base_url = "/assets/landmarks/swamp/tentacle-bog-pit"
     return save_landmark(
@@ -1140,7 +1305,7 @@ def craft_tentacle_bog_pit(pub: Path) -> dict:
         {
             "id": "tentacle-bog-pit",
             "name": "深沼章鱼巨怪坑",
-            "subtitle": "暗瞳沼洼 → 双触手潜伏 → 章鱼头破沼 → 深渊克拉肯章鱼王",
+            "subtitle": "暗瞳沼洼 → 四腕破沼 → 巨颅缠木 → 深渊克拉肯章鱼王",
             "theme": "swamp",
             "medium": "swamp",
             "category": "nature",
@@ -1148,19 +1313,24 @@ def craft_tentacle_bog_pit(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
+            "footprintRadius": 0.40,
             "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "暗瞳沼洼", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
-                {"stage": 2, "label": "双触手潜伏", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
-                {"stage": 3, "label": "章鱼头破沼", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "glows": [{"dx": -6, "dy": -11, "color": "#84f2a8"}, {"dx": 6, "dy": -11, "color": "#84f2a8"}]},
+                {"stage": 2, "label": "四腕破沼", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
+                {"stage": 3, "label": "巨颅缠木", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "glows": [{"dx": -11, "dy": -6, "color": "#84f2a8"}, {"dx": 3, "dy": -6, "color": "#84f2a8"}]},
                 {
                     "stage": 4,
                     "label": "深渊章鱼王",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
-                    "glows": [{"dx": -8, "dy": -17, "color": "#84f2a8"}, {"dx": 8, "dy": -17, "color": "#84f2a8"}],
+                    "glows": [
+                        {"dx": -15, "dy": -9, "color": "#84f2a8"},
+                        {"dx": 3, "dy": -9, "color": "#84f2a8"},
+                        {"dx": -6, "dy": -24, "color": "#d498f8"},
+                    ],
                     "animFx": [
+                        {"type": "purple_spores", "dx": 0, "dy": -14, "rx": 54, "ry": 24, "count": 12},
                         {"type": "chimney_smoke", "dx": 0, "dy": 4, "seed": 6},
                     ],
                 },

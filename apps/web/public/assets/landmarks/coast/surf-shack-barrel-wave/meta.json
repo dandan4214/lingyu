@@ -63,13 +63,6 @@
       ],
       "animFx": [
         {
-          "type": "waterfall_spray",
-          "dx": 20,
-          "dy": -14,
-          "height": 26,
-          "width": 10
-        },
-        {
           "type": "swimming_fish",
           "dx": 24,
           "dy": 16,
@@ -77,6 +70,15 @@
           "ry": 12,
           "count": 6,
           "color": "#a8f4ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 22,
+          "dy": -8,
+          "rx": 34,
+          "ry": 18,
+          "count": 12,
+          "color": "#e2f8ff"
         }
       ]
     }

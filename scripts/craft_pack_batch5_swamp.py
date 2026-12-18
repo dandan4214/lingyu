@@ -88,137 +88,259 @@ def _draw_cattail(img: Image.Image, cx: int, by: int, h: int = 11) -> None:
 # 1. SWAMP: 落羽杉气根林 (bald-cypress-knees)
 # =============================================================================
 def craft_bald_cypress_knees(pub: Path) -> dict:
-    """毒沼：落羽杉气根林：沼泽膝根 → 巨杉树干 → 垂挂松萝 → 浓雾古杉林"""
-    W, H = 176, 142
-    CX, CY = 88, 96
+    """毒沼：落羽杉气根林（v2 红树林/落羽杉拱形交织支柱根重做：平滑弧形交织气根从纵槽树干自然分叉涉入幽绿沼水，配水面涟漪环与垂挂松萝！）"""
+    W, H = 178, 146
+    CX, CY = 89, 98
 
-    BARK_XD = (66, 36, 26, 255)
-    BARK_D = (94, 52, 36, 255)
+    BARK_XD = (62, 34, 24, 255)
+    BARK_D = (92, 50, 34, 255)
     BARK_M = (128, 74, 48, 255)
-    BARK_L = (162, 98, 64, 255)
-    BARK_H = (192, 128, 86, 255)
+    BARK_L = (164, 100, 64, 255)
+    BARK_H = (196, 132, 88, 255)
+    BARK_4 = (BARK_D, BARK_M, BARK_L, BARK_H)
     CYPRESS_CANOPY = (
-        (34, 64, 44, 255),
-        (50, 92, 58, 255),
+        (32, 62, 42, 255),
+        (48, 90, 56, 255),
         (74, 126, 74, 255),
         (108, 162, 94, 255),
         (152, 198, 124, 255),
     )
 
-    def draw_knee(img: Image.Image, kx: int, ky: int, h: int, r: int = 2) -> None:
-        """红棕色圆锥形落羽杉呼吸气根（膝根），底部带水波纹"""
-        put(img, kx - r - 1, ky + 1, SWAMP_POOL[2])
-        put(img, kx + r + 1, ky + 1, SWAMP_POOL[2])
-        for dz in range(h):
-            t = dz / max(1, h - 1)
-            hw = max(0, int(round(r * (1.0 - t * 0.72))))
-            lean = int(round(math.sin(t * 2.4 + kx) * 0.6))
-            for dx in range(-hw, hw + 1):
-                c = BARK_H if (dx < 0 and t > 0.6) else (BARK_L if dx <= 0 else (BARK_M if dx < hw else BARK_D))
-                put(img, kx + dx + lean, ky - dz, c)
+    def draw_water_ripple(img: Image.Image, wx: int, wy: int, rx: int = 5, ry: int = 2) -> None:
+        """树根入水处的深色水影与浅碧水面涟漪环"""
+        for deg in range(0, 360, 20):
+            rad = math.radians(deg)
+            px = int(round(wx + math.cos(rad) * rx))
+            py = int(round(wy + math.sin(rad) * ry))
+            put(img, px, py, SWAMP_POOL[3] if deg % 40 == 0 else SWAMP_POOL[2])
+        for dx in range(-rx + 1, rx):
+            put(img, wx + dx, wy + 1, SWAMP_POOL[0])
 
-    def draw_cypress_trunk(img: Image.Image, tx: int, by: int, h: int, base_r: int, top_r: int, seed: int = 1) -> None:
-        """宽大板根纵槽落羽杉树干（底部向水中优雅扩张，带纵棱和苔藓斑）"""
+    def draw_arching_root(
+        img: Image.Image,
+        p0: tuple[float, float],
+        p1: tuple[float, float],
+        p2: tuple[float, float],
+        p3: tuple[float, float],
+        r0: float,
+        r1: float,
+        mossy: bool = True,
+    ) -> None:
+        """从树干下段平滑拱出、优雅弧弯涉入沼泽水面的支柱气根（告别生硬断截小木棍！）"""
+        pts: list[tuple[float, float, float]] = []
+        steps = 26
+        for i in range(steps + 1):
+            t = i / steps
+            mt = 1.0 - t
+            x = mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0]
+            y = mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1]
+            r = r0 * (1.0 - t) + r1 * t
+            pts.append((x, y, r))
+        # 先在水面落点画水波涟漪与倒影
+        draw_water_ripple(img, int(round(p3[0])), int(round(p3[1])), max(4, int(round(r1 * 2.6))), max(2, int(round(r1 * 1.1))))
+        for idx, (x, y, r) in enumerate(pts):
+            t = idx / steps
+            ir = max(1, int(math.ceil(r)))
+            ix, iy = int(round(x)), int(round(y))
+            for dy in range(-ir, ir + 1):
+                for dx in range(-ir, ir + 1):
+                    if dx * dx + dy * dy <= (r + 0.15) ** 2:
+                        lt = (-dx * 0.55 - dy * 0.78) / max(1.0, r)
+                        if mossy and dy < -r * 0.25 and 0.18 < t < 0.72 and ((ix + iy) % 4 == 0):
+                            c = MOSS_L if lt > 0.2 else MOSS_M
+                        elif t > 0.86:
+                            # 入水湿润深暗木色过渡
+                            c = BARK_XD if lt < 0.1 else BARK_D
+                        elif lt > 0.48:
+                            c = BARK_H
+                        elif lt > 0.10:
+                            c = BARK_L
+                        elif lt > -0.30:
+                            c = BARK_M
+                        elif lt > -0.65:
+                            c = BARK_D
+                        else:
+                            c = BARK_XD
+                        put(img, ix + dx, iy + dy, c)
+
+    def draw_root_loop(img: Image.Image, x0: int, y0: int, x1: int, y1: int, arch_h: int, r: float = 1.9) -> None:
+        """露出水面的平滑拱形呼吸气根环（两端均无缝没入水面并带涟漪）"""
+        mx = (x0 + x1) * 0.5
+        my = (y0 + y1) * 0.5 - arch_h
+        draw_water_ripple(img, x0, y0, 4, 2)
+        draw_water_ripple(img, x1, y1, 4, 2)
+        draw_arching_root(img, (x0, y0), (x0 + (mx - x0) * 0.4, my), (x1 - (x1 - mx) * 0.4, my), (x1, y1), r, r, mossy=True)
+
+    def draw_cypress_trunk_with_roots(
+        img: Image.Image,
+        tx: int,
+        by: int,
+        h: int,
+        base_r: int,
+        top_r: int,
+        root_spread: int,
+        seed: int = 1,
+        hero: bool = False,
+    ) -> None:
+        """纵槽落羽杉巨干 + 交织弧形红树林支柱气根无缝涉入沼水"""
+        # 1. 后排拱形支柱根（先画，被树干前景遮挡形成真实立体层次）
+        back_roots = [
+            (-root_spread * 0.95, -2, -root_spread * 0.55, -12, 0.30),
+            (root_spread * 0.90, -3, root_spread * 0.50, -11, 0.28),
+        ]
+        if hero:
+            back_roots.append((-root_spread * 0.45, -7, -root_spread * 0.25, -14, 0.22))
+            back_roots.append((root_spread * 0.48, -6, root_spread * 0.28, -13, 0.24))
+        for rx_end, ry_end, cx_m, cy_m, h_frac in back_roots:
+            sy = by - int(h * h_frac)
+            draw_arching_root(
+                img,
+                (tx + (2 if rx_end > 0 else -2), sy),
+                (tx + cx_m * 0.7, sy + 2),
+                (tx + rx_end * 0.85, by + cy_m * 0.35),
+                (tx + rx_end, by + ry_end),
+                max(2.0, base_r * 0.34),
+                1.5,
+            )
+
+        # 2. 树干底部主入水涟漪
+        draw_water_ripple(img, tx, by + 2, base_r + 5, max(3, base_r // 2))
+
+        # 3. 纵槽宽底落羽杉主干
         for dz in range(h):
             t = dz / max(1, h - 1)
-            flare = math.exp(-t * 4.5) * (base_r - top_r)
+            flare = math.exp(-t * 4.2) * (base_r - top_r)
             hw = max(2, int(round(top_r + flare)))
-            ox = int(round(math.sin(t * 2.2 + seed) * 1.4))
+            ox = int(round(math.sin(t * 2.1 + seed) * 1.5))
             for dx in range(-hw, hw + 1):
-                flute = (dx + (dz // 5)) % 3 == 0 and t < 0.55
-                if t < 0.22 and hash2(dx, dz, seed) > 0.68:
+                flute = (dx + (dz // 5)) % 3 == 0 and t < 0.62
+                if dz <= 2:
+                    c = BARK_XD if dx >= 0 else BARK_D
+                elif t < 0.26 and hash2(dx, dz, seed) > 0.64:
                     c = MOSS_M if dx <= 0 else MOSS_D
                 elif flute:
                     c = BARK_XD if dx > 0 else BARK_D
-                elif dx < -hw * 0.25:
-                    c = BARK_L if hash2(dx, dz, seed + 2) > 0.35 else BARK_H
+                elif dx < -hw * 0.22:
+                    c = BARK_L if hash2(dx, dz, seed + 2) > 0.32 else BARK_H
                 elif dx <= hw * 0.35:
                     c = BARK_M
                 else:
                     c = BARK_D if dx < hw - 1 else BARK_XD
                 put(img, tx + ox + dx, by - dz, c)
 
-    def draw_cypress_tree(img: Image.Image, tx: int, by: int, trunk_h: int, base_r: int, top_r: int, crown_rx: int, crown_ry: int, with_moss: bool, seed: int) -> None:
-        draw_cypress_trunk(img, tx, by, trunk_h, base_r, top_r, seed)
+        # 4. 前排与侧翼交织弧形支柱根（平滑从树干中下部拱出，优雅涉水！）
+        front_roots = [
+            (-root_spread * 1.10, 4, -root_spread * 0.65, -8, 0.34, 0.42),
+            (-root_spread * 0.42, 8, -root_spread * 0.25, -4, 0.24, 0.36),
+            (root_spread * 0.38, 7, root_spread * 0.24, -4, 0.26, 0.36),
+            (root_spread * 1.05, 3, root_spread * 0.62, -9, 0.32, 0.40),
+        ]
+        if hero:
+            front_roots.extend([
+                (-root_spread * 0.78, 9, -root_spread * 0.48, -6, 0.28, 0.34),
+                (root_spread * 0.74, 8, root_spread * 0.46, -5, 0.27, 0.34),
+                (0.0, 10, -3.0, -2, 0.20, 0.32),
+            ])
+        for rx_end, ry_end, cx_m, cy_m, h_frac, r_frac in front_roots:
+            sy = by - int(h * h_frac)
+            sx = tx + (base_r * 0.28 if rx_end > 2 else (-base_r * 0.28 if rx_end < -2 else 0))
+            draw_arching_root(
+                img,
+                (sx, sy),
+                (tx + cx_m, sy + 1),
+                (tx + rx_end * 0.88, by + cy_m * 0.25 + ry_end * 0.5),
+                (tx + rx_end, by + ry_end),
+                max(2.1, base_r * r_frac),
+                1.5,
+            )
+
+    def draw_cypress_tree(
+        img: Image.Image,
+        tx: int,
+        by: int,
+        trunk_h: int,
+        base_r: int,
+        top_r: int,
+        root_spread: int,
+        crown_rx: int,
+        crown_ry: int,
+        with_moss: bool,
+        seed: int,
+        hero: bool = False,
+    ) -> None:
+        draw_cypress_trunk_with_roots(img, tx, by, trunk_h, base_r, top_r, root_spread, seed, hero=hero)
         cy_top = by - trunk_h
-        # 羽状分层平展树冠
-        draw_canopy(img, tx - crown_rx // 3, cy_top + 2, int(crown_rx * 0.72), int(crown_ry * 0.72), CYPRESS_CANOPY, seed + 1)
-        draw_canopy(img, tx + crown_rx // 3, cy_top + 1, int(crown_rx * 0.68), int(crown_ry * 0.68), CYPRESS_CANOPY, seed + 2)
-        draw_canopy(img, tx, cy_top - crown_ry // 2, crown_rx, crown_ry, CYPRESS_CANOPY, seed + 3)
+        # 粗壮斜伸主枝支撑宽大平展树冠
+        draw_thick_seg(img, tx - 2, cy_top + 6, tx - int(crown_rx * 0.58), cy_top + 1, max(1.6, top_r * 0.55), 1.0, BARK_4)
+        draw_thick_seg(img, tx + 2, cy_top + 5, tx + int(crown_rx * 0.56), cy_top, max(1.6, top_r * 0.55), 1.0, BARK_4)
+        # 羽状分层平展落羽杉树冠
+        draw_canopy(img, tx - int(crown_rx * 0.42), cy_top + 2, int(crown_rx * 0.72), int(crown_ry * 0.72), CYPRESS_CANOPY, seed + 1)
+        draw_canopy(img, tx + int(crown_rx * 0.40), cy_top + 1, int(crown_rx * 0.68), int(crown_ry * 0.68), CYPRESS_CANOPY, seed + 2)
+        draw_canopy(img, tx, cy_top - int(crown_ry * 0.48), crown_rx, crown_ry, CYPRESS_CANOPY, seed + 3)
         if with_moss:
             draw_willow(
                 img,
                 tx,
-                cy_top + 3,
-                int(crown_rx * 0.92),
-                max(6, crown_rx // 3),
-                max(10, trunk_h // 2),
+                cy_top + 4,
+                int(crown_rx * 0.96),
+                max(7, crown_rx // 3),
+                max(12, int(trunk_h * 0.54)),
                 SPANISH_MOSS_T,
                 SPANISH_MOSS_M,
                 SPANISH_MOSS_B,
                 seed + 9,
             )
 
-    # S1: 沼泽膝根
+    # S1: 拱根初涉沼泽（幼杉交织气根 + 水面拱根环，彻底告别孤立小木棒）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s1, CX - 4, CY + 4, 30, 12, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    for kx, ky, kh, kr in (
-        (-16, 4, 10, 3), (-8, 8, 13, 3), (-1, 2, 8, 2),
-        (7, 7, 11, 3), (15, 3, 9, 2), (-20, 9, 7, 2), (20, 8, 6, 2),
-    ):
-        draw_knee(s1, CX + kx, CY + ky, kh, kr)
+    draw_pool(s1, CX - 2, CY + 5, 34, 14, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
+    draw_cypress_trunk_with_roots(s1, CX - 6, CY + 4, 22, 6, 3, 14, seed=1)
+    draw_canopy(s1, CX - 6, CY - 18, 13, 7, CYPRESS_CANOPY, 5)
+    draw_root_loop(s1, CX + 8, CY + 6, CX + 20, CY + 8, arch_h=7, r=1.8)
+    draw_root_loop(s1, CX - 26, CY + 8, CX - 16, CY + 11, arch_h=6, r=1.6)
+    _draw_cattail(s1, CX + 24, CY + 4, 10)
 
-    # S2: 巨杉树干
+    # S2: 双杉拱根涉水
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s2, CX, CY + 6, 44, 17, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_cypress_trunk(s2, CX - 16, CY + 6, 36, 11, 5, seed=11)
-    draw_cypress_trunk(s2, CX + 18, CY + 2, 28, 9, 4, seed=12)
-    # 少量初生细枝
-    draw_thick_seg(s2, CX - 16, CY - 24, CX - 28, CY - 32, 2.0, 1.0, (BARK_D, BARK_M, BARK_L, BARK_H))
-    draw_thick_seg(s2, CX - 14, CY - 26, CX - 2, CY - 34, 2.0, 1.0, (BARK_D, BARK_M, BARK_L, BARK_H))
-    draw_thick_seg(s2, CX + 18, CY - 20, CX + 29, CY - 27, 1.8, 1.0, (BARK_D, BARK_M, BARK_L, BARK_H))
-    for kx, ky, kh, kr in (
-        (-30, 10, 10, 3), (-22, 14, 12, 3), (-4, 12, 9, 2),
-        (6, 14, 11, 3), (28, 10, 9, 2), (34, 6, 7, 2),
-    ):
-        draw_knee(s2, CX + kx, CY + ky, kh, kr)
+    draw_pool(s2, CX, CY + 6, 48, 19, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
+    draw_cypress_tree(s2, CX + 20, CY + 1, 28, 7, 3, 15, 16, 8, with_moss=False, seed=12)
+    draw_cypress_tree(s2, CX - 16, CY + 7, 38, 10, 4, 20, 22, 10, with_moss=False, seed=11)
+    draw_root_loop(s2, CX - 4, CY + 14, CX + 10, CY + 16, arch_h=7, r=1.9)
+    draw_root_loop(s2, CX - 38, CY + 10, CX - 28, CY + 13, arch_h=6, r=1.7)
+    _draw_cattail(s2, CX + 38, CY + 6, 11)
 
-    # S3: 垂挂松萝
+    # S3: 垂挂松萝古杉（1株偏左主杉 + 2株错落小杉 + 拱形交织气根网 + 松萝垂帘）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 8, 56, 21, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
-    draw_cypress_tree(s3, CX + 22, CY + 2, 36, 10, 4, 22, 11, with_moss=True, seed=21)
-    draw_cypress_tree(s3, CX - 18, CY + 8, 46, 13, 5, 28, 13, with_moss=True, seed=22)
-    for kx, ky, kh, kr in (
-        (-40, 12, 11, 3), (-28, 17, 13, 3), (-6, 15, 10, 2),
-        (8, 17, 12, 3), (32, 13, 10, 3), (42, 8, 8, 2),
-    ):
-        draw_knee(s3, CX + kx, CY + ky, kh, kr)
-    _draw_marsh_orchid(s3, CX - 4, CY + 12)
+    draw_pool(s3, CX, CY + 8, 62, 23, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
+    draw_cypress_tree(s3, CX + 28, CY - 1, 36, 9, 4, 18, 21, 10, with_moss=True, seed=21)
+    draw_cypress_tree(s3, CX - 46, CY + 5, 30, 8, 3, 16, 18, 9, with_moss=True, seed=23)
+    draw_cypress_tree(s3, CX - 14, CY + 8, 48, 12, 5, 25, 29, 13, with_moss=True, seed=22, hero=True)
+    draw_root_loop(s3, CX + 8, CY + 16, CX + 22, CY + 19, arch_h=8, r=2.0)
+    draw_root_loop(s3, CX - 34, CY + 17, CX - 22, CY + 20, arch_h=7, r=1.8)
+    _draw_marsh_orchid(s3, CX + 2, CY + 14)
+    _draw_marsh_orchid(s3, CX - 42, CY + 14)
 
-    # S4: 浓雾古杉林
+    # S4: 浓雾红树古杉林（1株宏伟偏左远古落羽杉王 + 4株错落分布小杉 + 绵密交织拱根涉水 + 浓密垂挂松萝帘！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 广域发光雾池
-    draw_pool(s4, CX, CY + 10, 68, 25, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
-    # 池面微光雾斑
-    for mx, my, mrx, mry in ((-26, 14, 14, 4), (16, 18, 16, 5), (34, 6, 12, 4)):
+    draw_pool(s4, CX, CY + 9, 76, 27, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
+    # 幽绿沼泽微光雾斑与浮萍
+    for mx, my, mrx, mry in ((-32, 16, 15, 4), (16, 19, 17, 5), (42, 7, 13, 4)):
         _ellipse(s4, CX + mx, CY + my, mrx, mry, lambda x, y, nx, ny: PAL["neon_g"] if (x + y) % 4 == 0 else PAL["tech_m"] if (x + y) % 5 == 0 else None)
-    # 后排右中与远左古杉
-    draw_cypress_tree(s4, CX + 34, CY - 2, 42, 11, 5, 24, 12, with_moss=True, seed=31)
-    draw_cypress_tree(s4, CX - 42, CY + 4, 38, 10, 4, 22, 11, with_moss=True, seed=32)
-    # 核心超高落羽古杉王（偏后左，打破对称！）
-    draw_cypress_tree(s4, CX - 14, CY + 8, 58, 16, 6, 36, 16, with_moss=True, seed=33)
-    # 前右中型斜生古杉
-    draw_cypress_tree(s4, CX + 18, CY + 14, 40, 12, 5, 25, 12, with_moss=True, seed=34)
-    # 满布水池的气根丛与紫沼兰花
-    for kx, ky, kh, kr in (
-        (-56, 14, 10, 3), (-46, 20, 12, 3), (-30, 22, 13, 3), (-10, 24, 11, 3),
-        (4, 21, 10, 2), (28, 24, 12, 3), (44, 18, 11, 3), (54, 12, 9, 2),
-        (-2, 12, 9, 2), (48, 4, 8, 2),
-    ):
-        draw_knee(s4, CX + kx, CY + ky, kh, kr)
-    for ox, oy in ((-34, 18), (-2, 22), (34, 20), (50, 12), (-48, 12)):
+    # 后排 2 株错落古杉
+    draw_cypress_tree(s4, CX + 34, CY - 4, 42, 10, 4, 20, 23, 11, with_moss=True, seed=31)
+    draw_cypress_tree(s4, CX - 52, CY + 4, 36, 9, 4, 17, 20, 10, with_moss=True, seed=32)
+    # 核心宏伟偏左远古落羽杉王（7条交织弧形支柱根深深涉入沼水！）
+    draw_cypress_tree(s4, CX - 14, CY + 8, 60, 15, 6, 30, 38, 16, with_moss=True, seed=33, hero=True)
+    # 前右与远右 2 株错落小杉
+    draw_cypress_tree(s4, CX + 20, CY + 15, 40, 10, 4, 20, 24, 11, with_moss=True, seed=34)
+    draw_cypress_tree(s4, CX + 56, CY + 9, 28, 7, 3, 14, 16, 8, with_moss=True, seed=35)
+    # 少量连接根系的水面拱形气根环（自然涉水，绝无突兀孤立短棍）
+    draw_root_loop(s4, CX - 42, CY + 19, CX - 28, CY + 23, arch_h=8, r=2.0)
+    draw_root_loop(s4, CX - 2, CY + 22, CX + 12, CY + 25, arch_h=8, r=2.0)
+    draw_root_loop(s4, CX + 38, CY + 20, CX + 50, CY + 17, arch_h=7, r=1.8)
+    for ox, oy in ((-44, 16), (-6, 23), (36, 21), (54, 15), (-58, 11)):
         _draw_marsh_orchid(s4, CX + ox, CY + oy)
-    draw_sparkle(s4, CX - 26, CY - 28, PAL["shroom_p"], PAL["neon_g"])
+    draw_sparkle(s4, CX - 26, CY - 30, PAL["shroom_p"], PAL["neon_g"])
     draw_sparkle(s4, CX + 22, CY - 18, PAL["tech_h"], PAL["neon_g"])
 
     base = "/assets/landmarks/swamp/bald-cypress-knees"
@@ -228,7 +350,7 @@ def craft_bald_cypress_knees(pub: Path) -> dict:
         {
             "id": "bald-cypress-knees",
             "name": "落羽杉气根林",
-            "subtitle": "沼泽膝根 → 巨杉树干 → 垂挂松萝 → 浓雾古杉林",
+            "subtitle": "拱根幼杉 → 双杉涉水 → 垂挂松萝 → 浓雾古杉林",
             "theme": "swamp",
             "medium": "swamp",
             "category": "nature",
@@ -236,11 +358,11 @@ def craft_bald_cypress_knees(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.38,
-            "groundShadow": "soft",
+            "footprintRadius": 0.40,
+            "groundShadow": "none",
             "stages": [
-                {"stage": 1, "label": "沼泽膝根", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "巨杉树干", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
+                {"stage": 1, "label": "拱根幼杉", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
+                {"stage": 2, "label": "双杉涉水", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
                 {"stage": 3, "label": "垂挂松萝", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
@@ -834,19 +956,147 @@ def craft_slime_mold_network(pub: Path) -> dict:
 # 5. SWAMP: 河狸水坝湿地 (beaver-log-dam)
 # =============================================================================
 def craft_beaver_log_dam(pub: Path) -> dict:
-    """毒沼：河狸水坝湿地：啃断树桩 → 枝条木坝 → 河狸木屋 → 蓄水河狸湿地"""
-    W, H = 174, 134
-    CX, CY = 87, 90
+    """毒沼：河狸水坝湿地（v2 彻底重做：一眼可辨的对角 S 形湿地长河 + 跨河弧形编织原木大坝 + 白浪飞瀑落差 + 上游蓄水莲池与暖灯河狸木屋！）"""
+    W, H = 180, 140
+    CX, CY = 90, 92
 
-    LOG_XD = (66, 40, 24, 255)
-    LOG_D = (94, 58, 34, 255)
-    LOG_M = (130, 82, 48, 255)
-    LOG_L = (168, 114, 68, 255)
-    LOG_IN = (224, 192, 138, 255)
+    LOG_XD = (62, 38, 22, 255)
+    LOG_D = (92, 56, 32, 255)
+    LOG_M = (130, 82, 46, 255)
+    LOG_L = (168, 114, 66, 255)
+    LOG_IN = (228, 198, 142, 255)
+    MUD_D = (56, 42, 30, 255)
+    MUD_M = (84, 64, 44, 255)
+    # 清晰高可读的清澈湿地河水色阶（在暗苔沼泽地皮上一眼认出是一条蜿蜒河流！）
+    RIV_D = (32, 82, 102, 255)
+    RIV_M = (50, 122, 146, 255)
+    RIV_L = (86, 162, 184, 255)
+    RIV_H = (152, 214, 232, 255)
+    RIV_FOAM = (236, 251, 255, 255)
+
     BEAV_D = (74, 42, 24, 255)
     BEAV_M = (118, 70, 38, 255)
-    BEAV_L = (156, 98, 56, 255)
+    BEAV_L = (158, 100, 58, 255)
     BEAV_TAIL = (58, 46, 44, 255)
+
+    def draw_diagonal_river(img: Image.Image, up_w: float, down_w: float, has_dam: bool = True, stage: int = 4) -> None:
+        """
+        清晰的 S 形斜穿湿地河流（后左 → 前右）：
+        - u in [0.0, 0.48]: 上游高水位宽阔平静蓄水库
+        - u in [0.50, 1.0]: 下游低水位湍急溪流（落差明显！）
+        """
+        # 1. 先沿河道外缘铺设湿润泥岸与青苔护坡
+        steps = 96
+        for i in range(steps + 1):
+            u = i / steps
+            rx_c = CX - 68 + u * 136
+            # S 形优雅弯折 + 过坝后水位明显下降 6px
+            drop = (6.5 if has_dam else 1.5) * (1.0 / (1.0 + math.exp(-(u - 0.50) * 28.0)))
+            ry_c = CY - 24 + u * 44 + math.sin(u * math.pi * 2.0) * 7.0 + drop
+            if u < 0.48:
+                # 上游蓄水库在坝前自然展宽
+                w_cur = up_w * (0.72 + 0.42 * math.sin(min(1.0, u / 0.48) * math.pi * 0.85))
+            else:
+                w_cur = down_w * (0.85 + 0.15 * math.sin((u - 0.5) * math.pi))
+            bw = w_cur + 4.5
+            bh = bw * 0.50
+            _ellipse(
+                img, rx_c, ry_c + 1, bw, bh,
+                lambda x, y, nx, ny: MOSS_D if (nx * nx + ny * ny > 0.78 and (x + y) % 2 == 0) else (MUD_M if ny < 0 else MUD_D),
+            )
+
+        # 2. 绘制清晰高对比河道水体（上游平静反光 + 下游流动白波纹）
+        for i in range(steps + 1):
+            u = i / steps
+            rx_c = CX - 68 + u * 136
+            drop = (6.5 if has_dam else 1.5) * (1.0 / (1.0 + math.exp(-(u - 0.50) * 28.0)))
+            ry_c = CY - 24 + u * 44 + math.sin(u * math.pi * 2.0) * 7.0 + drop
+            if u < 0.48:
+                w_cur = up_w * (0.72 + 0.42 * math.sin(min(1.0, u / 0.48) * math.pi * 0.85))
+            else:
+                w_cur = down_w * (0.85 + 0.15 * math.sin((u - 0.5) * math.pi))
+            wh = w_cur * 0.46
+            is_up = u < 0.48
+
+            def water_col(x: int, y: int, nx: float, ny: float, up: bool = is_up) -> RGBA:
+                d2 = nx * nx + ny * ny
+                if d2 > 0.78:
+                    return RIV_D
+                if up:
+                    # 平静蓄水库水平反光纹
+                    if (y % 4 == 0) and (-0.5 < nx < 0.35) and ((x + y * 3) % 7 < 3):
+                        return RIV_H
+                    return RIV_L if ny < 0.1 else RIV_M
+                else:
+                    # 下游湍急溪流斜向水波与白沫
+                    if abs(nx) < 0.25 and ((x - y * 2) % 6 == 0):
+                        return RIV_FOAM if stage >= 3 else RIV_H
+                    if (x - y) % 5 == 0 and d2 < 0.55:
+                        return RIV_H
+                    return RIV_L if nx < 0.15 else RIV_M
+
+            _ellipse(img, rx_c, ry_c, w_cur, wh, water_col)
+
+    def draw_diagonal_log_dam(img: Image.Image, span: int = 24, height: int = 13, spillways: list[float] | None = None) -> None:
+        """
+        横跨斜向河道两岸的弧形交织原木水坝（从前左岸拱向后右岸，清晰拦住上游高水位，向下游倾泻雪白瀑布泡沫！）
+        """
+        spills = spillways or []
+        # 河道中段坝址中心略偏 CX, CY+1；坝轴线垂直于河道（约沿左下→右上方向，并向上游微微凸拱）
+        x_a, y_a = CX - span * 0.88, CY + span * 0.56 + 4
+        x_b, y_b = CX + span * 0.88, CY - span * 0.56 - 2
+        samples = max(44, span * 3)
+
+        # 坝基下方下游冲刷白浪潭
+        for sp in spills:
+            u = 0.5 + sp * 0.5
+            bx = x_a + (x_b - x_a) * u - math.sin(u * math.pi) * 6.5
+            by = y_a + (y_b - y_a) * u - math.sin(u * math.pi) * 3.5
+            _ellipse(img, bx + 5, by + 6, 7.5, 3.8, lambda x, y, nx, ny: RIV_FOAM if (nx * nx + ny * ny) < 0.45 else RIV_H)
+
+        # 绘制层叠交叉编织原木坝体（从后右到前左绘制保证正确近大远小遮挡）
+        for i in range(samples, -1, -1):
+            u = i / samples
+            arch = math.sin(u * math.pi)
+            bx = x_a + (x_b - x_a) * u - arch * 6.5
+            by = y_a + (y_b - y_a) * u - arch * 3.5
+            s_val = (u - 0.5) * 2.0
+            in_spill = any(abs(s_val - sp) < 0.14 for sp in spills)
+            cur_h = height - 3 if in_spill else height
+            ix, iy = int(round(bx)), int(round(by))
+            for dz in range(cur_h):
+                # 水平/斜向交错圆木纹理 + 泥浆填缝
+                is_top = dz >= cur_h - 2
+                grain = (i // 3 + dz * 2) % 4 == 0
+                c = LOG_L if is_top else (LOG_XD if grain else (LOG_M if (i + dz) % 2 == 0 else LOG_D))
+                put(img, ix, iy - dz, c)
+                put(img, ix + 1, iy - dz, LOG_D if dz < cur_h - 2 else LOG_M)
+                put(img, ix - 1, iy - dz, LOG_M if dz >= cur_h - 3 else LOG_D)
+            # 坝顶伸出的交错树枝尖端（凸显河狸啃筑的野趣结构）
+            if i % 9 == 4 and not in_spill:
+                tx = ix + (2 if i % 18 == 4 else -2)
+                draw_line(img, ix, iy - cur_h + 1, tx, iy - cur_h - 3, LOG_L)
+                put(img, tx, iy - cur_h - 3, LOG_IN)
+
+        # 雪白飞溅溢流瀑布（从坝顶缺口倾泻而下，跌入下游低水位河道！）
+        for sp in spills:
+            u = 0.5 + sp * 0.5
+            arch = math.sin(u * math.pi)
+            bx = int(round(x_a + (x_b - x_a) * u - arch * 6.5))
+            by = int(round(y_a + (y_b - y_a) * u - arch * 3.5))
+            top_y = by - (height - 3)
+            for dy in range(height + 7):
+                t = dy / max(1, height + 6)
+                ox = int(round(t * 5.0))
+                hw = 3 if dy < height + 3 else 5
+                for dx in range(-hw, hw + 1):
+                    if dy >= height + 2:
+                        c = RIV_FOAM if (abs(dx) <= 3 or (dx + dy) % 2 == 0) else RIV_H
+                    elif abs(dx) <= 1 or (dx + dy) % 3 == 0:
+                        c = RIV_FOAM
+                    else:
+                        c = RIV_H if dx < 0 else RIV_L
+                    put(img, bx + ox + dx, top_y + dy, c)
 
     def draw_chewed_stump(img: Image.Image, sx: int, sy: int, r: int = 5, h: int = 9) -> None:
         """河狸啃咬过的圆锥尖顶树桩 + 淡色木芯与木屑"""
@@ -860,127 +1110,110 @@ def craft_beaver_log_dam(pub: Path) -> dict:
                 else:
                     c = LOG_L if dx < -hw * 0.2 else (LOG_M if dx <= hw * 0.4 else LOG_D)
                 put(img, sx + dx, sy - dz, c)
-        # 地面木屑
         for cx_w, cy_w in ((-r - 2, 2), (r + 1, 3), (-2, 4)):
             put(img, sx + cx_w, sy + cy_w, LOG_IN)
 
     def draw_beaver(img: Image.Image, bx: int, by: int, facing: int = 1, carrying_log: bool = False) -> None:
-        """可爱一眼认出的像素河狸：圆滚棕色身躯 + 扁平黑灰桨尾 + 两颗小白门牙"""
+        """可爱一眼认出的像素河狸：圆滚棕色身躯 + 扁平网纹黑灰桨尾 + 两颗小白门牙"""
         draw_ground_shadow(img, bx, by + 2, 7, 3, SWAMP_SHAD)
-        # 扁平桨状尾巴
-        _ellipse(img, bx - facing * 7, by + 1, 4.2, 2.0, lambda x, y, nx, ny: BEAV_TAIL if (x + y) % 2 == 0 else PAL["stone_d"])
-        # 圆滚身躯
+        _ellipse(img, bx - facing * 7, by + 1, 4.4, 2.0, lambda x, y, nx, ny: BEAV_TAIL if (x + y) % 2 == 0 else PAL["stone_d"])
         _ellipse(img, bx, by - 2, 5.8, 4.2, lambda x, y, nx, ny: BEAV_L if ny < -0.2 else (BEAV_M if ny < 0.4 else BEAV_D))
-        # 圆头 + 小圆耳
         hx = bx + facing * 5
         hy = by - 5
         _ellipse(img, hx, hy, 3.6, 3.2, lambda x, y, nx, ny: BEAV_L if ny < 0 else BEAV_M)
         put(img, hx - facing * 1, hy - 3, BEAV_D)
-        put(img, hx + facing * 2, hy - 1, PAL["obs_d"])  # 眼睛
-        put(img, hx + facing * 3, hy, PAL["obs_d"])      # 鼻头
-        # 标志性小白门牙！
+        put(img, hx + facing * 2, hy - 1, PAL["obs_d"])
+        put(img, hx + facing * 3, hy, PAL["obs_d"])
         put(img, hx + facing * 3, hy + 1, PAL["snow"])
         put(img, hx + facing * 3, hy + 2, PAL["ivory_h"])
         if carrying_log:
-            draw_line(img, hx + facing * 2, hy + 1, hx + facing * 10, hy - 2, LOG_L)
-            draw_line(img, hx + facing * 2, hy + 2, hx + facing * 10, hy - 1, LOG_D)
+            draw_line(img, hx + facing * 2, hy + 1, hx + facing * 12, hy - 3, LOG_L)
+            draw_line(img, hx + facing * 2, hy + 2, hx + facing * 12, hy - 2, LOG_M)
+            draw_line(img, hx + facing * 2, hy + 3, hx + facing * 12, hy - 1, LOG_D)
 
-    def draw_dam_wall(img: Image.Image, cx: int, cy: int, span: int, height: int, spillways: list[int] | None = None) -> None:
-        """弧形交叉原木泥巴水坝 + 可选溢流瀑布水口"""
-        spill_set = spillways or []
-        for dx in range(-span, span + 1):
-            u = dx / max(1, span)
-            arc_y = int(round((1.0 - u * u) * 10))
-            in_spill = any(abs(dx - sp) <= 4 for sp in spill_set)
-            cur_h = height - 3 if in_spill else height
-            for dz in range(cur_h):
-                py = cy + arc_y - dz
-                # 交叉原木条纹纹理
-                grain = (dx * 2 + dz * 3) % 5 == 0
-                c = LOG_XD if grain else (LOG_L if dz >= cur_h - 2 else (LOG_M if (dx + dz) % 2 == 0 else LOG_D))
-                put(img, cx + dx, py, c)
-        # 伸出坝体的交错树枝尖端
-        for i in range(-span + 4, span - 3, 7):
-            u = i / max(1, span)
-            arc_y = int(round((1.0 - u * u) * 10))
-            draw_line(img, cx + i, cy + arc_y - height + 1, cx + i + (2 if i > 0 else -2), cy + arc_y - height - 3, LOG_L)
-        # 溢流口白浪水帘
-        for sp in spill_set:
-            u = sp / max(1, span)
-            arc_y = int(round((1.0 - u * u) * 10))
-            top_y = cy + arc_y - (height - 3)
-            for dy in range(height + 6):
-                for dx in range(-3, 4):
-                    c = PAL["water_p"] if (dy > height + 2 or abs(dx) <= 1 and dy % 2 == 0) else (PAL["water_h"] if dx <= 0 else PAL["water_l"])
-                    put(img, cx + sp + dx, top_y + dy, c)
+    def draw_lantern_post(img: Image.Image, lx: int, by: int) -> None:
+        """木屋旁弯木杆暖光小提灯"""
+        for dz in range(13):
+            put(img, lx, by - dz, LOG_D if dz % 2 == 0 else LOG_M)
+        draw_line(img, lx, by - 12, lx + 5, by - 13, LOG_L)
+        put(img, lx + 5, by - 11, LOG_XD)
+        # 发光暖金灯笼
+        for dy in (-10, -9, -8):
+            for dx in (4, 5, 6):
+                put(img, lx + dx, by + dy, PAL["gold_h"] if (dx == 5 and dy == -9) else PAL["gold_m"])
+        put(img, lx + 5, by - 7, LOG_XD)
 
-    def draw_beaver_lodge(img: Image.Image, lx: int, ly: int, rx: int, ry: int, warm_window: bool = False) -> None:
-        """枝条交织穹顶河狸木屋"""
+    def draw_beaver_lodge(img: Image.Image, lx: int, ly: int, rx: int, ry: int, warm_window: bool = False, with_lantern: bool = False) -> None:
+        """温馨枝条泥巴穹顶河狸木屋（带青苔顶、交织木枝纹理、暖光圆窗与石烟囱）"""
+        draw_ground_shadow(img, lx, ly + 3, rx + 3, max(5, ry // 2), SWAMP_SHAD)
         draw_dome(img, lx, ly, rx, ry, (LOG_XD, LOG_D, LOG_M, LOG_L), rim=MOSS_M)
-        # 屋顶交错树枝纹理
-        for i in range(-rx + 3, rx - 2, 5):
-            draw_line(img, lx + i, ly - ry // 2, lx + i + 3, ly - 1, LOG_H if (i % 2 == 0) else LOG_XD) if False else None
-            draw_line(img, lx + i, ly - ry // 2, lx + i + 3, ly - 1, LOG_L if i % 2 == 0 else LOG_XD)
+        for i in range(-rx + 3, rx - 2, 4):
+            draw_line(img, lx + i, ly - ry // 2, lx + i + 3, ly, LOG_L if i % 2 == 0 else LOG_XD)
+        # 屋顶一小片青苔
+        _ellipse(img, lx - rx // 3, ly - ry + 3, rx * 0.42, ry * 0.25, lambda x, y, nx, ny: MOSS_L if ny < 0 else MOSS_M)
         if warm_window:
-            # 温暖圆窗与小烟囱
-            _ellipse(img, lx - 3, ly - ry // 2 + 2, 3.2, 3.2, lambda x, y, nx, ny: PAL["gold_h"] if (nx * nx + ny * ny) < 0.45 else PAL["gold_m"])
-            draw_iso_box(img, lx + 4, ly - ry + 2, 3, 2, 7, (PAL["stone_h"], PAL["stone_l"]), (PAL["stone_l"], PAL["stone_m"]), (PAL["stone_m"], PAL["stone_d"]), LOG_XD, 81)
+            _ellipse(img, lx - 3, ly - ry // 2 + 3, 3.4, 3.4, lambda x, y, nx, ny: PAL["gold_h"] if (nx * nx + ny * ny) < 0.45 else PAL["gold_m"])
+            draw_iso_box(img, lx + 5, ly - ry + 2, 3, 2, 7, (PAL["stone_h"], PAL["stone_l"]), (PAL["stone_l"], PAL["stone_m"]), (PAL["stone_m"], PAL["stone_d"]), LOG_XD, 81)
+        if with_lantern:
+            draw_lantern_post(img, lx + rx + 2, ly + 3)
 
-    # S1: 啃断树桩
+    # S1: 湿地小溪与啃断树桩（清晰斜穿对角溪流 + 啃断树桩与倒木）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s1, CX + 10, CY + 8, 28, 10, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_chewed_stump(s1, CX - 18, CY + 6, 6, 11)
-    draw_chewed_stump(s1, CX - 4, CY + 12, 4, 8)
-    # 倒下的原木
+    draw_diagonal_river(s1, up_w=8.5, down_w=8.0, has_dam=False, stage=1)
+    draw_chewed_stump(s1, CX - 30, CY + 12, 6, 11)
+    draw_chewed_stump(s1, CX + 22, CY - 14, 5, 9)
     draw_3d_tapered_tube(
         s1,
-        [(CX - 12, CY + 2, 3.5), (CX + 8, CY - 2, 3.2), (CX + 22, CY + 2, 2.8)],
+        [(CX - 22, CY + 9, 3.2), (CX - 6, CY + 4, 2.9), (CX + 8, CY - 2, 2.5)],
         (LOG_XD, LOG_D, LOG_M, LOG_L, LOG_IN),
     )
 
-    # S2: 枝条木坝
+    # S2: 跨河木坝初成（河流已可见明显上下游蓄水趋势 + 跨河原木坝 + 1只河狸）
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s2, CX, CY - 2, 36, 14, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_pool(s2, CX, CY + 16, 30, 10, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_dam_wall(s2, CX, CY + 10, 34, 10)
-    draw_chewed_stump(s2, CX - 42, CY + 6, 5, 10)
-    draw_chewed_stump(s2, CX + 40, CY + 4, 4, 8)
+    draw_diagonal_river(s2, up_w=13.5, down_w=9.5, has_dam=True, stage=2)
+    draw_diagonal_log_dam(s2, span=20, height=9, spillways=[0.0])
+    draw_beaver(s2, CX - 30, CY + 18, facing=1, carrying_log=True)
+    draw_chewed_stump(s2, CX - 48, CY + 10, 5, 10)
+    draw_chewed_stump(s2, CX + 38, CY - 14, 4, 8)
+    _draw_cattail(s2, CX + 44, CY + 4, 11)
 
-    # S3: 河狸木屋
+    # S3: 上游莲池、河狸穹顶木屋与白浪大坝
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY - 4, 48, 18, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
-    draw_pool(s3, CX, CY + 18, 40, 12, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    draw_beaver_lodge(s3, CX + 8, CY - 6, 18, 14, warm_window=False)
-    draw_dam_wall(s3, CX, CY + 12, 46, 12, spillways=[-10])
-    draw_beaver(s3, CX - 24, CY + 8, facing=1, carrying_log=False)
-    draw_chewed_stump(s3, CX - 52, CY + 4, 5, 10)
-    _draw_cattail(s3, CX + 48, CY + 4, 12)
+    draw_diagonal_river(s3, up_w=18.5, down_w=11.0, has_dam=True, stage=3)
+    for lx_p, ly_p, bloom in ((-42, -16, True), (-26, -6, False), (-52, -22, False)):
+        _ellipse(s3, CX + lx_p, CY + ly_p, 4.8, 2.4, lambda x, y, nx, ny: MOSS_L if nx < 0 else MOSS_M)
+        if bloom:
+            put(s3, CX + lx_p, CY + ly_p - 1, PAL["sakura_h"])
+            put(s3, CX + lx_p + 1, CY + ly_p - 1, PAL["sakura_p"])
+    draw_beaver_lodge(s3, CX + 8, CY - 24, 17, 13, warm_window=False, with_lantern=False)
+    draw_diagonal_log_dam(s3, span=24, height=12, spillways=[-0.22])
+    draw_beaver(s3, CX - 26, CY + 22, facing=1, carrying_log=True)
+    draw_chewed_stump(s3, CX - 52, CY + 12, 5, 10)
+    _draw_cattail(s3, CX + 46, CY + 4, 12)
+    _draw_cattail(s3, CX - 56, CY - 4, 11)
 
-    # S4: 蓄水河狸湿地
+    # S4: 蓄水河狸湿地奇观（宽广上游莲花水库 + 宏伟双白浪飞瀑跨河大坝 + 下游清溪 + 暖窗提灯河狸木屋 + 3只忙碌河狸！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 广阔上下两级蓄水湿地池
-    draw_pool(s4, CX, CY - 6, 62, 22, SWAMP_POOL, MOSS_M, SWAMP_MIRE_D)
-    draw_pool(s4, CX, CY + 20, 52, 14, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    # 上游睡莲叶与粉白睡莲花
-    for lx_p, ly_p, bloom in ((-34, -8, True), (-18, -14, False), (36, -6, True), (24, -14, False)):
-        _ellipse(s4, CX + lx_p, CY + ly_p, 5.5, 2.8, lambda x, y, nx, ny: MOSS_L if nx < 0 else MOSS_M)
+    draw_diagonal_river(s4, up_w=23.0, down_w=13.0, has_dam=True, stage=4)
+    # 上游平静水库里的睡莲叶与粉白睡莲花
+    for lx_p, ly_p, bloom in ((-52, -20, True), (-38, -10, False), (-28, -18, True), (-18, -8, False), (-46, -12, True)):
+        _ellipse(s4, CX + lx_p, CY + ly_p, 5.2, 2.6, lambda x, y, nx, ny: MOSS_L if nx < 0 else MOSS_M)
         if bloom:
             put(s4, CX + lx_p, CY + ly_p - 1, PAL["sakura_h"])
             put(s4, CX + lx_p - 1, CY + ly_p - 1, PAL["sakura_m"])
             put(s4, CX + lx_p + 1, CY + ly_p - 1, PAL["sakura_p"])
-    # 宏伟温馨河狸穹顶木屋（带暖光圆窗+石烟囱+小码头木排）
-    draw_beaver_lodge(s4, CX + 10, CY - 8, 24, 18, warm_window=True)
-    # 阶梯式大型弧形水坝 + 双溢流白浪瀑布！
-    draw_dam_wall(s4, CX, CY + 12, 58, 14, spillways=[-18, 16])
-    # 前景第二级小拦水坝
-    draw_dam_wall(s4, CX - 4, CY + 24, 28, 7, spillways=[4])
-    # 2 只忙碌的可爱河狸（一只扛木头、一只守坝）
-    draw_beaver(s4, CX - 34, CY + 4, facing=1, carrying_log=True)
-    draw_beaver(s4, CX + 34, CY + 6, facing=-1, carrying_log=False)
+    # 温馨河狸穹顶木屋（坐落上游东北泥岸，带暖金圆窗、小石烟囱与木杆提灯！）
+    draw_beaver_lodge(s4, CX + 12, CY - 26, 22, 17, warm_window=True, with_lantern=True)
+    # 跨河弧形编织原木大坝 + 双道雪白泡沫飞瀑倾泻入下游低水位小溪！
+    draw_diagonal_log_dam(s4, span=28, height=14, spillways=[-0.30, 0.28])
+    # 泥岸上扛原木的忙碌河狸们
+    draw_beaver(s4, CX - 30, CY + 24, facing=1, carrying_log=True)
+    draw_beaver(s4, CX + 44, CY - 8, facing=-1, carrying_log=True)
+    draw_beaver(s4, CX - 10, CY + 28, facing=1, carrying_log=False)
     # 岸边啃断树桩与芦苇香蒲
-    draw_chewed_stump(s4, CX - 60, CY + 8, 6, 11)
-    draw_chewed_stump(s4, CX + 58, CY + 4, 5, 9)
-    for rx_c, ry_c in ((-52, -4), (-44, 16), (52, -6), (48, 16)):
+    draw_chewed_stump(s4, CX - 56, CY + 14, 6, 11)
+    draw_chewed_stump(s4, CX + 58, CY - 6, 5, 9)
+    for rx_c, ry_c in ((-62, -4), (-44, 24), (54, 4), (44, -22), (24, 28)):
         _draw_cattail(s4, CX + rx_c, CY + ry_c, 13)
 
     base = "/assets/landmarks/swamp/beaver-log-dam"
@@ -990,7 +1223,7 @@ def craft_beaver_log_dam(pub: Path) -> dict:
         {
             "id": "beaver-log-dam",
             "name": "河狸水坝湿地",
-            "subtitle": "啃断树桩 → 枝条木坝 → 河狸木屋 → 蓄水河狸湿地",
+            "subtitle": "湿地小溪 → 跨河木坝 → 河狸木屋 → 蓄水飞瀑河狸湿地",
             "theme": "swamp",
             "medium": "swamp",
             "category": "sanctuary",
@@ -998,21 +1231,24 @@ def craft_beaver_log_dam(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.38,
-            "groundShadow": "soft",
+            "footprintRadius": 0.40,
+            "groundShadow": "none",
             "stages": [
-                {"stage": 1, "label": "啃断树桩", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "枝条木坝", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
+                {"stage": 1, "label": "湿地小溪", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
+                {"stage": 2, "label": "跨河木坝", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
                 {"stage": 3, "label": "河狸木屋", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
-                    "label": "蓄水河狸湿地",
+                    "label": "蓄水飞瀑湿地",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
-                    "glows": [{"dx": 7, "dy": -15, "color": "#ffe89a"}],
+                    "glows": [
+                        {"dx": 9, "dy": -31, "color": "#ffe89a"},
+                        {"dx": 41, "dy": -32, "color": "#ffdf80"},
+                    ],
                     "animFx": [
-                        {"type": "waterfall_spray", "dx": -18, "dy": 8, "height": 18, "width": 8},
-                        {"type": "waterfall_spray", "dx": 16, "dy": 8, "height": 18, "width": 8},
+                        {"type": "waterfall_spray", "dx": -11, "dy": 4, "height": 16, "width": 7},
+                        {"type": "waterfall_spray", "dx": 4, "dy": -5, "height": 16, "width": 7},
                         {"type": "fireflies", "dx": 0, "dy": -12, "rx": 54, "ry": 22, "count": 10, "color": "#ffe89a"},
                     ],
                 },

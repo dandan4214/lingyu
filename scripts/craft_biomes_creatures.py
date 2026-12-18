@@ -155,33 +155,126 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
     PEARL_M = (244, 224, 190, 255)
     PEARL_L = (255, 246, 222, 255)
     PEARL_H = (255, 254, 248, 255)
+    PEARL_CORE = (255, 255, 255, 255)
+    PEARL_ROSE_L = (255, 212, 228, 255)
+    PEARL_ROSE_D = (238, 172, 198, 255)
+    PEARL_AQUA_L = (192, 248, 255, 255)
+    PEARL_AQUA_D = (132, 224, 246, 255)
+    PEARL_AURA_1 = (248, 252, 255, 255)
+    PEARL_AURA_2 = (212, 246, 255, 255)
+    PEARL_AURA_3 = (255, 224, 240, 255)
 
     CORAL_PINK = ((168, 66, 116, 255), (226, 108, 162, 255), (252, 178, 212, 255))
     CORAL_TEAL = ((44, 126, 132, 255), (76, 182, 184, 255), (146, 232, 228, 255))
     CORAL_PURP = ((96, 62, 148, 255), (146, 102, 206, 255), (204, 168, 246, 255))
 
-    def draw_pearl(img: Image.Image, px: int, py: int, r: int) -> None:
-        # 柔和暖白光晕底
-        for dy in range(-r - 2, r + 3):
-            for dx in range(-r - 2, r + 3):
-                d = math.hypot(dx, dy)
-                if r < d <= r + 1.8 and (dx + dy) % 2 == 0:
-                    put(img, px + dx, py + dy, (238, 248, 255, 255))
+    def draw_glint_cross(img: Image.Image, gx: int, gy: int, arm: int, c_core: RGBA, c_arm: RGBA) -> None:
+        put(img, gx, gy, c_core)
+        for k in range(1, arm + 1):
+            c = c_core if k == 1 else c_arm
+            put(img, gx - k, gy, c)
+            put(img, gx + k, gy, c)
+            put(img, gx, gy - k, c)
+            put(img, gx, gy + k, c)
+
+    def draw_pearl(img: Image.Image, px: int, py: int, r: int, stage: int = 2) -> None:
+        """
+        逐阶进化的珍珠绘制：
+        - S1: 迷你莹润珍珠籽（带一点高光）
+        - S2: 中等温润发光珍珠
+        - S3: 饱满大珍珠 + 柔和粉青虹彩光晕 + 星芒高光
+        - S4: 珊瑚宫殿至宝级超大炫目虹彩巨珠（纯白璀璨核 + 柔粉金/冰青虹彩边光 + 多重柔和粉青光晕 + 锐利十字星芒！）
+        """
+        # 柔和粉青/白金光晕环（S3 / S4 递增）
+        if stage >= 3:
+            aura_r = r + (5 if stage >= 4 else 3)
+            for dy in range(-aura_r, aura_r + 1):
+                for dx in range(-aura_r, aura_r + 1):
+                    d = math.hypot(dx, dy)
+                    if r < d <= aura_r:
+                        if d <= r + 1.8:
+                            if (dx + dy) % 2 == 0:
+                                put(img, px + dx, py + dy, PEARL_AURA_1 if dy < 0 else (PEARL_AURA_2 if dx < 0 else PEARL_AURA_3))
+                        elif stage >= 4 and d <= r + 3.6:
+                            if (dx % 2 == 0 and dy % 2 == 0):
+                                put(img, px + dx, py + dy, PEARL_AURA_2 if dx <= 0 else PEARL_AURA_3)
+                        elif stage >= 4 and (dx % 3 == 0 and dy % 3 == 0):
+                            put(img, px + dx, py + dy, PEARL_AURA_1)
+        elif stage == 2:
+            for dy in range(-r - 2, r + 3):
+                for dx in range(-r - 2, r + 3):
+                    d = math.hypot(dx, dy)
+                    if r < d <= r + 1.5 and (dx + dy) % 2 == 0:
+                        put(img, px + dx, py + dy, PEARL_AURA_2)
+
+        # 珍珠本体（纯白炫目核 + 柔粉金与冰青虹彩反射边！）
         for dy in range(-r, r + 1):
             for dx in range(-r, r + 1):
                 d = math.hypot(dx, dy)
                 if d <= r + 0.2:
-                    # 左上强烈镜面高光
-                    hl = math.hypot(dx + r * 0.34, dy + r * 0.34) / max(1, r)
-                    if hl < 0.34:
-                        c = PEARL_H
-                    elif hl < 0.72:
-                        c = PEARL_L
-                    elif hl < 1.08:
-                        c = PEARL_M
+                    nx = dx / max(1.0, r)
+                    ny = dy / max(1.0, r)
+                    hl = math.hypot(dx + r * 0.32, dy + r * 0.32) / max(1.0, r)
+                    if stage == 1:
+                        c = PEARL_CORE if hl < 0.45 else (PEARL_L if hl < 0.9 else PEARL_M)
+                    elif stage == 2:
+                        if hl < 0.34:
+                            c = PEARL_CORE
+                        elif hl < 0.72:
+                            c = PEARL_L
+                        elif hl < 1.05:
+                            c = PEARL_AQUA_L if (nx < -0.25 and ny > 0.2) else PEARL_M
+                        else:
+                            c = PEARL_D
+                    elif stage == 3:
+                        if hl < 0.36:
+                            c = PEARL_CORE
+                        elif hl < 0.68:
+                            c = PEARL_H
+                        elif hl < 0.96:
+                            c = PEARL_L
+                        elif nx < -0.15 and ny > 0.15:
+                            c = PEARL_AQUA_L
+                        elif nx > 0.18 and ny > 0.10:
+                            c = PEARL_ROSE_L
+                        else:
+                            c = PEARL_M
                     else:
-                        c = PEARL_D
+                        # S4 珊瑚宫殿至宝级炫目虹彩巨珠！
+                        if hl < 0.42:
+                            c = PEARL_CORE
+                        elif hl < 0.68:
+                            c = PEARL_H
+                        elif d > r * 0.78:
+                            # 外圈虹彩边缘折射：左下冰青珠光 + 右下柔粉金光 + 顶缘纯白
+                            if ny < -0.35:
+                                c = PEARL_CORE if nx < 0.2 else PEARL_AQUA_L
+                            elif nx < -0.10:
+                                c = PEARL_AQUA_L if ny < 0.45 else PEARL_AQUA_D
+                            else:
+                                c = PEARL_ROSE_L if ny < 0.45 else PEARL_ROSE_D
+                        elif nx < -0.15 and ny > 0.15:
+                            c = PEARL_AQUA_L
+                        elif nx > 0.15 and ny > 0.05:
+                            c = PEARL_ROSE_L
+                        elif hl < 1.02:
+                            c = PEARL_L
+                        else:
+                            c = PEARL_ROSE_L
                     put(img, px + dx, py + dy, c)
+
+        # 锐利星芒十字高光点
+        if stage == 1:
+            put(img, px - 1, py - 1, PEARL_CORE)
+        elif stage == 2:
+            put(img, px - max(1, r // 3), py - max(1, r // 3), PEARL_CORE)
+        elif stage == 3:
+            draw_glint_cross(img, px - r // 3, py - r // 3, 2, PEARL_CORE, PEARL_AQUA_L)
+        else:
+            # S4 多点璀璨十字星芒
+            draw_glint_cross(img, px - r // 3, py - r // 3, 4, PEARL_CORE, PEARL_AQUA_L)
+            draw_glint_cross(img, px + int(r * 0.55), py - int(r * 0.52), 2, PEARL_CORE, PEARL_ROSE_L)
+            draw_sparkle(img, px - int(r * 0.62), py + int(r * 0.35), PEARL_CORE, PEARL_AQUA_L)
 
     def draw_fluted_lower_valve(img: Image.Image, cx: int, cy: int, rx: int, ry: int, depth: int) -> None:
         """非对称褶皱下贝壳瓣（外缘波浪状肋纹 + 粉金珍珠母内腔）"""
@@ -273,21 +366,20 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
                 put(img, bx + dx, by + 1, SH_M if dx >= 0 else SH_L)
                 put(img, bx + dx, by + 2, SH_D)
 
-    # --- S1 萌芽：闭合小珍珠贝 + 微弱珠光缝 + 零星海草 ---
+    # --- S1 萌芽：微启珍珠贝 + 迷你莹润珍珠籽 + 零星海草 ---
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     _draw_kelp_strand(s1, CX - 18, CY + 2, 10, 1)
     _draw_kelp_strand(s1, CX + 17, CY - 2, 9, 2, teal=True)
-    # 闭合贝壳主体（偏后中）
+    # 微启贝壳主体（偏后中）
     cx1, cy1 = CX + 2, CY - 4
-    draw_fluted_lower_valve(s1, cx1, cy1 + 2, 14, 7, 4)
-    # 闭合上盖
+    # 略微抬起的上盖，露出贝缝中的迷你珠籽
     _fill_ellipse(
-        s1, cx1, cy1 - 2, 14, 8,
+        s1, cx1 + 1, cy1 - 4, 14, 7,
         lambda x, y, nx, ny: SH_H if (ny < -0.35 and (x % 3 != 0)) else (SH_L if nx < 0.2 else (SH_M if x % 3 != 0 else SH_D)),
     )
-    # 贝缝泄出微弱暖金珠光
-    for dx in range(-7, 8):
-        put(s1, cx1 + dx, cy1 + 2 + int(round((1 - (dx / 8) ** 2) * 2)), PEARL_H if abs(dx) <= 3 else PEARL_L)
+    draw_fluted_lower_valve(s1, cx1, cy1 + 2, 14, 7, 4)
+    # 贝缝中微露的迷你莹润珍珠籽（r=3）
+    draw_pearl(s1, cx1, cy1 + 1, 3, stage=1)
     _draw_coral_tuft(s1, CX - 14, CY + 8, 3, CORAL_PINK, 3)
 
     # --- S2 成长：贝壳微张露珠核 + 两侧小贝与珊瑚 + 后左礁柱 ---
@@ -298,13 +390,13 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
     cx2, cy2 = CX + 4, CY - 6
     draw_fluted_upper_valve(s2, cx2, cy2 + 2, 17, 11, tilt_x=3)
     draw_fluted_lower_valve(s2, cx2, cy2 + 5, 19, 9, 5)
-    draw_pearl(s2, cx2 - 1, cy2 + 2, 6)
+    draw_pearl(s2, cx2 - 1, cy2 + 2, 6, stage=2)
     _draw_mini_clam(s2, CX - 22, CY + 10, 1)
     _draw_mini_clam(s2, CX + 26, CY + 8, 1)
     _draw_coral_tuft(s2, CX - 30, CY + 6, 5, CORAL_PURP, 6)
     _draw_coral_tuft(s2, CX + 24, CY + 14, 5, CORAL_PINK, 7)
 
-    # --- S3 成型：双瓣广开 + 升高珍珠 + 珍珠阶梯 + 海底花园 ---
+    # --- S3 成型：双瓣广开 + 饱满发光大珍珠（柔彩光晕） + 珍珠阶梯 + 海底花园 ---
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     _draw_sea_rock_pillar(s3, CX - 42, CY - 8, 10, 22, 31)
     _draw_sea_rock_pillar(s3, CX + 42, CY - 10, 8, 16, 32)
@@ -313,7 +405,7 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
     cx3, cy3 = CX + 5, CY - 8
     draw_fluted_upper_valve(s3, cx3, cy3 - 2, 24, 17, tilt_x=5)
     draw_fluted_lower_valve(s3, cx3, cy3 + 6, 26, 12, 6)
-    draw_pearl(s3, cx3 - 1, cy3, 9)
+    draw_pearl(s3, cx3 - 1, cy3, 10, stage=3)
     draw_pearl_staircase(s3, cx3 - 14, cy3 + 12, 5)
     _draw_mini_clam(s3, CX - 34, CY + 12, 1)
     _draw_mini_clam(s3, CX + 34, CY + 10, 2)
@@ -321,7 +413,7 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
     _draw_coral_tuft(s3, CX + 44, CY + 6, 6, CORAL_TEAL, 12)
     _draw_coral_tuft(s3, CX + 14, CY + 22, 5, CORAL_PINK, 13)
 
-    # --- S4 奇观：巨贝完全展开成天然宫殿穹顶 + 巨型珍珠核心 + 延伸至前缘的珍珠阶梯 + 满园珊瑚海藻 ---
+    # --- S4 奇观：巨贝完全展开成天然宫殿穹顶 + 珊瑚宫殿至宝级炫目超大虹彩巨珠 + 珍珠阶梯 + 满园珊瑚海藻 ---
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     # 后方左右非对称深海礁石塔柱
     _draw_sea_rock_pillar(s4, CX - 50, CY - 6, 12, 30, 41)
@@ -335,11 +427,11 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
         _draw_kelp_strand(s4, CX + kx, CY + ky, kh, sd, teal=tl)
     # 偏后方展开的远古巨贝宫殿（上瓣宏伟穹顶 + 下瓣珍珠母平台）
     cx4, cy4 = CX + 6, CY - 10
-    draw_fluted_upper_valve(s4, cx4, cy4 - 4, 32, 23, tilt_x=7)
+    draw_fluted_upper_valve(s4, cx4, cy4 - 6, 33, 24, tilt_x=7)
     draw_fluted_lower_valve(s4, cx4, cy4 + 8, 35, 16, 8)
-    # 珍珠底座平台与璀璨巨型珍珠核心
-    _fill_ellipse(s4, cx4 - 1, cy4 + 9, 15, 6, lambda x, y, nx, ny: NACRE_H if ny < 0 else NACRE_M)
-    draw_pearl(s4, cx4 - 1, cy4 - 1, 12)
+    # 珍珠底座平台与炫目超大虹彩巨珠核心（r=15）
+    _fill_ellipse(s4, cx4 - 1, cy4 + 10, 17, 7, lambda x, y, nx, ny: NACRE_H if ny < 0 else NACRE_M)
+    draw_pearl(s4, cx4 - 1, cy4 - 3, 15, stage=4)
     # 沿贝壳唇边向地块前左缘延伸的珍珠白阶梯
     draw_pearl_staircase(s4, cx4 - 18, cy4 + 14, 8)
     # 边缘错落铺开的海底珊瑚、小贝壳与海星花园
@@ -359,7 +451,7 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
         {
             "id": "giant-pearl-clam-palace",
             "name": "深海巨贝珍珠宫",
-            "subtitle": "闭合珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
+            "subtitle": "微启珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
             "theme": "water",
             "medium": "water",
             "category": "wonder",
@@ -372,17 +464,17 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
             "stages": [
                 {
                     "stage": 1,
-                    "label": "闭合珍珠贝",
+                    "label": "微启珍珠贝",
                     "minRichness": 0.0,
                     "src": f"{base_url}/stage_1.png",
-                    "glows": [{"dx": 2, "dy": -2, "color": "#fff2c6"}],
+                    "glows": [{"dx": 2, "dy": -3, "color": "#fff8dc"}],
                 },
                 {
                     "stage": 2,
                     "label": "初绽珠核",
                     "minRichness": 0.28,
                     "src": f"{base_url}/stage_2.png",
-                    "glows": [{"dx": 3, "dy": -4, "color": "#fff4cc"}],
+                    "glows": [{"dx": 3, "dy": -4, "color": "#fff6d8"}],
                     "animFx": [{"type": "fireflies", "dx": 3, "dy": -12, "rx": 18, "ry": 12, "count": 5, "color": "#d8f8ff"}],
                 },
                 {
@@ -390,7 +482,10 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
                     "label": "双瓣珠阶",
                     "minRichness": 0.58,
                     "src": f"{base_url}/stage_3.png",
-                    "glows": [{"dx": 4, "dy": -8, "color": "#fff8dc"}],
+                    "glows": [
+                        {"dx": 4, "dy": -8, "color": "#fffbe8"},
+                        {"dx": 1, "dy": -11, "color": "#c6f4ff"},
+                    ],
                     "animFx": [
                         {"type": "swimming_fish", "dx": 0, "dy": 14, "rx": 46, "ry": 14, "count": 6, "color": "#a8ecff"},
                         {"type": "fireflies", "dx": 4, "dy": -18, "rx": 28, "ry": 16, "count": 7, "color": "#e0faff"},
@@ -402,13 +497,15 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
                     "glows": [
-                        {"dx": 5, "dy": -11, "color": "#fffbe8"},
+                        {"dx": 5, "dy": -13, "color": "#ffffff"},
+                        {"dx": 0, "dy": -17, "color": "#b4f6ff"},
+                        {"dx": 10, "dy": -9, "color": "#ffd0e8"},
                         {"dx": -14, "dy": 6, "color": "#d8f8ff"},
                         {"dx": 28, "dy": 4, "color": "#f6c6e0"},
                     ],
                     "animFx": [
                         {"type": "swimming_fish", "dx": 0, "dy": 16, "rx": 56, "ry": 18, "count": 8, "color": "#ffd88a"},
-                        {"type": "fireflies", "dx": 4, "dy": -22, "rx": 36, "ry": 22, "count": 12, "color": "#dcfaff"},
+                        {"type": "fireflies", "dx": 4, "dy": -22, "rx": 36, "ry": 22, "count": 14, "color": "#e8fbff"},
                     ],
                 },
             ],

@@ -1,14 +1,14 @@
 {
   "id": "seahorse-seagrass-meadow",
   "name": "海马海草床",
-  "subtitle": "稀疏海草 → 茂密草甸 → 成对海马 → 海马育儿群",
+  "subtitle": "稀疏海草 → 茂密草甸 → 主角金海马 → 金琥珀大王海马海草床",
   "theme": "water",
   "medium": "water",
   "category": "nature",
-  "logicalWidth": 174,
-  "logicalHeight": 138,
-  "anchorX": 87,
-  "anchorY": 94,
+  "logicalWidth": 176,
+  "logicalHeight": 140,
+  "anchorX": 88,
+  "anchorY": 96,
   "footprintRadius": 0.36,
   "groundShadow": "none",
   "stages": [
@@ -26,12 +26,12 @@
     },
     {
       "stage": 3,
-      "label": "成对海马",
+      "label": "主角金海马",
       "minRichness": 0.58,
       "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_3.png",
       "glows": [
         {
-          "dx": -14,
+          "dx": -12,
           "dy": -16,
           "color": "#ffe89a"
         }
@@ -39,24 +39,24 @@
     },
     {
       "stage": 4,
-      "label": "海马育儿群",
+      "label": "金琥珀海马床",
       "minRichness": 0.82,
       "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_4.png",
       "glows": [
         {
-          "dx": -2,
-          "dy": -28,
+          "dx": -10,
+          "dy": -26,
           "color": "#fff0a0"
         },
         {
-          "dx": 34,
-          "dy": -18,
-          "color": "#9cf4ff"
+          "dx": 38,
+          "dy": -16,
+          "color": "#ffb8c8"
         },
         {
-          "dx": -36,
-          "dy": -14,
-          "color": "#ffb8c8"
+          "dx": -48,
+          "dy": 2,
+          "color": "#9cf4ff"
         }
       ],
       "animFx": [

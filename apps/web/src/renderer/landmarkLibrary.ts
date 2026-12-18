@@ -149,6 +149,15 @@ export type LandmarkAnimFx =
       rx: number;
       ry: number;
       count: number;
+    }
+  | {
+      type: 'musical_notes';
+      dx: number;
+      dy: number;
+      rx: number;
+      height: number;
+      count: number;
+      color?: string;
     };
 
 export interface LandmarkStageSpec {

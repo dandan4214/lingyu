@@ -1,13 +1,13 @@
 {
   "id": "terraced-rice-mill",
   "name": "元阳水化梯田",
-  "subtitle": "蜿蜒秧田 → 等高线水车 → 山脊水房梯田 → 九层云雾元阳梯田",
+  "subtitle": "山泉石碑 → 竹槽水车 → 青瓦农舍 → 哈尼青瓦水车磨坊",
   "theme": "land",
   "medium": "land",
   "category": "nature",
-  "logicalWidth": 116,
-  "logicalHeight": 118,
-  "anchorX": 58,
+  "logicalWidth": 124,
+  "logicalHeight": 120,
+  "anchorX": 62,
   "anchorY": 92,
   "footprintRadius": 0.27,
   "groundShadow": "none",
@@ -15,64 +15,63 @@
   "stages": [
     {
       "stage": 1,
-      "label": "蜿蜒秧田",
+      "label": "山泉石碑",
       "minRichness": 0.0,
       "src": "/assets/landmarks/land/terraced-rice-mill/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "等高水车田",
+      "label": "竹槽水车",
       "minRichness": 0.28,
       "src": "/assets/landmarks/land/terraced-rice-mill/stage_2.png"
     },
     {
       "stage": 3,
-      "label": "山脊水房田",
+      "label": "青瓦农舍",
       "minRichness": 0.58,
       "src": "/assets/landmarks/land/terraced-rice-mill/stage_3.png",
       "animFx": [
         {
           "type": "chimney_smoke",
-          "dx": 14,
-          "dy": -22,
+          "dx": 8,
+          "dy": -18,
           "seed": 2
         }
       ]
     },
     {
       "stage": 4,
-      "label": "元阳云雾梯田",
+      "label": "青瓦水车磨坊",
       "minRichness": 0.82,
       "src": "/assets/landmarks/land/terraced-rice-mill/stage_4.png",
       "glows": [
         {
-          "dx": 17,
-          "dy": -10,
+          "dx": 3,
+          "dy": -21,
           "color": "#fff0a0"
         },
         {
-          "dx": -12,
-          "dy": -22,
-          "color": "#fff0a0"
+          "dx": -11,
+          "dy": -5,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 17,
+          "dy": -5,
+          "color": "#ffe28a"
         }
       ],
       "animFx": [
         {
           "type": "chimney_smoke",
-          "dx": 17,
-          "dy": -18,
+          "dx": 9,
+          "dy": -28,
           "seed": 2
-        },
-        {
-          "type": "chimney_smoke",
-          "dx": -12,
-          "dy": -30,
-          "seed": 7
         },
         {
           "type": "fireflies",
           "dx": 0,
-          "dy": -10,
+          "dy": -8,
           "rx": 38,
           "ry": 18,
           "count": 12,

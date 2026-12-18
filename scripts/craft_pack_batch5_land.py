@@ -300,146 +300,251 @@ def craft_hobbit_hill_burrows(pub: Path) -> dict:
 # 2. LAND: 兵马俑考古坑
 # =============================================================================
 def craft_terracotta_excavation_pit(pub: Path) -> dict:
-    """陆地：兵马俑考古坑：黄土探方 → 初露陶俑 → 军阵方坑 → 战车考古大棚"""
-    W, H = 178, 134
-    CX, CY = 89, 86
+    """陆地：兵马俑考古坑：黄土探方 → 初露陶俑 → 持戟军阵坑 → 战车战马考古大棚"""
+    W, H = 184, 142
+    CX, CY = 92, 90
 
-    CLAY_H = (206, 152, 114, 255)
-    CLAY_M = (168, 116, 82, 255)
-    CLAY_D = (122, 82, 58, 255)
-    PIT_FLOOR = (118, 86, 54, 255)
-    PIT_WALL_L = (156, 116, 72, 255)
-    PIT_WALL_R = (132, 96, 58, 255)
-    BRONZE_H = (128, 196, 168, 255)
-    BRONZE_M = (84, 144, 122, 255)
-    BRONZE_D = (52, 98, 84, 255)
+    CLAY_H = (224, 166, 122, 255)
+    CLAY_M = (186, 126, 84, 255)
+    CLAY_D = (138, 88, 56, 255)
+    ARMOR_H = (116, 86, 68, 255)
+    ARMOR_M = (86, 62, 50, 255)
+    ARMOR_D = (58, 42, 36, 255)
+    PIT_FLOOR = (114, 82, 52, 255)
+    PIT_FLOOR_D = (96, 68, 42, 255)
+    PIT_WALL_L = (168, 126, 78, 255)
+    PIT_WALL_LD = (146, 108, 66, 255)
+    PIT_WALL_R = (136, 98, 60, 255)
+    PIT_WALL_RD = (114, 80, 48, 255)
+    BRONZE_H = (136, 206, 178, 255)
+    BRONZE_M = (88, 152, 128, 255)
+    BRONZE_D = (52, 102, 86, 255)
 
     def draw_pit_trench(img: Image.Image, cx: int, cy: int, rx: int, ry: int, depth: int) -> None:
-        # 嵌入式黄土探方坑：外缘带锯齿黄土堆边 + 内部下凹深坑壁与坑底（贴合地表无饼干壁）
-        for dy in range(-ry - 3, ry + 4):
-            span = int(round((rx + 4) * (1 - abs(dy) / max(1, ry + 4))))
+        """清晰阶梯下凹等距黄土探方坑：外围夯土沿 + 分层黄土坑壁 + 青砖铺地坑底"""
+        # 外围柔和黄土围沿（零饼干厚壁，锯齿自然贴合草地）
+        for dy in range(-ry - 4, ry + 5):
+            span = int(round((rx + 6) * (1 - abs(dy) / max(1, ry + 5))))
             for dx in range(-span, span + 1):
-                if hash2(dx, dy, rx + ry) > 0.25:
-                    put(img, cx + dx, cy + dy, LOESS_TOP[0] if (dx < 0 and dy < 0) else LOESS_TOP[1])
-        # 下凹坑壁（后左壁 + 后右壁）与坑底
+                d_edge = abs(dx) / max(1, rx + 5) + abs(dy) / max(1, ry + 4)
+                if d_edge < 0.92 or hash2(dx, dy, rx + ry) > 0.36:
+                    c = LOESS_TOP[0] if (dx < 0 and dy < 0) else (LOESS_TOP[1] if hash2(dx, dy, 7) > 0.35 else LOESS_L[0])
+                    put(img, cx + dx, cy + dy, c)
+        # 内凹阶梯坑壁（后左壁暖光夯土层理 + 后右壁背光夯土层理）与青灰陶砖坑底
         for dy in range(-ry, ry + 1):
             span = int(round(rx * (1 - abs(dy) / max(1, ry))))
             for dx in range(-span, span + 1):
                 top_edge = -int(round(ry * (1 - abs(dx) / max(1, rx))))
-                if dy - top_edge < depth:
-                    c = PIT_WALL_L if dx < 0 else PIT_WALL_R
+                rel_d = dy - top_edge
+                if rel_d < depth:
+                    strata = (rel_d % 3 == 0)
+                    if dx < 0:
+                        c = PIT_WALL_LD if strata else PIT_WALL_L
+                    else:
+                        c = PIT_WALL_RD if strata else PIT_WALL_R
                 else:
-                    c = PIT_FLOOR if hash2(dx, dy, 21) > 0.35 else LOESS_R[1]
+                    # 一号坑经典青砖铺地隐约纹理
+                    tile = ((dx + dy * 2) % 7 == 0) or ((dx - dy * 2) % 7 == 0)
+                    c = PIT_FLOOR_D if tile else (PIT_FLOOR if hash2(dx, dy, 21) > 0.3 else PIT_FLOOR_D)
                 put(img, cx + dx, cy + dy, c)
 
-    def draw_warrior(img: Image.Image, wx: int, wy: int, emerged: float = 1.0) -> None:
-        """精致微缩兵马俑（发髻 + 陶头 + 铠甲肩胸 + 战袍下摆）"""
-        h = max(4, int(round(10 * emerged)))
-        # 躯干铠甲
-        for dz in range(h - 3):
+    def draw_rammed_partition(img: Image.Image, x0: int, y0: int, length: int, h: int = 6) -> None:
+        """兵马俑一号坑标志性阶梯状黄土过洞隔墙（沿 2:1 等距方向斜切坑体）"""
+        for i in range(length + 1):
+            px = x0 + i
+            py = y0 + i // 2
+            for dz in range(h):
+                c_l = LOESS_TOP[0] if dz == h - 1 else (LOESS_L[0] if dz % 2 == 0 else LOESS_L[1])
+                c_r = LOESS_TOP[1] if dz == h - 1 else LOESS_R[0]
+                put(img, px, py - dz, c_l)
+                put(img, px + 1, py - dz, c_l)
+                put(img, px + 2, py - dz, c_r)
+
+    def draw_warrior(img: Image.Image, wx: int, wy: int, emerged: float = 1.0, has_spear: bool = True) -> None:
+        """高辨识度微缩兵马俑（清晰大尺度：暗陶发髻/兜鍪 + 暖陶面容 + 宽肩札甲甲片 + 暖赭陶战袍 + 笔直青铜长戈/长矛！）"""
+        body_h = max(5, int(round(11 * emerged)))
+        # 1. 底座/双足与暖赭战袍下摆
+        if emerged > 0.75:
             for dx in (-2, -1, 0, 1, 2):
-                if abs(dx) == 2 and dz < 2:
-                    continue
-                c = CLAY_H if dx < 0 else (CLAY_M if dx == 0 else CLAY_D)
+                put(img, wx + dx, wy, ARMOR_D if abs(dx) == 2 else CLAY_D)
+            for dz in range(1, 5):
+                for dx in (-2, -1, 0, 1, 2):
+                    c = CLAY_H if dx < 0 else (CLAY_M if dx <= 1 else CLAY_D)
+                    put(img, wx + dx, wy - dz, c)
+        # 2. 宽肩铠甲胸甲（深褐陶甲片 + 亮边肩甲，一眼区别于小泥柱！）
+        armor_bot = 4 if emerged > 0.75 else 0
+        armor_top = body_h
+        for dz in range(armor_bot, armor_top):
+            hw = 3 if dz >= armor_top - 3 else 2
+            for dx in range(-hw, hw + 1):
+                is_plate = (dz % 2 == 0)
+                if dx == -hw:
+                    c = CLAY_H if dz < armor_top - 1 else ARMOR_H
+                elif dx == hw:
+                    c = CLAY_D if dz < armor_top - 1 else ARMOR_D
+                else:
+                    c = ARMOR_H if (dx < 0 and not is_plate) else (ARMOR_M if dx <= 0 else ARMOR_D)
                 put(img, wx + dx, wy - dz, c)
-        # 陶头与顶髻
-        hy = wy - (h - 3)
-        for dy in (-2, -1, 0):
-            for dx in (-1, 0, 1):
-                put(img, wx + dx, hy + dy, CLAY_H if dx <= 0 else CLAY_M)
-        put(img, wx, hy - 3, CLAY_D)
+        # 3. 陶俑脖颈、立体陶头与标志性偏顶发髻（秦俑高髻！）
+        hy = wy - armor_top
+        put(img, wx, hy, CLAY_D)
+        for dy_h in (-3, -2, -1):
+            for dx_h in (-1, 0, 1):
+                c = CLAY_H if dx_h < 0 else (CLAY_M if dx_h == 0 else CLAY_D)
+                if dy_h == -2 and dx_h == 0:
+                    c = CLAY_H
+                put(img, wx + dx_h, hy + dy_h, c)
+        # 标志性深陶偏右顶发髻（topknot）
+        put(img, wx, hy - 4, ARMOR_D)
+        put(img, wx + 1, hy - 4, ARMOR_M)
+        put(img, wx + 1, hy - 5, ARMOR_D)
+        # 4. 手持竖立青铜长戈/长矛（军阵灵魂辨识点！）
+        if has_spear and emerged >= 0.85:
+            sx = wx + 3
+            for dz in range(0, 18):
+                put(img, sx, wy - dz, PAL["wood_h"] if dz % 3 == 0 else PAL["wood_d"])
+            # 青铜戈头（亮铜绿锋刃+横勾）
+            put(img, sx, wy - 18, BRONZE_H)
+            put(img, sx, wy - 19, PAL["snow"])
+            put(img, sx - 1, wy - 17, BRONZE_H)
+            put(img, sx - 2, wy - 17, BRONZE_M)
 
-    def draw_bronze_chariot(img: Image.Image, cx: int, cy: int) -> None:
-        """青铜战车与双拉车陶马中心展品！"""
-        # 战车车厢（青铜铜绿）
-        draw_iso_box(img, cx + 6, cy + 2, 7, 4, 6, (BRONZE_H, BRONZE_M), (BRONZE_M, BRONZE_D), (BRONZE_D, PAL["obs_d"]), PAL["obs_d"], 25)
-        # 车轮（左侧大辐轮）
-        _ellipse(img, cx + 2, cy + 5, 4.2, 4.2, lambda x, y, nx, ny: BRONZE_H if (nx * nx + ny * ny) > 0.52 else (PAL["gold_h"] if (nx * nx + ny * ny) < 0.2 else None))
-        # 车篷华盖
-        draw_dome(img, cx + 6, cy - 8, 8, 4, (BRONZE_D, BRONZE_M, BRONZE_H, PAL["ivory_h"]), rim=PAL["gold_m"])
-        draw_line(img, cx + 6, cy - 4, cx + 6, cy - 8, PAL["gold_m"])
-        # 辕杆连向两匹健硕陶战马
-        draw_line(img, cx + 1, cy + 1, cx - 12, cy - 2, BRONZE_M)
-        for mx, my in ((cx - 10, cy - 1), (cx - 16, cy + 3)):
-            # 马身 + 四腿 + 昂首马头
-            for dx in range(-4, 5):
-                for dy in (-2, -1, 0):
-                    put(img, mx + dx, my + dy, CLAY_H if dy < 0 else CLAY_M)
-            for lx in (-3, -1, 2, 4):
-                for dz in range(1, 5):
-                    put(img, mx + lx, my + dz, CLAY_D)
-            # 马颈与马头
-            draw_line(img, mx - 4, my - 1, mx - 6, my - 5, CLAY_H)
-            draw_line(img, mx - 6, my - 5, mx - 8, my - 4, CLAY_M)
+    def draw_war_chariot(img: Image.Image, cx: int, cy: int) -> None:
+        """高精雕青铜战车与双拉车陶战马（S4 镇坑之宝！）"""
+        # 1. 右后方青铜战车车厢 + 双大辐轮 + 驭手陶俑 + 青铜华盖
+        # 后轮
+        _ellipse(img, cx + 15, cy + 1, 5.2, 5.2, lambda x, y, nx, ny: BRONZE_D if (nx * nx + ny * ny) > 0.54 else (PAL["gold_m"] if (nx * nx + ny * ny) < 0.18 else None))
+        # 战车青铜车舆（带金饰边）
+        draw_iso_box(img, cx + 10, cy + 2, 9, 5, 8, (BRONZE_H, BRONZE_M), (BRONZE_M, BRONZE_D), (BRONZE_D, PAL["obs_d"]), PAL["obs_d"], 25)
+        for dx_r in range(-7, 8, 3):
+            put(img, cx + 10 + dx_r, cy - 6, PAL["gold_h"])
+        # 车内站立驭手秦俑
+        draw_warrior(img, cx + 10, cy - 4, emerged=0.85, has_spear=False)
+        # 华盖伞杆与青铜伞顶
+        draw_line(img, cx + 12, cy - 5, cx + 12, cy - 17, PAL["gold_m"])
+        draw_dome(img, cx + 12, cy - 16, 10, 4, (BRONZE_D, BRONZE_M, BRONZE_H, PAL["ivory_h"]), rim=PAL["gold_h"])
+        # 前轮（清晰铜绿辐条大车轮）
+        _ellipse(img, cx + 3, cy + 6, 5.5, 5.5, lambda x, y, nx, ny: BRONZE_H if (nx * nx + ny * ny) > 0.56 else (PAL["gold_h"] if (nx * nx + ny * ny) < 0.22 else None))
+        draw_line(img, cx + 3, cy + 1, cx + 3, cy + 11, BRONZE_M)
+        draw_line(img, cx - 2, cy + 6, cx + 8, cy + 6, BRONZE_M)
+        put(img, cx + 3, cy + 6, PAL["gold_h"])
 
-    # S1: 黄土探方（整齐等距黄土探方坑 + 木质测绘标桩 + 筛土筛架）
+        # 2. 双青铜辕杆连向前左方两匹健硕陶战马
+        draw_line(img, cx + 2, cy + 1, cx - 14, cy - 5, BRONZE_H)
+        draw_line(img, cx + 1, cy + 4, cx - 18, cy + 1, BRONZE_M)
+        for mx, my in ((cx - 11, cy - 4), (cx - 19, cy + 2)):
+            # 陶战马四腿（带马蹄）
+            for lx in (-4, -2, 2, 4):
+                for dz in range(1, 6):
+                    put(img, mx + lx, my + dz, CLAY_D if dz > 3 else CLAY_M)
+            # 健硕马躯干与马臀
+            for dy_b in (-3, -2, -1, 0):
+                for dx_b in range(-5, 6):
+                    if abs(dx_b) == 5 and dy_b in (-3, 0):
+                        continue
+                    c = CLAY_H if (dy_b < -1 or dx_b < -1) else (CLAY_M if dy_b < 0 else CLAY_D)
+                    put(img, mx + dx_b, my + dy_b, c)
+            # 马尾
+            draw_line(img, mx + 5, my - 2, mx + 7, my + 2, ARMOR_D)
+            # 昂扬马颈与雕塑感马头 + 青铜笼头
+            draw_thick_seg(img, mx - 4, my - 2, mx - 7, my - 8, 1.8, 1.3, (CLAY_D, CLAY_M, CLAY_H, CLAY_H))
+            draw_thick_seg(img, mx - 7, my - 8, mx - 11, my - 6, 1.4, 0.9, (CLAY_D, CLAY_M, CLAY_H, CLAY_H))
+            put(img, mx - 7, my - 10, CLAY_H)  # 马耳
+            put(img, mx - 9, my - 7, BRONZE_H)  # 青铜马勒
+
+    def draw_corner_canopy(img: Image.Image) -> None:
+        """后左角敞开式木构考古保护顶棚：利落框定坑角并挂暖光考古灯，绝不遮挡坑内军阵与战车！"""
+        # 4 根木立柱落在后左坑沿外侧与后顶角
+        posts = [(-62, 2), (-38, -10), (-16, -22), (-42, -24)]
+        for px, py in posts:
+            draw_thick_seg(img, CX + px, CY + py, CX + px, CY + py - 24, 1.8, 1.6, (PAL["wood_d"], PAL["wood_m"], PAL["wood_l"], PAL["wood_h"]))
+        # 沿后左斜边伸展的利落单坡瓦楞考古保护棚顶（x: -66..-12, y: 后左上角）
+        for u_i in range(54):
+            u = u_i / 53.0
+            rx_base = int(round((CX - 66) + u * 54))
+            ry_base = int(round((CY - 22) - u * 26))
+            for w_i in range(-12, 13):
+                px = rx_base + w_i
+                py = ry_base + w_i // 2 - (4 if w_i < 0 else 0)
+                rib = (u_i % 5 == 0)
+                if w_i == -12 or w_i == 12 or u_i in (0, 53):
+                    c = PAL["wood_h"]
+                elif rib:
+                    c = PAL["stone_h"]
+                else:
+                    c = PAL["stone_l"] if w_i < 0 else PAL["stone_m"]
+                put(img, px, py, c)
+        # 棚檐下垂挂 2 盏暖黄考古照明灯
+        for lx, ly in ((-50, -18), (-28, -29)):
+            draw_line(img, CX + lx, CY + ly, CX + lx, CY + ly + 5, PAL["wood_d"])
+            put(img, CX + lx, CY + ly + 6, PAL["gold_h"])
+            put(img, CX + lx - 1, CY + ly + 6, PAL["gold_m"])
+            put(img, CX + lx + 1, CY + ly + 6, PAL["gold_m"])
+            put(img, CX + lx, CY + ly + 7, PAL["snow"])
+
+    # S1: 黄土探方（清晰凹陷黄土探方坑 + 四角测绘木桩拉线 + 筛土架与陶片）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pit_trench(s1, CX, CY + 4, 30, 15, depth=5)
-    # 四角木标桩与测绘拉线
-    for sx, sy in ((-28, 4), (28, 4), (0, -10), (0, 18)):
-        for dz in range(6):
-            put(s1, CX + sx, CY + sy - dz, PAL["wood_h"] if dz > 3 else PAL["wood_m"])
-        put(s1, CX + sx, CY + sy - 6, PAL["cloth_h"])
-    draw_line(s1, CX - 28, CY - 1, CX, CY - 15, PAL["ivory_h"])
-    draw_line(s1, CX, CY - 15, CX + 28, CY - 1, PAL["ivory_h"])
-    # 坑旁木筛土架与小土堆
-    draw_iso_box(s1, CX + 24, CY + 15, 7, 4, 3, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 22)
+    draw_pit_trench(s1, CX, CY + 6, 34, 17, depth=6)
+    for sx, sy in ((-32, 6), (32, 6), (0, -10), (0, 22)):
+        for dz in range(7):
+            put(s1, CX + sx, CY + sy - dz, PAL["wood_h"] if dz > 4 else PAL["wood_m"])
+        put(s1, CX + sx, CY + sy - 7, PAL["cloth_h"])
+    draw_line(s1, CX - 32, CY, CX, CY - 16, PAL["ivory_h"])
+    draw_line(s1, CX, CY - 16, CX + 32, CY, PAL["ivory_h"])
+    draw_iso_box(s1, CX + 28, CY + 18, 7, 4, 3, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 22)
+    # 坑底初现陶俑碎片
+    for fx, fy in ((-6, 8), (4, 11), (10, 6)):
+        put(s1, CX + fx, CY + fy, CLAY_H)
+        put(s1, CX + fx + 1, CY + fy, CLAY_M)
 
-    # S2: 初露陶俑（探方加深，前排陶俑肩头初露黄土）
+    # S2: 初露陶俑（探方加深 + 夯土隔墙 + 半身破土而出的兵马俑头肩甲！）
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pit_trench(s2, CX, CY + 4, 38, 19, depth=8)
-    grid2 = IsoGrid21(CX, CY + 4, 7, 4)
-    for gu in (-1, 0, 1):
-        for gv in (-1, 0):
-            wx, wy = grid2.cell_xy(gu, gv)
-            draw_warrior(s2, wx, wy, emerged=0.55)
-    # 考古遮阳小木架与工具箱
-    draw_iso_box(s2, CX - 34, CY + 10, 6, 3, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 23)
+    draw_pit_trench(s2, CX, CY + 6, 44, 22, depth=9)
+    draw_rammed_partition(s2, CX - 18, CY - 2, 34, h=5)
+    for wx, wy in ((-18, 8), (-8, 12), (4, 16), (-4, -1), (8, 3), (18, 7)):
+        draw_warrior(s2, CX + wx, CY + wy, emerged=0.62, has_spear=False)
+    draw_iso_box(s2, CX - 40, CY + 14, 7, 4, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 23)
 
-    # S3: 军阵方坑（阶梯状深掘走廊坑 + 黄土隔墙 + 整齐等距兵马俑军阵！）
+    # S3: 持戟军阵坑（宽阔阶梯深坑 + 双条夯土过洞隔墙 + 12 尊持青铜长戈兵马俑整齐方阵！）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pit_trench(s3, CX, CY + 4, 52, 26, depth=10)
-    # 中央黄土隔梁（经典兵马俑一号坑过洞隔墙！）
-    for i in range(-18, 19):
-        px = CX + i
-        py = CY + 4 + i // 2
-        for dz in range(5):
-            put(s3, px, py - dz, LOESS_TOP[0] if dz == 4 else LOESS_L[0])
-    # 前后两列整齐军阵陶俑（使用严格 IsoGrid21）
-    grid3 = IsoGrid21(CX, CY + 3, 7, 4)
-    for gv in (-2, -1, 1, 2):
-        for gu in (-2, -1, 0, 1, 2):
-            wx, wy = grid3.cell_xy(gu, gv)
-            draw_warrior(s3, wx, wy + 2, emerged=1.0)
+    draw_pit_trench(s3, CX, CY + 8, 58, 29, depth=11)
+    # 后排走廊兵马俑
+    for wx, wy in ((-22, -6), (-10, -2), (2, 2), (14, 6)):
+        draw_warrior(s3, CX + wx, CY + wy, emerged=1.0, has_spear=True)
+    # 中央夯土隔墙
+    draw_rammed_partition(s3, CX - 30, CY - 4, 52, h=6)
+    # 中排走廊兵马俑
+    for wx, wy in ((-30, 8), (-18, 12), (-6, 16), (6, 20), (18, 24)):
+        draw_warrior(s3, CX + wx, CY + wy, emerged=1.0, has_spear=True)
+    # 前排夯土隔墙与先锋陶俑
+    draw_rammed_partition(s3, CX - 38, CY + 10, 46, h=5)
+    for wx, wy in ((-24, 24), (-12, 28), (0, 32)):
+        draw_warrior(s3, CX + wx, CY + wy, emerged=1.0, has_spear=True)
 
-    # S4: 战车考古大棚（宏伟兵马俑军阵坑 + 中央青铜战车战马 + 敞开式木构考古大棚顶棚 + 暖黄考古工作灯！）
+    # S4: 战车考古大棚（宏伟全坑 3 过洞 + 16 尊持戈兵马俑军阵 + 中央青铜战车双陶战马 + 后左角敞开式考古保护大棚与暖灯！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pit_trench(s4, CX, CY + 8, 60, 30, depth=11)
-    # 坑内四周整齐兵马俑方阵
-    grid4 = IsoGrid21(CX, CY + 8, 8, 4)
-    for gv in (-2, 2):
-        for gu in (-3, -2, -1, 0, 1, 2, 3):
-            wx, wy = grid4.cell_xy(gu, gv)
-            draw_warrior(s4, wx, wy + 2, emerged=1.0)
-    for gv in (-1, 1):
-        for gu in (-3, 3):
-            wx, wy = grid4.cell_xy(gu, gv)
-            draw_warrior(s4, wx, wy + 2, emerged=1.0)
-    # 中央镇坑之宝：青铜战车与双陶马！
-    draw_bronze_chariot(s4, CX + 4, CY + 10)
-    # 后侧敞开式木构考古保护大棚（四根粗木立柱精准支撑屋檐四角 + 桁架斜坡大屋顶，绝不遮挡坑内军阵且零断层！）
-    pillars = [(-44, -14), (2, -28), (48, -14), (2, -2)]
-    for px, py in pillars:
-        draw_thick_seg(s4, CX + px, CY + py, CX + px, CY + py - 22, 2.2, 2.0, (PAL["wood_d"], PAL["wood_m"], PAL["wood_l"], PAL["wood_h"]))
-    # 大棚顶梁与瓦楞棚顶（精准落座于四根立柱顶端！）
-    draw_gable_roof(s4, CX + 2, CY - 34, 48, 18, 13, (132, 140, 152, 255), (92, 98, 112, 255), PAL["stone_h"], upturn=False)
-    # 大棚屋檐下垂挂的 3 盏暖黄考古工作灯
-    for lx, ly in ((-28, -26), (2, -32), (32, -24)):
-        draw_line(s4, CX + lx, CY + ly, CX + lx, CY + ly + 5, PAL["wood_d"])
-        put(s4, CX + lx, CY + ly + 6, PAL["gold_h"])
-        put(s4, CX + lx - 1, CY + ly + 6, PAL["gold_m"])
-        put(s4, CX + lx + 1, CY + ly + 6, PAL["gold_m"])
-        put(s4, CX + lx, CY + ly + 7, PAL["snow"])
+    draw_pit_trench(s4, CX + 4, CY + 10, 68, 34, depth=12)
+    # 第 1 过洞（后排持戈兵马俑方阵）
+    for wx, wy in ((-16, -10), (-4, -6), (8, -2), (20, 2), (32, 6)):
+        draw_warrior(s4, CX + wx, CY + wy, emerged=1.0, has_spear=True)
+    # 第 1 道夯土隔墙
+    draw_rammed_partition(s4, CX - 28, CY - 8, 62, h=6)
+    # 第 2 过洞（宽阔主过洞：左侧步兵方阵 + 右中镇坑之宝青铜战车与双拉车陶战马！）
+    for wx, wy in ((-38, 4), (-26, 8)):
+        draw_warrior(s4, CX + wx, CY + wy, emerged=1.0, has_spear=True)
+    draw_war_chariot(s4, CX + 18, CY + 14)
+    # 第 2 道夯土隔墙
+    draw_rammed_partition(s4, CX - 42, CY + 10, 56, h=6)
+    # 第 3 过洞（前排威武先锋持戈兵马俑方阵！）
+    for wx, wy in ((-36, 22), (-24, 26), (-12, 30), (0, 34), (12, 30), (24, 26), (36, 22)):
+        draw_warrior(s4, CX + wx, CY + wy, emerged=1.0, has_spear=True)
+    # 坑前右侧参观木栏杆与介绍木牌
+    draw_line(s4, CX + 22, CY + 36, CX + 58, CY + 18, PAL["wood_h"])
+    for rx_p in (24, 36, 48, 58):
+        ry_p = 36 - (rx_p - 22) // 2
+        draw_line(s4, CX + rx_p, CY + ry_p, CX + rx_p, CY + ry_p + 5, PAL["wood_d"])
+    # 后左角利落敞开式木构考古保护大棚（框住后左角，100% 露出坑内军阵与青铜战车！）
+    draw_corner_canopy(s4)
 
     base = "/assets/landmarks/land/terracotta-excavation-pit"
     return save_landmark(
@@ -448,7 +553,7 @@ def craft_terracotta_excavation_pit(pub: Path) -> dict:
         {
             "id": "terracotta-excavation-pit",
             "name": "兵马俑考古坑",
-            "subtitle": "黄土探方 → 初露陶俑 → 军阵方坑 → 战车考古大棚",
+            "subtitle": "黄土探方 → 初露陶俑 → 持戟军阵坑 → 战车战马考古大棚",
             "theme": "land",
             "medium": "land",
             "category": "wonder",
@@ -456,25 +561,24 @@ def craft_terracotta_excavation_pit(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
+            "footprintRadius": 0.40,
             "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "黄土探方", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "初露陶俑", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "军阵方坑", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
+                {"stage": 3, "label": "持戟军阵坑", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
                     "label": "战车考古大棚",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [
-                        {"dx": -28, "dy": -20, "color": "#ffe89a"},
-                        {"dx": 2, "dy": -26, "color": "#fff4b8"},
-                        {"dx": 32, "dy": -18, "color": "#ffe89a"},
+                        {"dx": -50, "dy": -12, "color": "#ffe89a"},
+                        {"dx": -28, "dy": -23, "color": "#fff4b8"},
                     ],
                     "animFx": [
-                        {"type": "volcanic_ash_dust", "dx": 0, "dy": 4, "rx": 50, "ry": 22, "count": 14},
-                        {"type": "fireflies", "dx": 0, "dy": -12, "rx": 44, "ry": 18, "count": 10, "color": "#ffe89a"},
+                        {"type": "volcanic_ash_dust", "dx": 4, "dy": 6, "rx": 54, "ry": 24, "count": 14},
+                        {"type": "fireflies", "dx": -18, "dy": -14, "rx": 44, "ry": 18, "count": 10, "color": "#ffe89a"},
                     ],
                 },
             ],
@@ -486,44 +590,50 @@ def craft_terracotta_excavation_pit(pub: Path) -> dict:
 # 3. LAND: 烽火长城段
 # =============================================================================
 def craft_great_wall_beacon_tower(pub: Path) -> dict:
-    """陆地：烽火长城段：夯土烽墩 → 砖石城墙 → 雄伟敌楼 → 烽火狼烟长城"""
-    W, H = 176, 142
-    CX, CY = 88, 96
+    """陆地：烽火长城段：夯土烽墩 → 连绵砖墙 → 敌楼长城 → 烽火狼烟万里长城"""
+    W, H = 180, 144
+    CX, CY = 90, 98
 
-    def draw_wall_segment(img: Image.Image, x0: int, y0: int, x1: int, y1: int, height: int = 13, width: int = 4) -> None:
-        """沿山脊走势绘制带垛口（crenellations）的青砖长城墙体"""
-        steps = max(8, int(math.hypot(x1 - x0, y1 - y0) * 1.4))
+    def draw_wall_segment(img: Image.Image, x0: int, y0: int, x1: int, y1: int, height: int = 14, half_w: int = 5) -> None:
+        """沿山脊连续绘制带清晰立体厚度与垛口（crenellations）的青砖长城墙体（两端深入敌楼中心无缝咬合！）"""
+        steps = max(12, int(math.hypot(x1 - x0, y1 - y0) * 1.8))
         for i in range(steps + 1):
             u = i / steps
             px = int(round(x0 + (x1 - x0) * u))
             py = int(round(y0 + (y1 - y0) * u))
-            for w_i in range(-width, width + 1):
+            # 沿垂直墙面方向画立体墙身 + 顶面宽阔青砖步道
+            for w_i in range(-half_w, half_w + 1):
+                wy_off = abs(w_i) // 3
                 for dz in range(height):
-                    # 错缝青砖纹理
-                    brick = (dz % 3 == 0) or ((i + (dz // 3) * 2) % 5 == 0)
+                    brick = (dz % 3 == 0) or ((i // 2 + (dz // 3) * 2) % 5 == 0)
                     if w_i < 0:
                         c = PAL["stone_m"] if brick else PAL["stone_l"]
+                    elif w_i == 0:
+                        c = PAL["stone_l"] if dz % 2 == 0 else PAL["stone_m"]
                     else:
                         c = PAL["stone_d"] if brick else PAL["stone_m"]
-                    put(img, px + w_i, py - dz, c)
-                # 城墙顶面步道
-                put(img, px + w_i, py - height, PAL["stone_h"] if w_i <= 0 else PAL["stone_l"])
-            # 标志性矩形城垛口（每隔 5 步凸起 3px）
-            if (i // 3) % 2 == 0:
-                for dz in (1, 2, 3):
-                    put(img, px - width, py - height - dz, PAL["stone_h"])
-                    put(img, px - width + 1, py - height - dz, PAL["stone_l"])
-                    put(img, px + width, py - height - dz, PAL["stone_m"])
+                    put(img, px + w_i, py + wy_off - dz, c)
+                # 城墙顶面步道（亮青砖）
+                put(img, px + w_i, py + wy_off - height, PAL["stone_h"] if w_i <= 0 else PAL["stone_l"])
+                put(img, px + w_i, py + wy_off - height - 1, PAL["stone_h"] if w_i < 0 else PAL["stone_m"])
+            # 标志性内外双侧矩形城垛口
+            if (i // 4) % 2 == 0:
+                for dz in (1, 2, 3, 4):
+                    put(img, px - half_w, py + half_w // 3 - height - dz, PAL["stone_h"])
+                    put(img, px - half_w + 1, py + half_w // 3 - height - dz, PAL["stone_l"])
+                    put(img, px + half_w, py + half_w // 3 - height - dz, PAL["stone_m"])
 
     def draw_watchtower(img: Image.Image, tx: int, ty: int, rx: int, ry: int, h: int, two_tier: bool = True, lit_beacon: bool = False) -> None:
-        """雄伟青砖长城敌楼（底座砖台 + 拱形箭窗 + 女墙垛口 + 可选二层箭楼与烽火狼烟！）"""
+        """雄伟青砖长城敌楼（与城墙砌体无缝咬合，带拱形箭窗、女墙垛口、二层箭楼与冲天烽火！）"""
         draw_iso_box(img, tx, ty, rx, ry, h, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], tx + h)
-        # 敌楼拱形箭窗（左右两面）
+        # 左右两面拱形箭窗与城墙入口券门
         for side in (-1, 1):
             for k in (-1, 1):
                 wx = tx + side * (rx // 2) + k * 3
-                wy = ty - h // 2 + (rx // 4)
-                for dz in range(4):
+                wy = ty - h // 2 + (rx // 4) - 1
+                for dz in range(5):
+                    if dz == 4 and k == 1:
+                        continue
                     put(img, wx, wy - dz, PAL["obs_d"])
                     put(img, wx + side, wy - dz, PAL["obs_m"])
         # 顶层一圈城垛口
@@ -534,21 +644,17 @@ def craft_great_wall_beacon_tower(pub: Path) -> dict:
                 put(img, tx + dx, top_y + vy - dz, PAL["stone_h"] if dx <= 0 else PAL["stone_l"])
                 put(img, tx + dx, top_y - vy - dz, PAL["stone_l"])
         if two_tier:
-            # 紧扣下层顶面（向下压入 2px 零缝隙）
-            draw_iso_box(img, tx, top_y + 2, max(6, rx - 5), max(3, ry - 3), max(8, h // 2), STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], tx + 7)
-            t2_y = top_y + 2 - max(8, h // 2)
-            # 顶层飞檐小青瓦亭盖或烽火台
+            draw_iso_box(img, tx, top_y + 2, max(7, rx - 5), max(4, ry - 3), max(9, h // 2), STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], tx + 7)
+            t2_y = top_y + 2 - max(9, h // 2)
             if not lit_beacon:
-                draw_gable_roof(img, tx, t2_y + 1, max(7, rx - 3), max(4, ry - 2), 8, PAL["stone_m"], PAL["stone_d"], PAL["stone_h"], upturn=True)
+                draw_gable_roof(img, tx, t2_y + 1, max(9, rx - 3), max(5, ry - 2), 8, PAL["stone_m"], PAL["stone_d"], PAL["stone_h"], upturn=True)
             else:
-                # 炽烈燃烧的烽火狼烟火盆！
                 draw_iso_box(img, tx, t2_y + 1, 6, 3, 4, (PAL["lava_l"], PAL["lava_m"]), STONE_L, STONE_R, PAL["obs_d"], 33)
-                # 熊熊火舌（多层暖橙炽黄，向上连续衔接无断层）
-                for dy in range(14):
-                    hw = max(1, int(round(5 * (1.0 - dy / 15.0))))
-                    sway = int(round(math.sin(dy * 0.6) * 1.4))
+                for dy in range(15):
+                    hw = max(1, int(round(5.2 * (1.0 - dy / 16.0))))
+                    sway = int(round(math.sin(dy * 0.58) * 1.4))
                     for dx in range(-hw, hw + 1):
-                        c = PAL["gold_h"] if (dy < 6 and abs(dx) <= 1) else (PAL["lava_l"] if dy < 10 else PAL["lava_m"])
+                        c = PAL["gold_h"] if (dy < 6 and abs(dx) <= 1) else (PAL["lava_l"] if dy < 11 else PAL["lava_m"])
                         put(img, tx + dx + sway, t2_y - 3 - dy, c)
 
     # S1: 夯土烽墩（翠绿山脊上的古老夯土烽火台）
@@ -557,42 +663,47 @@ def craft_great_wall_beacon_tower(pub: Path) -> dict:
     draw_iso_box(s1, CX, CY + 2, 13, 7, 15, LOESS_TOP, LOESS_L, LOESS_R, PAL["wood_d"], 31)
     draw_brazier(s1, CX, CY - 13, lit=False)
 
-    # S2: 砖石城墙（之字形等距青砖垛口长城沿山脊攀升）
+    # S2: 砖石城墙（无缝衔接的青砖垛口长城沿山脊连续攀升）
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_hill_mound(s2, CX - 18, CY + 8, 28, 12, 12, seed=32)
-    _draw_hill_mound(s2, CX + 18, CY, 30, 13, 16, seed=33)
-    draw_wall_segment(s2, CX - 42, CY + 12, CX - 2, CY - 2, height=13, width=4)
-    draw_wall_segment(s2, CX - 2, CY - 2, CX + 40, CY + 8, height=13, width=4)
+    _draw_hill_mound(s2, CX - 18, CY + 8, 30, 13, 13, seed=32)
+    _draw_hill_mound(s2, CX + 18, CY, 32, 14, 16, seed=33)
+    draw_wall_segment(s2, CX - 48, CY + 14, CX, CY - 4, height=13, half_w=5)
+    draw_wall_segment(s2, CX - 2, CY - 4, CX + 48, CY + 12, height=13, half_w=5)
 
-    # S3: 雄伟敌楼（稳固双层方形青砖敌楼无缝咬合进长城墙体）
+    # S3: 雄伟敌楼（左后墙体与前右墙体两端直插敌楼中心砌体，0 缝隙完美咬合！）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_hill_mound(s3, CX - 24, CY + 10, 32, 14, 14, seed=34)
-    _draw_hill_mound(s3, CX + 14, CY - 2, 38, 16, 20, seed=35)
-    draw_wall_segment(s3, CX - 52, CY + 14, CX - 4, CY - 4, height=14, width=4)
-    draw_wall_segment(s3, CX + 4, CY - 4, CX + 50, CY + 10, height=14, width=4)
-    draw_watchtower(s3, CX, CY - 4, 15, 8, 20, two_tier=True, lit_beacon=False)
+    _draw_hill_mound(s3, CX - 26, CY + 10, 34, 14, 15, seed=34)
+    _draw_hill_mound(s3, CX + 14, CY - 2, 40, 17, 20, seed=35)
+    # 1. 先画左后方城墙，直插进中心敌楼核心 (CX, CY - 4)
+    draw_wall_segment(s3, CX - 56, CY + 16, CX, CY - 4, height=14, half_w=5)
+    # 2. 画中心雄伟敌楼，精准包覆左后墙体接头
+    draw_watchtower(s3, CX, CY - 2, 15, 8, 21, two_tier=True, lit_beacon=False)
+    # 3. 画前右方城墙，直接从敌楼前右石壁内部 (CX + 8, CY + 2) 伸出并一路向下绵延，物理零断缝！
+    draw_wall_segment(s3, CX + 7, CY + 1, CX + 56, CY + 16, height=14, half_w=5)
 
-    # S4: 烽火狼烟长城（S形蜿蜒雄伟长城 + 双敌楼 + 猎猎红旌旗 + 主敌楼冲天炽烈烽火！）
+    # S4: 烽火狼烟万里长城（三脊苍翠松林 + S形连续蜿蜒长城 + 双敌楼物理零缝咬合 + 猎猎红旌旗 + 主敌楼冲天烽火！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_hill_mound(s4, CX - 34, CY + 12, 34, 15, 16, seed=36)
-    _draw_hill_mound(s4, CX + 4, CY - 4, 42, 18, 24, seed=37)
-    _draw_hill_mound(s4, CX + 40, CY + 10, 30, 14, 16, seed=38)
-    # 苍翠山松点缀山坡
-    for px, py in ((-54, 16), (-18, 18), (22, 18), (54, 14)):
+    _draw_hill_mound(s4, CX - 36, CY + 12, 36, 15, 16, seed=36)
+    _draw_hill_mound(s4, CX + 6, CY - 4, 44, 18, 24, seed=37)
+    _draw_hill_mound(s4, CX + 42, CY + 10, 32, 14, 16, seed=38)
+    # 苍翠山松点缀山脊两侧
+    for px, py in ((-58, 16), (-18, 20), (22, 20), (58, 14), (-14, -18), (44, -6)):
         draw_canopy(s4, CX + px, CY + py - 6, 7, 6, (PAL["pine_d"], PAL["pine_m"], PAL["pine_l"], PAL["leaf_h"], PAL["leaf_p"]), px + 10)
         draw_line(s4, CX + px, CY + py, CX + px, CY + py - 4, PAL["wood_d"])
-    # S 形蜿蜒三段长城
-    draw_wall_segment(s4, CX - 60, CY + 16, CX - 28, CY + 4, height=13, width=4)
-    draw_wall_segment(s4, CX - 28, CY + 4, CX + 8, CY - 12, height=15, width=4)
-    draw_wall_segment(s4, CX + 8, CY - 12, CX + 56, CY + 8, height=14, width=4)
-    # 前左副敌楼（配红旗）
-    draw_watchtower(s4, CX - 30, CY + 6, 12, 6, 16, two_tier=False, lit_beacon=False)
-    draw_line(s4, CX - 30, CY - 12, CX - 30, CY - 26, PAL["wood_h"])
-    draw_banner(s4, CX - 29, CY - 25, length=10, height=4)
-    # 中后宏伟主敌楼 + 冲天炽烈烽火 + 战旗！
-    draw_watchtower(s4, CX + 8, CY - 10, 16, 9, 22, two_tier=True, lit_beacon=True)
-    draw_line(s4, CX + 22, CY - 32, CX + 22, CY - 46, PAL["wood_h"])
-    draw_banner(s4, CX + 23, CY - 45, length=11, height=4)
+    # 1. 最远左后段城墙 -> 直插前左副敌楼中心 (CX - 32, CY + 6)
+    draw_wall_segment(s4, CX - 66, CY + 18, CX - 32, CY + 6, height=13, half_w=5)
+    # 2. 中段城墙：从前左副敌楼中心 (CX - 32, CY + 6) 无缝攀升直插中后主敌楼中心 (CX + 8, CY - 10)！
+    draw_wall_segment(s4, CX - 32, CY + 6, CX + 8, CY - 10, height=15, half_w=5)
+    # 3. 绘制中后宏伟主敌楼（严密包覆中段城墙末端）+ 冲天炽烈烽火 + 战旗
+    draw_watchtower(s4, CX + 8, CY - 8, 16, 9, 23, two_tier=True, lit_beacon=True)
+    draw_line(s4, CX + 22, CY - 30, CX + 22, CY - 45, PAL["wood_h"])
+    draw_banner(s4, CX + 23, CY - 44, length=11, height=4)
+    # 4. 前右段城墙：直接从主敌楼前右石壁内部 (CX + 16, CY - 4) 无缝伸出并绵延至右前山脊！
+    draw_wall_segment(s4, CX + 15, CY - 5, CX + 64, CY + 14, height=14, half_w=5)
+    # 5. 绘制前左副敌楼（严密包覆左段与中段城墙交汇处，物理零缝隙！）+ 迎风红旗
+    draw_watchtower(s4, CX - 32, CY + 8, 12, 6, 17, two_tier=False, lit_beacon=False)
+    draw_line(s4, CX - 32, CY - 10, CX - 32, CY - 25, PAL["wood_h"])
+    draw_banner(s4, CX - 31, CY - 24, length=10, height=4)
 
     base = "/assets/landmarks/land/great-wall-beacon-tower"
     return save_landmark(
@@ -601,7 +712,7 @@ def craft_great_wall_beacon_tower(pub: Path) -> dict:
         {
             "id": "great-wall-beacon-tower",
             "name": "烽火长城段",
-            "subtitle": "夯土烽墩 → 砖石城墙 → 雄伟敌楼 → 烽火狼烟长城",
+            "subtitle": "夯土烽墩 → 连绵砖墙 → 敌楼长城 → 烽火狼烟万里长城",
             "theme": "land",
             "medium": "land",
             "category": "wonder",
@@ -609,11 +720,11 @@ def craft_great_wall_beacon_tower(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
-            "groundShadow": "soft",
+            "footprintRadius": 0.40,
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "夯土烽墩", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "砖石城墙", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
+                {"stage": 2, "label": "连绵砖墙", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
                 {"stage": 3, "label": "雄伟敌楼", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
@@ -1006,117 +1117,209 @@ def craft_giant_dandelion_meadow(pub: Path) -> dict:
 
 
 # =============================================================================
-# 6. LAND: 护城河吊桥古堡
+# 6. LAND: 中世纪山丘尖顶古堡（彻底移除护城河！改为稳稳扎根翠绿山坡与石阶花园的欧式童话石砌古堡！）
 # =============================================================================
 def craft_moated_drawbridge_castle(pub: Path) -> dict:
-    """陆地：护城河吊桥古堡：古堡石基 → 城墙箭垛 → 尖顶塔楼 → 吊桥旗帜古堡"""
-    W, H = 176, 146
-    CX, CY = 88, 98
+    """陆地：中世纪山丘古堡：石阶拱门基座 → 城墙圆塔庭院 → 钴蓝尖顶主堡 → 欧式童话山丘古堡"""
+    W, H = 180, 152
+    CX, CY = 90, 106
 
-    SLATE_H = (128, 168, 212, 255)
-    SLATE_L = (88, 128, 174, 255)
-    SLATE_M = (60, 92, 134, 255)
-    SLATE_D = (40, 64, 98, 255)
+    SLATE_H = (126, 174, 224, 255)
+    SLATE_L = (84, 130, 184, 255)
+    SLATE_M = (54, 88, 138, 255)
+    SLATE_D = (34, 58, 96, 255)
+    CASTLE_TOP = (PAL["ivory_h"], PAL["stone_h"])
+    CASTLE_L = (PAL["ivory_m"], PAL["stone_l"])
+    CASTLE_R = (PAL["stone_m"], PAL["stone_d"])
 
-    def draw_moat_ring(img: Image.Image, cx: int, cy: int, rx: int, ry: int) -> None:
-        """环绕古堡基座的澄澈护城河水环"""
-        draw_pool(
-            img,
-            cx,
-            cy,
-            rx,
-            ry,
-            (PAL["water_d"], PAL["water_m"], PAL["water_l"], PAL["water_h"]),
-            rim_l=PAL["stone_l"],
-            rim_d=PAL["stone_d"],
-        )
+    def draw_cypress_tree(img: Image.Image, tx: int, ty: int, h: int = 18) -> None:
+        draw_line(img, tx, ty, tx, ty - 3, PAL["wood_d"])
+        for dz in range(2, h):
+            t = (dz - 2) / max(1, h - 3)
+            hw = max(0, int(round(3.4 * math.sin(t * math.pi * 0.88 + 0.15) * (1.0 - t * 0.35))))
+            for dx in range(-hw, hw + 1):
+                c = PAL["leaf_m"] if dx < 0 else (PAL["pine_l"] if dx == 0 else PAL["pine_d"])
+                put(img, tx + dx, ty - dz, c)
 
-    def draw_conical_turret(img: Image.Image, tx: int, ty: int, r: int, h: int, roof_h: int, with_flag: bool = False) -> None:
-        """圆柱石塔 + 紧扣压入的青蓝圆锥尖顶（零断层！）"""
+    def draw_stone_stairs(img: Image.Image, x0: int, y0: int, steps: int = 6) -> None:
+        """从古堡拱门一路拾级而下融入翠绿草坡的石阶"""
+        for s in range(steps):
+            sx = x0 - s * 2
+            sy = y0 + s * 2
+            for dx in range(-6, 7):
+                c = PAL["ivory_h"] if dx <= 0 else PAL["stone_l"]
+                put(img, sx + dx, sy + dx // 3, c)
+                put(img, sx + dx, sy + dx // 3 + 1, PAL["stone_d"])
+
+    def draw_arched_gate(img: Image.Image, gx: int, gy: int, w: int = 5, h: int = 10) -> None:
+        """精致欧式石砌拱门 + 厚重拱形橡木铁钉大门"""
+        for dz in range(h + 2):
+            for dx in range(-w - 2, w + 3):
+                if dz > h - 2 and abs(dx) > w - (dz - (h - 2)):
+                    continue
+                is_arch = (abs(dx) >= w or dz >= h - 1)
+                if is_arch:
+                    c = PAL["ivory_h"] if dx <= 0 else PAL["stone_l"]
+                else:
+                    plank = (dx % 2 == 0)
+                    c = PAL["wood_m"] if plank else PAL["wood_d"]
+                    if dz in (3, 6) and abs(dx) <= w - 1:
+                        c = PAL["obs_m"]  # 铁艺门箍
+                put(img, gx + dx, gy - dz, c)
+
+    def draw_arched_window(img: Image.Image, wx: int, wy: int, h: int = 6) -> None:
+        for dz in range(h):
+            put(img, wx, wy - dz, PAL["gold_h"] if dz > 1 else PAL["gold_m"])
+            put(img, wx + 1, wy - dz, PAL["snow"] if dz == h - 2 else PAL["gold_h"])
+        put(img, wx, wy - h, PAL["ivory_h"])
+        put(img, wx + 1, wy - h, PAL["stone_l"])
+
+    def draw_conical_turret(
+        img: Image.Image,
+        tx: int,
+        ty: int,
+        r: int,
+        h: int,
+        roof_h: int,
+        with_flag: bool = False,
+        glowing: bool = True,
+    ) -> None:
+        """精细圆柱石塔 + 檐口石托 + 紧扣压入的深钴蓝圆锥尖顶 + 金饰尖与绯红旌旗"""
         for dz in range(h):
             brick = (dz % 4 == 0)
             for dx in range(-r, r + 1):
                 arc = int(round(math.sqrt(max(0.0, 1.0 - (dx / max(1, r)) ** 2)) * max(2, r // 2)))
                 light = -dx / max(1, r)
-                c = PAL["stone_d"] if brick else (PAL["stone_h"] if light > 0.35 else (PAL["stone_l"] if light > -0.1 else PAL["stone_m"]))
+                if dz >= h - 3:
+                    # 塔顶石砌挑檐（corbelled machicolations）
+                    c = PAL["ivory_h"] if (dx % 2 == 0 and light > -0.2) else PAL["stone_m"]
+                elif brick:
+                    c = PAL["stone_d"]
+                elif light > 0.35:
+                    c = PAL["ivory_h"]
+                elif light > -0.1:
+                    c = PAL["stone_l"]
+                else:
+                    c = PAL["stone_m"]
                 put(img, tx + dx, ty + arc - dz, c)
-        # 暖光小窗
-        put(img, tx, ty - h // 2, PAL["gold_h"])
-        put(img, tx, ty - h // 2 - 1, PAL["gold_m"])
-        # 青蓝尖顶向下压入 3px 咬合塔身
+        if glowing:
+            draw_arched_window(img, tx - 1, ty - h // 2 + 1, h=4)
+        # 钴蓝尖顶向下压入 3px 紧扣塔身（零断层！）
         ry_base = ty - h + 3
         for dz in range(roof_h):
             t = dz / max(1, roof_h - 1)
             hw = max(0, int(round((r + 2) * (1.0 - t * 0.94))))
             for dx in range(-hw, hw + 1):
-                c = SLATE_H if (dx < 0 and dz > roof_h // 3) else (SLATE_L if dx <= 0 else (SLATE_M if dz > roof_h // 3 else SLATE_D))
+                shingle = (dz % 3 == 0 and (dx + dz) % 2 == 0)
+                if dx < -hw // 3:
+                    c = SLATE_H if not shingle else SLATE_L
+                elif dx <= 0:
+                    c = SLATE_L if not shingle else SLATE_M
+                elif dx <= hw // 2:
+                    c = SLATE_M
+                else:
+                    c = SLATE_D
                 put(img, tx + dx, ry_base - dz, c)
+        tip_y = ry_base - roof_h
+        put(img, tx, tip_y, PAL["gold_h"])
         if with_flag:
-            tip_y = ry_base - roof_h
-            draw_line(img, tx, tip_y + 1, tx, tip_y - 7, PAL["gold_h"])
-            draw_banner(img, tx + 1, tip_y - 7, length=8, height=3)
+            draw_line(img, tx, tip_y, tx, tip_y - 8, PAL["gold_h"])
+            draw_banner(img, tx + 1, tip_y - 8, length=9, height=3)
 
-    # S1: 古堡石基（环绕护城河 + 夯实石城墙地基）
+    # S1: 翠绿草坡上的阶梯石砌基座 + 拱门门楼基部 + 石阶
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_moat_ring(s1, CX, CY + 8, 42, 20)
-    draw_iso_box(s1, CX, CY + 6, 24, 12, 8, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 61)
+    _draw_hill_mound(s1, CX, CY + 10, 48, 20, 14, seed=61)
+    draw_iso_box(s1, CX, CY + 6, 26, 13, 6, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 61)
+    draw_iso_box(s1, CX - 10, CY + 4, 10, 5, 11, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 62)
+    draw_arched_gate(s1, CX - 12, CY + 8, w=4, h=8)
+    draw_stone_stairs(s1, CX - 16, CY + 12, steps=4)
+    for fx, fy, fc in ((-34, 12, PAL["gold_h"]), (30, 14, PAL["sakura_h"]), (16, 18, PAL["snow"])):
+        _draw_flower_tuft(s1, CX + fx, CY + fy, fc)
 
-    # S2: 城墙箭垛（石砌城墙与四角低矮箭塔耸立护城河之上）
+    # S2: 垛口石砌外城墙 + 转角圆塔 + 鹅卵石中庭 + 石阶
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_moat_ring(s2, CX, CY + 10, 48, 22)
-    draw_iso_box(s2, CX, CY + 6, 28, 14, 18, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 62)
-    # 城墙顶垛口
-    for dx in range(-28, 29, 5):
-        vy = int(round(14 * (1 - abs(dx) / 28.0)))
+    _draw_hill_mound(s2, CX, CY + 10, 56, 23, 16, seed=62)
+    draw_iso_box(s2, CX, CY + 6, 32, 16, 16, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 63)
+    # 城墙顶垛口与内部鹅卵石庭院
+    for dx in range(-32, 33, 5):
+        vy = int(round(16 * (1 - abs(dx) / 32.0)))
         for dz in range(3):
-            put(s2, CX + dx, CY - 12 + vy - dz, PAL["stone_h"] if dx <= 0 else PAL["stone_l"])
-    for tx, ty in ((-24, 4), (24, 4), (0, -8)):
-        draw_iso_box(s2, CX + tx, CY + ty, 6, 3, 22, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 63)
+            put(s2, CX + dx, CY - 10 + vy - dz, PAL["ivory_h"] if dx <= 0 else PAL["stone_l"])
+    draw_arched_gate(s2, CX - 16, CY + 12, w=4, h=9)
+    draw_stone_stairs(s2, CX - 20, CY + 15, steps=5)
+    # 三座稳固转角圆鼓塔
+    for tx, ty in ((-28, 6), (28, 6), (0, -8)):
+        for dz in range(21):
+            for dx in range(-6, 7):
+                arc = int(round(math.sqrt(max(0.0, 1.0 - (dx / 6.0) ** 2)) * 3))
+                c = PAL["ivory_h"] if dx < -2 else (PAL["stone_l"] if dx <= 1 else PAL["stone_m"])
+                put(s2, CX + tx + dx, CY + ty + arc - dz, c)
+    draw_cypress_tree(s2, CX + 44, CY + 8, 17)
+    draw_cypress_tree(s2, CX - 44, CY + 10, 15)
 
-    # S3: 尖顶塔楼（多塔中世纪主堡 + 青蓝圆锥尖顶严密咬合）
+    # S3: 高耸主堡 + 陡峭钴蓝圆锥尖顶 + 暖光拱窗 + 山坡丝柏
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_moat_ring(s3, CX, CY + 10, 52, 24)
-    draw_iso_box(s3, CX, CY + 6, 30, 15, 20, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 64)
-    draw_conical_turret(s3, CX - 24, CY + 4, 7, 26, 14, with_flag=False)
-    draw_conical_turret(s3, CX + 24, CY + 4, 7, 26, 14, with_flag=False)
-    draw_iso_box(s3, CX, CY - 6, 15, 8, 18, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 65)
-    draw_conical_turret(s3, CX, CY - 12, 9, 26, 18, with_flag=True)
+    _draw_hill_mound(s3, CX, CY + 12, 62, 25, 18, seed=63)
+    draw_cypress_tree(s3, CX - 48, CY + 8, 20)
+    draw_cypress_tree(s3, CX + 48, CY + 6, 22)
+    draw_iso_box(s3, CX, CY + 6, 34, 17, 18, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 64)
+    draw_arched_gate(s3, CX - 16, CY + 14, w=4, h=10)
+    draw_stone_stairs(s3, CX - 20, CY + 17, steps=5)
+    draw_conical_turret(s3, CX - 28, CY + 6, 7, 25, 14, with_flag=False)
+    draw_conical_turret(s3, CX + 28, CY + 6, 7, 25, 14, with_flag=False)
+    # 中心高耸石砌主堡（Keep）+ 陡峭钴蓝屋顶与暖光拱窗
+    draw_iso_box(s3, CX + 2, CY - 4, 16, 8, 22, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 65)
+    draw_arched_window(s3, CX - 4, CY - 10, h=5)
+    draw_arched_window(s3, CX + 6, CY - 10, h=5)
+    draw_conical_turret(s3, CX + 2, CY - 14, 10, 26, 20, with_flag=True)
 
-    # S4: 吊桥旗帜古堡（宏伟童话中世纪古堡 + 跨越护城河的放下木吊桥 + 铁栅门楼 + 迎风飘扬红旌旗 + 暖金大厅花窗！）
+    # S4: 宏伟非对称欧式童话山丘古堡（无护城河！高耸主堡 + 4 座高低错落钴蓝尖顶塔楼 + 暖金大厅花窗 + 迎风绯红旌旗 + 拾级石阶 + 繁花城堡花园与丝柏林！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_moat_ring(s4, CX, CY + 12, 60, 27)
-    # 城堡厚重石台与外城墙
-    draw_iso_box(s4, CX, CY + 8, 36, 18, 20, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 66)
-    # 门楼（前左城墙正中：石拱铁栅门 + 双侧卫塔）
-    gate_x, gate_y = CX - 18, CY + 12
-    for dz in range(11):
-        for dx in range(-5, 6):
-            if dz > 7 and abs(dx) > 3:
-                continue
-            grid_bar = (dx % 2 == 0 or dz % 3 == 0)
-            put(s4, gate_x + dx, gate_y - dz, PAL["obs_m"] if grid_bar else PAL["obs_d"])
-    # 放下跨越护城河的厚实木板吊桥（带两侧铁链拉索连回门楼！）
-    for i in range(16):
-        px = gate_x - i
-        py = gate_y + 2 + i // 2
-        for w_i in range(-5, 6):
-            plank = (i % 3 == 0)
-            put(s4, px + w_i, py + w_i // 2, PAL["wood_d"] if plank else (PAL["wood_h"] if w_i < 0 else PAL["wood_l"]))
-    # 吊桥两侧铁链
-    draw_line(s4, gate_x - 5, gate_y - 9, gate_x - 16, gate_y + 7, PAL["stone_h"])
-    draw_line(s4, gate_x + 4, gate_y - 7, gate_x - 8, gate_y + 11, PAL["stone_l"])
-    # 主堡大厅与暖金发光拱窗
-    draw_iso_box(s4, CX + 2, CY - 4, 20, 10, 22, STONE_TOP, STONE_L, STONE_R, PAL["obs_d"], 67)
-    for wx, wy in ((-6, -6), (2, -2), (10, -6), (14, 6), (22, 2)):
-        for dz in range(5):
-            put(s4, CX + wx, CY + wy - dz, PAL["gold_h"] if dz > 1 else PAL["gold_m"])
-            put(s4, CX + wx + 1, CY + wy - dz, PAL["snow"] if dz == 3 else PAL["gold_h"])
-    # 四座错落青蓝尖顶塔楼 + 中央高耸主塔 + 飘扬红旗！
-    draw_conical_turret(s4, CX - 32, CY + 6, 8, 28, 16, with_flag=True)
-    draw_conical_turret(s4, CX + 32, CY + 6, 8, 28, 16, with_flag=True)
-    draw_conical_turret(s4, CX - 12, CY - 14, 7, 26, 15, with_flag=False)
-    draw_conical_turret(s4, CX + 18, CY - 14, 7, 24, 14, with_flag=False)
-    draw_conical_turret(s4, CX + 2, CY - 16, 11, 34, 22, with_flag=True)
+    # 翠绿山丘底座与两侧起伏草坡
+    _draw_hill_mound(s4, CX, CY + 12, 70, 27, 20, seed=64)
+    _draw_hill_mound(s4, CX - 38, CY + 14, 28, 13, 12, seed=65)
+    _draw_hill_mound(s4, CX + 40, CY + 12, 30, 14, 14, seed=66)
+    # 后坡与两侧苍翠丝柏与橡树丛
+    draw_cypress_tree(s4, CX - 56, CY + 8, 24)
+    draw_cypress_tree(s4, CX - 48, CY + 14, 19)
+    draw_cypress_tree(s4, CX + 56, CY + 6, 25)
+    draw_cypress_tree(s4, CX + 48, CY + 14, 19)
+    draw_canopy(s4, CX - 42, CY + 2, 11, 7, GRASS_5, 67)
+    draw_canopy(s4, CX + 44, CY + 2, 12, 7, GRASS_5, 68)
+    # 厚重石砌外城墙与阶梯露台
+    draw_iso_box(s4, CX, CY + 8, 38, 19, 19, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 66)
+    # 外城墙垛口
+    for dx in range(-36, 37, 5):
+        vy = int(round(19 * (1 - abs(dx) / 38.0)))
+        for dz in range(3):
+            put(s4, CX + dx, CY - 11 + vy - dz, PAL["ivory_h"] if dx <= 0 else PAL["stone_l"])
+    # 宏伟石砌拱门门楼 + 拾级而下的石阶大道！
+    draw_iso_box(s4, CX - 18, CY + 14, 10, 5, 16, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 67)
+    draw_arched_gate(s4, CX - 18, CY + 16, w=5, h=10)
+    draw_stone_stairs(s4, CX - 22, CY + 19, steps=6)
+    # 右翼宏伟骑士宴会大厅（配陡峭钴蓝双坡屋顶与三扇暖金彩绘花窗！）
+    draw_iso_box(s4, CX + 12, CY - 2, 19, 10, 22, CASTLE_TOP, CASTLE_L, CASTLE_R, PAL["stone_d"], 68)
+    draw_gable_roof(s4, CX + 12, CY - 23, 21, 11, 13, SLATE_L, SLATE_D, SLATE_H, upturn=False)
+    for wx, wy in ((4, -6), (12, -2), (20, -6), (18, 6), (26, 2)):
+        draw_arched_window(s4, CX + wx, CY + wy, h=6)
+    # 4 座非对称错落钴蓝尖顶圆塔 + 1 座擎天主堡尖塔（高低、粗细错落，极富童话古堡剪影！）
+    draw_conical_turret(s4, CX - 34, CY + 6, 8, 28, 17, with_flag=True)     # 前左堡垒塔
+    draw_conical_turret(s4, CX - 14, CY - 14, 6, 32, 18, with_flag=False)   # 后左修长童话塔
+    draw_conical_turret(s4, CX + 34, CY + 4, 8, 32, 19, with_flag=True)     # 右侧高挑瞭望塔
+    draw_conical_turret(s4, CX + 22, CY - 16, 6, 26, 15, with_flag=False)   # 后右副塔
+    # 中央擎天主堡尖塔（最高主视觉核心 + 飘扬绯红王旗！）
+    draw_conical_turret(s4, CX + 2, CY - 14, 11, 40, 26, with_flag=True)
+    # 城堡前坡繁花花园与暖光庭院路灯
+    for lx, ly in ((-34, 20), (-6, 24), (24, 20)):
+        draw_line(s4, CX + lx, CY + ly, CX + lx, CY + ly - 7, PAL["obs_m"])
+        put(s4, CX + lx, CY + ly - 8, PAL["gold_h"])
+        put(s4, CX + lx, CY + ly - 9, PAL["snow"])
+    for fx, fy, fc in (
+        (-48, 18, PAL["sakura_h"]), (-38, 24, PAL["gold_h"]), (-12, 27, PAL["cloth_h"]),
+        (6, 26, PAL["sakura_p"]), (18, 24, PAL["gold_h"]), (36, 20, PAL["sakura_h"]),
+        (48, 16, PAL["snow"]), (2, 22, PAL["shroom_h"]),
+    ):
+        _draw_flower_tuft(s4, CX + fx, CY + fy, fc)
 
     base = "/assets/landmarks/land/moated-drawbridge-castle"
     return save_landmark(
@@ -1124,8 +1327,8 @@ def craft_moated_drawbridge_castle(pub: Path) -> dict:
         [s1, s2, s3, s4],
         {
             "id": "moated-drawbridge-castle",
-            "name": "护城河吊桥古堡",
-            "subtitle": "古堡石基 → 城墙箭垛 → 尖顶塔楼 → 吊桥旗帜古堡",
+            "name": "中世纪山丘古堡",
+            "subtitle": "石阶拱门基座 → 城墙圆塔庭院 → 钴蓝尖顶主堡 → 欧式童话山丘古堡",
             "theme": "land",
             "medium": "land",
             "category": "wonder",
@@ -1133,25 +1336,25 @@ def craft_moated_drawbridge_castle(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
-            "groundShadow": "soft",
+            "footprintRadius": 0.40,
+            "groundShadow": "none",
             "stages": [
-                {"stage": 1, "label": "古堡石基", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "城墙箭垛", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "尖顶塔楼", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 0, "dy": -26, "color": "#ffe89a"}]},
+                {"stage": 1, "label": "石阶门基", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
+                {"stage": 2, "label": "城墙庭院", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
+                {"stage": 3, "label": "尖顶主堡", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 2, "dy": -24, "color": "#ffe89a"}]},
                 {
                     "stage": 4,
-                    "label": "吊桥旗帜古堡",
+                    "label": "童话山丘古堡",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [
-                        {"dx": 2, "dy": -6, "color": "#ffe89a"},
-                        {"dx": 14, "dy": 4, "color": "#fff0a0"},
+                        {"dx": 12, "dy": -4, "color": "#ffe89a"},
+                        {"dx": 20, "dy": 4, "color": "#fff0a0"},
                         {"dx": 2, "dy": -36, "color": "#ffe89a"},
                     ],
                     "animFx": [
-                        {"type": "fireflies", "dx": 0, "dy": -12, "rx": 52, "ry": 24, "count": 14, "color": "#ffe89a"},
-                        {"type": "drifting_clouds", "dx": 0, "dy": -64, "span": 62, "count": 3},
+                        {"type": "fireflies", "dx": 0, "dy": -10, "rx": 54, "ry": 24, "count": 14, "color": "#ffe89a"},
+                        {"type": "drifting_clouds", "dx": 0, "dy": -68, "span": 64, "count": 3},
                     ],
                 },
             ],

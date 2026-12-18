@@ -1,46 +1,62 @@
 {
   "id": "stardust-music-box-stage",
   "name": "星尘音乐盒旋转水晶芭蕾台",
-  "subtitle": "发条底座 → 透明音筒 → 琴键拱门 → 旋转水晶八音盒芭蕾圣台",
+  "subtitle": "鎏金发条座 → 机械音梳盒 → 星图敞盖盒 → 星尘水晶芭蕾八音盒",
   "theme": "starlight",
   "medium": "starlight",
   "category": "wonder",
   "logicalWidth": 184,
-  "logicalHeight": 150,
+  "logicalHeight": 152,
   "anchorX": 92,
-  "anchorY": 102,
-  "footprintRadius": 0.36,
+  "anchorY": 104,
+  "footprintRadius": 0.4,
   "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
-      "label": "发条底座",
+      "label": "鎏金发条座",
       "minRichness": 0.0,
       "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "透明音筒",
+      "label": "机械音梳盒",
       "minRichness": 0.28,
       "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_2.png",
       "glows": [
         {
-          "dx": 0,
-          "dy": -14,
-          "color": "#f6c0ce"
+          "dx": -6,
+          "dy": -5,
+          "color": "#ffe890"
         }
       ]
     },
     {
       "stage": 3,
-      "label": "琴键拱门",
+      "label": "星图敞盖盒",
       "minRichness": 0.58,
       "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_3.png",
       "glows": [
         {
+          "dx": -18,
+          "dy": -24,
+          "color": "#bfe8ff"
+        },
+        {
+          "dx": 11,
+          "dy": -4,
+          "color": "#ffe890"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "musical_notes",
           "dx": 0,
-          "dy": -20,
-          "color": "#fff4c0"
+          "dy": -34,
+          "rx": 36,
+          "height": 36,
+          "count": 8,
+          "color": "#ffe890"
         }
       ]
     },
@@ -51,29 +67,38 @@
       "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_4.png",
       "glows": [
         {
-          "dx": 0,
-          "dy": -22,
+          "dx": 14,
+          "dy": -20,
           "color": "#fff4d6"
         },
         {
-          "dx": -32,
-          "dy": -26,
-          "color": "#ffe89a"
+          "dx": -22,
+          "dy": -28,
+          "color": "#bfe8ff"
         },
         {
-          "dx": 30,
-          "dy": -30,
-          "color": "#ff9ad5"
+          "dx": 38,
+          "dy": 4,
+          "color": "#ffe890"
         }
       ],
       "animFx": [
+        {
+          "type": "musical_notes",
+          "dx": 0,
+          "dy": -34,
+          "rx": 36,
+          "height": 36,
+          "count": 8,
+          "color": "#ffe890"
+        },
         {
           "type": "fireflies",
           "dx": 0,
           "dy": -24,
           "rx": 48,
           "ry": 26,
-          "count": 16,
+          "count": 14,
           "color": "#fff0b0"
         }
       ]

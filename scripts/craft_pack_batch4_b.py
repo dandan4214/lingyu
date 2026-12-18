@@ -78,86 +78,227 @@ def _draw_date_palm(img: Image.Image, bx: int, by: int, h: int, lean: int = 1) -
 # 1. ICE: 极地蓝冰山与幽蓝大裂谷（告别难辨认的凝固瀑布！重做为震撼双冰山峰+深邃发光幽蓝冰裂谷+冰晶拱桥！）
 # =============================================================================
 def craft_frozen_waterfall_cliff(pub: Path) -> dict:
-    """冰海：极地蓝冰山大裂谷：蓝冰小山 → 双冰裂谷 → 冰桥峡谷 → 极地蓝冰山幽蓝大裂谷"""
-    W, H = 186, 154
-    CX, CY = 93, 104
+    """冰海：极地蓝冰山大裂谷（v2 彻底重做：左后与右前双巨型多棱面蓝白冰川绝壁 + 斜贯全图的深邃发光幽青冰裂谷 + 冰柱帘 + 天然冰桥 + 凝固绿松石冰瀑！）"""
+    W, H = 184, 146
+    CX, CY = 92, 96
 
-    GL_XD = (24, 62, 134, 255)
-    GL_D = (48, 114, 198, 255)
-    GL_M = (98, 182, 246, 255)
-    GL_L = (180, 236, 255, 255)
-    GL_HI = (248, 253, 255, 255)
+    # 宝石蓝至积雪白多棱面冰川色阶
+    GL_XD = (22, 58, 132, 255)
+    GL_D = (48, 112, 198, 255)
+    GL_M = (98, 178, 240, 255)
+    GL_L = (176, 232, 254, 255)
+    GL_HI = (246, 252, 255, 255)
+    # 幽青深渊冰裂谷发光色阶
+    RIFT_XD = (10, 28, 74, 255)
+    RIFT_D = (20, 68, 146, 255)
+    RIFT_GLOW = (54, 198, 248, 255)
+    RIFT_CORE = (156, 248, 255, 255)
+    RIFT_HI = (232, 254, 255, 255)
+    # 凝固绿松石冰瀑色阶
+    TURQ_D = (34, 146, 178, 255)
+    TURQ_M = (76, 212, 232, 255)
+    TURQ_L = (168, 246, 252, 255)
 
-    def draw_iceberg_peak(img: Image.Image, cx: int, by: int, rx: int, h: int, ridge_shift: float = -0.15) -> None:
-        # 锋利多棱面晶莹极地大冰山（左亮雪白切面、中透宝石蓝、右深冰蓝阴影！）
+    def rift_center(u: float) -> tuple[float, float]:
+        """斜贯全图的冰裂谷中心线：前左 (u=0) -> 后右 (u=1)"""
+        x = CX - 68 + u * 136
+        # 2:1 等距斜向 + 轻微自然锯齿折弯
+        y = CY + 24 - u * 48 + math.sin(u * math.pi * 3.0) * 2.5
+        return x, y
+
+    def draw_flat_polar_slab(img: Image.Image, rx: int, ry: int) -> None:
+        """极地平整冰原基面（S1 用，衬托被撕裂的幽蓝裂隙）"""
+        for dy in range(-ry, ry + 1):
+            span = int(round(rx * (1.0 - abs(dy) / max(1, ry))))
+            for dx in range(-span, span + 1):
+                c = GL_HI if (dy < -ry * 0.2 and (dx + dy) % 5 != 0) else (GL_L if dx < 0 else GL_M)
+                put(img, CX + dx, CY + dy, c)
+
+    def draw_diagonal_crevasse(img: Image.Image, half_w: float, depth: int = 8, luminous: bool = True) -> None:
+        """深邃斜向发光幽青冰川大裂谷（锯齿冰壁 + 幽蓝深渊 + 中央荧光青核心裂缝！）"""
+        steps = 110
+        for i in range(steps + 1):
+            u = i / steps
+            rcx, rcy = rift_center(u)
+            # 两端渐收、中段宽阔深邃
+            taper = math.sin(u * math.pi) ** 0.55
+            w_cur = max(1.8, half_w * (0.28 + 0.72 * taper))
+            jag = math.sin(i * 0.55) * 1.4
+            ir = int(math.ceil(w_cur))
+            ix, iy = int(round(rcx)), int(round(rcy))
+            for dy in range(-ir - 2, ir + depth // 2 + 2):
+                for dx in range(-ir - 1, ir + 2):
+                    # 垂直于裂谷轴向的近似距离
+                    d_perp = (dx * 0.34 + dy * 0.94) + jag * 0.35
+                    if abs(d_perp) > w_cur:
+                        continue
+                    norm = d_perp / max(0.5, w_cur)
+                    if abs(norm) > 0.78:
+                        # 冰裂谷锯齿白蓝外沿
+                        c = GL_HI if norm < 0 else GL_D
+                    elif abs(norm) > 0.48:
+                        # 深邃宝石蓝绝壁内侧
+                        c = RIFT_XD if norm < 0 else RIFT_D
+                    elif abs(norm) > 0.20:
+                        c = RIFT_GLOW if luminous else RIFT_D
+                    else:
+                        # 裂谷最深处发光青白核心！
+                        c = RIFT_HI if (luminous and (i + dx) % 3 == 0) else (RIFT_CORE if luminous else RIFT_GLOW)
+                    put(img, ix + dx, iy + dy, c)
+
+    def draw_faceted_glacier_peak(
+        img: Image.Image,
+        cx: int,
+        by: int,
+        rx: int,
+        h: int,
+        ridge_shift: float = -0.18,
+        skew_x: float = 0.0,
+        seed: int = 1,
+    ) -> None:
+        """锋利几何多棱面蓝白冰山峰（左受光雪白冰棱、中透宝石蓝切面、右深蓝背阴绝壁 + 层叠冰阶！）"""
         for dz in range(h):
             t = dz / max(1, h - 1)
-            hw = max(0, int(round(rx * (1.0 - t ** 0.92))))
+            # 略带锯齿阶梯感的锐利冰山轮廓
+            step_j = 1.0 + 0.06 * math.sin(t * 14.0 + seed)
+            hw = max(0, int(round(rx * ((1.0 - t ** 0.88) * step_j))))
+            ox = int(round(t * skew_x))
             ridge = int(round(hw * ridge_shift))
+            sub_ridge = int(round(hw * (ridge_shift + 0.42)))
             for dx in range(-hw, hw + 1):
-                if dx == ridge and dz > 2:
+                if dz == h - 1 or (dx == ridge and dz > 2):
                     c = GL_HI
                 elif dx < ridge:
-                    c = GL_HI if (dz > h * 0.55 or dx < -hw * 0.65) else GL_L
-                elif dx < hw * 0.45:
-                    c = GL_M if (dx + dz) % 6 != 0 else GL_L
+                    # 左侧受光雪坡与高光棱面
+                    c = GL_HI if (t > 0.48 or dx < -hw * 0.62 or (dx + dz) % 7 == 0) else GL_L
+                elif dx < sub_ridge:
+                    # 中央澄澈冰蓝棱面
+                    c = GL_L if (t > 0.62 and (dx - dz) % 5 == 0) else GL_M
+                elif dx < hw - 2:
+                    # 右侧深宝石蓝陡崖
+                    c = GL_D if (dx + dz // 2) % 5 != 0 else GL_M
                 else:
-                    c = GL_D if dx < hw - 2 else GL_XD
-                put(img, cx + dx, by - dz, c)
+                    c = GL_XD
+                put(img, cx + ox + dx, by - dz, c)
+        # 底部冰裙自然贴地过渡
+        for dx in range(-rx, rx + 1):
+            skirt = int(round((1.0 - abs(dx) / max(1, rx)) * 4))
+            for dy in range(1, skirt + 1):
+                put(img, cx + dx, by + dy, GL_L if dx < 0 else (GL_M if dx < rx * 0.5 else GL_D))
 
+    def draw_icicle_curtain(img: Image.Image, x0: int, y0: int, x1: int, y1: int, max_len: int = 10, seed: int = 1) -> None:
+        """绝壁悬檐垂挂的晶莹冰柱帘"""
+        steps = max(4, int(math.hypot(x1 - x0, y1 - y0) // 3))
+        for i in range(steps + 1):
+            u = i / max(1, steps)
+            ix = int(round(x0 + (x1 - x0) * u))
+            iy = int(round(y0 + (y1 - y0) * u))
+            ln = max(3, int(round(max_len * (0.45 + 0.55 * hash2(i, seed, 19)))))
+            for dy in range(ln):
+                c = GL_HI if dy < 2 else (RIFT_CORE if dy < ln - 2 else GL_M)
+                put(img, ix, iy + dy, c)
+                if dy < ln // 2:
+                    put(img, ix + 1, iy + dy, GL_L if dy < 2 else GL_D)
+
+    def draw_frozen_cascade(img: Image.Image, top_x: int, top_y: int, h: int, w: int = 5) -> None:
+        """沿冰川绝壁倾泻凝固的绿松石蓝晶冰瀑！"""
+        for dy in range(h):
+            t = dy / max(1, h - 1)
+            ox = int(round(math.sin(t * 4.5) * 1.5))
+            hw = max(2, int(round(w * (0.75 + 0.35 * t))))
+            for dx in range(-hw, hw + 1):
+                if abs(dx) <= 1 and dy % 2 == 0:
+                    c = GL_HI
+                elif dx < 0:
+                    c = TURQ_L if (dx + dy) % 3 == 0 else TURQ_M
+                else:
+                    c = TURQ_M if dx < hw - 1 else TURQ_D
+                put(img, top_x + ox + dx, top_y + dy, c)
+        # 冰瀑底部溅起的冰晶霜雾
+        _ellipse(img, top_x, top_y + h, w + 3, 3, lambda x, y, nx, ny: GL_HI if (nx * nx + ny * ny) < 0.45 else RIFT_CORE)
+
+    def draw_ice_bridge(img: Image.Image, bx: int, by: int, span: int = 16, arch_h: int = 7) -> None:
+        """横跨幽青冰裂谷的狭窄晶莹天然冰拱桥"""
+        for i in range(-span, span + 1):
+            u = i / max(1, span)
+            # 斜向跨桥（垂直于裂谷：左上到右下）
+            px = bx + int(round(i * 0.72))
+            py = by + int(round(i * 0.46 - (1.0 - u * u) * arch_h))
+            put(img, px, py - 1, GL_HI)
+            put(img, px, py, GL_HI)
+            put(img, px, py + 1, GL_L)
+            put(img, px, py + 2, GL_M)
+            put(img, px, py + 3, GL_D)
+            if abs(i) % 5 == 0 and abs(i) < span - 2:
+                put(img, px, py + 4, RIFT_CORE)
+                put(img, px, py + 5, GL_L)
+
+    # S1: 极地冰原深蓝裂隙（平整冰面被斜向深邃发光幽蓝裂隙劈开！）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iceberg_peak(s1, CX - 6, CY + 4, 18, 26, -0.2)
-    draw_iceberg_peak(s1, CX + 14, CY + 6, 11, 16, 0.1)
+    draw_flat_polar_slab(s1, 56, 24)
+    draw_diagonal_crevasse(s1, half_w=4.5, depth=6, luminous=True)
+    draw_crystal(s1, CX - 18, CY - 4, 9, 3, (GL_D, GL_M, GL_L, GL_HI))
+    draw_crystal(s1, CX + 20, CY + 8, 8, 2, (GL_D, GL_M, GL_L, GL_HI))
 
+    # S2: 裂谷展宽与两侧隆起双冰脊
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iceberg_peak(s2, CX - 20, CY + 4, 22, 36, -0.18)
-    draw_iceberg_peak(s2, CX + 22, CY + 4, 20, 32, 0.18)
-    # 幽蓝冰裂谷发光水道
-    for dy in range(-4, 16):
-        w = max(2, 6 - abs(dy - 6) // 3)
-        for dx in range(-w, w + 1):
-            put(s2, CX + dx + dy // 4, CY + dy, GL_XD if abs(dx) >= w - 1 else (PAL["tech_h"] if dx == 0 else GL_D))
+    # 左后冰脊
+    draw_faceted_glacier_peak(s2, CX - 26, CY - 4, 24, 28, -0.22, skew_x=-3, seed=2)
+    draw_faceted_glacier_peak(s2, CX - 2, CY - 14, 16, 20, -0.10, skew_x=2, seed=3)
+    # 中央展宽发光幽青裂谷
+    draw_diagonal_crevasse(s2, half_w=7.5, depth=8, luminous=True)
+    # 右前冰脊
+    draw_faceted_glacier_peak(s2, CX + 26, CY + 12, 22, 24, 0.20, skew_x=3, seed=4)
+    draw_faceted_glacier_peak(s2, CX + 48, CY + 4, 14, 16, 0.15, skew_x=2, seed=5)
 
+    # S3: 巍峨双冰川绝壁 + 悬檐冰柱帘 + 横跨深渊的天然冰拱桥
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iceberg_peak(s3, CX - 28, CY + 4, 26, 48, -0.22)
-    draw_iceberg_peak(s3, CX + 30, CY + 2, 24, 44, 0.22)
-    for dy in range(-8, 18):
-        w = max(3, 8 - abs(dy - 5) // 4)
-        for dx in range(-w, w + 1):
-            put(s3, CX + dx + dy // 4, CY + dy, GL_XD if abs(dx) >= w - 1 else (PAL["tech_h"] if abs(dx) <= 1 else GL_D))
-    # 横跨冰裂谷的天然晶莹冰拱桥！
-    for dx in range(-14, 15):
-        ay = CY - 4 - int(round((1.0 - (dx / 15.0) ** 2) * 8))
-        put(s3, CX + dx, ay, GL_HI)
-        put(s3, CX + dx, ay + 1, GL_L)
-        put(s3, CX + dx, ay + 2, GL_M)
-    _draw_snow_pine(s3, CX - 46, CY + 10, 16)
-    _draw_snow_pine(s3, CX + 46, CY + 8, 16)
+    # 左后高耸多棱面冰川绝壁
+    draw_faceted_glacier_peak(s3, CX - 50, CY + 2, 22, 34, -0.25, skew_x=-4, seed=11)
+    draw_faceted_glacier_peak(s3, CX - 26, CY - 6, 30, 52, -0.20, skew_x=-2, seed=12)
+    draw_faceted_glacier_peak(s3, CX + 2, CY - 18, 22, 38, -0.12, skew_x=2, seed=13)
+    draw_icicle_curtain(s3, CX - 42, CY - 4, CX - 6, CY - 18, max_len=9, seed=21)
+    # 斜贯全图的发光幽青深渊裂谷
+    draw_diagonal_crevasse(s3, half_w=9.5, depth=10, luminous=True)
+    # 横跨冰裂谷的晶莹天然冰拱桥
+    draw_ice_bridge(s3, CX - 2, CY - 2, span=15, arch_h=7)
+    # 右前高耸多棱面冰川绝壁
+    draw_faceted_glacier_peak(s3, CX + 52, CY + 4, 20, 32, 0.22, skew_x=3, seed=14)
+    draw_faceted_glacier_peak(s3, CX + 26, CY + 14, 28, 46, 0.20, skew_x=2, seed=15)
+    draw_icicle_curtain(s3, CX + 10, CY + 12, CX + 40, CY, max_len=8, seed=22)
+    _draw_snow_pine(s3, CX - 64, CY + 10, 14)
+    _draw_snow_pine(s3, CX + 62, CY + 12, 14)
 
+    # S4: 终极极地双冰川巨峰大裂谷（层叠蓝白巨峰 + 贯穿全图发光幽青深渊 + 双壁凝固绿松石冰瀑 + 冰柱帘 + 晶莹冰桥 + 极光星芒！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 谷底发光幽蓝冰河大裂谷（向地块前缘蜿蜒延伸！）
-    for dy in range(-12, 24):
-        w = max(4, 10 - abs(dy - 6) // 4)
-        ox = int(round(math.sin(dy * 0.15) * 4))
-        for dx in range(-w, w + 1):
-            c = GL_XD if abs(dx) >= w - 1 else (GL_HI if (abs(dx) <= 1 and dy % 3 == 0) else (PAL["tech_h"] if abs(dx) <= 2 else GL_D))
-            put(s4, CX + ox + dx, CY + dy, c)
-    # 左右夹峙的雄伟锯齿多棱面蓝冰山群峰！
-    draw_iceberg_peak(s4, CX - 34, CY + 6, 30, 62, -0.22)
-    draw_iceberg_peak(s4, CX - 16, CY - 8, 18, 42, -0.1)
-    draw_iceberg_peak(s4, CX + 34, CY + 4, 28, 56, 0.22)
-    draw_iceberg_peak(s4, CX + 18, CY - 10, 16, 38, 0.12)
-    # 横跨幽蓝大裂谷的晶莹天然冰拱桥 + 两岸雪松与蓝冰晶！
-    for dx in range(-18, 19):
-        ay = CY - 4 - int(round((1.0 - (dx / 19.0) ** 2) * 10))
-        put(s4, CX + dx, ay, GL_HI)
-        put(s4, CX + dx, ay + 1, GL_L)
-        put(s4, CX + dx, ay + 2, GL_M)
-        put(s4, CX + dx, ay + 3, GL_D)
-    _draw_snow_pine(s4, CX - 52, CY + 12, 18)
-    _draw_snow_pine(s4, CX + 52, CY + 10, 17)
-    _draw_snow_pine(s4, CX - 36, CY + 18, 13)
-    draw_sparkle(s4, CX, CY - 16, GL_HI, PAL["tech_h"])
+    # 左后半区：巍峨层叠极地蓝冰巨峰群！
+    draw_faceted_glacier_peak(s4, CX - 56, CY + 4, 24, 42, -0.26, skew_x=-5, seed=31)
+    draw_faceted_glacier_peak(s4, CX - 30, CY - 6, 36, 74, -0.22, skew_x=-4, seed=32)
+    draw_faceted_glacier_peak(s4, CX - 2, CY - 20, 28, 56, -0.14, skew_x=2, seed=33)
+    draw_faceted_glacier_peak(s4, CX + 26, CY - 28, 18, 34, -0.08, skew_x=3, seed=34)
+    # 左后绝壁凝固绿松石冰瀑 + 垂挂冰柱帘
+    draw_frozen_cascade(s4, CX - 22, CY - 34, 30, w=5)
+    draw_frozen_cascade(s4, CX + 2, CY - 36, 24, w=4)
+    draw_icicle_curtain(s4, CX - 52, CY, CX + 14, CY - 24, max_len=11, seed=41)
+    # 贯穿全图（前左 -> 后右）的深邃发光幽青冰川大裂谷！
+    draw_diagonal_crevasse(s4, half_w=11.5, depth=12, luminous=True)
+    # 横跨幽青深渊的晶莹天然冰拱桥
+    draw_ice_bridge(s4, CX - 2, CY - 2, span=18, arch_h=9)
+    # 右前半区：雄伟层叠蓝冰绝壁巨峰群（清晰位于裂谷右前侧，绝不遮挡裂谷！）
+    draw_faceted_glacier_peak(s4, CX + 58, CY + 2, 22, 40, 0.24, skew_x=4, seed=35)
+    draw_faceted_glacier_peak(s4, CX + 34, CY + 16, 34, 66, 0.22, skew_x=3, seed=36)
+    draw_faceted_glacier_peak(s4, CX + 8, CY + 24, 20, 34, 0.16, skew_x=-1, seed=37)
+    # 右前绝壁凝固绿松石冰瀑 + 冰柱帘
+    draw_frozen_cascade(s4, CX + 30, CY - 14, 28, w=5)
+    draw_icicle_curtain(s4, CX + 14, CY + 18, CX + 54, CY + 2, max_len=9, seed=42)
+    # 外缘雪松点缀与冰晶星芒
+    _draw_snow_pine(s4, CX - 68, CY + 12, 16)
+    _draw_snow_pine(s4, CX + 68, CY + 12, 15)
+    _draw_snow_pine(s4, CX - 48, CY + 22, 12)
+    draw_sparkle(s4, CX - 32, CY - 74, GL_HI, RIFT_CORE)
+    draw_sparkle(s4, CX + 36, CY - 46, GL_HI, RIFT_CORE)
+    draw_sparkle(s4, CX - 4, CY - 8, GL_HI, RIFT_GLOW)
+    draw_sparkle(s4, CX - 42, CY + 16, RIFT_HI, RIFT_GLOW)
 
     base = "/assets/landmarks/ice/frozen-waterfall-cliff"
     return save_landmark(
@@ -166,7 +307,7 @@ def craft_frozen_waterfall_cliff(pub: Path) -> dict:
         {
             "id": "frozen-waterfall-cliff",
             "name": "极地蓝冰山大裂谷",
-            "subtitle": "蓝冰小山 → 双冰裂谷 → 冰桥峡谷 → 极地蓝冰山幽蓝大裂谷",
+            "subtitle": "幽蓝冰裂 → 双脊裂谷 → 冰桥绝壁 → 极地蓝冰山幽青大裂谷",
             "theme": "ice",
             "medium": "ice",
             "category": "nature",
@@ -174,21 +315,26 @@ def craft_frozen_waterfall_cliff(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
+            "footprintRadius": 0.40,
             "groundShadow": "none",
             "stages": [
-                {"stage": 1, "label": "蓝冰小山", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "双冰裂谷", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "冰桥峡谷", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 0, "dy": -6, "color": "#9cf4ff"}]},
+                {"stage": 1, "label": "幽蓝冰裂", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
+                {"stage": 2, "label": "双脊裂谷", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
+                {"stage": 3, "label": "冰桥绝壁", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 0, "dy": -4, "color": "#76ecff"}]},
                 {
                     "stage": 4,
                     "label": "蓝冰山大裂谷",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
-                    "glows": [{"dx": 0, "dy": -8, "color": "#ccf8ff"}, {"dx": -34, "dy": -48, "color": "#e2fbff"}, {"dx": 34, "dy": -44, "color": "#e2fbff"}],
+                    "glows": [
+                        {"dx": 0, "dy": -4, "color": "#9cf8ff"},
+                        {"dx": -34, "dy": 12, "color": "#76ecff"},
+                        {"dx": 32, "dy": -12, "color": "#76ecff"},
+                        {"dx": -30, "dy": -58, "color": "#e2fbff"},
+                    ],
                     "animFx": [
-                        {"type": "aurora_ribbon", "dx": 0, "dy": -68, "span": 62, "intensity": 1.1},
-                        {"type": "snowfall", "dx": 0, "dy": -38, "span": 64, "count": 12},
+                        {"type": "aurora_ribbon", "dx": 0, "dy": -68, "span": 66, "intensity": 1.15},
+                        {"type": "snowfall", "dx": 0, "dy": -36, "span": 68, "count": 14},
                     ],
                 },
             ],

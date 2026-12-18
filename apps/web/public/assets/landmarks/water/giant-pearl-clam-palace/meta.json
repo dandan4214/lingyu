@@ -1,7 +1,7 @@
 {
   "id": "giant-pearl-clam-palace",
   "name": "深海巨贝珍珠宫",
-  "subtitle": "闭合珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
+  "subtitle": "微启珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
   "theme": "water",
   "medium": "water",
   "category": "wonder",
@@ -14,14 +14,14 @@
   "stages": [
     {
       "stage": 1,
-      "label": "闭合珍珠贝",
+      "label": "微启珍珠贝",
       "minRichness": 0.0,
       "src": "/assets/landmarks/water/giant-pearl-clam-palace/stage_1.png",
       "glows": [
         {
           "dx": 2,
-          "dy": -2,
-          "color": "#fff2c6"
+          "dy": -3,
+          "color": "#fff8dc"
         }
       ]
     },
@@ -34,7 +34,7 @@
         {
           "dx": 3,
           "dy": -4,
-          "color": "#fff4cc"
+          "color": "#fff6d8"
         }
       ],
       "animFx": [
@@ -58,7 +58,12 @@
         {
           "dx": 4,
           "dy": -8,
-          "color": "#fff8dc"
+          "color": "#fffbe8"
+        },
+        {
+          "dx": 1,
+          "dy": -11,
+          "color": "#c6f4ff"
         }
       ],
       "animFx": [
@@ -90,8 +95,18 @@
       "glows": [
         {
           "dx": 5,
-          "dy": -11,
-          "color": "#fffbe8"
+          "dy": -13,
+          "color": "#ffffff"
+        },
+        {
+          "dx": 0,
+          "dy": -17,
+          "color": "#b4f6ff"
+        },
+        {
+          "dx": 10,
+          "dy": -9,
+          "color": "#ffd0e8"
         },
         {
           "dx": -14,
@@ -120,8 +135,8 @@
           "dy": -22,
           "rx": 36,
           "ry": 22,
-          "count": 12,
-          "color": "#dcfaff"
+          "count": 14,
+          "color": "#e8fbff"
         }
       ]
     }

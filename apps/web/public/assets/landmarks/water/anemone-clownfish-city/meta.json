@@ -6,9 +6,9 @@
   "medium": "water",
   "category": "nature",
   "logicalWidth": 176,
-  "logicalHeight": 136,
+  "logicalHeight": 138,
   "anchorX": 88,
-  "anchorY": 92,
+  "anchorY": 94,
   "footprintRadius": 0.36,
   "groundShadow": "none",
   "stages": [
@@ -31,8 +31,8 @@
       "src": "/assets/landmarks/water/anemone-clownfish-city/stage_3.png",
       "glows": [
         {
-          "dx": -6,
-          "dy": -12,
+          "dx": -16,
+          "dy": -14,
           "color": "#ffb8d8"
         }
       ]
@@ -44,19 +44,19 @@
       "src": "/assets/landmarks/water/anemone-clownfish-city/stage_4.png",
       "glows": [
         {
-          "dx": -12,
-          "dy": -24,
+          "dx": -20,
+          "dy": -20,
           "color": "#ff9ad5"
         },
         {
-          "dx": 16,
-          "dy": -20,
-          "color": "#ffe89a"
+          "dx": 34,
+          "dy": -14,
+          "color": "#9cf4ff"
         },
         {
-          "dx": 36,
-          "dy": -12,
-          "color": "#9cf4ff"
+          "dx": 12,
+          "dy": 6,
+          "color": "#ffe89a"
         }
       ],
       "animFx": [

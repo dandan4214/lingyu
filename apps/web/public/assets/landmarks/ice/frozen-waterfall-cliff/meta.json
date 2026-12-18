@@ -1,39 +1,39 @@
 {
   "id": "frozen-waterfall-cliff",
   "name": "极地蓝冰山大裂谷",
-  "subtitle": "蓝冰小山 → 双冰裂谷 → 冰桥峡谷 → 极地蓝冰山幽蓝大裂谷",
+  "subtitle": "幽蓝冰裂 → 双脊裂谷 → 冰桥绝壁 → 极地蓝冰山幽青大裂谷",
   "theme": "ice",
   "medium": "ice",
   "category": "nature",
-  "logicalWidth": 186,
-  "logicalHeight": 154,
-  "anchorX": 93,
-  "anchorY": 104,
-  "footprintRadius": 0.36,
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 96,
+  "footprintRadius": 0.4,
   "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
-      "label": "蓝冰小山",
+      "label": "幽蓝冰裂",
       "minRichness": 0.0,
       "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "双冰裂谷",
+      "label": "双脊裂谷",
       "minRichness": 0.28,
       "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_2.png"
     },
     {
       "stage": 3,
-      "label": "冰桥峡谷",
+      "label": "冰桥绝壁",
       "minRichness": 0.58,
       "src": "/assets/landmarks/ice/frozen-waterfall-cliff/stage_3.png",
       "glows": [
         {
           "dx": 0,
-          "dy": -6,
-          "color": "#9cf4ff"
+          "dy": -4,
+          "color": "#76ecff"
         }
       ]
     },
@@ -45,17 +45,22 @@
       "glows": [
         {
           "dx": 0,
-          "dy": -8,
-          "color": "#ccf8ff"
+          "dy": -4,
+          "color": "#9cf8ff"
         },
         {
           "dx": -34,
-          "dy": -48,
-          "color": "#e2fbff"
+          "dy": 12,
+          "color": "#76ecff"
         },
         {
-          "dx": 34,
-          "dy": -44,
+          "dx": 32,
+          "dy": -12,
+          "color": "#76ecff"
+        },
+        {
+          "dx": -30,
+          "dy": -58,
           "color": "#e2fbff"
         }
       ],
@@ -64,15 +69,15 @@
           "type": "aurora_ribbon",
           "dx": 0,
           "dy": -68,
-          "span": 62,
-          "intensity": 1.1
+          "span": 66,
+          "intensity": 1.15
         },
         {
           "type": "snowfall",
           "dx": 0,
-          "dy": -38,
-          "span": 64,
-          "count": 12
+          "dy": -36,
+          "span": 68,
+          "count": 14
         }
       ]
     }

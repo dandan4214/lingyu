@@ -1,26 +1,26 @@
 {
   "id": "beaver-log-dam",
   "name": "河狸水坝湿地",
-  "subtitle": "啃断树桩 → 枝条木坝 → 河狸木屋 → 蓄水河狸湿地",
+  "subtitle": "湿地小溪 → 跨河木坝 → 河狸木屋 → 蓄水飞瀑河狸湿地",
   "theme": "swamp",
   "medium": "swamp",
   "category": "sanctuary",
-  "logicalWidth": 174,
-  "logicalHeight": 134,
-  "anchorX": 87,
-  "anchorY": 90,
-  "footprintRadius": 0.38,
-  "groundShadow": "soft",
+  "logicalWidth": 180,
+  "logicalHeight": 140,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
-      "label": "啃断树桩",
+      "label": "湿地小溪",
       "minRichness": 0.0,
       "src": "/assets/landmarks/swamp/beaver-log-dam/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "枝条木坝",
+      "label": "跨河木坝",
       "minRichness": 0.28,
       "src": "/assets/landmarks/swamp/beaver-log-dam/stage_2.png"
     },
@@ -32,30 +32,35 @@
     },
     {
       "stage": 4,
-      "label": "蓄水河狸湿地",
+      "label": "蓄水飞瀑湿地",
       "minRichness": 0.82,
       "src": "/assets/landmarks/swamp/beaver-log-dam/stage_4.png",
       "glows": [
         {
-          "dx": 7,
-          "dy": -15,
+          "dx": 9,
+          "dy": -31,
           "color": "#ffe89a"
+        },
+        {
+          "dx": 41,
+          "dy": -32,
+          "color": "#ffdf80"
         }
       ],
       "animFx": [
         {
           "type": "waterfall_spray",
-          "dx": -18,
-          "dy": 8,
-          "height": 18,
-          "width": 8
+          "dx": -11,
+          "dy": 4,
+          "height": 16,
+          "width": 7
         },
         {
           "type": "waterfall_spray",
-          "dx": 16,
-          "dy": 8,
-          "height": 18,
-          "width": 8
+          "dx": 4,
+          "dy": -5,
+          "height": 16,
+          "width": 7
         },
         {
           "type": "fireflies",

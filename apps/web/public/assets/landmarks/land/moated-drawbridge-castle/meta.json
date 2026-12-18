@@ -1,55 +1,55 @@
 {
   "id": "moated-drawbridge-castle",
-  "name": "护城河吊桥古堡",
-  "subtitle": "古堡石基 → 城墙箭垛 → 尖顶塔楼 → 吊桥旗帜古堡",
+  "name": "中世纪山丘古堡",
+  "subtitle": "石阶拱门基座 → 城墙圆塔庭院 → 钴蓝尖顶主堡 → 欧式童话山丘古堡",
   "theme": "land",
   "medium": "land",
   "category": "wonder",
-  "logicalWidth": 176,
-  "logicalHeight": 146,
-  "anchorX": 88,
-  "anchorY": 98,
-  "footprintRadius": 0.36,
-  "groundShadow": "soft",
+  "logicalWidth": 180,
+  "logicalHeight": 152,
+  "anchorX": 90,
+  "anchorY": 106,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
-      "label": "古堡石基",
+      "label": "石阶门基",
       "minRichness": 0.0,
       "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "城墙箭垛",
+      "label": "城墙庭院",
       "minRichness": 0.28,
       "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_2.png"
     },
     {
       "stage": 3,
-      "label": "尖顶塔楼",
+      "label": "尖顶主堡",
       "minRichness": 0.58,
       "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_3.png",
       "glows": [
         {
-          "dx": 0,
-          "dy": -26,
+          "dx": 2,
+          "dy": -24,
           "color": "#ffe89a"
         }
       ]
     },
     {
       "stage": 4,
-      "label": "吊桥旗帜古堡",
+      "label": "童话山丘古堡",
       "minRichness": 0.82,
       "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_4.png",
       "glows": [
         {
-          "dx": 2,
-          "dy": -6,
+          "dx": 12,
+          "dy": -4,
           "color": "#ffe89a"
         },
         {
-          "dx": 14,
+          "dx": 20,
           "dy": 4,
           "color": "#fff0a0"
         },
@@ -63,8 +63,8 @@
         {
           "type": "fireflies",
           "dx": 0,
-          "dy": -12,
-          "rx": 52,
+          "dy": -10,
+          "rx": 54,
           "ry": 24,
           "count": 14,
           "color": "#ffe89a"
@@ -72,8 +72,8 @@
         {
           "type": "drifting_clouds",
           "dx": 0,
-          "dy": -64,
-          "span": 62,
+          "dy": -68,
+          "span": 64,
           "count": 3
         }
       ]

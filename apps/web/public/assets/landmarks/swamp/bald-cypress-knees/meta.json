@@ -1,26 +1,26 @@
 {
   "id": "bald-cypress-knees",
   "name": "落羽杉气根林",
-  "subtitle": "沼泽膝根 → 巨杉树干 → 垂挂松萝 → 浓雾古杉林",
+  "subtitle": "拱根幼杉 → 双杉涉水 → 垂挂松萝 → 浓雾古杉林",
   "theme": "swamp",
   "medium": "swamp",
   "category": "nature",
-  "logicalWidth": 176,
-  "logicalHeight": 142,
-  "anchorX": 88,
-  "anchorY": 96,
-  "footprintRadius": 0.38,
-  "groundShadow": "soft",
+  "logicalWidth": 178,
+  "logicalHeight": 146,
+  "anchorX": 89,
+  "anchorY": 98,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
-      "label": "沼泽膝根",
+      "label": "拱根幼杉",
       "minRichness": 0.0,
       "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_1.png"
     },
     {
       "stage": 2,
-      "label": "巨杉树干",
+      "label": "双杉涉水",
       "minRichness": 0.28,
       "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_2.png"
     },

@@ -2420,6 +2420,44 @@ export class DioramaRenderer {
           const col: RGB = i % 3 === 0 ? [255, 166, 72] : [132, 118, 126];
           plotBlend(bx + fx.dx + Math.round(ox), by + fx.dy + Math.round(oy), col, alpha);
         }
+      } else if (fx.type === 'musical_notes') {
+        // 🎵 音乐系奇观专属 60fps 飘浮像素音符（♪ / ♫ 柔和上升摆动 + 柔光淡入淡出）
+        const baseRgb: RGB = fx.color ? hex(fx.color) : [255, 236, 150];
+        const palettes: RGB[] = [baseRgb, [168, 242, 255], [255, 186, 224]];
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.09;
+          const life = (time * (0.24 + (i % 3) * 0.05) + i / fx.count) % 1;
+          const ox = Math.sin(ph * 1.9) * fx.rx + Math.sin(time * 2.1 + ph) * 4.2;
+          const oy = -life * fx.height;
+          const alpha = Math.sin(life * Math.PI) * 0.92;
+          if (alpha < 0.08) continue;
+          const nx = bx + fx.dx + Math.round(ox);
+          const ny = by + fx.dy + Math.round(oy);
+          const col = palettes[i % palettes.length]!;
+          if (i % 2 === 0) {
+            // 单八分音符 ♪ (4x5px)
+            plotBlend(nx, ny, col, alpha);
+            plotBlend(nx + 1, ny, col, alpha);
+            plotBlend(nx + 1, ny - 1, col, alpha);
+            plotBlend(nx + 1, ny - 2, col, alpha);
+            plotBlend(nx + 1, ny - 3, col, alpha);
+            plotBlend(nx + 2, ny - 3, col, alpha);
+            plotBlend(nx + 3, ny - 2, col, alpha * 0.85);
+          } else {
+            // 双连音符 ♫ (6x5px)
+            plotBlend(nx, ny, col, alpha);
+            plotBlend(nx + 1, ny, col, alpha);
+            plotBlend(nx + 1, ny - 1, col, alpha);
+            plotBlend(nx + 1, ny - 2, col, alpha);
+            plotBlend(nx + 1, ny - 3, col, alpha);
+            plotBlend(nx + 2, ny - 3, col, alpha);
+            plotBlend(nx + 3, ny - 3, col, alpha);
+            plotBlend(nx + 4, ny - 3, col, alpha);
+            plotBlend(nx + 4, ny - 2, col, alpha);
+            plotBlend(nx + 4, ny - 1, col, alpha);
+            plotBlend(nx + 3, ny - 1, col, alpha);
+          }
+        }
       }
     }
   }
@@ -3105,6 +3143,9 @@ export class DioramaRenderer {
             const sv = v0 + dv;
             if (su < 0.02 || su > 0.98 || sv < 0.02 || sv > 0.98) continue;
             if (!isInsideFootprint(su, sv, seedNumCur, st.medium)) continue;
+            // 严禁把陆地接触暗影泼到海面上（解决滨海崖城/石像底下在海面出现一圈怪异圆影的根因！）
+            if (st.medium === 'water') continue;
+            if (st.medium === 'coast' && coastSeaSigned(su, sv, seedNumCur) > -0.02) continue;
             const hLocal = Math.round(surfaceHeight(st.medium, su, sv, seedNumCur, st.activeSlots, this.sandOasis, lmFlatCur));
             const proj = projectUV(su, sv);
             const px = Math.round(proj.x);
@@ -3125,15 +3166,17 @@ export class DioramaRenderer {
 
       if (o.species.startsWith('landmark:')) {
         const shadowMode = this.activeLandmark?.meta.groundShadow ?? 'diamond';
+        // 奇观资产本身已自带精准接地暗影，引擎侧仅叠加极克制、贴合底缘的轻 AO，彻底去除宽大圆形/菱形泥色光晕！
+        const shadowTint: RGB =
+          st.medium === 'ice' ? [34, 58, 86] : st.medium === 'starlight' ? [16, 22, 54] : [22, 20, 24];
         if (shadowMode === 'diamond') {
-          const rx = clamp(Math.round(o.maxD * 0.96), 10, 50);
-          const ry = Math.max(5, Math.round(rx * 0.5));
-          const skirtCol = ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0]));
-          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'diamond', [34, 24, 14], 0.34, skirtCol);
+          const rx = clamp(Math.round(o.maxD * 0.62), 8, 28);
+          const ry = Math.max(4, Math.round(rx * 0.48));
+          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'diamond', shadowTint, 0.14);
         } else if (shadowMode === 'soft') {
-          const rx = clamp(Math.round(o.maxD * 0.72), 10, 36);
-          const ry = Math.max(5, Math.round(rx * 0.45));
-          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'ellipse', [38, 28, 16], 0.16);
+          const rx = clamp(Math.round(o.maxD * 0.50), 6, 22);
+          const ry = Math.max(3, Math.round(rx * 0.44));
+          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'ellipse', shadowTint, 0.08);
         }
       } else if (o.kind === 'building' || o.kind === 'plant') {
         const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.68), 6, 18) : clamp(Math.round(o.maxD * 0.44), 3, 9);

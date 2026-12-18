@@ -1,15 +1,15 @@
 {
   "id": "tentacle-bog-pit",
   "name": "深沼章鱼巨怪坑",
-  "subtitle": "暗瞳沼洼 → 双触手潜伏 → 章鱼头破沼 → 深渊克拉肯章鱼王",
+  "subtitle": "暗瞳沼洼 → 四腕破沼 → 巨颅缠木 → 深渊克拉肯章鱼王",
   "theme": "swamp",
   "medium": "swamp",
   "category": "nature",
-  "logicalWidth": 148,
-  "logicalHeight": 134,
-  "anchorX": 74,
+  "logicalWidth": 184,
+  "logicalHeight": 144,
+  "anchorX": 92,
   "anchorY": 98,
-  "footprintRadius": 0.36,
+  "footprintRadius": 0.4,
   "groundShadow": "none",
   "stages": [
     {
@@ -20,24 +20,24 @@
     },
     {
       "stage": 2,
-      "label": "双触手潜伏",
+      "label": "四腕破沼",
       "minRichness": 0.28,
       "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_2.png"
     },
     {
       "stage": 3,
-      "label": "章鱼头破沼",
+      "label": "巨颅缠木",
       "minRichness": 0.58,
       "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_3.png",
       "glows": [
         {
-          "dx": -6,
-          "dy": -11,
+          "dx": -11,
+          "dy": -6,
           "color": "#84f2a8"
         },
         {
-          "dx": 6,
-          "dy": -11,
+          "dx": 3,
+          "dy": -6,
           "color": "#84f2a8"
         }
       ]
@@ -49,17 +49,30 @@
       "src": "/assets/landmarks/swamp/tentacle-bog-pit/stage_4.png",
       "glows": [
         {
-          "dx": -8,
-          "dy": -17,
+          "dx": -15,
+          "dy": -9,
           "color": "#84f2a8"
         },
         {
-          "dx": 8,
-          "dy": -17,
+          "dx": 3,
+          "dy": -9,
           "color": "#84f2a8"
+        },
+        {
+          "dx": -6,
+          "dy": -24,
+          "color": "#d498f8"
         }
       ],
       "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -14,
+          "rx": 54,
+          "ry": 24,
+          "count": 12
+        },
         {
           "type": "chimney_smoke",
           "dx": 0,

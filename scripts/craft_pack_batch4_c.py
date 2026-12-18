@@ -635,102 +635,308 @@ def craft_starlight_origami_fleet(pub: Path) -> dict:
 # 6. STARLIGHT: 星尘音乐盒旋转水晶芭蕾台
 # =============================================================================
 def craft_stardust_music_box_stage(pub: Path) -> dict:
-    """星光：星尘音乐盒旋转水晶芭蕾台：发条底座 → 透明音筒 → 琴键拱门 → 旋转水晶八音盒芭蕾圣台"""
-    W, H = 184, 150
-    CX, CY = 92, 102
+    """星光：星尘音乐盒旋转水晶芭蕾台（v2 复古机械星海八音盒彻底重做：午夜蓝鎏金雕花盒身 + 蝴蝶发条钥匙 + 45°敞开星图镜面绒布盖 + 外露黄铜音梳齿轮 + 镜面水晶月光芭蕾舞者！）"""
+    W, H = 184, 152
+    CX, CY = 92, 104
 
-    def draw_windup_key(img: Image.Image, kx: int, ky: int) -> None:
-        # 标志性外露金色蝴蝶发条钥匙！
-        draw_line(img, kx - 8, ky, kx, ky, PAL["gold_h"])
-        for dy in (-4, 4):
-            for deg in range(0, 360, 20):
+    # 午夜宝石蓝烤漆木盒色板（与 starlight 板块和谐呼应又层次分明）
+    LAC_TOP = ((62, 84, 158, 255), (44, 62, 124, 255))
+    LAC_L = ((48, 68, 136, 255), (32, 46, 102, 255))
+    LAC_R = ((30, 42, 92, 255), (18, 26, 62, 255))
+    LAC_XD = (14, 18, 44, 255)
+    # 盒内深紫蓝天鹅绒衬里
+    VEL_D = (20, 18, 54, 255)
+    VEL_M = (38, 30, 88, 255)
+    VEL_L = (64, 48, 128, 255)
+    # 复古精雕黄铜与鎏金
+    BRASS_D = (138, 86, 18, 255)
+    BRASS_M = (196, 138, 32, 255)
+    BRASS_L = (240, 194, 68, 255)
+    BRASS_H = (255, 244, 182, 255)
+
+    def draw_filigree_box(img: Image.Image, cx: int, cy: int, rx: int, ry: int, h: int, hollow: bool = True, ornate: bool = True) -> None:
+        """精雕午夜蓝鎏金等距音乐盒体（带雕花金边、金爪脚、钥匙锁扣与内凹天鹅绒盒腔）"""
+        # 四个复古鎏金小爪脚
+        for fx, fy in ((cx - rx + 2, cy + 1), (cx + rx - 2, cy + 1), (cx, cy + ry + 1)):
+            put(img, fx - 1, fy, BRASS_M)
+            put(img, fx, fy, BRASS_H)
+            put(img, fx + 1, fy, BRASS_D)
+            put(img, fx, fy + 1, BRASS_D)
+
+        draw_iso_box(img, cx, cy, rx, ry, h, LAC_TOP, LAC_L, LAC_R, LAC_XD, 64)
+        ty = cy - h
+
+        # 顶面与底面鎏金包边线
+        draw_line(img, cx - rx, cy, cx, cy + ry, BRASS_L)
+        draw_line(img, cx, cy + ry, cx + rx, cy, BRASS_M)
+        draw_line(img, cx - rx, ty, cx, ty + ry, BRASS_H)
+        draw_line(img, cx, ty + ry, cx + rx, ty, BRASS_L)
+        draw_line(img, cx - rx, ty, cx, ty - ry, BRASS_L)
+        draw_line(img, cx, ty - ry, cx + rx, ty, BRASS_M)
+        # 三条竖向鎏金护角包边
+        draw_line(img, cx - rx, ty, cx - rx, cy, BRASS_L)
+        draw_line(img, cx, ty + ry, cx, cy + ry, BRASS_H)
+        draw_line(img, cx + rx, ty, cx + rx, cy, BRASS_D)
+
+        if ornate:
+            # 前左面板鎏金雕花框与复古金色锁扣
+            fl_x = cx - rx // 2
+            fl_y = cy + ry // 2 - h // 2
+            draw_line(img, fl_x - rx // 4, fl_y - ry // 4, fl_x + rx // 4, fl_y + ry // 4, BRASS_M)
+            # 精致金色锁扣牌
+            for dy in (-2, -1, 0, 1):
+                for dx in (-2, -1, 0, 1, 2):
+                    put(img, fl_x + dx, fl_y + dy, LAC_XD if (dx == 0 and dy >= 0) else (BRASS_H if dy < 0 else BRASS_L))
+            # 前右面板鎏金藤蔓星点装饰
+            fr_x = cx + rx // 2
+            fr_y = cy + ry // 2 - h // 2
+            put(img, fr_x - 4, fr_y + 2, BRASS_M)
+            put(img, fr_x + 4, fr_y - 2, BRASS_M)
+
+        if hollow:
+            # 内凹深天鹅绒音乐盒腔（立显立体盒壁厚度！）
+            irx, iry = max(4, rx - 4), max(2, ry - 2)
+            for dy in range(-iry, iry + 1):
+                span = int(round(irx * (1.0 - abs(dy) / max(1, iry))))
+                for dx in range(-span, span + 1):
+                    # 后壁阴影加深，凸显真实凹陷盒腔
+                    c = VEL_D if dy < -iry // 3 else (VEL_M if (dx + dy) % 4 != 0 else VEL_L)
+                    put(img, cx + dx, ty + dy, c)
+            # 盒腔内沿高光金线
+            draw_line(img, cx - irx, ty, cx, ty + iry, BRASS_D)
+            draw_line(img, cx, ty + iry, cx + irx, ty, BRASS_D)
+
+    def draw_windup_key(img: Image.Image, kx: int, ky: int, scale: float = 1.0) -> None:
+        """右壁探出的标志性复古黄铜蝴蝶发条钥匙（带锁孔底盘 + 轴杆 + 双翼镂空蝴蝶耳！）"""
+        # 底盘锁孔座
+        _ellipse(img, kx - 1, ky, 2.5 * scale, 3.2 * scale, lambda x, y, nx, ny: BRASS_H if nx < 0 else BRASS_D)
+        # 水平/微斜伸出的黄铜轴杆
+        shaft = int(round(10 * scale))
+        draw_line(img, kx, ky - 1, kx + shaft, ky - 3, BRASS_H)
+        draw_line(img, kx, ky, kx + shaft, ky - 2, BRASS_L)
+        draw_line(img, kx, ky + 1, kx + shaft, ky - 1, BRASS_D)
+        # 对称复古蝴蝶双翼指环
+        bx = kx + shaft + int(round(3 * scale))
+        by = ky - 2
+        for wing_dy in (-1, 1):
+            wcy = by + wing_dy * int(round(4.6 * scale))
+            wrx = 4.2 * scale
+            wry = 3.6 * scale
+            for deg in range(0, 360, 15):
                 rad = math.radians(deg)
-                put(img, kx + 3 + int(round(math.cos(rad) * 3.5)), ky + dy + int(round(math.sin(rad) * 2.8)), PAL["gold_h"] if dy < 0 else PAL["gold_m"])
+                px = int(round(bx + math.cos(rad) * wrx))
+                py = int(round(wcy + math.sin(rad) * wry))
+                c = BRASS_H if (wing_dy < 0 and math.sin(rad) < 0) else (BRASS_L if math.cos(rad) < 0.2 else BRASS_M)
+                put(img, px, py, c)
+                put(img, px + 1, py, BRASS_D if math.cos(rad) > 0.3 else c)
 
-    def draw_ballerina(img: Image.Image, bx: int, by: int, scale: float) -> None:
-        # 透明水晶穹顶内优雅踮脚起舞的发光星尘芭蕾舞者剪影！
-        h = int(round(20 * scale))
-        # 踮脚双腿与发光粉白芭蕾舞裙（Tutu）
-        for dz in range(int(round(8 * scale))):
+    def draw_brass_gear(img: Image.Image, gx: int, gy: int, r: int) -> None:
+        """盒内精密黄铜齿轮"""
+        for deg in range(0, 360, 30):
+            rad = math.radians(deg)
+            tx = int(round(gx + math.cos(rad) * (r + 1.5)))
+            ty = int(round(gy + math.sin(rad) * (r + 1.5) * 0.58))
+            put(img, tx, ty, BRASS_H if deg < 180 else BRASS_M)
+        _ellipse(img, gx, gy, r, max(1.5, r * 0.58), lambda x, y, nx, ny: VEL_D if (nx * nx + ny * ny) < 0.22 else (BRASS_H if ny < -0.2 else (BRASS_L if nx < 0.2 else BRASS_D)))
+
+    def draw_comb_and_cylinder(img: Image.Image, cx: int, ty: int, scale: float = 1.0, with_gears: bool = True) -> None:
+        """盒内左侧外露的复古黄铜带齿音梳 + 闪亮带针旋转音筒 + 咬合齿轮组"""
+        # 1. 闪亮旋转黄铜音筒（带微细音针点）
+        cyl_x0 = cx - int(round(20 * scale))
+        cyl_y0 = ty - int(round(1 * scale))
+        cyl_len = int(round(12 * scale))
+        for i in range(cyl_len):
+            px = cyl_x0 + i
+            py = cyl_y0 - i // 2
+            put(img, px, py - 2, BRASS_H)
+            put(img, px, py - 1, BRASS_L if i % 3 != 0 else PAL["snow"])
+            put(img, px, py, BRASS_M)
+            put(img, px, py + 1, BRASS_D)
+        # 2. 阶梯渐变黄金音梳齿片（一眼认出八音盒机芯！）
+        comb_x0 = cx - int(round(16 * scale))
+        comb_y0 = ty + int(round(3 * scale))
+        teeth = max(6, int(round(9 * scale)))
+        for i in range(teeth):
+            tx = comb_x0 + i * 2
+            ty_b = comb_y0 - i
+            t_len = max(3, int(round((7 - i * 0.35) * scale)))
+            draw_line(img, tx, ty_b, tx - t_len, ty_b - t_len // 2, BRASS_H if i % 2 == 0 else BRASS_L)
+            put(img, tx, ty_b + 1, BRASS_D)
+        # 3. 咬合黄铜齿轮
+        if with_gears:
+            draw_brass_gear(img, cx - int(round(24 * scale)), ty + int(round(3 * scale)), max(3, int(round(4.5 * scale))))
+            draw_brass_gear(img, cx - int(round(14 * scale)), ty + int(round(7 * scale)), max(2, int(round(3.5 * scale))))
+
+    def draw_open_starry_lid(img: Image.Image, cx: int, ty: int, rx: int, ry: int, lid_h: int) -> None:
+        """
+        沿后左盒棱以锐利 45° 敞开撑起的复古星图镜面盒盖：
+        底部严丝合缝咬合于后左铰链边（零悬空缝隙！），内衬深蓝天鹅绒 + 鎏金星图魔镜 + 发光星座连线与弯月！
+        """
+        # 后左铰链边：u=0 在 (cx - rx, ty)，u=1 在 (cx, ty - ry)
+        steps_u = max(40, rx * 2)
+        steps_v = max(24, lid_h * 2)
+        tilt_x = -lid_h * 0.28
+        tilt_y = -lid_h
+
+        for iv in range(steps_v + 1):
+            v = iv / steps_v
+            for iu in range(steps_u + 1):
+                u = iu / steps_u
+                px = int(round((cx - rx) + u * rx + v * tilt_x))
+                py = int(round(ty - u * ry + v * tilt_y))
+                is_outer_rim = (u < 0.06 or u > 0.94 or v < 0.06 or v > 0.94)
+                is_mirror_frame = (0.14 <= u <= 0.86 and 0.14 <= v <= 0.86) and (
+                    u < 0.19 or u > 0.81 or v < 0.19 or v > 0.81
+                )
+                in_mirror = (0.19 <= u <= 0.81 and 0.19 <= v <= 0.81)
+                if is_outer_rim:
+                    c = BRASS_H if (v > 0.55 and u < 0.6) else (BRASS_L if v > 0.2 else BRASS_M)
+                elif is_mirror_frame:
+                    c = BRASS_H if (v > 0.5) else BRASS_L
+                elif in_mirror:
+                    # 镜面深邃星海蓝 + 斜向玻璃反光扫光
+                    sheen = abs((u * 0.8 + v * 0.6) - 0.72) < 0.08
+                    if sheen:
+                        c = PAL["star_l"]
+                    else:
+                        c = PAL["star_d"] if (u + v) < 1.05 else LAC_R[1]
+                else:
+                    # 鎏金框与镜面之间的深天鹅绒内衬
+                    c = VEL_M if (iu + iv) % 4 != 0 else VEL_L
+                put(img, px, py, c)
+
+        # 盒盖厚度外包侧边（左上外沿立体深度）
+        for iv in range(steps_v + 1):
+            v = iv / steps_v
+            px = int(round((cx - rx) + v * tilt_x))
+            py = int(round(ty + v * tilt_y))
+            put(img, px - 1, py, LAC_L[0])
+            put(img, px - 2, py, LAC_R[1])
+
+        # 盒盖内星图镜面上的发光黄金星座连线 + 璀璨星点 + 银白新月！
+        def lid_pt(u: float, v: float) -> tuple[int, int]:
+            return (
+                int(round((cx - rx) + u * rx + v * tilt_x)),
+                int(round(ty - u * ry + v * tilt_y)),
+            )
+
+        constellation = [lid_pt(0.28, 0.34), lid_pt(0.42, 0.56), lid_pt(0.58, 0.48), lid_pt(0.72, 0.68), lid_pt(0.66, 0.32)]
+        for a, b in ((0, 1), (1, 2), (2, 3), (2, 4)):
+            draw_line(img, constellation[a][0], constellation[a][1], constellation[b][0], constellation[b][1], PAL["star_l"])
+        for sx, sy in constellation:
+            put(img, sx, sy, PAL["snow"])
+            put(img, sx + 1, sy, BRASS_H)
+            put(img, sx, sy - 1, PAL["tech_h"])
+        # 镜面左上精致银月
+        mx, my = lid_pt(0.32, 0.70)
+        for dx, dy in ((0, -2), (-1, -1), (-1, 0), (-1, 1), (0, 2), (1, 2), (1, -2)):
+            put(img, mx + dx, my + dy, BRASS_H)
+
+        # 两枚严丝合缝咬合于后左边的黄铜铰链 + 右侧金色撑杆
+        for hu in (0.24, 0.76):
+            hx, hy = lid_pt(hu, 0.02)
+            for dx in (-1, 0, 1):
+                put(img, hx + dx, hy, BRASS_H if dx == 0 else BRASS_M)
+                put(img, hx + dx, hy + 1, BRASS_D)
+        stay_top = lid_pt(0.92, 0.42)
+        draw_line(img, stay_top[0], stay_top[1], cx + 4, ty - ry + 3, BRASS_L)
+
+    def draw_mirrored_stage_and_ballerina(img: Image.Image, bx: int, by: int, with_dancer: bool = True, scale: float = 1.0) -> None:
+        """右侧圆形星镜旋转舞台 + 踮脚优雅起舞的发光水晶月光芭蕾舞者！"""
+        srx = int(round(14 * scale))
+        sry = int(round(7 * scale))
+        # 鎏金底座与星辉镜面转盘
+        _ellipse(img, bx, by + 1, srx + 1, sry + 1, lambda x, y, nx, ny: BRASS_D if ny > 0 else BRASS_M)
+        _ellipse(
+            img, bx, by, srx, sry,
+            lambda x, y, nx, ny: BRASS_H if (nx * nx + ny * ny) > 0.76 else (
+                PAL["snow"] if abs(nx + ny + 0.35) < 0.22 else (PAL["tech_h"] if ny < 0 else PAL["star_h"])
+            ),
+        )
+        if not with_dancer:
+            return
+
+        # 镜面上的柔和舞者倒影
+        draw_line(img, bx, by + 1, bx, by + 4, PAL["star_l"])
+        put(img, bx - 1, by + 3, PAL["tech_h"])
+        put(img, bx + 1, by + 3, PAL["tech_h"])
+
+        # 水晶月光芭蕾舞者（优雅五位举手踮脚旋转剪影，清晰高辨识！）
+        leg_h = int(round(10 * scale))
+        # 踮脚支撑腿 + 微抬优美舞腿
+        for dz in range(leg_h):
             put(img, bx, by - dz, PAL["snow"])
-        ty = by - int(round(8 * scale))
-        _ellipse(img, bx, ty, max(4, int(round(7 * scale))), max(2, int(round(3 * scale))),
-                 lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["sakura_h"])
-        # 纤细上身、高举环抱双臂与小圆头
-        for dz in range(int(round(8 * scale))):
+            put(img, bx + 1, by - dz, PAL["tech_h"] if dz % 2 == 0 else PAL["star_p"])
+        draw_line(img, bx, by - leg_h + 2, bx + int(round(5 * scale)), by - int(round(4 * scale)), PAL["star_p"])
+        # 璀璨晶莹层叠星尘芭蕾舞裙（Tutu）
+        ty = by - leg_h
+        tutu_rx = max(6, int(round(9.5 * scale)))
+        tutu_ry = max(3, int(round(4.0 * scale)))
+        _ellipse(
+            img, bx, ty, tutu_rx, tutu_ry,
+            lambda x, y, nx, ny: PAL["snow"] if ny < -0.2 else (
+                PAL["tech_h"] if (x + y) % 2 == 0 else (PAL["sakura_p"] if ny < 0.45 else PAL["star_h"])
+            ),
+        )
+        # 纤细晶莹上身 + 高举环抱成皇冠弧形的优雅双臂 + 小圆头与星芒发冠
+        torso_h = int(round(9 * scale))
+        for dz in range(torso_h):
             put(img, bx, ty - 1 - dz, PAL["snow"])
-        hy = ty - int(round(10 * scale))
-        _ellipse(img, bx, hy, 2, 2, lambda x, y, nx, ny: PAL["snow"])
-        draw_line(img, bx - 4, ty - 4, bx - 2, hy - 3, PAL["sakura_p"])
-        draw_line(img, bx + 4, ty - 4, bx + 2, hy - 3, PAL["sakura_p"])
+            if dz < torso_h - 2:
+                put(img, bx - 1, ty - 1 - dz, PAL["tech_h"])
+                put(img, bx + 1, ty - 1 - dz, PAL["star_p"])
+        hy = ty - torso_h - 2
+        _ellipse(img, bx, hy, 2.2, 2.2, lambda x, y, nx, ny: PAL["snow"] if ny <= 0 else PAL["star_p"])
+        # 星辉头冠
+        put(img, bx, hy - 3, BRASS_H)
+        # 优美环拱双臂（五位芭蕾手势）
+        draw_line(img, bx - 1, ty - torso_h + 2, bx - 6, hy - 1, PAL["star_p"])
+        draw_line(img, bx - 6, hy - 1, bx - 2, hy - 6, PAL["snow"])
+        draw_line(img, bx + 1, ty - torso_h + 2, bx + 6, hy - 1, PAL["star_p"])
+        draw_line(img, bx + 6, hy - 1, bx + 2, hy - 6, PAL["snow"])
 
     def draw_note(img: Image.Image, nx: int, ny: int, col: RGBA) -> None:
         put(img, nx, ny, col)
         put(img, nx + 1, ny, col)
-        for dz in range(1, 6):
+        put(img, nx, ny - 1, col)
+        for dz in range(1, 7):
             put(img, nx + 1, ny - dz, col)
-        put(img, nx + 2, ny - 5, col)
-        put(img, nx + 3, ny - 4, col)
+        put(img, nx + 2, ny - 6, col)
+        put(img, nx + 3, ny - 5, col)
+        put(img, nx + 4, ny - 4, col)
 
-    # 真正复古翻盖旋转芭蕾八音盒（彻底告别“塔台”！精致红木鎏金方盒 + 敞开翻起的弧形绒布镜面盒盖 + 旋转芭蕾舞者 + 外露发条钥匙 + 音梳齿轮！）
-    BOX_TOP = ((168, 72, 82, 255), (138, 52, 66, 255))
-    BOX_L = ((136, 48, 62, 255), (104, 34, 48, 255))
-    BOX_R = ((96, 32, 46, 255), (68, 22, 34, 255))
-
-    def draw_open_lid(img: Image.Image, cx: int, hinge_y: int, w: int, h: int) -> None:
-        # 45° 敞开翻起的经典复古音乐盒盖（鎏金框 + 深紫绒布内衬 + 中央椭圆形星月梳妆镜！）
-        for dz in range(h):
-            for dx in range(-w, w + 1):
-                px = cx + dx - dz // 3
-                py = hinge_y - dz + dx // 2
-                is_rim = (abs(dx) >= w - 1 or dz <= 1 or dz >= h - 2)
-                c = PAL["gold_h"] if (is_rim and dz > h // 2) else (PAL["gold_m"] if is_rim else (PAL["star_m"] if (dx + dz) % 4 == 0 else PAL["star_d"]))
-                put(img, px, py, c)
-        # 盒盖内侧椭圆形发光魔镜（倒映星光！）
-        mcx, mcy = cx - h // 6, hinge_y - h // 2
-        _ellipse(img, mcx, mcy, max(4, w // 2), max(4, h // 3),
-                 lambda x, y, nx, ny: PAL["snow"] if (nx + ny < -0.45) else (PAL["tech_h"] if (nx * nx + ny * ny) < 0.72 else PAL["gold_h"]))
-
+    # S1: 午夜蓝鎏金八音盒底座 + 右侧探出黄金蝴蝶发条钥匙
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s1, CX, CY + 4, 18, 9, 9, BOX_TOP, BOX_L, BOX_R, PAL["obs_d"], 61)
-    draw_windup_key(s1, CX + 22, CY)
+    draw_filigree_box(s1, CX - 4, CY + 6, 22, 11, 10, hollow=False, ornate=False)
+    draw_windup_key(s1, CX + 17, CY + 2, scale=0.88)
 
+    # S2: 完整复古午夜蓝鎏金八音盒箱体 + 内凹绒布腔 + 外露黄金音梳与旋转音筒 + 发条钥匙
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s2, CX, CY + 6, 24, 12, 11, BOX_TOP, BOX_L, BOX_R, PAL["obs_d"], 62)
-    draw_open_lid(s2, CX - 6, CY - 12, 14, 16)
-    draw_windup_key(s2, CX + 28, CY + 1)
-    draw_ballerina(s2, CX + 2, CY - 4, 0.9)
+    draw_filigree_box(s2, CX - 2, CY + 8, 32, 16, 13, hollow=True, ornate=True)
+    draw_comb_and_cylinder(s2, CX - 2, CY - 5, scale=0.82, with_gears=False)
+    draw_windup_key(s2, CX + 29, CY + 3, scale=0.96)
 
+    # S3: 45° 敞开星图镜面绒布盖 + 璀璨星座 + 黄金齿轮机芯与音梳 + 圆形星镜舞台
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s3, CX, CY + 8, 30, 15, 13, BOX_TOP, BOX_L, BOX_R, PAL["obs_d"], 63)
-    draw_open_lid(s3, CX - 8, CY - 14, 18, 22)
-    draw_windup_key(s3, CX + 34, CY + 2)
-    # 盒面金色旋转圆盘 + 发光芭蕾舞者
-    _ellipse(s3, CX + 4, CY - 4, 11, 5, lambda x, y, nx, ny: PAL["gold_h"] if (nx * nx + ny * ny) > 0.72 else MOON_TOP[0])
-    draw_ballerina(s3, CX + 4, CY - 5, 1.15)
-    draw_note(s3, CX + 22, CY - 26, PAL["gold_h"])
+    draw_filigree_box(s3, CX - 2, CY + 10, 38, 19, 15, hollow=True, ornate=True)
+    draw_open_starry_lid(s3, CX - 2, CY - 5, 38, 19, lid_h=28)
+    draw_comb_and_cylinder(s3, CX - 2, CY - 5, scale=0.95, with_gears=True)
+    draw_mirrored_stage_and_ballerina(s3, CX + 11, CY - 4, with_dancer=False, scale=0.88)
+    draw_windup_key(s3, CX + 35, CY + 4, scale=1.05)
 
+    # S4: 终极华丽星海复古机械八音盒（深蓝鎏金雕花盒 + 巨型蝴蝶发条 + 45°敞开星图镜面绒布盖 + 精密黄铜齿轮音梳 + 镜面璀璨水晶月光芭蕾舞者 + 漂浮金音符！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 华丽复古酒红鎏金翻盖芭蕾八音盒！（低矮宽大珠宝盒身 + 前侧金色抽屉扣 + 右侧大蝴蝶发条钥匙！）
-    draw_iso_box(s4, CX, CY + 12, 38, 19, 14, BOX_TOP, BOX_L, BOX_R, PAL["obs_d"], 64)
-    # 盒身鎏金描边与前侧精致小抽屉金拉手
-    draw_line(s4, CX - 38, CY + 12, CX, CY + 31, PAL["gold_m"])
-    draw_line(s4, CX, CY + 31, CX + 38, CY + 12, PAL["gold_m"])
-    put(s4, CX - 18, CY + 16, PAL["gold_h"])
-    put(s4, CX + 18, CY + 16, PAL["gold_h"])
-    # 45° 敞开翻起的华丽复古绒布星月镜面盒盖！
-    draw_open_lid(s4, CX - 10, CY - 12, 22, 28)
-    # 盒内左侧外露发光黄金音梳与齿轮组 + 右侧外露巨型金色蝴蝶发条钥匙！
-    for gx in range(-22, -8, 2):
-        draw_line(s4, CX + gx, CY - 1, CX + gx + 4, CY - 4, PAL["gold_h"] if gx % 4 == 0 else PAL["gold_m"])
-    draw_windup_key(s4, CX + 42, CY + 4)
-    # 盒面中央璀璨旋转舞台圆盘 + 优雅踮脚起舞的发光星尘芭蕾舞者 + 环绕漂浮彩色金音符！
-    _ellipse(s4, CX + 6, CY - 2, 14, 6, lambda x, y, nx, ny: PAL["gold_h"] if (nx * nx + ny * ny) > 0.74 else MOON_TOP[0])
-    draw_ballerina(s4, CX + 6, CY - 3, 1.38)
-    draw_sparkle(s4, CX + 6, CY - 34, PAL["snow"], PAL["gold_h"])
-    draw_note(s4, CX - 30, CY - 34, PAL["gold_h"])
-    draw_note(s4, CX + 28, CY - 28, PAL["sakura_h"])
-    draw_note(s4, CX + 18, CY - 42, PAL["tech_h"])
+    draw_filigree_box(s4, CX - 2, CY + 14, 44, 22, 17, hollow=True, ornate=True)
+    draw_open_starry_lid(s4, CX - 2, CY - 3, 44, 22, lid_h=34)
+    draw_comb_and_cylinder(s4, CX - 2, CY - 3, scale=1.12, with_gears=True)
+    draw_mirrored_stage_and_ballerina(s4, CX + 14, CY - 1, with_dancer=True, scale=1.12)
+    draw_windup_key(s4, CX + 41, CY + 7, scale=1.16)
+    # 围绕敞开八音盒与芭蕾舞者的精致星芒与音符
+    draw_sparkle(s4, CX + 14, CY - 34, PAL["snow"], BRASS_H)
+    draw_sparkle(s4, CX - 34, CY - 32, PAL["tech_h"], PAL["star_h"])
+    draw_note(s4, CX + 32, CY - 26, BRASS_H)
+    draw_note(s4, CX - 42, CY - 22, PAL["tech_h"])
+    draw_note(s4, CX + 24, CY - 42, PAL["sakura_h"])
 
     base = "/assets/landmarks/starlight/stardust-music-box-stage"
     return save_landmark(
@@ -739,7 +945,7 @@ def craft_stardust_music_box_stage(pub: Path) -> dict:
         {
             "id": "stardust-music-box-stage",
             "name": "星尘音乐盒旋转水晶芭蕾台",
-            "subtitle": "发条底座 → 透明音筒 → 琴键拱门 → 旋转水晶八音盒芭蕾圣台",
+            "subtitle": "鎏金发条座 → 机械音梳盒 → 星图敞盖盒 → 星尘水晶芭蕾八音盒",
             "theme": "starlight",
             "medium": "starlight",
             "category": "wonder",
@@ -747,19 +953,35 @@ def craft_stardust_music_box_stage(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.36,
+            "footprintRadius": 0.40,
             "groundShadow": "none",
             "stages": [
-                {"stage": 1, "label": "发条底座", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
-                {"stage": 2, "label": "透明音筒", "minRichness": 0.28, "src": f"{base}/stage_2.png", "glows": [{"dx": 0, "dy": -14, "color": "#f6c0ce"}]},
-                {"stage": 3, "label": "琴键拱门", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 0, "dy": -20, "color": "#fff4c0"}]},
+                {"stage": 1, "label": "鎏金发条座", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
+                {"stage": 2, "label": "机械音梳盒", "minRichness": 0.28, "src": f"{base}/stage_2.png", "glows": [{"dx": -6, "dy": -5, "color": "#ffe890"}]},
+                {
+                    "stage": 3,
+                    "label": "星图敞盖盒",
+                    "minRichness": 0.58,
+                    "src": f"{base}/stage_3.png",
+                    "glows": [{"dx": -18, "dy": -24, "color": "#bfe8ff"}, {"dx": 11, "dy": -4, "color": "#ffe890"}],
+                    "animFx": [
+                        {"type": "musical_notes", "dx": 0, "dy": -34, "rx": 36, "height": 36, "count": 8, "color": "#ffe890"},
+                    ],
+                },
                 {
                     "stage": 4,
                     "label": "水晶芭蕾八音盒",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
-                    "glows": [{"dx": 0, "dy": -22, "color": "#fff4d6"}, {"dx": -32, "dy": -26, "color": "#ffe89a"}, {"dx": 30, "dy": -30, "color": "#ff9ad5"}],
-                    "animFx": [{"type": "fireflies", "dx": 0, "dy": -24, "rx": 48, "ry": 26, "count": 16, "color": "#fff0b0"}],
+                    "glows": [
+                        {"dx": 14, "dy": -20, "color": "#fff4d6"},
+                        {"dx": -22, "dy": -28, "color": "#bfe8ff"},
+                        {"dx": 38, "dy": 4, "color": "#ffe890"},
+                    ],
+                    "animFx": [
+                        {"type": "musical_notes", "dx": 0, "dy": -34, "rx": 36, "height": 36, "count": 8, "color": "#ffe890"},
+                        {"type": "fireflies", "dx": 0, "dy": -24, "rx": 48, "ry": 26, "count": 14, "color": "#fff0b0"},
+                    ],
                 },
             ],
         },
