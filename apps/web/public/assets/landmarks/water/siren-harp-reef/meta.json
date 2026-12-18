@@ -1,0 +1,94 @@
+{
+  "id": "siren-harp-reef",
+  "name": "塞壬竖琴礁",
+  "subtitle": "海面礁石 → 竖琴礁石 → 月光塞壬礁 → 塞壬月光音乐礁",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 168,
+  "logicalHeight": 140,
+  "anchorX": 84,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海面礁石",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/siren-harp-reef/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "竖琴礁石",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/siren-harp-reef/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "月光塞壬礁",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/siren-harp-reef/stage_3.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -20,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 24,
+          "dy": 6,
+          "color": "#fff4b8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "塞壬月光音乐礁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/siren-harp-reef/stage_4.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -44,
+          "color": "#fff8d6"
+        },
+        {
+          "dx": 34,
+          "dy": 6,
+          "color": "#fff4b8"
+        },
+        {
+          "dx": -24,
+          "dy": -14,
+          "color": "#ffb8d8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": -18,
+          "dy": 14,
+          "height": 14,
+          "width": 32
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 52,
+          "ry": 26,
+          "count": 16,
+          "color": "#fff4c0"
+        }
+      ]
+    }
+  ]
+}

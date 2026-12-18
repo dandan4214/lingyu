@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-灵屿 · 全 8 大地貌奇观美术库总构建脚本（105 套奇观 × 4 阶 = 420 张精绘像素图）
+灵屿 · 全 8 大地貌奇观美术库总构建脚本（136 套奇观 × 4 阶 = 544 张精绘像素图，全 8 地貌满编 17 套）
 一键生成全部 8 大地貌资产与 registry.json，并自动注入历史 ID 语义别名（aliases）。
 """
 
@@ -25,6 +25,12 @@ from craft_nature_expand import build_nature_expand
 from craft_pack_batch4_a import build_pack_batch4_a
 from craft_pack_batch4_b import build_pack_batch4_b
 from craft_pack_batch4_c import build_pack_batch4_c
+from craft_pack_batch5_coast import build_pack_batch5_coast
+from craft_pack_batch5_ice import build_pack_batch5_ice
+from craft_pack_batch5_land import build_pack_batch5_land
+from craft_pack_batch5_lava import build_pack_batch5_lava
+from craft_pack_batch5_swamp import build_pack_batch5_swamp
+from craft_pack_batch5_water import build_pack_batch5_water
 from craft_pack_coast import build_pack_coast
 from craft_pack_ice import build_pack_ice
 from craft_pack_land_lava import build_pack_land_lava
@@ -74,10 +80,18 @@ def main() -> None:
         + build_pack_batch4_b(pub)
         + build_pack_batch4_c(pub)
     )
+    batch5 = (
+        build_pack_batch5_lava(pub)
+        + build_pack_batch5_coast(pub)
+        + build_pack_batch5_swamp(pub)
+        + build_pack_batch5_ice(pub)
+        + build_pack_batch5_land(pub)
+        + build_pack_batch5_water(pub)
+    )
 
-    # 严格按用户最新策划清单保留（含第四批 18 套精选新奇观，总计 105 套）
+    # 严格按策划清单保留（含第五批 31 套补齐奇观，全 8 地貌统一 17 套，总计 136 套）
     KEPT_NON_SAND = {
-        # 一、纯水域（11）
+        # 一、纯水域（17）
         "salt-stack-whirlpool",
         "leviathan-coral-reef",
         "sunken-galleon-treasure",
@@ -89,7 +103,13 @@ def main() -> None:
         "crystal-manta-school",
         "abyssal-anglerfish-trench",
         "sea-otter-shell-raft-cove",
-        # 二、滨海（12）
+        "hydrothermal-black-smoker",
+        "nautilus-subsea-dome",
+        "abyssal-maelstrom-vortex",
+        "seahorse-seagrass-meadow",
+        "siren-harp-reef",
+        "anemone-clownfish-city",
+        # 二、滨海（17）
         "coral-lighthouse",
         "pirate-shipwreck-cove",
         "harbor-wooden-crane-pier",
@@ -102,7 +122,12 @@ def main() -> None:
         "whale-fall-rib-cove",
         "conch-shell-concert-hall",
         "coastal-drift-bottle-post",
-        # 三、陆地（11）
+        "santorini-cliff-town",
+        "mangrove-stilt-houses",
+        "surf-shack-barrel-wave",
+        "puffin-sea-cliff",
+        "moai-statue-coast",
+        # 三、陆地（17）
         "botanical-glass-dome",
         "megalith-stonehenge-ring",
         "clocktower-town-square",
@@ -114,7 +139,13 @@ def main() -> None:
         "bamboo-koi-courtyard",
         "honeycomb-flower-estate",
         "tuscan-vineyard-winery",
-        # 四、岩浆（13，含原沙漠违例迁入的龙蝇沸腾岩浆池）
+        "hobbit-hill-burrows",
+        "terracotta-excavation-pit",
+        "great-wall-beacon-tower",
+        "red-barn-sheep-pasture",
+        "giant-dandelion-meadow",
+        "moated-drawbridge-castle",
+        # 四、岩浆（17，含原沙漠违例迁入的龙蝇沸腾岩浆池）
         "obsidian-forge",
         "magma-bridge-gate",
         "volcano-caldera-shrine",
@@ -128,7 +159,11 @@ def main() -> None:
         "fire-lotus-lava-springs",
         "ember-crimson-maple-grove",
         "desert-hotspring",
-        # 六、毒沼（12）
+        "dragon-egg-hatchery",
+        "dallol-sulfur-springs",
+        "basalt-giants-causeway",
+        "lava-minecart-foundry",
+        # 六、毒沼（17）
         "spore-lantern-bridge",
         "giant-glow-mushroom",
         "tentacle-bog-pit",
@@ -141,7 +176,12 @@ def main() -> None:
         "venom-alchemy-distillery",
         "ghost-pumpkin-scarecrow-bog",
         "giant-glow-lotus-pavilion",
-        # 七、冰海（12）
+        "bald-cypress-knees",
+        "wisp-lantern-boardwalk",
+        "moss-stone-golem",
+        "slime-mold-network",
+        "beaver-log-dam",
+        # 七、冰海（17）
         "nordic-stave-chapel",
         "ice-sculpture-carousel",
         "walrus-igloo-camp",
@@ -154,6 +194,11 @@ def main() -> None:
         "glacial-whale-breach",
         "frozen-waterfall-cliff",
         "polar-bear-glacier-den",
+        "emperor-penguin-colony",
+        "ice-fishing-camp",
+        "polar-research-station",
+        "frozen-bubble-lake",
+        "snowman-workshop",
         # 八、液态星光（17）
         "starlight-astrolabe",
         "crescent-star-anchor",
@@ -192,7 +237,7 @@ def main() -> None:
         "sunken-gator-totem-altar": ["swamp-giant-gator-marsh"],
     }
 
-    raw_all = desert_b1 + desert_b2 + desert_rest + nature_biomes + fantasy_biomes + batch4
+    raw_all = desert_b1 + desert_b2 + desert_rest + nature_biomes + fantasy_biomes + batch4 + batch5
     dedup: dict[str, dict] = {}
     for m in raw_all:
         if m["medium"] == "sand" or m["id"] in KEPT_NON_SAND:

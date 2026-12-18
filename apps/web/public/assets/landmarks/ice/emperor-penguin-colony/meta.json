@@ -1,0 +1,68 @@
+{
+  "id": "emperor-penguin-colony",
+  "name": "帝企鹅繁殖地",
+  "subtitle": "浮冰寒原 → 企鹅小队 → 企鹅栖息群 → 帝企鹅育儿大群",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 178,
+  "logicalHeight": 134,
+  "anchorX": 89,
+  "anchorY": 90,
+  "footprintRadius": 0.38,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮冰寒原",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "企鹅小队",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "企鹅栖息群",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "帝企鹅育儿大群",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_4.png",
+      "glows": [
+        {
+          "dx": -12,
+          "dy": -34,
+          "color": "#ccf8ff"
+        },
+        {
+          "dx": 10,
+          "dy": -38,
+          "color": "#84f2a8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -32,
+          "span": 64,
+          "count": 14
+        },
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -52,
+          "span": 60,
+          "intensity": 1.0
+        }
+      ]
+    }
+  ]
+}

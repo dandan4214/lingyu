@@ -1,0 +1,79 @@
+{
+  "id": "mangrove-stilt-houses",
+  "name": "红树林高脚屋",
+  "subtitle": "气根探水 → 翠绿林冠 → 水上高脚木屋 → 白鹭红树水乡",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 172,
+  "logicalHeight": 136,
+  "anchorX": 86,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "气根探水",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/mangrove-stilt-houses/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "翠绿林冠",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/mangrove-stilt-houses/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "水上高脚木屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/mangrove-stilt-houses/stage_3.png",
+      "glows": [
+        {
+          "dx": -12,
+          "dy": -12,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "白鹭红树水乡",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/mangrove-stilt-houses/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": -14,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 14,
+          "dy": -6,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 48,
+          "ry": 14,
+          "count": 7,
+          "color": "#96e8ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 50,
+          "ry": 22,
+          "count": 12,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

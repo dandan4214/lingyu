@@ -1,0 +1,82 @@
+{
+  "id": "moated-drawbridge-castle",
+  "name": "护城河吊桥古堡",
+  "subtitle": "古堡石基 → 城墙箭垛 → 尖顶塔楼 → 吊桥旗帜古堡",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 146,
+  "anchorX": 88,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "古堡石基",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "城墙箭垛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "尖顶塔楼",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -26,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "吊桥旗帜古堡",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/moated-drawbridge-castle/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -6,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 14,
+          "dy": 4,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 2,
+          "dy": -36,
+          "color": "#ffe89a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 52,
+          "ry": 24,
+          "count": 14,
+          "color": "#ffe89a"
+        },
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -64,
+          "span": 62,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "puffin-sea-cliff",
+  "name": "海鹦悬崖",
+  "subtitle": "海岸岩壁 → 绿茵崖顶 → 海鹦巢洞 → 海鹦满崖起飞",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 168,
+  "logicalHeight": 140,
+  "anchorX": 84,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海岸岩壁",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "绿茵崖顶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "海鹦巢洞",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海鹦满崖起飞",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_4.png",
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -46,
+          "span": 66,
+          "count": 3
+        },
+        {
+          "type": "waterfall_spray",
+          "dx": 18,
+          "dy": 6,
+          "height": 14,
+          "width": 14
+        }
+      ]
+    }
+  ]
+}

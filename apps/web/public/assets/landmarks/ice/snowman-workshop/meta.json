@@ -1,0 +1,76 @@
+{
+  "id": "snowman-workshop",
+  "name": "雪人工坊广场",
+  "subtitle": "滚雪堆 → 围巾雪人 → 雪人家族 → 雪人工坊狂欢",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 174,
+  "logicalHeight": 136,
+  "anchorX": 87,
+  "anchorY": 92,
+  "footprintRadius": 0.38,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "滚雪堆",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/snowman-workshop/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "围巾雪人",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/snowman-workshop/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "雪人家族",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/snowman-workshop/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "雪人工坊狂欢",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/snowman-workshop/stage_4.png",
+      "glows": [
+        {
+          "dx": -36,
+          "dy": -6,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 18,
+          "dy": -20,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -34,
+          "span": 64,
+          "count": 14
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -22,
+          "dy": -32,
+          "seed": 31
+        },
+        {
+          "type": "fireflies",
+          "dx": 8,
+          "dy": -14,
+          "rx": 52,
+          "ry": 22,
+          "count": 10,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

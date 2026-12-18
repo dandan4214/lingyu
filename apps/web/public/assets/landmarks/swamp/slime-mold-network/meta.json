@@ -1,0 +1,83 @@
+{
+  "id": "slime-mold-network",
+  "name": "黏菌荧光网络",
+  "subtitle": "荧光菌点 → 脉络分支 → 地铁图菌网 → 发光子实体网",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 130,
+  "anchorX": 88,
+  "anchorY": 82,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "荧光菌点",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/slime-mold-network/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "脉络分支",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/slime-mold-network/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "地铁图菌网",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/slime-mold-network/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -2,
+          "color": "#e0f856"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "发光子实体网",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/slime-mold-network/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#fcffba"
+        },
+        {
+          "dx": -26,
+          "dy": -24,
+          "color": "#e0f856"
+        },
+        {
+          "dx": 22,
+          "dy": -26,
+          "color": "#e0f856"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -14,
+          "rx": 60,
+          "ry": 24,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 62,
+          "ry": 24,
+          "count": 14,
+          "color": "#e0f856"
+        }
+      ]
+    }
+  ]
+}

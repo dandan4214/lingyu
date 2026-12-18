@@ -1,0 +1,74 @@
+{
+  "id": "moai-statue-coast",
+  "name": "摩艾石像海岸",
+  "subtitle": "倒伏巨石 → 孤立石像 → 海岸石像阵 → 红帽摩艾圣坛",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 174,
+  "logicalHeight": 138,
+  "anchorX": 87,
+  "anchorY": 94,
+  "footprintRadius": 0.37,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "倒伏巨石",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/moai-statue-coast/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "孤立石像",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/moai-statue-coast/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "海岸石像阵",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/moai-statue-coast/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "红帽摩艾圣坛",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/moai-statue-coast/stage_4.png",
+      "glows": [
+        {
+          "dx": -34,
+          "dy": 10,
+          "color": "#ffbc48"
+        },
+        {
+          "dx": -4,
+          "dy": 18,
+          "color": "#ffbc48"
+        },
+        {
+          "dx": 28,
+          "dy": 18,
+          "color": "#ffbc48"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -34,
+          "dy": 6,
+          "seed": 509
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -16,
+          "rx": 52,
+          "ry": 24,
+          "count": 12,
+          "color": "#ffe28a"
+        }
+      ]
+    }
+  ]
+}

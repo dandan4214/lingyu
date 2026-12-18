@@ -48,21 +48,21 @@ test('buildSpriteFromSlot：8 种介质全量物种与等距建筑调色板绝�
   }
 });
 
-test('LandmarkAssetLibrary：全 8 大地貌 105 套奇观注册表、4 阶成长、语义别名与严格跨地貌隔离', () => {
+test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成长、语义别名与严格跨地貌隔离', () => {
   const publicRoot = path.resolve(import.meta.dirname, '../public');
   const regPath = path.join(publicRoot, 'assets/landmarks/registry.json');
   assert.ok(fs.existsSync(regPath), 'registry.json 应存在');
   const reg = JSON.parse(fs.readFileSync(regPath, 'utf-8')) as LandmarkRegistry;
-  assert.ok(reg.landmarks.length >= 105, `应包含全部 8 大地貌至少 105 套奇观，实际 ${reg.landmarks.length}`);
+  assert.ok(reg.landmarks.length >= 136, `应包含全部 8 大地貌至少 136 套奇观，实际 ${reg.landmarks.length}`);
 
   const expectedMin: Record<MediumType, number> = {
     sand: 17,
-    water: 11,
-    coast: 12,
-    land: 11,
-    lava: 13,
-    swamp: 12,
-    ice: 12,
+    water: 17,
+    coast: 17,
+    land: 17,
+    lava: 17,
+    swamp: 17,
+    ice: 17,
     starlight: 17,
   };
   for (const [m, minCount] of Object.entries(expectedMin) as [MediumType, number][]) {

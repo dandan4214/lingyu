@@ -1,0 +1,84 @@
+{
+  "id": "surf-shack-barrel-wave",
+  "name": "冲浪小屋与巨浪",
+  "subtitle": "沙滩木棚 → 冲浪板架 → 碧海浪头 → 巨浪浪管冲浪",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 176,
+  "logicalHeight": 136,
+  "anchorX": 88,
+  "anchorY": 92,
+  "footprintRadius": 0.37,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙滩木棚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/surf-shack-barrel-wave/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "冲浪板架",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/surf-shack-barrel-wave/stage_2.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": 10,
+          "color": "#ffbc48"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "碧海浪头",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/surf-shack-barrel-wave/stage_3.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": -6,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "巨浪浪管冲浪",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/surf-shack-barrel-wave/stage_4.png",
+      "glows": [
+        {
+          "dx": -30,
+          "dy": -16,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": -18,
+          "dy": 11,
+          "color": "#ffbc48"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": 20,
+          "dy": -14,
+          "height": 26,
+          "width": 10
+        },
+        {
+          "type": "swimming_fish",
+          "dx": 24,
+          "dy": 16,
+          "rx": 34,
+          "ry": 12,
+          "count": 6,
+          "color": "#a8f4ff"
+        }
+      ]
+    }
+  ]
+}

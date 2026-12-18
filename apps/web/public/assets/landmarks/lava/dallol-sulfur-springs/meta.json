@@ -1,0 +1,101 @@
+{
+  "id": "dallol-sulfur-springs",
+  "name": "达洛尔硫磺彩泉",
+  "subtitle": "硫磺黄斑 → 硫磺小丘 → 彩泉梯池 → 彩色盐柱群",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 172,
+  "logicalHeight": 136,
+  "anchorX": 86,
+  "anchorY": 90,
+  "footprintRadius": 0.37,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "硫磺黄斑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/dallol-sulfur-springs/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "硫磺小丘",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/dallol-sulfur-springs/stage_2.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": 6,
+          "color": "#ccf25c"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "彩泉梯池",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/dallol-sulfur-springs/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -4,
+          "color": "#6ce6d6"
+        },
+        {
+          "dx": 14,
+          "dy": 2,
+          "color": "#ccf25c"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "彩色盐柱群",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/dallol-sulfur-springs/stage_4.png",
+      "glows": [
+        {
+          "dx": -24,
+          "dy": -10,
+          "color": "#6ce6d6"
+        },
+        {
+          "dx": 20,
+          "dy": -4,
+          "color": "#ccf25c"
+        },
+        {
+          "dx": -10,
+          "dy": 12,
+          "color": "#fff068"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": -4,
+          "dy": 6,
+          "rx": 46,
+          "ry": 16,
+          "count": 10
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -26,
+          "dy": -36,
+          "seed": 502
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -14,
+          "rx": 52,
+          "ry": 22,
+          "count": 14,
+          "color": "#e8f664"
+        }
+      ]
+    }
+  ]
+}

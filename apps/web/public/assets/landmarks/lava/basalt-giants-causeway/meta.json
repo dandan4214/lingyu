@@ -1,0 +1,85 @@
+{
+  "id": "basalt-giants-causeway",
+  "name": "玄武岩巨人堤道",
+  "subtitle": "六棱石面 → 石柱初升 → 阶梯柱阵 → 熔岩穿缝堤道",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 136,
+  "anchorX": 88,
+  "anchorY": 92,
+  "footprintRadius": 0.37,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "六棱石面",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/basalt-giants-causeway/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "石柱初升",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/basalt-giants-causeway/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "阶梯柱阵",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/basalt-giants-causeway/stage_3.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": 6,
+          "color": "#ff8828"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "熔岩穿缝堤道",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/basalt-giants-causeway/stage_4.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": -34,
+          "color": "#ffdf78"
+        },
+        {
+          "dx": 22,
+          "dy": 12,
+          "color": "#ff9e38"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_cascade",
+          "dx": 4,
+          "dy": -24,
+          "height": 34,
+          "width": 6
+        },
+        {
+          "type": "lava_bubbles",
+          "dx": 24,
+          "dy": 14,
+          "rx": 24,
+          "ry": 10,
+          "count": 8
+        },
+        {
+          "type": "fireflies",
+          "dx": -4,
+          "dy": -20,
+          "rx": 52,
+          "ry": 26,
+          "count": 14,
+          "color": "#ffaa38"
+        }
+      ]
+    }
+  ]
+}

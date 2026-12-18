@@ -1,0 +1,71 @@
+{
+  "id": "bald-cypress-knees",
+  "name": "落羽杉气根林",
+  "subtitle": "沼泽膝根 → 巨杉树干 → 垂挂松萝 → 浓雾古杉林",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 142,
+  "anchorX": 88,
+  "anchorY": 96,
+  "footprintRadius": 0.38,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沼泽膝根",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "巨杉树干",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "垂挂松萝",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "浓雾古杉林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/bald-cypress-knees/stage_4.png",
+      "glows": [
+        {
+          "dx": -26,
+          "dy": 14,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 16,
+          "dy": 18,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -16,
+          "rx": 58,
+          "ry": 26,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 56,
+          "ry": 24,
+          "count": 10,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

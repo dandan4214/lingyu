@@ -1,0 +1,82 @@
+{
+  "id": "giant-dandelion-meadow",
+  "name": "巨型蒲公英草原",
+  "subtitle": "嫩绿幼芽 → 灿烂黄花 → 绒白花球 → 擎天蒲公英奇观",
+  "theme": "land",
+  "medium": "land",
+  "category": "nature",
+  "logicalWidth": 174,
+  "logicalHeight": 144,
+  "anchorX": 87,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "嫩绿幼芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/giant-dandelion-meadow/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "灿烂黄花",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/giant-dandelion-meadow/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "绒白花球",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/giant-dandelion-meadow/stage_3.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -44,
+          "color": "#fff8dc"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "擎天蒲公英奇观",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/giant-dandelion-meadow/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -58,
+          "color": "#fffce6"
+        },
+        {
+          "dx": -38,
+          "dy": -34,
+          "color": "#eef8ff"
+        },
+        {
+          "dx": 36,
+          "dy": -38,
+          "color": "#eef8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -44,
+          "span": 64,
+          "count": 16
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -34,
+          "rx": 54,
+          "ry": 28,
+          "count": 14,
+          "color": "#fff8d6"
+        }
+      ]
+    }
+  ]
+}

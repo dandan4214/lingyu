@@ -1,0 +1,89 @@
+{
+  "id": "santorini-cliff-town",
+  "name": "圣托里尼蓝顶崖城",
+  "subtitle": "海岸白崖 → 崖畔白屋 → 蓝顶教堂 → 层叠蓝顶崖城",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 164,
+  "logicalHeight": 140,
+  "anchorX": 82,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海岸白崖",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/santorini-cliff-town/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "崖畔白屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/santorini-cliff-town/stage_2.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -6,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "蓝顶教堂",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/santorini-cliff-town/stage_3.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -16,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "层叠蓝顶崖城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/santorini-cliff-town/stage_4.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -16,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 22,
+          "dy": -6,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -4,
+          "dy": 8,
+          "color": "#ffdf88"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 48,
+          "ry": 24,
+          "count": 12,
+          "color": "#ffe28a"
+        },
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -46,
+          "span": 64,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

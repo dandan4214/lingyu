@@ -1,0 +1,108 @@
+{
+  "id": "nautilus-subsea-dome",
+  "name": "鹦鹉螺海底实验穹顶",
+  "subtitle": "深海锚桩 → 透明观测穹顶 → 连通管廊 → 潜艇停靠基地",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 170,
+  "logicalHeight": 138,
+  "anchorX": 85,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "深海锚桩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -14,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "透明观测穹顶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "连通管廊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_3.png",
+      "glows": [
+        {
+          "dx": -16,
+          "dy": -6,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 34,
+          "dy": 4,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "潜艇停靠基地",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_4.png",
+      "glows": [
+        {
+          "dx": -8,
+          "dy": -18,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": -46,
+          "dy": 4,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 38,
+          "dy": 4,
+          "color": "#76ecff"
+        },
+        {
+          "dx": -11,
+          "dy": 22,
+          "color": "#fff4b8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -14,
+          "rx": 54,
+          "ry": 24,
+          "count": 6,
+          "color": "#9cf4ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 50,
+          "ry": 22,
+          "count": 12,
+          "color": "#dcfdff"
+        }
+      ]
+    }
+  ]
+}

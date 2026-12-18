@@ -1,0 +1,70 @@
+{
+  "id": "abyssal-maelstrom-vortex",
+  "name": "大漩涡深渊",
+  "subtitle": "水面涡纹 → 旋转涡流 → 漂木漩涡 → 深渊巨眼漩涡",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 128,
+  "anchorX": 88,
+  "anchorY": 76,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "水面涡纹",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "旋转涡流",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "漂木漩涡",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "深渊巨眼漩涡",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 14,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 0,
+          "dy": 4,
+          "color": "#fff4b8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": 0,
+          "dy": 6,
+          "height": 18,
+          "width": 44
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": 2,
+          "rx": 54,
+          "ry": 22,
+          "count": 14,
+          "color": "#9cf4ff"
+        }
+      ]
+    }
+  ]
+}

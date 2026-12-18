@@ -830,7 +830,9 @@ export class DioramaRenderer {
         meta.id === 'hermit-crab-shell-town' ||
         meta.id === 'sea-turtle-lagoon' ||
         meta.id === 'cliffside-tidal-watermill' ||
-        meta.id === 'whale-fall-rib-cove';
+        meta.id === 'whale-fall-rib-cove' ||
+        meta.id === 'mangrove-stilt-houses' ||
+        meta.id === 'surf-shack-barrel-wave';
       let bestU = 0.5;
       let bestV = 0.5;
       let bestScore = -1e9;

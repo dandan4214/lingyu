@@ -1,0 +1,76 @@
+{
+  "id": "terracotta-excavation-pit",
+  "name": "兵马俑考古坑",
+  "subtitle": "黄土探方 → 初露陶俑 → 军阵方坑 → 战车考古大棚",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 178,
+  "logicalHeight": 134,
+  "anchorX": 89,
+  "anchorY": 86,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "黄土探方",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "初露陶俑",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "军阵方坑",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "战车考古大棚",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/terracotta-excavation-pit/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": -20,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 2,
+          "dy": -26,
+          "color": "#fff4b8"
+        },
+        {
+          "dx": 32,
+          "dy": -18,
+          "color": "#ffe89a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": 4,
+          "rx": 50,
+          "ry": 22,
+          "count": 14
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 44,
+          "ry": 18,
+          "count": 10,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

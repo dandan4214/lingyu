@@ -1,0 +1,101 @@
+{
+  "id": "lava-minecart-foundry",
+  "name": "熔岩矿车轨道矿坑",
+  "subtitle": "黑曜矿洞口 → 铁轨铺设 → 炽矿矿车 → 熔岩栈桥矿坑",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "sanctuary",
+  "logicalWidth": 168,
+  "logicalHeight": 136,
+  "anchorX": 84,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "黑曜矿洞口",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/lava-minecart-foundry/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "铁轨铺设",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/lava-minecart-foundry/stage_2.png",
+      "glows": [
+        {
+          "dx": 24,
+          "dy": -4,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "炽矿矿车",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/lava-minecart-foundry/stage_3.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": 2,
+          "color": "#ffbc48"
+        },
+        {
+          "dx": 30,
+          "dy": -8,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "熔岩栈桥矿坑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/lava-minecart-foundry/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -5,
+          "color": "#ffdf78"
+        },
+        {
+          "dx": 22,
+          "dy": 7,
+          "color": "#ffdf78"
+        },
+        {
+          "dx": 30,
+          "dy": -6,
+          "color": "#ff8828"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 35,
+          "dy": -34,
+          "seed": 504
+        },
+        {
+          "type": "lava_bubbles",
+          "dx": 2,
+          "dy": 14,
+          "rx": 34,
+          "ry": 11,
+          "count": 9
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -14,
+          "rx": 48,
+          "ry": 24,
+          "count": 12,
+          "color": "#ffbc48"
+        }
+      ]
+    }
+  ]
+}

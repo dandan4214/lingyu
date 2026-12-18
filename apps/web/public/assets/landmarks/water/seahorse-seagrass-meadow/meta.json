@@ -1,0 +1,84 @@
+{
+  "id": "seahorse-seagrass-meadow",
+  "name": "海马海草床",
+  "subtitle": "稀疏海草 → 茂密草甸 → 成对海马 → 海马育儿群",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 174,
+  "logicalHeight": 138,
+  "anchorX": 87,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "稀疏海草",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "茂密草甸",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "成对海马",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_3.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -16,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "海马育儿群",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/seahorse-seagrass-meadow/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -28,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 34,
+          "dy": -18,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": -36,
+          "dy": -14,
+          "color": "#ffb8c8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -14,
+          "rx": 54,
+          "ry": 24,
+          "count": 6,
+          "color": "#ffe89a"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 52,
+          "ry": 24,
+          "count": 14,
+          "color": "#dcfdff"
+        }
+      ]
+    }
+  ]
+}

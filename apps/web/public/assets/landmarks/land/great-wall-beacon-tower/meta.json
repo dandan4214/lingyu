@@ -1,0 +1,69 @@
+{
+  "id": "great-wall-beacon-tower",
+  "name": "烽火长城段",
+  "subtitle": "夯土烽墩 → 砖石城墙 → 雄伟敌楼 → 烽火狼烟长城",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 142,
+  "anchorX": 88,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "夯土烽墩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "砖石城墙",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "雄伟敌楼",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "烽火狼烟长城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/great-wall-beacon-tower/stage_4.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": -52,
+          "color": "#ff9a38"
+        },
+        {
+          "dx": 8,
+          "dy": -58,
+          "color": "#ffe88a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 8,
+          "dy": -62,
+          "seed": 503
+        },
+        {
+          "type": "fireflies",
+          "dx": 8,
+          "dy": -46,
+          "rx": 24,
+          "ry": 16,
+          "count": 12,
+          "color": "#ffaa44"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "id": "wisp-lantern-boardwalk",
+  "name": "鬼火引路小径",
+  "subtitle": "腐木栈道 → 孤灯鬼火 → 鬼火成列 → 幽境石门小径",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "sanctuary",
+  "logicalWidth": 172,
+  "logicalHeight": 134,
+  "anchorX": 86,
+  "anchorY": 90,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "腐木栈道",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/wisp-lantern-boardwalk/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "孤灯鬼火",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/wisp-lantern-boardwalk/stage_2.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -14,
+          "color": "#74eaff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "鬼火成列",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/wisp-lantern-boardwalk/stage_3.png",
+      "glows": [
+        {
+          "dx": -20,
+          "dy": -10,
+          "color": "#c884ff"
+        },
+        {
+          "dx": 26,
+          "dy": -16,
+          "color": "#74eaff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "幽境石门小径",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/wisp-lantern-boardwalk/stage_4.png",
+      "glows": [
+        {
+          "dx": 34,
+          "dy": -36,
+          "color": "#74eaff"
+        },
+        {
+          "dx": -30,
+          "dy": -8,
+          "color": "#d498f8"
+        },
+        {
+          "dx": 12,
+          "dy": -6,
+          "color": "#74eaff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -14,
+          "rx": 58,
+          "ry": 24,
+          "count": 12,
+          "color": "#74eaff"
+        },
+        {
+          "type": "purple_spores",
+          "dx": 16,
+          "dy": -20,
+          "rx": 48,
+          "ry": 22,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

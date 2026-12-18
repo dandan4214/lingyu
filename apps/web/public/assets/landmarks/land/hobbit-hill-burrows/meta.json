@@ -1,0 +1,94 @@
+{
+  "id": "hobbit-hill-burrows",
+  "name": "霍比特圆门山丘洞屋",
+  "subtitle": "翠绿草丘 → 圆木洞门 → 烟囱菜园 → 多户山丘村落",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 176,
+  "logicalHeight": 138,
+  "anchorX": 88,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "翠绿草丘",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/hobbit-hill-burrows/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "圆木洞门",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/hobbit-hill-burrows/stage_2.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": 1,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "烟囱菜园",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/hobbit-hill-burrows/stage_3.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": 1,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "多户山丘村落",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/hobbit-hill-burrows/stage_4.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": -19,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 40,
+          "dy": 5,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 6,
+          "dy": 8,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 8,
+          "dy": -52,
+          "seed": 501
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 36,
+          "dy": -28,
+          "seed": 502
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -4,
+          "rx": 52,
+          "ry": 24,
+          "count": 14,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

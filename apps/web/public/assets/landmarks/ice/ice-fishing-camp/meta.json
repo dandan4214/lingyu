@@ -1,0 +1,86 @@
+{
+  "id": "ice-fishing-camp",
+  "name": "冰钓帐篷营地",
+  "subtitle": "冰原钻孔 → 钓竿暖炉 → 暖光冰钓帐篷 → 极地冰钓营地",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 166,
+  "logicalHeight": 134,
+  "anchorX": 83,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰原钻孔",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/ice-fishing-camp/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "钓竿暖炉",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/ice-fishing-camp/stage_2.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": 1,
+          "color": "#ffaa38"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "暖光冰钓帐篷",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/ice-fishing-camp/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -4,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "极地冰钓营地",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/ice-fishing-camp/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": -4,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 24,
+          "dy": -8,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 4,
+          "dy": -16,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -17,
+          "dy": -34,
+          "seed": 21
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -30,
+          "span": 62,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

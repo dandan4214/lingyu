@@ -1,0 +1,92 @@
+{
+  "id": "polar-research-station",
+  "name": "极地科考站",
+  "subtitle": "雪橇物资箱 → 高脚科考舱 → 雷达天线阵 → 探空测风球科考基地",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 168,
+  "logicalHeight": 142,
+  "anchorX": 84,
+  "anchorY": 98,
+  "footprintRadius": 0.38,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "雪橇物资箱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/polar-research-station/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "高脚科考舱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/polar-research-station/stage_2.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -12,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "雷达天线阵",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/polar-research-station/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 22,
+          "dy": -18,
+          "color": "#9cf4ff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "极地科考基地",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/polar-research-station/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": -30,
+          "dy": -12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 30,
+          "dy": -18,
+          "color": "#9cf4ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -36,
+          "span": 64,
+          "count": 12
+        },
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -62,
+          "span": 60,
+          "intensity": 1.05
+        }
+      ]
+    }
+  ]
+}

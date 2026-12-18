@@ -1,0 +1,75 @@
+{
+  "id": "frozen-bubble-lake",
+  "name": "冰封气泡湖",
+  "subtitle": "澄澈冰面 → 初层冰泡 → 多层叠泡 → 冰下发光鱼奇观",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 130,
+  "anchorX": 88,
+  "anchorY": 84,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "澄澈冰面",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "初层冰泡",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "多层叠泡",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "冰下发光鱼奇观",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_4.png",
+      "glows": [
+        {
+          "dx": -26,
+          "dy": 2,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 14,
+          "dy": -8,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 2,
+          "dy": 12,
+          "color": "#ccf8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -26,
+          "span": 64,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": 0,
+          "rx": 58,
+          "ry": 22,
+          "count": 12,
+          "color": "#9cf4ff"
+        }
+      ]
+    }
+  ]
+}

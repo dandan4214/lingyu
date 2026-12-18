@@ -1,0 +1,76 @@
+{
+  "id": "red-barn-sheep-pasture",
+  "name": "红谷仓羊群牧场",
+  "subtitle": "围栏草坡 → 经典红谷仓 → 筒仓干草卷 → 羊群牧场庄园",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 178,
+  "logicalHeight": 138,
+  "anchorX": 89,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "围栏草坡",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/red-barn-sheep-pasture/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "经典红谷仓",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/red-barn-sheep-pasture/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "筒仓干草卷",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/red-barn-sheep-pasture/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -4,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "羊群牧场庄园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/red-barn-sheep-pasture/stage_4.png",
+      "glows": [
+        {
+          "dx": -20,
+          "dy": -12,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": -8,
+          "dy": -40,
+          "color": "#fff4c0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -8,
+          "dy": -46,
+          "seed": 504
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": 6,
+          "rx": 54,
+          "ry": 22,
+          "count": 12,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

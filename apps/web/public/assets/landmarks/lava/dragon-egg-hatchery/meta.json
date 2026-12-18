@@ -1,0 +1,91 @@
+{
+  "id": "dragon-egg-hatchery",
+  "name": "龙蛋孵化巢",
+  "subtitle": "黑曜石巢穴 → 发光龙蛋 → 裂壳破光 → 幼龙破壳喷火",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 132,
+  "anchorX": 78,
+  "anchorY": 88,
+  "footprintRadius": 0.35,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "黑曜石巢穴",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/dragon-egg-hatchery/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "发光龙蛋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/dragon-egg-hatchery/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#ff9838"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "裂壳破光",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/dragon-egg-hatchery/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#ffe278"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "幼龙破壳喷火",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/dragon-egg-hatchery/stage_4.png",
+      "glows": [
+        {
+          "dx": -22,
+          "dy": -20,
+          "color": "#ffdf78"
+        },
+        {
+          "dx": 2,
+          "dy": -4,
+          "color": "#ff8828"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 14,
+          "rx": 40,
+          "ry": 13,
+          "count": 8
+        },
+        {
+          "type": "fireflies",
+          "dx": -6,
+          "dy": -18,
+          "rx": 44,
+          "ry": 24,
+          "count": 14,
+          "color": "#ff9e38"
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -28,
+          "dy": -24,
+          "seed": 501
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "id": "moss-stone-golem",
+  "name": "苔藓石巨人",
+  "subtitle": "覆苔巨丘 → 巨臂破土 → 沉睡半身 → 唤醒睁眼巨人",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 162,
+  "logicalHeight": 144,
+  "anchorX": 81,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "覆苔巨丘",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/moss-stone-golem/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "巨臂破土",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/moss-stone-golem/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "沉睡半身",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/moss-stone-golem/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "唤醒睁眼巨人",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/moss-stone-golem/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -48,
+          "color": "#80face"
+        },
+        {
+          "dx": -2,
+          "dy": -20,
+          "color": "#80face"
+        },
+        {
+          "dx": -30,
+          "dy": -46,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -26,
+          "rx": 52,
+          "ry": 26,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -22,
+          "rx": 54,
+          "ry": 26,
+          "count": 10,
+          "color": "#80face"
+        }
+      ]
+    }
+  ]
+}
