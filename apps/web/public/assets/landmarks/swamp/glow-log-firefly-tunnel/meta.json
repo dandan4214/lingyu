@@ -1,0 +1,101 @@
+{
+  "id": "glow-log-firefly-tunnel",
+  "name": "腐木荧光萤火虫圣树",
+  "subtitle": "倒伏苔木 → 菌丝空洞 → 荧光树干拱桥 → 萤火虫腐木圣树隧道",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 138,
+  "anchorX": 92,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "倒伏苔木",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/glow-log-firefly-tunnel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "菌丝空洞",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/glow-log-firefly-tunnel/stage_2.png",
+      "glows": [
+        {
+          "dx": -22,
+          "dy": 10,
+          "color": "#84f2a8"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "荧光树干桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/glow-log-firefly-tunnel/stage_3.png",
+      "glows": [
+        {
+          "dx": -32,
+          "dy": 12,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -8,
+          "rx": 40,
+          "ry": 18,
+          "count": 9,
+          "color": "#84f2a8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "萤火腐木隧道",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/glow-log-firefly-tunnel/stage_4.png",
+      "glows": [
+        {
+          "dx": -42,
+          "dy": 14,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": -8,
+          "dy": -20,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 16,
+          "dy": -26,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -12,
+          "rx": 46,
+          "ry": 20,
+          "count": 10
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 56,
+          "ry": 24,
+          "count": 16,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

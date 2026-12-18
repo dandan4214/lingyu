@@ -1,0 +1,119 @@
+{
+  "id": "magma-bridge-gate",
+  "name": "炽焰熔岩瀑布拱桥",
+  "subtitle": "熔岩火口 → 火柱石阶 → 熔岩拱桥 → 熔岩飞瀑圣拱",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 114,
+  "logicalHeight": 118,
+  "anchorX": 57,
+  "anchorY": 90,
+  "footprintRadius": 0.27,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "熔岩火口",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/magma-bridge-gate/stage_1.png",
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 1,
+          "rx": 10,
+          "ry": 4,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "火柱石阶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/magma-bridge-gate/stage_2.png",
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 3,
+          "rx": 15,
+          "ry": 6,
+          "count": 5
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "熔岩拱桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/magma-bridge-gate/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 4,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 4,
+          "rx": 22,
+          "ry": 9,
+          "count": 7
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "熔岩飞瀑拱",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/magma-bridge-gate/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -36,
+          "color": "#ffdc76"
+        },
+        {
+          "dx": -22,
+          "dy": -22,
+          "color": "#f6862c"
+        },
+        {
+          "dx": 22,
+          "dy": -22,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 4,
+          "rx": 24,
+          "ry": 10,
+          "count": 9
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -16,
+          "rx": 30,
+          "ry": 18,
+          "count": 12,
+          "color": "#ffae42"
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -38,
+          "seed": 5
+        }
+      ]
+    }
+  ]
+}

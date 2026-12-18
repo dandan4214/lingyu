@@ -1,0 +1,61 @@
+{
+  "id": "geothermal-steam-plant",
+  "name": "地热黄铜蒸汽站",
+  "subtitle": "地热气阀 → 黄铜锅炉 → 双塔蒸汽站 → 火山齿轮地热枢纽",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 126,
+  "anchorX": 72,
+  "anchorY": 98,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "地热气阀",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/geothermal-steam-plant/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黄铜锅炉",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/geothermal-steam-plant/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "蒸汽电塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/geothermal-steam-plant/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "齿轮地热站",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/geothermal-steam-plant/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -19,
+          "dy": -26,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 19,
+          "dy": -26,
+          "seed": 5
+        }
+      ]
+    }
+  ]
+}

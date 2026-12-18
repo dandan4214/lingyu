@@ -1,0 +1,70 @@
+{
+  "id": "glass-conservatory",
+  "name": "拱形玻璃温室大棚",
+  "subtitle": "迷你育苗罩 → 单拱玻璃大棚 → 三连拱大温室 → 发光生态星穹",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "sanctuary",
+  "logicalWidth": 152,
+  "logicalHeight": 140,
+  "anchorX": 76,
+  "anchorY": 108,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "迷你育苗罩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/glass-conservatory/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "单拱玻璃棚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/glass-conservatory/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三连大温室",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/glass-conservatory/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "生态星穹棚",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/glass-conservatory/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -30,
+          "color": "#dcfdff"
+        },
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -14,
+          "rx": 30,
+          "ry": 14,
+          "count": 9,
+          "color": "#9ef4ff"
+        }
+      ]
+    }
+  ]
+}

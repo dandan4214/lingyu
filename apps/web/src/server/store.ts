@@ -17,11 +17,40 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 
+import {
+  selectLandmarkForTile,
+  type LandmarkRegistry,
+} from '../renderer/landmarkLibrary.ts';
+
+let cachedServerRegistry: LandmarkRegistry | null | undefined;
+
+function loadServerLandmarkRegistry(): LandmarkRegistry | null {
+  if (cachedServerRegistry !== undefined) return cachedServerRegistry;
+  const candidates = [
+    path.resolve(process.cwd(), 'public/assets/landmarks/registry.json'),
+    path.resolve(process.cwd(), 'apps/web/public/assets/landmarks/registry.json'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      try {
+        cachedServerRegistry = JSON.parse(fs.readFileSync(p, 'utf8')) as LandmarkRegistry;
+        return cachedServerRegistry;
+      } catch {
+        // ignore malformed file
+      }
+    }
+  }
+  cachedServerRegistry = null;
+  return null;
+}
+
 export interface DailyTileUsage {
   /** 逻辑日 YYYY-MM-DD（凌晨 04:00 切日） */
   logicalDate: string;
   /** 已分配到的地皮序号 0..29（未满 1k 有效门槛时为 null） */
   tileIndex: number | null;
+  /** 首次点亮时永久锁定的奇观主景 ID，防止奇观池扩容或重排导致历史星球漂移 */
+  landmarkId?: string | null;
   /** 0..23 小时桶 */
   hourly: Record<string, number>;
   /** 后台判定并锁定的隐藏彩蛋 */
@@ -64,6 +93,8 @@ export interface HydratedTileRecord {
   tokens: number;
   ambience: AmbienceType;
   easterEggUnlocked: boolean;
+  /** 首次点亮时锁定的奇观主景 ID（历史旧数据可能为空，渲染端自动走 HRW 兜底） */
+  landmarkId?: string | null;
   hourly: Record<string, number>;
 }
 
@@ -203,11 +234,16 @@ export function ingestHourlyUsage(
     .map((t) => t.index);
 
   const usedTileIndices = new Set<number>();
+  const usedLandmarkIds = new Set<string>();
   for (const day of Object.values(profile.days)) {
     if (day.tileIndex !== null && day.tileIndex >= 0 && day.tileIndex < TILES_PER_PLANET) {
       usedTileIndices.add(day.tileIndex);
     }
+    if (day.landmarkId) {
+      usedLandmarkIds.add(day.landmarkId);
+    }
   }
+  const landmarkRegistry = loadServerLandmarkRegistry();
 
   const updatedDatesSet = new Set<string>();
   let newlyLitCount = 0;
@@ -256,6 +292,20 @@ export function ingestHourlyUsage(
         day.tileIndex = nextTile;
         usedTileIndices.add(nextTile);
         newlyLitCount += 1;
+      }
+    }
+
+    // 首次点亮（或旧档案尚未写入 landmarkId）时永久锁定奇观主景 ID，同星球内尽量不重复
+    if (day.tileIndex !== null && !day.landmarkId && total >= MIN_ACTIVE_TOKENS && landmarkRegistry) {
+      const tileMeta = planet.tiles[day.tileIndex];
+      if (tileMeta) {
+        const picked = selectLandmarkForTile(landmarkRegistry, tileMeta.medium, tileMeta.seed, 'auto', {
+          excludeIds: usedLandmarkIds,
+        });
+        if (picked) {
+          day.landmarkId = picked.id;
+          usedLandmarkIds.add(picked.id);
+        }
       }
     }
 
@@ -329,6 +379,28 @@ export function sealCurrentPlanetAndStartNext(
   }
   dates.sort();
 
+  const landmarkRegistry = loadServerLandmarkRegistry();
+  const sealedUsedLandmarks = new Set<string>();
+  for (const t of snap.tiles) {
+    if (t.landmarkId) sealedUsedLandmarks.add(t.landmarkId);
+  }
+  const sealedTiles: HydratedTileRecord[] = snap.tiles.map((t) => {
+    let landmarkId = t.landmarkId ?? null;
+    if (t.lit && !landmarkId && landmarkRegistry) {
+      const tileMeta = planet.tiles[t.tileIndex];
+      if (tileMeta) {
+        const picked = selectLandmarkForTile(landmarkRegistry, tileMeta.medium, tileMeta.seed, 'auto', {
+          excludeIds: sealedUsedLandmarks,
+        });
+        if (picked) {
+          landmarkId = picked.id;
+          sealedUsedLandmarks.add(picked.id);
+        }
+      }
+    }
+    return { ...t, landmarkId, frozen: true };
+  });
+
   const archived: ArchivedPlanetRecord = {
     id: `pl_${crypto.randomBytes(6).toString('hex')}`,
     planetNumber: profile.archivedPlanets.length + 1,
@@ -342,7 +414,7 @@ export function sealCurrentPlanetAndStartNext(
     peakDayTokens,
     dominantAmbience: inferAmbienceFromHours(allBuckets),
     mediumCounts,
-    tiles: snap.tiles.map((t) => ({ ...t, frozen: true })),
+    tiles: sealedTiles,
   };
 
   profile.archivedPlanets = [archived, ...profile.archivedPlanets];
@@ -383,6 +455,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
         tokens: 0,
         ambience: 'noon',
         easterEggUnlocked: false,
+        landmarkId: null,
         hourly: {},
       };
     }
@@ -396,6 +469,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
       tokens,
       ambience: inferAmbienceFromHours(buckets),
       easterEggUnlocked: day.easterEggUnlocked,
+      landmarkId: day.landmarkId ?? null,
       hourly: day.hourly,
     };
   });

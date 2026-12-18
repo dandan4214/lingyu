@@ -1,0 +1,82 @@
+{
+  "id": "coastal-drift-bottle-post",
+  "name": "巨型漂流瓶秘境湾",
+  "subtitle": "沙滩小瓶 → 三瓶随波 → 斜插大瓶 → 巨型斜插海面发光漂流瓶群湾",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 148,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙滩小瓶",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/coastal-drift-bottle-post/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "三瓶随波",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/coastal-drift-bottle-post/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "斜插大瓶",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/coastal-drift-bottle-post/stage_3.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -10,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "巨型漂流瓶湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/coastal-drift-bottle-post/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -14,
+          "color": "#fff4b8"
+        },
+        {
+          "dx": -42,
+          "dy": 8,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 22,
+          "dy": 20,
+          "color": "#ff9ad5"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 52,
+          "ry": 24,
+          "count": 14,
+          "color": "#ccf8ff"
+        }
+      ]
+    }
+  ]
+}

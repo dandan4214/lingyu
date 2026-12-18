@@ -358,6 +358,14 @@ export class CompanionRobot {
   }
   private stateTimer = 0;
   private animTime = 0;
+  /** 防朝向高频翻转抽搐冷却（秒） */
+  private facingCooldown = 0;
+  /** 绕障切向锁定方向（避免迎面顶住障碍物时每帧正负反复翻转卡死） */
+  private orbitSign: 1 | -1 | 0 = 0;
+  /** 卡顿检测计时与锚点 */
+  private stuckTimer = 0;
+  private stuckAnchorU = 0.5;
+  private stuckAnchorV = 0.5;
   private particleCd = 0;
   public particles: RobotParticle[] = [];
 
@@ -566,23 +574,29 @@ export class CompanionRobot {
     let dirU = du / dist;
     let dirV = dv / dist;
 
-    // 1. 切向绕行转向（提前 0.055 感应障碍物并顺滑绕行）
+    // 1. 切向绕行转向（提前 0.055 感应障碍物，并用锁定 orbitSign 避免每帧左右反复翻转抽搐！）
+    let nearAnyObstacle = false;
     for (const ob of obstacles) {
       const ox = this.u - ob.u;
       const oy = this.v - ob.v;
       const od = Math.hypot(ox, oy);
       const senseR = ob.r + 0.055;
       if (od > 1e-4 && od < senseR) {
+        nearAnyObstacle = true;
         const push = (senseR - od) / senseR;
         const nx = ox / od;
         const ny = oy / od;
-        // 排斥分量 + 切向绕行分量（保证不会顶在房子正前方卡死）
         const tx = -ny;
         const ty = nx;
-        const sideSign = tx * dirU + ty * dirV >= 0 ? 1 : -1;
-        dirU += (nx * 1.15 + tx * sideSign * 1.35) * push;
-        dirV += (ny * 1.15 + ty * sideSign * 1.35) * push;
+        if (this.orbitSign === 0) {
+          this.orbitSign = tx * dirU + ty * dirV >= 0 ? 1 : -1;
+        }
+        dirU += (nx * 1.15 + tx * this.orbitSign * 1.35) * push;
+        dirV += (ny * 1.15 + ty * this.orbitSign * 1.35) * push;
       }
+    }
+    if (!nearAnyObstacle) {
+      this.orbitSign = 0;
     }
 
     const dLen = Math.hypot(dirU, dirV) || 1;
@@ -608,7 +622,15 @@ export class CompanionRobot {
       }
     }
 
-    this.facing = nu - this.u - (nv - this.v) >= 0 ? 1 : -1;
+    // 3. 朝向死区 + 防抖冷却（屏幕横向位移极小时不翻转，彻底消除左右抽搐！）
+    const screenDx = nu - this.u - (nv - this.v);
+    if (Math.abs(screenDx) > 0.0018 && this.facingCooldown <= 0) {
+      const nextFacing: 1 | -1 = screenDx >= 0 ? 1 : -1;
+      if (nextFacing !== this.facing) {
+        this.facing = nextFacing;
+        this.facingCooldown = 0.24;
+      }
+    }
     this.u = nu;
     this.v = nv;
   }
@@ -624,6 +646,7 @@ export class CompanionRobot {
     this.animTime += dtSec;
     this.stateTimer -= dtSec;
     this.particleCd -= dtSec;
+    if (this.facingCooldown > 0) this.facingCooldown = Math.max(0, this.facingCooldown - dtSec);
 
     // 0. 火箭发射 / 火箭着陆最高优先级动画（原地变身像素小火箭升空 & 新地皮反推降落）
     if (this.state === 'rocketLaunch' || this.state === 'rocketLand') {
@@ -858,21 +881,27 @@ export class CompanionRobot {
           this.dispatchWorkOrder(sl);
         } else {
           this.state = 'patrol';
-          const spot = this.pickRandomSpot(ctx.isInside);
+          const spot = this.pickRandomSpot(ctx.isInside, ctx.obstacles);
           this.targetU = spot.u;
           this.targetV = spot.v;
           this.stateTimer = 2.6 + Math.random() * 2.4;
         }
       }
     } else if (this.inSubsurface) {
-      // 在透明海水 / 冰下 / 深空星海剖面中自由潜游，并实时检测前方是否为岩质层，遇岩壁立刻调头，绝不穿进岩石里游泳！
-      const nextT = this.subT + this.subDir * 0.08 * dtSec;
-      if (nextT > 0.86 || nextT < 0.14 || !ctx.isSubsurfaceWaterAt(this.subSide, nextT)) {
-        this.subDir = (this.subDir * -1) as 1 | -1;
-        // 如果连当前点都不是水体（例如海岸变化），立刻平滑上浮离开
-        if (!ctx.isSubsurfaceWaterAt(this.subSide, this.subT)) {
+      // 在透明海水 / 冰下 / 深空星海剖面中自由潜游，并实时检测前方是否为岩质层；若两侧均受阻立刻平滑上浮，避免原地抽搐！
+      const stepT = 0.08 * dtSec;
+      const nextT = this.subT + this.subDir * stepT;
+      const nextOk = nextT <= 0.86 && nextT >= 0.14 && ctx.isSubsurfaceWaterAt(this.subSide, nextT);
+      if (!nextOk) {
+        const revDir = (this.subDir * -1) as 1 | -1;
+        const revT = this.subT + revDir * stepT;
+        const revOk = revT <= 0.86 && revT >= 0.14 && ctx.isSubsurfaceWaterAt(this.subSide, revT);
+        if (!revOk || !ctx.isSubsurfaceWaterAt(this.subSide, this.subT)) {
           this.state = 'surfacingOut';
           this.stateTimer = 2.0;
+        } else {
+          this.subDir = revDir;
+          this.subT = revT;
         }
       } else {
         this.subT = nextT;
@@ -910,9 +939,24 @@ export class CompanionRobot {
       if (dist <= 0.035 || this.stateTimer <= 0) {
         this.state = 'work';
         this.stateTimer = 3.2 + Math.random() * 2.2;
+        this.stuckTimer = 0;
       } else {
         this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
         this.emitAmbientTrail();
+        // 卡顿自愈：若连续 0.45s 几乎原地踏步（如目标点落在大型奇观碰撞体内），直接就地开始施工！
+        if (Math.hypot(this.u - this.stuckAnchorU, this.v - this.stuckAnchorV) < 0.008) {
+          this.stuckTimer += dtSec;
+          if (this.stuckTimer >= 0.45) {
+            this.state = 'work';
+            this.stateTimer = 2.8 + Math.random() * 1.8;
+            this.stuckTimer = 0;
+            this.orbitSign = 0;
+          }
+        } else {
+          this.stuckAnchorU = this.u;
+          this.stuckAnchorV = this.v;
+          this.stuckTimer = 0;
+        }
       }
     } else if (this.state === 'work') {
       if (this.particleCd <= 0) {
@@ -948,7 +992,7 @@ export class CompanionRobot {
         } else {
           this.state = 'patrol';
           this.stateTimer = 2.2 + Math.random() * 2.4;
-          const spot = this.pickRandomSpot(ctx.isInside);
+          const spot = this.pickRandomSpot(ctx.isInside, ctx.obstacles);
           this.targetU = spot.u;
           this.targetV = spot.v;
         }
@@ -962,6 +1006,21 @@ export class CompanionRobot {
         const speed = (this.form === 'ice_skater' ? 0.13 : 0.1) * dtSec;
         this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
         this.emitAmbientTrail();
+        // 巡逻卡顿自愈：若连续 0.45s 被障碍物挡住无法前进，立刻重选空旷巡逻点
+        if (Math.hypot(this.u - this.stuckAnchorU, this.v - this.stuckAnchorV) < 0.008) {
+          this.stuckTimer += dtSec;
+          if (this.stuckTimer >= 0.45) {
+            const spot = this.pickRandomSpot(ctx.isInside, ctx.obstacles);
+            this.targetU = spot.u;
+            this.targetV = spot.v;
+            this.stuckTimer = 0;
+            this.orbitSign = 0;
+          }
+        } else {
+          this.stuckAnchorU = this.u;
+          this.stuckAnchorV = this.v;
+          this.stuckTimer = 0;
+        }
       } else if (this.stateTimer > 1.0) {
         // 到达巡逻点后仅短暂停顿 0.8~1.0 秒东张西望，随即继续干活或漫游，不呆立发愣
         this.stateTimer = 0.9;

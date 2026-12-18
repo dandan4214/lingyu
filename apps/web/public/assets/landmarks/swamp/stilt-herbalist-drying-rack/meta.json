@@ -1,0 +1,55 @@
+{
+  "id": "stilt-herbalist-drying-rack",
+  "name": "采药人百草高脚阁",
+  "subtitle": "木桩药架 → 草药凉棚 → 采药高脚屋 → 沼泽百草炼药阁",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 124,
+  "anchorX": 72,
+  "anchorY": 96,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木桩药架",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/stilt-herbalist-drying-rack/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "草药凉棚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/stilt-herbalist-drying-rack/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "采药高脚屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/stilt-herbalist-drying-rack/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "百草炼药阁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/stilt-herbalist-drying-rack/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -10,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -26,
+          "seed": 6
+        }
+      ]
+    }
+  ]
+}

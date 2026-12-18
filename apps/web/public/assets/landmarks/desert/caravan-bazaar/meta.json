@@ -1,0 +1,75 @@
+{
+  "id": "caravan-bazaar",
+  "name": "沙漠马戏大帐篷",
+  "subtitle": "孤立小彩棚 → 中型马戏帐 → 沙漠大马戏团 → 星夜璀璨马戏城",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "sanctuary",
+  "logicalWidth": 112,
+  "logicalHeight": 114,
+  "anchorX": 56,
+  "anchorY": 86,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立彩棚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/caravan-bazaar/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "中型马戏帐",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/caravan-bazaar/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "马戏团主帐",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/caravan-bazaar/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星夜马戏城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/caravan-bazaar/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -46,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -20,
+          "dy": 9,
+          "color": "#efc247"
+        },
+        {
+          "dx": 20,
+          "dy": 9,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -16,
+          "rx": 34,
+          "ry": 18,
+          "count": 10,
+          "color": "#ffdf80"
+        }
+      ]
+    }
+  ]
+}

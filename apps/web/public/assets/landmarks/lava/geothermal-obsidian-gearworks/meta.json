@@ -1,0 +1,84 @@
+{
+  "id": "geothermal-obsidian-gearworks",
+  "name": "地热黑曜齿轮锻造水车",
+  "subtitle": "铁砧基座 → 熔岩铁轮 → 双齿轮锻坊 → 地热黑曜齿轮锻造巨厂",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "铁砧基座",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "熔岩铁轮",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双齿轮锻坊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_3.png",
+      "animFx": [
+        {
+          "type": "lava_cascade",
+          "dx": 12,
+          "dy": -20,
+          "height": 18,
+          "width": 3
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "黑曜齿轮巨厂",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4.png",
+      "glows": [
+        {
+          "dx": -16,
+          "dy": -20,
+          "color": "#ffbe48"
+        },
+        {
+          "dx": 20,
+          "dy": -2,
+          "color": "#ff9e38"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_cascade",
+          "dx": 14,
+          "dy": -24,
+          "height": 24,
+          "width": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -22,
+          "dy": -48,
+          "seed": 58
+        },
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -10,
+          "rx": 50,
+          "ry": 18,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,184 @@
+{
+  "id": "sky-balloon-port",
+  "name": "沙海热气球港",
+  "subtitle": "系留风袋 → 充气热气球 → 双球飞艇港 → 四球天空舰队",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 104,
+  "logicalHeight": 104,
+  "anchorX": 52,
+  "anchorY": 78,
+  "footprintRadius": 0.24,
+  "groundShadow": "soft",
+  "sourceTag": "unified-4stage-animated",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "系留风袋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/sky-balloon-port/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "充气热气球",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/sky-balloon-port/stage_2.png",
+      "animFx": [
+        {
+          "type": "floating_balloon",
+          "dx": 5,
+          "dy": -29,
+          "rx": 13,
+          "ry": 14,
+          "palette": "crimson",
+          "phase": 0.2,
+          "amp": 2.2,
+          "tetherTo": {
+            "dx": 4,
+            "dy": -1
+          },
+          "gondola": false
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "双球飞艇港",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/sky-balloon-port/stage_3.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": 4,
+          "color": "#efc247"
+        },
+        {
+          "dx": 27,
+          "dy": -1,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "floating_balloon",
+          "dx": 8,
+          "dy": -46,
+          "rx": 15,
+          "ry": 17,
+          "palette": "crimson",
+          "phase": 0.0,
+          "amp": 2.8,
+          "tetherTo": {
+            "dx": -10,
+            "dy": -18
+          },
+          "gondola": true
+        },
+        {
+          "type": "floating_balloon",
+          "dx": -26,
+          "dy": -39,
+          "rx": 9,
+          "ry": 10,
+          "palette": "teal",
+          "phase": 2.1,
+          "amp": 2.2,
+          "tetherTo": {
+            "dx": -22,
+            "dy": -16
+          },
+          "gondola": false
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "天空舰队",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/sky-balloon-port/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": 4,
+          "color": "#efc247"
+        },
+        {
+          "dx": 14,
+          "dy": 8,
+          "color": "#efc247"
+        },
+        {
+          "dx": -22,
+          "dy": 7,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "floating_balloon",
+          "dx": 4,
+          "dy": -52,
+          "rx": 16,
+          "ry": 18,
+          "palette": "crimson",
+          "phase": 0.0,
+          "amp": 3.0,
+          "tetherTo": {
+            "dx": -10,
+            "dy": -18
+          },
+          "gondola": true
+        },
+        {
+          "type": "floating_balloon",
+          "dx": -28,
+          "dy": -42,
+          "rx": 10,
+          "ry": 11,
+          "palette": "teal",
+          "phase": 1.7,
+          "amp": 2.5,
+          "tetherTo": {
+            "dx": -20,
+            "dy": -17
+          },
+          "gondola": false
+        },
+        {
+          "type": "floating_balloon",
+          "dx": 31,
+          "dy": -39,
+          "rx": 10,
+          "ry": 11,
+          "palette": "amber",
+          "phase": 3.5,
+          "amp": 2.6,
+          "tetherTo": {
+            "dx": 22,
+            "dy": -15
+          },
+          "gondola": false
+        },
+        {
+          "type": "floating_balloon",
+          "dx": -12,
+          "dy": -69,
+          "rx": 7,
+          "ry": 8,
+          "palette": "indigo",
+          "phase": 4.9,
+          "amp": 2.0,
+          "gondola": false
+        },
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -52,
+          "span": 48,
+          "count": 4
+        }
+      ]
+    }
+  ]
+}

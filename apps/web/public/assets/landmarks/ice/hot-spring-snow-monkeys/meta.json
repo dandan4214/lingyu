@@ -1,0 +1,61 @@
+{
+  "id": "hot-spring-snow-monkeys",
+  "name": "雪原蒸汽暖温泉",
+  "subtitle": "冰原暖潭 → 石围热汤 → 竹筒雪汤 → 极地不冻蒸汽秘泉",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 120,
+  "anchorX": 74,
+  "anchorY": 92,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰原暖潭",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/hot-spring-snow-monkeys/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "石围热汤",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/hot-spring-snow-monkeys/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "竹筒雪汤",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/hot-spring-snow-monkeys/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "蒸汽秘泉",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/hot-spring-snow-monkeys/stage_4.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": 7,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -2,
+          "seed": 1
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 8,
+          "dy": 0,
+          "seed": 5
+        }
+      ]
+    }
+  ]
+}

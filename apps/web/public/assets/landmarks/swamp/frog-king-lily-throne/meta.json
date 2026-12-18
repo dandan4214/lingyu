@@ -1,0 +1,52 @@
+{
+  "id": "frog-king-lily-throne",
+  "name": "巨蛙石雕莲池",
+  "subtitle": "荷叶蛙池 → 石蛙幼像 → 喷泉巨蛙 → 金冠蛙王莲花圣池",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 148,
+  "logicalHeight": 122,
+  "anchorX": 74,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "荷叶蛙池",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/frog-king-lily-throne/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "石蛙幼像",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/frog-king-lily-throne/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "喷泉巨蛙",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/frog-king-lily-throne/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "金冠蛙王池",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/frog-king-lily-throne/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -14,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 6,
+          "dy": -14,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "phoenix-ember-nest",
+  "name": "火焰火龙果凤凰巢",
+  "subtitle": "焦土火藤 → 火龙挂果 → 炽焰火巢 → 火焰火龙果凤凰圣巢",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 126,
+  "anchorX": 76,
+  "anchorY": 98,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦土火藤",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/phoenix-ember-nest/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "火龙挂果",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/phoenix-ember-nest/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "炽焰火巢",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/phoenix-ember-nest/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "火龙凤凰巢",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/phoenix-ember-nest/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#ffdc76",
+          "isBeacon": true
+        }
+      ]
+    }
+  ]
+}

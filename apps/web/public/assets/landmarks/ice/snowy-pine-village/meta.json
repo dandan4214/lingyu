@@ -1,0 +1,106 @@
+{
+  "id": "snowy-pine-village",
+  "name": "雪松暖灯村落",
+  "subtitle": "孤立雪屋 → 散落双屋 → 广域雪松村 → 错落暖灯极地雪镇",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 184,
+  "logicalHeight": 138,
+  "anchorX": 92,
+  "anchorY": 96,
+  "footprintRadius": 0.42,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立雪屋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/snowy-pine-village/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "散落双屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/snowy-pine-village/stage_2.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -30,
+          "dy": -20,
+          "seed": 1
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "广域雪松村",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/snowy-pine-village/stage_3.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -34,
+          "dy": -32,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 28,
+          "dy": -24,
+          "seed": 5
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "暖灯极地雪镇",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/snowy-pine-village/stage_4.png",
+      "glows": [
+        {
+          "dx": -40,
+          "dy": -22,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 10,
+          "dy": 4,
+          "color": "#efc247"
+        },
+        {
+          "dx": 50,
+          "dy": 0,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -40,
+          "dy": -34,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 28,
+          "dy": -32,
+          "seed": 6
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 22,
+          "dy": 8,
+          "seed": 9
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -22,
+          "span": 66,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "id": "starlight-saltflat",
+  "name": "黄金狮身人面像",
+  "subtitle": "沙埋侧首 → 半出土卧狮 → 砂岩狮身人面像 → 蓝金法老圣像",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 118,
+  "anchorX": 68,
+  "anchorY": 88,
+  "footprintRadius": 0.28,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙埋侧首",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/starlight-saltflat/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "半出土卧狮",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/starlight-saltflat/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "狮身人面像",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/starlight-saltflat/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "蓝金法老像",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/starlight-saltflat/stage_4.png",
+      "glows": [
+        {
+          "dx": 26,
+          "dy": 9,
+          "color": "#efc247"
+        },
+        {
+          "dx": 15,
+          "dy": 16,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -42,
+          "span": 44,
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

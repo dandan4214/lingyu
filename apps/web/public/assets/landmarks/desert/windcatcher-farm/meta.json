@@ -1,0 +1,67 @@
+{
+  "id": "windcatcher-farm",
+  "name": "沙原大风车谷仓",
+  "subtitle": "绿苗石圃 → 圆石磨坊 → 巨翼大风车 → 丰收风车庄园",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "sanctuary",
+  "logicalWidth": 152,
+  "logicalHeight": 148,
+  "anchorX": 76,
+  "anchorY": 114,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "绿苗石圃",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/windcatcher-farm/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "圆石磨坊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/windcatcher-farm/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "巨翼大风车",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/windcatcher-farm/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "丰收庄园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/windcatcher-farm/stage_4.png",
+      "glows": [
+        {
+          "dx": 19,
+          "dy": -12,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -4,
+          "dy": -15,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 20,
+          "dy": -24,
+          "seed": 2
+        },
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -48,
+          "span": 44,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

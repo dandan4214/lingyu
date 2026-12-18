@@ -1,0 +1,76 @@
+{
+  "id": "floating-torii-sanctuary",
+  "name": "沧海浮殿",
+  "subtitle": "漂浮木筏 → 沧海鸟居 → 浮空神殿 → 星轨水镜圣域",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 108,
+  "logicalHeight": 114,
+  "anchorX": 54,
+  "anchorY": 86,
+  "footprintRadius": 0.24,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "漂浮木筏",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/floating-torii-sanctuary/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "沧海鸟居",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/floating-torii-sanctuary/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "浮空神殿",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/floating-torii-sanctuary/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -10,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星轨圣域",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/floating-torii-sanctuary/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -42,
+          "color": "#dcfdff",
+          "isBeacon": true
+        },
+        {
+          "dx": -18,
+          "dy": 6,
+          "color": "#efc247"
+        },
+        {
+          "dx": 18,
+          "dy": 6,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 6,
+          "rx": 26,
+          "ry": 11,
+          "count": 5,
+          "color": "#ff8e52"
+        }
+      ]
+    }
+  ]
+}

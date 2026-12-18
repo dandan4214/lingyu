@@ -1,0 +1,83 @@
+{
+  "id": "ember-crimson-maple-grove",
+  "name": "焦土红叶烈焰枫树林",
+  "subtitle": "灰烬红苗 → 炽枝小枫 → 双生火枫 → 焦土烈焰红枫圣林",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 152,
+  "anchorX": 92,
+  "anchorY": 106,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "灰烬红苗",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/ember-crimson-maple-grove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "炽枝小枫",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/ember-crimson-maple-grove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双生火枫",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/ember-crimson-maple-grove/stage_3.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": -36,
+          "color": "#ff9e38"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "烈焰红枫林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/ember-crimson-maple-grove/stage_4.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -46,
+          "color": "#ffbb42"
+        },
+        {
+          "dx": -32,
+          "dy": -26,
+          "color": "#ff8430"
+        },
+        {
+          "dx": 34,
+          "dy": -26,
+          "color": "#ff8430"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -24,
+          "rx": 54,
+          "ry": 26,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -28,
+          "rx": 54,
+          "ry": 28,
+          "count": 14,
+          "color": "#ffaa38"
+        }
+      ]
+    }
+  ]
+}

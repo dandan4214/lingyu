@@ -1,0 +1,88 @@
+{
+  "id": "stilt-fishing-village",
+  "name": "水上高脚渔村",
+  "subtitle": "孤立木栈道 → 双间高脚屋 → 连廊渔村 → 不夜灯笼海港",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 112,
+  "logicalHeight": 108,
+  "anchorX": 56,
+  "anchorY": 80,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海畔栈道",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/stilt-fishing-village/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双间高脚屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/stilt-fishing-village/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "连廊渔村",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/stilt-fishing-village/stage_3.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 12,
+          "dy": -22,
+          "seed": 2
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "灯笼海港",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/stilt-fishing-village/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -24,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -10,
+          "dy": 2,
+          "color": "#efc247"
+        },
+        {
+          "dx": 12,
+          "dy": 2,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 12,
+          "dy": -22,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -16,
+          "dy": -21,
+          "seed": 7
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -4,
+          "rx": 32,
+          "ry": 12,
+          "count": 8,
+          "color": "#ffdf80"
+        }
+      ]
+    }
+  ]
+}

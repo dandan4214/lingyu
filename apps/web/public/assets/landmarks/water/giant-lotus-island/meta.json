@@ -1,0 +1,76 @@
+{
+  "id": "giant-lotus-island",
+  "name": "千瓣睡莲浮岛",
+  "subtitle": "浮萍嫩芽 → 舒展荷叶 → 粉金巨睡莲 → 萤火莲灯仙境",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 108,
+  "logicalHeight": 108,
+  "anchorX": 54,
+  "anchorY": 80,
+  "footprintRadius": 0.25,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮萍嫩芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/giant-lotus-island/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "舒展荷叶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/giant-lotus-island/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "粉金巨莲",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/giant-lotus-island/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#ffd2e0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "莲灯仙境",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/giant-lotus-island/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -26,
+          "color": "#fff0a0",
+          "isBeacon": true
+        },
+        {
+          "dx": -18,
+          "dy": -2,
+          "color": "#ffd2e0"
+        },
+        {
+          "dx": 18,
+          "dy": -3,
+          "color": "#ffd2e0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -16,
+          "rx": 32,
+          "ry": 16,
+          "count": 12,
+          "color": "#ffe2ec"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+  "id": "abyssal-anglerfish-trench",
+  "name": "深海发光灯笼鱼沉渊巢",
+  "subtitle": "幽蓝诱饵灯 → 幼鱼巡渊 → 巨型灯笼鱼 → 深海发光灯笼鱼沉渊巢",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 188,
+  "logicalHeight": 148,
+  "anchorX": 94,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "幽蓝诱饵灯",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_1.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -8,
+          "color": "#ffe88a"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "幼鱼巡渊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_2.png",
+      "glows": [
+        {
+          "dx": -16,
+          "dy": -4,
+          "color": "#ffe88a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "巨型灯笼鱼",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_3.png",
+      "glows": [
+        {
+          "dx": -22,
+          "dy": -8,
+          "color": "#fff2a8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "灯笼鱼沉渊巢",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/abyssal-anglerfish-trench/stage_4.png",
+      "glows": [
+        {
+          "dx": -24,
+          "dy": -12,
+          "color": "#fff4b0"
+        },
+        {
+          "dx": -14,
+          "dy": 10,
+          "color": "#ffe488"
+        },
+        {
+          "dx": 20,
+          "dy": 12,
+          "color": "#ffe488"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 12,
+          "rx": 54,
+          "ry": 18,
+          "count": 9,
+          "color": "#96e8ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": -10,
+          "dy": -10,
+          "rx": 48,
+          "ry": 22,
+          "count": 12,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "giant-banyan-treehouse",
+  "name": "森境双屋巨树屋",
+  "subtitle": "古榕幼树 → 木台树梯 → 暖灯主树屋 → 吊桥双屋森境巨树",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 158,
+  "anchorX": 90,
+  "anchorY": 122,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "古榕幼树",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "木台树梯",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "暖灯主屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "吊桥双树屋",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/giant-banyan-treehouse/stage_4.png",
+      "glows": [
+        {
+          "dx": 13,
+          "dy": -32,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -24,
+          "dy": -31,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 18,
+          "dy": -46,
+          "seed": 4
+        }
+      ]
+    }
+  ]
+}

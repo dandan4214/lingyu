@@ -1,0 +1,92 @@
+{
+  "id": "volcano-caldera-shrine",
+  "name": "赤炎火山神龛",
+  "subtitle": "岩浆石堆 → 黑曜火盆阵 → 阶梯神殿 → 熔岩飞流神龛坛",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 108,
+  "logicalHeight": 114,
+  "anchorX": 54,
+  "anchorY": 86,
+  "footprintRadius": 0.27,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩浆石堆",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/volcano-caldera-shrine/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黑曜火盆阵",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/volcano-caldera-shrine/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "火山神殿",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/volcano-caldera-shrine/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#f6862c"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "熔岩神龛坛",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/volcano-caldera-shrine/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_cascade",
+          "dx": -3,
+          "dy": -17,
+          "height": 24,
+          "width": 2
+        },
+        {
+          "type": "lava_cascade",
+          "dx": 3,
+          "dy": -17,
+          "height": 24,
+          "width": 2
+        },
+        {
+          "type": "lava_bubbles",
+          "dx": -26,
+          "dy": 11,
+          "rx": 5,
+          "ry": 3,
+          "count": 3
+        },
+        {
+          "type": "lava_bubbles",
+          "dx": 26,
+          "dy": 11,
+          "rx": 5,
+          "ry": 3,
+          "count": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -24,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

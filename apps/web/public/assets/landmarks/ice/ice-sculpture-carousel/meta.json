@@ -1,0 +1,73 @@
+{
+  "id": "ice-sculpture-carousel",
+  "name": "极地冰雪大世界冰雕宫",
+  "subtitle": "冰雕拱门 → 双塔冰门 → 三塔冰宫 → 哈尔滨冰雪大世界冰雕城堡",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 148,
+  "anchorX": 90,
+  "anchorY": 102,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰雕拱门",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双塔冰门",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三塔冰宫",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "冰雪大世界城堡",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -32,
+          "color": "#ffe278"
+        },
+        {
+          "dx": -30,
+          "dy": -14,
+          "color": "#7afaff"
+        },
+        {
+          "dx": 30,
+          "dy": -14,
+          "color": "#ff8ae0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -62,
+          "span": 62,
+          "intensity": 1.3
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -36,
+          "span": 64,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

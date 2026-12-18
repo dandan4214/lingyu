@@ -1,0 +1,94 @@
+{
+  "id": "constellation-glass-observatory",
+  "name": "星座玻璃花房观星亭",
+  "subtitle": "星石矮台 → 拱形星窗 → 银蓝穹顶 → 星座玻璃花房黄铜望远镜观星台",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 152,
+  "anchorX": 92,
+  "anchorY": 104,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星石矮台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/constellation-glass-observatory/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "拱形星窗",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/constellation-glass-observatory/stage_2.png",
+      "glows": [
+        {
+          "dx": 16,
+          "dy": -26,
+          "color": "#9cf4ff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "银蓝穹顶",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/constellation-glass-observatory/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 24,
+          "dy": -40,
+          "color": "#9cf4ff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星海玻璃观星台",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/constellation-glass-observatory/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -8,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 30,
+          "dy": -52,
+          "color": "#a8f2ff"
+        },
+        {
+          "dx": 38,
+          "dy": -56,
+          "color": "#fff4b8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -62,
+          "span": 58,
+          "intensity": 1.1
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -24,
+          "rx": 52,
+          "ry": 26,
+          "count": 14,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "id": "bioluminescent-fern-grotto",
+  "name": "荧光蕨类翡翠窟",
+  "subtitle": "苔石洞口 → 幽绿石窟 → 荧光蕨洞 → 深沼翡翠微光圣窟",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 122,
+  "anchorX": 74,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "苔石洞口",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/bioluminescent-fern-grotto/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "幽绿石窟",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/bioluminescent-fern-grotto/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "荧光蕨洞",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/bioluminescent-fern-grotto/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "翡翠微光窟",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/bioluminescent-fern-grotto/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -4,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

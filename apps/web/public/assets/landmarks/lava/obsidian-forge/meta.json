@@ -1,0 +1,108 @@
+{
+  "id": "obsidian-forge",
+  "name": "黑曜熔炉高塔",
+  "subtitle": "炽热石砧 → 黑曜铁匠炉 → 火山熔炉塔 → 星火巨炉天工殿",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 112,
+  "logicalHeight": 122,
+  "anchorX": 56,
+  "anchorY": 96,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "炽热石砧",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/obsidian-forge/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黑曜铁匠炉",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/obsidian-forge/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#f6862c"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "火山熔炉塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/obsidian-forge/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -36,
+          "seed": 2
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星火天工殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/obsidian-forge/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -40,
+          "color": "#ffdc76"
+        },
+        {
+          "dx": -22,
+          "dy": -16,
+          "color": "#f6862c"
+        },
+        {
+          "dx": 22,
+          "dy": -16,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -40,
+          "seed": 1
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -22,
+          "dy": -18,
+          "seed": 4
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 22,
+          "dy": -18,
+          "seed": 7
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 30,
+          "ry": 18,
+          "count": 10,
+          "color": "#ffae42"
+        }
+      ]
+    }
+  ]
+}

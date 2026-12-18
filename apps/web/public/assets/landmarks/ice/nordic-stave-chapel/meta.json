@@ -1,0 +1,66 @@
+{
+  "id": "nordic-stave-chapel",
+  "name": "圣诞暖光北欧教堂",
+  "subtitle": "木礼拜堂 → 暖灯雪堂 → 圣诞松教堂 → 圣诞暖光北欧圣堂",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 146,
+  "anchorX": 88,
+  "anchorY": 114,
+  "footprintRadius": 0.4,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木礼拜堂",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/nordic-stave-chapel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "暖灯雪堂",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/nordic-stave-chapel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "圣诞松堂",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/nordic-stave-chapel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "圣诞北欧堂",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/nordic-stave-chapel/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -4,
+          "color": "#ffdc76"
+        },
+        {
+          "dx": 34,
+          "dy": -14,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -16,
+          "dy": 6,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -26,
+          "span": 58,
+          "count": 14
+        }
+      ]
+    }
+  ]
+}

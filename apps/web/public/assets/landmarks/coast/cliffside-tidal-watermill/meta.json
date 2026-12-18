@@ -1,0 +1,83 @@
+{
+  "id": "cliffside-tidal-watermill",
+  "name": "海崖潮汐水车磨坊",
+  "subtitle": "海崖石基 → 临海木水轮 → 崖壁磨坊屋 → 双轮潮汐引水磨坊",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 144,
+  "anchorX": 88,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海崖石基",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "临海木水轮",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "崖壁磨坊屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_3.png",
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": 12,
+          "dy": -18,
+          "height": 18,
+          "width": 3
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "双轮潮汐磨坊",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4.png",
+      "glows": [
+        {
+          "dx": -24,
+          "dy": -40,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -16,
+          "dy": -24,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": 10,
+          "dy": -24,
+          "height": 22,
+          "width": 3
+        },
+        {
+          "type": "waterfall_spray",
+          "dx": 24,
+          "dy": -8,
+          "height": 16,
+          "width": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -24,
+          "dy": -52,
+          "seed": 31
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "aurora-glass-igloo-hotel",
+  "name": "极光玻璃穹顶酒店",
+  "subtitle": "单间玻璃屋 → 双穹顶屋 → 三座观星屋 → 芬兰极光玻璃度假村",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 152,
+  "logicalHeight": 120,
+  "anchorX": 76,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "单间玻璃屋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/aurora-glass-igloo-hotel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双穹顶屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/aurora-glass-igloo-hotel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三座观星屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/aurora-glass-igloo-hotel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "极光度假村",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/aurora-glass-igloo-hotel/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -2,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -38,
+          "span": 44
+        }
+      ]
+    }
+  ]
+}

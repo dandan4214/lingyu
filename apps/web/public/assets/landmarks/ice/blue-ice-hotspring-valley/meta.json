@@ -1,0 +1,114 @@
+{
+  "id": "blue-ice-hotspring-valley",
+  "name": "雪原沸腾蓝冰温泉谷",
+  "subtitle": "雪地热泉眼 → 蓝冰温泉池 → 雾汽温泉石潭 → 极地蓝冰温泉圣谷",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 180,
+  "logicalHeight": 138,
+  "anchorX": 90,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "雪地热泉眼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/blue-ice-hotspring-valley/stage_1.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -2,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "蓝冰温泉池",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/blue-ice-hotspring-valley/stage_2.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 2,
+          "dy": 0,
+          "seed": 71
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "雾汽温泉潭",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/blue-ice-hotspring-valley/stage_3.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -6,
+          "dy": -6,
+          "seed": 72
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 10,
+          "dy": 8,
+          "seed": 73
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "蓝冰温泉圣谷",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/blue-ice-hotspring-valley/stage_4.png",
+      "glows": [
+        {
+          "dx": 28,
+          "dy": -12,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -30,
+          "dy": 10,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 0,
+          "dy": 18,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -8,
+          "dy": -10,
+          "seed": 74
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 8,
+          "dy": 6,
+          "seed": 75
+        },
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -46,
+          "span": 64,
+          "intensity": 0.9
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -36,
+          "span": 64,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

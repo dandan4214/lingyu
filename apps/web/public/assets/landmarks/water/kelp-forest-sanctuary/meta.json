@@ -1,0 +1,51 @@
+{
+  "id": "kelp-forest-sanctuary",
+  "name": "深海巨藻森林",
+  "subtitle": "海底藻根 → 破水巨藻 → 挂果藻林 → 扎根深海的巨藻大森林",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 172,
+  "logicalHeight": 156,
+  "anchorX": 86,
+  "anchorY": 102,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海底藻根",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "破水巨藻",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "挂果藻林",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "深海巨藻林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/kelp-forest-sanctuary/stage_4.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 8,
+          "rx": 48,
+          "ry": 14,
+          "count": 10,
+          "color": "#ffd25a"
+        }
+      ]
+    }
+  ]
+}

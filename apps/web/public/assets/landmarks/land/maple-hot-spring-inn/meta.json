@@ -1,0 +1,61 @@
+{
+  "id": "maple-hot-spring-inn",
+  "name": "红枫露天温泉馆",
+  "subtitle": "山石热泉 → 红枫野汤 → 木造汤屋 → 红枫秘境温泉旅馆",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 122,
+  "anchorX": 72,
+  "anchorY": 94,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "山石热泉",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/maple-hot-spring-inn/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "红枫野汤",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/maple-hot-spring-inn/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "木造汤屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/maple-hot-spring-inn/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "红枫温泉馆",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/maple-hot-spring-inn/stage_4.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": -9,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 10,
+          "dy": 1,
+          "seed": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 18,
+          "dy": 3,
+          "seed": 8
+        }
+      ]
+    }
+  ]
+}

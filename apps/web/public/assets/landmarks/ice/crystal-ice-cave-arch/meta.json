@@ -1,0 +1,47 @@
+{
+  "id": "crystal-ice-cave-arch",
+  "name": "蓝冰溶洞冰笋窟",
+  "subtitle": "冰崖浅洞 → 幽蓝冰窟 → 发光冰笋洞 → 冰岛蓝冰水晶溶洞",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 122,
+  "anchorX": 74,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰崖浅洞",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/crystal-ice-cave-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "幽蓝冰窟",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/crystal-ice-cave-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "发光冰笋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/crystal-ice-cave-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "蓝冰水晶洞",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/crystal-ice-cave-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -6,
+          "color": "#76ecff"
+        }
+      ]
+    }
+  ]
+}

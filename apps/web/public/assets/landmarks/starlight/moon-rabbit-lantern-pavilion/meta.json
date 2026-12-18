@@ -1,0 +1,48 @@
+{
+  "id": "moon-rabbit-lantern-pavilion",
+  "name": "广寒玉兔望月亭",
+  "subtitle": "映月星池 → 琉璃小亭 → 玉兔望月亭 → 广寒金月飞檐圣亭",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "sanctuary",
+  "logicalWidth": 148,
+  "logicalHeight": 128,
+  "anchorX": 74,
+  "anchorY": 98,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "映月星池",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/moon-rabbit-lantern-pavilion/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "琉璃小亭",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/moon-rabbit-lantern-pavilion/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "玉兔望月",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/moon-rabbit-lantern-pavilion/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "广寒望月亭",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/moon-rabbit-lantern-pavilion/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -36,
+          "color": "#fff0a0",
+          "isBeacon": true
+        }
+      ]
+    }
+  ]
+}

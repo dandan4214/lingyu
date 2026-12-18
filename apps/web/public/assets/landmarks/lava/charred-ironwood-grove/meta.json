@@ -1,0 +1,55 @@
+{
+  "id": "charred-ironwood-grove",
+  "name": "火山咖啡豆种植园",
+  "subtitle": "焦土嫩芽 → 白花咖啡丛 → 炽红咖啡果 → 火山咖啡烘焙庄园",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 124,
+  "anchorX": 78,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦土嫩芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/charred-ironwood-grove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "咖啡花丛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/charred-ironwood-grove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "炽红咖啡果",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/charred-ironwood-grove/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "咖啡烘焙园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/charred-ironwood-grove/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 4,
+          "dy": -32,
+          "seed": 9
+        }
+      ]
+    }
+  ]
+}

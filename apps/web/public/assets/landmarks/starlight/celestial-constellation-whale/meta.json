@@ -1,0 +1,100 @@
+{
+  "id": "celestial-constellation-whale",
+  "name": "星海游弋银蓝天鲸",
+  "subtitle": "星云尾鳍 → 幼鲸跃星 → 银鲸巡游 → 星座月白天鲸奇观",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "nature",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 96,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星云尾鳍",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/celestial-constellation-whale/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -14,
+          "color": "#fff4c0"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "幼鲸跃星",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/celestial-constellation-whale/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#eef6ff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "银鲸巡游",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/celestial-constellation-whale/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -26,
+          "color": "#f4f8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 46,
+          "ry": 20,
+          "count": 10,
+          "color": "#fff0b0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星座月白天鲸",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/celestial-constellation-whale/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -36,
+          "color": "#ffffff"
+        },
+        {
+          "dx": -18,
+          "dy": -30,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 28,
+          "dy": -22,
+          "color": "#dceeff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -22,
+          "rx": 54,
+          "ry": 26,
+          "count": 18,
+          "color": "#fff4b8"
+        }
+      ]
+    }
+  ]
+}

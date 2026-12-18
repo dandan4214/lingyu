@@ -1,0 +1,77 @@
+{
+  "id": "frozen-mammoth-glacier",
+  "name": "远古猛犸象冰封遗迹",
+  "subtitle": "冰尖象牙 → 融冰象首 → 冰壁巨影 → 冰川猛犸象遗迹",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰尖象牙",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/frozen-mammoth-glacier/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "融冰象首",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/frozen-mammoth-glacier/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "冰壁巨影",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/frozen-mammoth-glacier/stage_3.png",
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -34,
+          "span": 52,
+          "count": 8
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "冰封猛犸遗迹",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/frozen-mammoth-glacier/stage_4.png",
+      "glows": [
+        {
+          "dx": -44,
+          "dy": 12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 38,
+          "dy": -40,
+          "color": "#ccf8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -48,
+          "span": 66,
+          "intensity": 0.95
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -38,
+          "span": 64,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

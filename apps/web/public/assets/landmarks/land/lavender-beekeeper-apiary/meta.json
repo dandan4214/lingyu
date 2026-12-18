@@ -1,0 +1,55 @@
+{
+  "id": "lavender-beekeeper-apiary",
+  "name": "薰衣草蜂箱农庄",
+  "subtitle": "紫苗花垄 → 盛开紫浪 → 蜂箱蜜屋 → 普罗旺斯薰衣草庄园",
+  "theme": "land",
+  "medium": "land",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 118,
+  "anchorX": 76,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "紫苗花垄",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/lavender-beekeeper-apiary/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "盛开紫浪",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/lavender-beekeeper-apiary/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "蜂箱蜜屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/lavender-beekeeper-apiary/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "薰衣草庄园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/lavender-beekeeper-apiary/stage_4.png",
+      "glows": [
+        {
+          "dx": 22,
+          "dy": -10,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 26,
+          "dy": -24,
+          "seed": 5
+        }
+      ]
+    }
+  ]
+}

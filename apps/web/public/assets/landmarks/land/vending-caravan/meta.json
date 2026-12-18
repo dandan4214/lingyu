@@ -1,0 +1,71 @@
+{
+  "id": "vending-caravan",
+  "name": "复古星海贩卖车",
+  "subtitle": "木箱杂货摊 → 复古露营车 → 遮阳咖啡车 → 星牌流动市集",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 112,
+  "logicalHeight": 112,
+  "anchorX": 56,
+  "anchorY": 86,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木箱杂货摊",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/vending-caravan/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "复古露营车",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/vending-caravan/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "遮阳咖啡车",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/vending-caravan/stage_3.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -12,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星海流动市集",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/vending-caravan/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -31,
+          "color": "#fff0a0",
+          "isBeacon": true
+        },
+        {
+          "dx": 33,
+          "dy": -22,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 32,
+          "ry": 14,
+          "count": 9,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

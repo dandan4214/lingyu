@@ -1,0 +1,88 @@
+{
+  "id": "whale-fall-rib-cove",
+  "name": "搁浅巨鲸珊瑚肋骨湾",
+  "subtitle": "半露鲸骨 → 搁浅鲸首 → 巨鲸肋骨拱廊 → 荧光珊瑚鲸落圣湾",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 140,
+  "anchorX": 92,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "半露鲸骨",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/whale-fall-rib-cove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "搁浅鲸首",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/whale-fall-rib-cove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "肋骨拱廊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/whale-fall-rib-cove/stage_3.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": -14,
+          "dy": 14,
+          "rx": 32,
+          "ry": 11,
+          "count": 6,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "珊瑚鲸落圣湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/whale-fall-rib-cove/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": 8,
+          "color": "#a8f4ff"
+        },
+        {
+          "dx": -18,
+          "dy": 16,
+          "color": "#f6b8d8"
+        },
+        {
+          "dx": 16,
+          "dy": 4,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": -14,
+          "dy": 16,
+          "rx": 42,
+          "ry": 14,
+          "count": 9,
+          "color": "#ffd88a"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 48,
+          "ry": 20,
+          "count": 11,
+          "color": "#c6f6ff"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "sunflower-windmill-farm",
+  "name": "向日葵风车谷仓",
+  "subtitle": "破土葵芽 → 散落葵丛 → 满谷葵海风车 → 向日葵王风车谷仓",
+  "theme": "land",
+  "medium": "land",
+  "category": "nature",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 108,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "破土葵芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "散落葵丛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "葵海风车",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "向日葵谷仓",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_4.png",
+      "glows": [
+        {
+          "dx": 24,
+          "dy": -1,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 28,
+          "dy": -13,
+          "seed": 2
+        }
+      ]
+    }
+  ]
+}

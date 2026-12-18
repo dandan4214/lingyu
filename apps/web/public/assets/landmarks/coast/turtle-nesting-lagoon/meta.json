@@ -1,0 +1,51 @@
+{
+  "id": "turtle-nesting-lagoon",
+  "name": "海龟月牙浅滩",
+  "subtitle": "浅滩蛋巢 → 归海海龟 → 椰影龟湾 → 海龟生态保护泻湖",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 144,
+  "logicalHeight": 118,
+  "anchorX": 72,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浅滩蛋巢",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/turtle-nesting-lagoon/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "归海海龟",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/turtle-nesting-lagoon/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "椰影龟湾",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/turtle-nesting-lagoon/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海龟保护湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/turtle-nesting-lagoon/stage_4.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 2,
+          "rx": 28,
+          "ry": 10,
+          "count": 6,
+          "color": "#7ce6b4"
+        }
+      ]
+    }
+  ]
+}

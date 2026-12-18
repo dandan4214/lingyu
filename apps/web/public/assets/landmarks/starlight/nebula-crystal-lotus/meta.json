@@ -1,0 +1,89 @@
+{
+  "id": "nebula-crystal-lotus",
+  "name": "月光水晶大莲花台",
+  "subtitle": "月光花芽 → 双生荧光花 → 紫晶莲瓣 → 漂浮月白紫晶大莲台",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "月光花芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/nebula-crystal-lotus/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#dffcff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "双生荧光花",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/nebula-crystal-lotus/stage_2.png",
+      "glows": [
+        {
+          "dx": -12,
+          "dy": -4,
+          "color": "#e0c8ff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "紫晶莲瓣",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/nebula-crystal-lotus/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -12,
+          "color": "#fff4b8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "月光水晶莲台",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/nebula-crystal-lotus/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#fff8d6"
+        },
+        {
+          "dx": -42,
+          "dy": 8,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 44,
+          "dy": 6,
+          "color": "#e0b4ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 52,
+          "ry": 24,
+          "count": 16,
+          "color": "#e8fdff"
+        }
+      ]
+    }
+  ]
+}

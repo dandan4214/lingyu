@@ -1,0 +1,83 @@
+{
+  "id": "sunken-gator-totem-altar",
+  "name": "毒沼巨鳄湿地",
+  "subtitle": "潜鳄露目 → 泥岸幼鳄 → 双鳄沼泽 → 巨鳄盘踞大沼泽",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 142,
+  "anchorX": 92,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "潜鳄露目",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/sunken-gator-totem-altar/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "泥岸幼鳄",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/sunken-gator-totem-altar/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双鳄沼泽",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/sunken-gator-totem-altar/stage_3.png",
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -6,
+          "rx": 38,
+          "ry": 14,
+          "count": 7,
+          "color": "#84f2a8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "巨鳄大沼泽",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/sunken-gator-totem-altar/stage_4.png",
+      "glows": [
+        {
+          "dx": -26,
+          "dy": -10,
+          "color": "#ffe270"
+        },
+        {
+          "dx": 30,
+          "dy": 12,
+          "color": "#ffe270"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 12,
+          "rx": 48,
+          "ry": 16,
+          "count": 6,
+          "color": "#96e896"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -6,
+          "rx": 54,
+          "ry": 20,
+          "count": 12,
+          "color": "#c6ff9c"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "id": "clocktower-town-square",
+  "name": "红砖钟楼喷泉广场",
+  "subtitle": "石砌喷泉 → 砖塔小钟 → 广场大钟楼 → 欧式钟楼小镇广场",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 134,
+  "anchorX": 68,
+  "anchorY": 106,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "石砌喷泉",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/clocktower-town-square/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "砖塔小钟",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/clocktower-town-square/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "广场钟楼",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/clocktower-town-square/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "钟楼小镇",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/clocktower-town-square/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -44,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": 22,
+          "dy": 2,
+          "height": 6,
+          "width": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "id": "floating-raft-village",
+  "name": "水上浮排渔村",
+  "subtitle": "独屋木排 → 折角作业台 → 回湾船埠 → 双翼水巷",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 188,
+  "logicalHeight": 142,
+  "anchorX": 94,
+  "anchorY": 86,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "独屋木排",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/floating-raft-village/stage_1.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 28,
+          "ry": 10,
+          "count": 4,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "折角作业台",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/floating-raft-village/stage_2.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -8,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -18,
+          "dy": -26,
+          "seed": 11
+        },
+        {
+          "type": "swimming_fish",
+          "dx": 4,
+          "dy": 16,
+          "rx": 34,
+          "ry": 11,
+          "count": 5,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "回湾船埠",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/floating-raft-village/stage_3.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -24,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -42,
+          "dy": -4,
+          "color": "#ffd26a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 12,
+          "dy": -36,
+          "seed": 23
+        },
+        {
+          "type": "swimming_fish",
+          "dx": 6,
+          "dy": 18,
+          "rx": 42,
+          "ry": 13,
+          "count": 6,
+          "color": "#ffd87a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "双翼水巷",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/floating-raft-village/stage_4.png",
+      "glows": [
+        {
+          "dx": 18,
+          "dy": -36,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": -40,
+          "dy": -10,
+          "color": "#ffd26a"
+        },
+        {
+          "dx": -52,
+          "dy": 12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -8,
+          "dy": 28,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 14,
+          "dy": -46,
+          "seed": 37
+        },
+        {
+          "type": "swimming_fish",
+          "dx": 2,
+          "dy": 16,
+          "rx": 52,
+          "ry": 16,
+          "count": 8,
+          "color": "#ffd87a"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -8,
+          "rx": 48,
+          "ry": 18,
+          "count": 8,
+          "color": "#ffe48c"
+        }
+      ]
+    }
+  ]
+}

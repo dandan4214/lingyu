@@ -1,0 +1,47 @@
+{
+  "id": "ocean-research-bathysphere",
+  "name": "黄铜深海潜球站",
+  "subtitle": "浮标潜舱 → 黄铜潜球 → 海洋科考台 → 鹦鹉螺深海科考站",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 126,
+  "anchorX": 68,
+  "anchorY": 98,
+  "footprintRadius": 0.3,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮标潜舱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/ocean-research-bathysphere/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黄铜潜球",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/ocean-research-bathysphere/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "海洋科考台",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/ocean-research-bathysphere/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "深海科考站",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/ocean-research-bathysphere/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -12,
+          "color": "#76ecff"
+        }
+      ]
+    }
+  ]
+}

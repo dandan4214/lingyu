@@ -1,0 +1,116 @@
+{
+  "id": "nordic-snowglobe-village",
+  "name": "北欧冬日飘雪水晶球",
+  "subtitle": "雪松水晶球 → 暖灯木屋雪球 → 圣诞小镇雪球 → 北欧童话八音盒雪球",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 128,
+  "logicalHeight": 134,
+  "anchorX": 64,
+  "anchorY": 108,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "雪松水晶球",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/nordic-snowglobe-village/stage_1.png",
+      "animFx": [
+        {
+          "type": "snowglobe_glitter",
+          "dx": 0,
+          "dy": -22,
+          "r": 15,
+          "count": 10,
+          "color": "#f4fbff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "暖灯木屋雪球",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/nordic-snowglobe-village/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -24,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowglobe_glitter",
+          "dx": 0,
+          "dy": -29,
+          "r": 21,
+          "count": 16,
+          "color": "#f4fbff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "圣诞小镇雪球",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/nordic-snowglobe-village/stage_3.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -30,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 9,
+          "dy": -29,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowglobe_glitter",
+          "dx": 0,
+          "dy": -36,
+          "r": 27,
+          "count": 22,
+          "color": "#ffffff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "北欧童话雪球",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/nordic-snowglobe-village/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -44,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -16,
+          "dy": -35,
+          "color": "#ffd972"
+        },
+        {
+          "dx": 16,
+          "dy": -35,
+          "color": "#ffd972"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowglobe_glitter",
+          "dx": 0,
+          "dy": -45,
+          "r": 34,
+          "count": 32,
+          "color": "#ffffff"
+        }
+      ]
+    }
+  ]
+}

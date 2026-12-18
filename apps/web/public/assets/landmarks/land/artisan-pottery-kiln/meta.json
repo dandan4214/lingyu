@@ -1,0 +1,55 @@
+{
+  "id": "artisan-pottery-kiln",
+  "name": "柴烧青瓷龙窑坊",
+  "subtitle": "土坯小窑 → 双连砖窑 → 阶梯龙窑 → 千年青瓷柴烧龙窑",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 118,
+  "anchorX": 72,
+  "anchorY": 90,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "土坯小窑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/artisan-pottery-kiln/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双连砖窑",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/artisan-pottery-kiln/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "阶梯龙窑",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/artisan-pottery-kiln/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "青瓷龙窑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/artisan-pottery-kiln/stage_4.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -10,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 18,
+          "dy": -18,
+          "seed": 9
+        }
+      ]
+    }
+  ]
+}

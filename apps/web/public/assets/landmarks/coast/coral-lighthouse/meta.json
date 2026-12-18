@@ -1,0 +1,70 @@
+{
+  "id": "coral-lighthouse",
+  "name": "珊瑚白崖灯塔",
+  "subtitle": "海蚀礁石标 → 石砌小灯屋 → 红白海角灯塔 → 星海双环领航塔",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 134,
+  "anchorX": 68,
+  "anchorY": 106,
+  "footprintRadius": 0.23,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "礁石灯标",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/coral-lighthouse/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "海角灯屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/coral-lighthouse/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "红白灯塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/coral-lighthouse/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -52,
+          "color": "#fff0a0",
+          "isBeacon": true
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星海领航塔",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/coral-lighthouse/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -52,
+          "color": "#fff0a0",
+          "isBeacon": true
+        },
+        {
+          "dx": -19,
+          "dy": -2,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -52,
+          "span": 44,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

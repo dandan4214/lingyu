@@ -1,0 +1,89 @@
+{
+  "id": "hexia-bamboo-pavilion",
+  "name": "禾夏竹林茶亭",
+  "subtitle": "破土春笋 → 翠竹小径 → 飞檐茶亭 → 萤火千竹圣阁",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 112,
+  "logicalHeight": 120,
+  "anchorX": 56,
+  "anchorY": 94,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "破土春笋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/hexia-bamboo-pavilion/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "翠竹小径",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/hexia-bamboo-pavilion/stage_2.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": 1,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "飞檐茶亭",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/hexia-bamboo-pavilion/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "千竹圣阁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/hexia-bamboo-pavilion/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -24,
+          "color": "#fff0a0",
+          "isBeacon": true
+        },
+        {
+          "dx": -15,
+          "dy": 7,
+          "color": "#efc247"
+        },
+        {
+          "dx": 15,
+          "dy": 7,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 34,
+          "ry": 22,
+          "count": 10,
+          "color": "#d8ff96"
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 8,
+          "dy": -36,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

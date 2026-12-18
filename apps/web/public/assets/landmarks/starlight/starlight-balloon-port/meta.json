@@ -1,0 +1,82 @@
+{
+  "id": "starlight-balloon-port",
+  "name": "银河热气球星港码头",
+  "subtitle": "星石浮台 → 锚链塔柱 → 泊位廊桥 → 银河热气球星港码头",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 186,
+  "logicalHeight": 158,
+  "anchorX": 93,
+  "anchorY": 108,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星石浮台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/starlight-balloon-port/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "锚链塔柱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/starlight-balloon-port/stage_2.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": -20,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "泊位廊桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/starlight-balloon-port/stage_3.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -26,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "银河热气球港",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/starlight-balloon-port/stage_4.png",
+      "glows": [
+        {
+          "dx": 18,
+          "dy": -34,
+          "color": "#fff4b8"
+        },
+        {
+          "dx": -34,
+          "dy": -30,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": -18,
+          "dy": -32,
+          "color": "#ffe89a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -32,
+          "rx": 54,
+          "ry": 28,
+          "count": 14,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

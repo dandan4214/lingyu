@@ -1,0 +1,55 @@
+{
+  "id": "magma-waterwheel-foundry",
+  "name": "熔岩铁水大轮坊",
+  "subtitle": "熔岩水槽 → 铁轮锻坊 → 炽焰铸铁厂 → 火山巨轮兵工厂",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 124,
+  "anchorX": 72,
+  "anchorY": 96,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "熔岩水槽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/magma-waterwheel-foundry/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "铁轮锻坊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/magma-waterwheel-foundry/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "炽焰铸坊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/magma-waterwheel-foundry/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "巨轮兵工厂",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/magma-waterwheel-foundry/stage_4.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": -3,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 20,
+          "dy": -26,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

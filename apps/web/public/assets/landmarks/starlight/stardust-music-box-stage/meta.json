@@ -1,0 +1,82 @@
+{
+  "id": "stardust-music-box-stage",
+  "name": "星尘音乐盒旋转水晶芭蕾台",
+  "subtitle": "发条底座 → 透明音筒 → 琴键拱门 → 旋转水晶八音盒芭蕾圣台",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 150,
+  "anchorX": 92,
+  "anchorY": 102,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "发条底座",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "透明音筒",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -14,
+          "color": "#f6c0ce"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "琴键拱门",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#fff4c0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "水晶芭蕾八音盒",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -22,
+          "color": "#fff4d6"
+        },
+        {
+          "dx": -32,
+          "dy": -26,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 30,
+          "dy": -30,
+          "color": "#ff9ad5"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -24,
+          "rx": 48,
+          "ry": 26,
+          "count": 16,
+          "color": "#fff0b0"
+        }
+      ]
+    }
+  ]
+}

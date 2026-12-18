@@ -1,0 +1,77 @@
+{
+  "id": "salt-stack-whirlpool",
+  "name": "亚特兰蒂斯海神废墟",
+  "subtitle": "沉没断柱 → 海蚀魔法坛 → 亚特兰蒂斯堡 → 海神星环魔法殿",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 114,
+  "logicalHeight": 120,
+  "anchorX": 57,
+  "anchorY": 92,
+  "footprintRadius": 0.26,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沉没断柱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/salt-stack-whirlpool/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "海蚀魔法坛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/salt-stack-whirlpool/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -13,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "亚特兰蒂斯堡",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/salt-stack-whirlpool/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "海神魔法殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/salt-stack-whirlpool/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -42,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": -9,
+          "dy": -2,
+          "height": 10,
+          "width": 3
+        },
+        {
+          "type": "waterfall_spray",
+          "dx": 9,
+          "dy": -2,
+          "height": 10,
+          "width": 3
+        }
+      ]
+    }
+  ]
+}

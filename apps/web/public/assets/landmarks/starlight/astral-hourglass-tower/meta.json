@@ -1,0 +1,55 @@
+{
+  "id": "astral-hourglass-tower",
+  "name": "星尘聚沙巨沙漏",
+  "subtitle": "星尘小漏 → 银框沙漏 → 宙光沙漏塔 → 逆转时空星尘巨漏",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 140,
+  "logicalHeight": 138,
+  "anchorX": 70,
+  "anchorY": 108,
+  "footprintRadius": 0.32,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星尘小漏",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/astral-hourglass-tower/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "银框沙漏",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/astral-hourglass-tower/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "宙光沙漏",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/astral-hourglass-tower/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "时空巨沙漏",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/astral-hourglass-tower/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -32,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "hourglass_drips",
+          "dx": 0,
+          "dy": -36,
+          "height": 22
+        }
+      ]
+    }
+  ]
+}

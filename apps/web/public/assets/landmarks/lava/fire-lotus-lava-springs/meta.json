@@ -1,0 +1,97 @@
+{
+  "id": "fire-lotus-lava-springs",
+  "name": "佛怒红莲火山花原",
+  "subtitle": "火莲幼苞 → 红莲初绽 → 遍地红莲 → 佛怒火莲巨型红莲花海",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "火莲幼苞",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/fire-lotus-lava-springs/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#ffaa38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "红莲初绽",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/fire-lotus-lava-springs/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -10,
+          "color": "#ffbb42"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "遍地红莲",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/fire-lotus-lava-springs/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#ffdf78"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "佛怒红莲海",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/fire-lotus-lava-springs/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#fff2a8"
+        },
+        {
+          "dx": -36,
+          "dy": 10,
+          "color": "#ff8838"
+        },
+        {
+          "dx": 38,
+          "dy": 10,
+          "color": "#ff8838"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -14,
+          "rx": 52,
+          "ry": 22,
+          "count": 10
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 54,
+          "ry": 24,
+          "count": 16,
+          "color": "#ffd25a"
+        }
+      ]
+    }
+  ]
+}

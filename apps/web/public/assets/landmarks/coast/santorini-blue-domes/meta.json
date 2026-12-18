@@ -1,0 +1,47 @@
+{
+  "id": "santorini-blue-domes",
+  "name": "爱琴海蓝顶白屋",
+  "subtitle": "白墙小屋 → 双蓝顶屋 → 阶梯蓝顶崖居 → 圣托里尼白崖圣城",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 148,
+  "logicalHeight": 124,
+  "anchorX": 74,
+  "anchorY": 96,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "白墙小屋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/santorini-blue-domes/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双蓝顶屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/santorini-blue-domes/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "蓝顶崖居",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/santorini-blue-domes/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "蓝顶白崖城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/santorini-blue-domes/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -20,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "husky-sled-outpost",
+  "name": "雪橇犬极地木驿站",
+  "subtitle": "雪原犬棚 → 雪橇木屋 → 哈士奇犬队 → 极地雪原邮差大驿站",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 148,
+  "logicalHeight": 120,
+  "anchorX": 74,
+  "anchorY": 92,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "雪原犬棚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/husky-sled-outpost/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "雪橇木屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/husky-sled-outpost/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "哈士奇队",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/husky-sled-outpost/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "极地邮差驿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/husky-sled-outpost/stage_4.png",
+      "glows": [
+        {
+          "dx": -12,
+          "dy": -4,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -8,
+          "dy": -20,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

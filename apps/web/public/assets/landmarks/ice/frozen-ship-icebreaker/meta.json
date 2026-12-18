@@ -1,0 +1,55 @@
+{
+  "id": "frozen-ship-icebreaker",
+  "name": "极地红白破冰船",
+  "subtitle": "冰面船头 → 红白船舱 → 蒸汽破冰船 → 极地探险破冰母舰",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 128,
+  "anchorX": 78,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰面船头",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/frozen-ship-icebreaker/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "红白船舱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/frozen-ship-icebreaker/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "蒸汽破冰船",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/frozen-ship-icebreaker/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "探险破冰舰",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/frozen-ship-icebreaker/stage_4.png",
+      "glows": [
+        {
+          "dx": -5,
+          "dy": -18,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 9,
+          "dy": -30,
+          "seed": 2
+        }
+      ]
+    }
+  ]
+}

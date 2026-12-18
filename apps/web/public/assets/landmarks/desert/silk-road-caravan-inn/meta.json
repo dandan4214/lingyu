@@ -1,0 +1,77 @@
+{
+  "id": "silk-road-caravan-inn",
+  "name": "沙漠丝绸之路骆驼商队驿站",
+  "subtitle": "篝火帐篷 → 驼队货垛 → 砖砌旅舍 → 丝绸之路彩毯商队大驿站",
+  "theme": "sand",
+  "medium": "sand",
+  "category": "sanctuary",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 100,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "篝火帐篷",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/silk-road-caravan-inn/stage_1.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": 4,
+          "color": "#ffaa38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "驼队货垛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/silk-road-caravan-inn/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "砖砌旅舍",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/silk-road-caravan-inn/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": 4,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "丝路大驿站",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/silk-road-caravan-inn/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": 6,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 14,
+          "dy": -38,
+          "color": "#ffe89a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 50,
+          "ry": 20,
+          "count": 10,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

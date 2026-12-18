@@ -1,0 +1,47 @@
+{
+  "id": "zodiac-stone-compass",
+  "name": "十二星宫罗盘阵",
+  "subtitle": "星宫石环 → 双环罗盘 → 黄金星柱 → 十二星宫巨型星盘阵",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 122,
+  "anchorX": 78,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星宫石环",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/zodiac-stone-compass/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双环罗盘",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/zodiac-stone-compass/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "黄金星柱",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/zodiac-stone-compass/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "十二星盘阵",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/zodiac-stone-compass/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

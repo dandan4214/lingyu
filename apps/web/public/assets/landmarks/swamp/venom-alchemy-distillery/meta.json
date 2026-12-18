@@ -1,0 +1,121 @@
+{
+  "id": "venom-alchemy-distillery",
+  "name": "炼金蒸汽毒液蒸馏厂",
+  "subtitle": "玻璃药瓶 → 铜管蒸馏架 → 双球提炼塔 → 毒沼蒸汽炼金蒸馏厂",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "玻璃药瓶",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/venom-alchemy-distillery/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#84f2a8"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "铜管蒸馏架",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/venom-alchemy-distillery/stage_2.png",
+      "glows": [
+        {
+          "dx": -12,
+          "dy": -8,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 14,
+          "dy": -8,
+          "color": "#d498f8"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "双球提炼塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/venom-alchemy-distillery/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -10,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 18,
+          "dy": -10,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -26,
+          "seed": 55
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "蒸汽蒸馏厂",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/venom-alchemy-distillery/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": -10,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 32,
+          "dy": -10,
+          "color": "#d498f8"
+        },
+        {
+          "dx": -6,
+          "dy": 6,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 2,
+          "dy": -38,
+          "seed": 56
+        },
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -10,
+          "rx": 46,
+          "ry": 18,
+          "count": 10
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 48,
+          "ry": 20,
+          "count": 9,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

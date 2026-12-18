@@ -1,0 +1,82 @@
+{
+  "id": "starlight-origami-fleet",
+  "name": "星海纸船与银河折纸舰队",
+  "subtitle": "发光纸船 → 星灯小舟 → 折纸千纸鹤 → 银河月白折纸大帆船舰队",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "sanctuary",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "发光纸船",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/starlight-origami-fleet/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "星灯小舟",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/starlight-origami-fleet/stage_2.png",
+      "glows": [
+        {
+          "dx": -20,
+          "dy": -2,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "折纸千纸鹤",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/starlight-origami-fleet/stage_3.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -24,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "银河折纸舰队",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/starlight-origami-fleet/stage_4.png",
+      "glows": [
+        {
+          "dx": -34,
+          "dy": -6,
+          "color": "#fff4b8"
+        },
+        {
+          "dx": 28,
+          "dy": -32,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": -26,
+          "dy": -28,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 54,
+          "ry": 26,
+          "count": 16,
+          "color": "#fff4c0"
+        }
+      ]
+    }
+  ]
+}

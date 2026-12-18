@@ -1,0 +1,58 @@
+{
+  "id": "danxia-yardang-arch",
+  "name": "风蚀魔鬼城丹霞石林拱门",
+  "subtitle": "赭红岩柱 → 风蚀蘑菇岩 → 双峰石崖 → 夕阳丹霞石林巨型拱门",
+  "theme": "sand",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 186,
+  "logicalHeight": 150,
+  "anchorX": 93,
+  "anchorY": 102,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "赭红岩柱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "风蚀蘑菇岩",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双峰石拱",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "丹霞魔鬼城拱门",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/danxia-yardang-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -12,
+          "color": "#ffd278"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 52,
+          "ry": 22,
+          "count": 10,
+          "color": "#ffe29a"
+        }
+      ]
+    }
+  ]
+}

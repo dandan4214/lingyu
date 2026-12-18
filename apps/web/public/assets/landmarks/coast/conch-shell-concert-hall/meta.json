@@ -1,0 +1,75 @@
+{
+  "id": "conch-shell-concert-hall",
+  "name": "巨型海螺壳音乐厅",
+  "subtitle": "沙滩彩螺 → 半埋巨螺 → 螺旋舞台 → 巨型海螺壳露天音乐厅",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙滩彩螺",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/conch-shell-concert-hall/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "半埋巨螺",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/conch-shell-concert-hall/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "螺旋舞台",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/conch-shell-concert-hall/stage_3.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -12,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "海螺音乐厅",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/conch-shell-concert-hall/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -16,
+          "color": "#ffdf88"
+        },
+        {
+          "dx": -38,
+          "dy": 2,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 4,
+          "dy": 12,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": -8,
+          "dy": -24,
+          "rx": 44,
+          "ry": 22,
+          "count": 12,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

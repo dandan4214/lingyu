@@ -1,0 +1,55 @@
+{
+  "id": "alchemist-distillery-tower",
+  "name": "玻璃蒸馏魔药坊",
+  "subtitle": "绿液烧瓶 → 铜管药棚 → 炼金蒸馏坊 → 毒沼魔药工坊塔",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 128,
+  "anchorX": 72,
+  "anchorY": 98,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "绿液烧瓶",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/alchemist-distillery-tower/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "铜管药棚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/alchemist-distillery-tower/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "炼金蒸馏坊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/alchemist-distillery-tower/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "魔药工坊塔",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/alchemist-distillery-tower/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -16,
+          "color": "#84f2a8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -6,
+          "dy": -40,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

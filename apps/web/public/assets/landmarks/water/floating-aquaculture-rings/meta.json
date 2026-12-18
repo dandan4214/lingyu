@@ -1,0 +1,51 @@
+{
+  "id": "floating-aquaculture-rings",
+  "name": "深海生态养殖环",
+  "subtitle": "单环鱼箱 → 双环渔场 → 三环牧场 → 蔚蓝海洋生态牧场",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 156,
+  "logicalHeight": 118,
+  "anchorX": 78,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "单环鱼箱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/floating-aquaculture-rings/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双环渔场",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/floating-aquaculture-rings/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三环牧场",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/floating-aquaculture-rings/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海洋大牧场",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/floating-aquaculture-rings/stage_4.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -2,
+          "rx": 40,
+          "ry": 15,
+          "count": 10,
+          "color": "#7ce8ff"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "id": "sulfur-geyser-terraces",
+  "name": "大棱镜硫磺彩池",
+  "subtitle": "硫磺暖洼 → 双色矿池 → 三阶彩池 → 黄石大棱镜沸腾彩泉",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 118,
+  "anchorX": 78,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "硫磺暖洼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/sulfur-geyser-terraces/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双色矿池",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/sulfur-geyser-terraces/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三阶彩池",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/sulfur-geyser-terraces/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "大棱镜彩泉",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/sulfur-geyser-terraces/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 2,
+          "rx": 24,
+          "ry": 10,
+          "count": 8
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -4,
+          "seed": 6
+        }
+      ]
+    }
+  ]
+}

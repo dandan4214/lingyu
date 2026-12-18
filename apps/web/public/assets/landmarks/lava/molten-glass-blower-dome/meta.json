@@ -1,0 +1,55 @@
+{
+  "id": "molten-glass-blower-dome",
+  "name": "火山琉璃炽热圆窑",
+  "subtitle": "炽热火窑 → 蓝晶圆窑 → 彩晶琉璃坊 → 火山秘境琉璃大师窑",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "sanctuary",
+  "logicalWidth": 140,
+  "logicalHeight": 122,
+  "anchorX": 70,
+  "anchorY": 94,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "炽热火窑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/molten-glass-blower-dome/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "蓝晶圆窑",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/molten-glass-blower-dome/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "彩晶琉璃坊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/molten-glass-blower-dome/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "琉璃大师窑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/molten-glass-blower-dome/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -2,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -30,
+          "seed": 8
+        }
+      ]
+    }
+  ]
+}

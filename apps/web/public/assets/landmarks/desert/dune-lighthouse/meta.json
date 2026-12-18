@@ -1,0 +1,78 @@
+{
+  "id": "dune-lighthouse",
+  "name": "沙海领航灯塔",
+  "subtitle": "石堆烽火 → 砂岩瞭望塔 → 琥珀灯塔 → 双环星塔",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 104,
+  "logicalHeight": 124,
+  "anchorX": 52,
+  "anchorY": 98,
+  "footprintRadius": 0.23,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "石堆烽火",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/dune-lighthouse/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "砂岩瞭望塔",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/dune-lighthouse/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -32,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "琥珀灯塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/dune-lighthouse/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -52,
+          "color": "#fff0a0",
+          "isBeacon": true
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "沙海烽燧塔",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/dune-lighthouse/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -66,
+          "color": "#fff0a0",
+          "isBeacon": true
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -78,
+          "seed": 4
+        },
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -58,
+          "span": 42,
+          "count": 3
+        }
+      ]
+    }
+  ]
+}

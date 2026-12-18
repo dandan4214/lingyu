@@ -1,0 +1,82 @@
+{
+  "id": "giant-toad-lotus-throne",
+  "name": "远古巨蛙荷叶王座",
+  "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲蛙群 → 远古苔冠巨蛙王座",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 182,
+  "logicalHeight": 138,
+  "anchorX": 91,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "泥洼小莲",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "幼蛙蹲踞",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "巨莲蛙群",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -20,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "巨蛙荷叶王座",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -32,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -28,
+          "dy": 19,
+          "color": "#f6c0ce"
+        },
+        {
+          "dx": 28,
+          "dy": 19,
+          "color": "#f6c0ce"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "flying_dragonfly",
+          "dx": 0,
+          "dy": -24,
+          "rx": 40,
+          "ry": 14
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -6,
+          "rx": 52,
+          "ry": 20,
+          "count": 12,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

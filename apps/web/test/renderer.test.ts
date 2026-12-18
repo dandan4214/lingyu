@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
 import { MEDIUM_REGISTRY, AMBIENCE_REGISTRY, mix, type RGB } from '../src/renderer/palettes.ts';
 import { buildSpriteFromSlot } from '../src/renderer/sprites.ts';
+import {
+  buildLandmarkPixelSprite,
+  findLandmarkByIdOrAlias,
+  pickLandmarkStage,
+  selectLandmarkForTile,
+  type LandmarkRegistry,
+} from '../src/renderer/landmarkLibrary.ts';
 
 test('MEDIUM_REGISTRY 完整覆盖全部 8 种介质', () => {
   const keys = Object.keys(MEDIUM_REGISTRY).sort();
@@ -37,4 +46,99 @@ test('buildSpriteFromSlot：8 种介质全量物种与等距建筑调色板绝�
     const sp = buildSpriteFromSlot({ ...sampleSlot, species }, 160, 120, 1, ambTone);
     assert.ok(sp.n > 0, `建筑 ${species} 应生成有效像素`);
   }
+});
+
+test('LandmarkAssetLibrary：全 8 大地貌 105 套奇观注册表、4 阶成长、语义别名与严格跨地貌隔离', () => {
+  const publicRoot = path.resolve(import.meta.dirname, '../public');
+  const regPath = path.join(publicRoot, 'assets/landmarks/registry.json');
+  assert.ok(fs.existsSync(regPath), 'registry.json 应存在');
+  const reg = JSON.parse(fs.readFileSync(regPath, 'utf-8')) as LandmarkRegistry;
+  assert.ok(reg.landmarks.length >= 105, `应包含全部 8 大地貌至少 105 套奇观，实际 ${reg.landmarks.length}`);
+
+  const expectedMin: Record<MediumType, number> = {
+    sand: 17,
+    water: 11,
+    coast: 12,
+    land: 11,
+    lava: 13,
+    swamp: 12,
+    ice: 12,
+    starlight: 17,
+  };
+  for (const [m, minCount] of Object.entries(expectedMin) as [MediumType, number][]) {
+    const list = reg.landmarks.filter((l) => l.medium === m);
+    assert.ok(list.length >= minCount, `地貌 ${m} 应至少包含 ${minCount} 套奇观，实际 ${list.length}`);
+  }
+
+  for (const lm of reg.landmarks) {
+    assert.equal(lm.stages.length, 4, `${lm.id} 应具备 4 个成长阶段`);
+    for (const st of lm.stages) {
+      const diskPath = path.join(publicRoot, st.src.replace(/^\//, ''));
+      assert.ok(fs.existsSync(diskPath), `缺失奇观阶段贴图: ${diskPath}`);
+    }
+    assert.equal(pickLandmarkStage(lm, 0.05).stage, 1);
+    assert.equal(pickLandmarkStage(lm, 0.4).stage, 2);
+    assert.equal(pickLandmarkStage(lm, 0.7).stage, 3);
+    assert.equal(pickLandmarkStage(lm, 0.95).stage, 4);
+    assert.equal(pickLandmarkStage(lm, 0.1, 4).stage, 4);
+  }
+
+  const pickedSand = selectLandmarkForTile(reg, 'sand', 'TILE-DESERT-01', 'auto');
+  const pickedIce = selectLandmarkForTile(reg, 'ice', 'TILE-ICE-01', 'auto');
+  assert.ok(pickedSand && pickedSand.medium === 'sand');
+  assert.ok(pickedIce && pickedIce.medium === 'ice');
+  assert.equal(selectLandmarkForTile(reg, 'sand', 'TILE-DESERT-01', 'none'), null);
+  // 严格跨地貌隔离：任何地貌奇观绝不能穿帮出现在其他介质上！
+  assert.equal(selectLandmarkForTile(reg, 'ice', 'TILE-ICE-01', pickedSand!.id), null);
+  assert.equal(selectLandmarkForTile(reg, 'water', 'TILE-WATER-01', pickedSand!.id), null);
+  assert.equal(selectLandmarkForTile(reg, 'sand', 'TILE-SAND-01', pickedIce!.id), null);
+
+  // 语义别名解析（历史命名漂移 ID 与语义 ID 互通）
+  const sphinxByAlias = findLandmarkByIdOrAlias(reg, 'golden-sphinx');
+  assert.equal(sphinxByAlias?.id, 'starlight-saltflat');
+  assert.equal(selectLandmarkForTile(reg, 'sand', 'TILE-DESERT-01', 'golden-sphinx')?.id, 'starlight-saltflat');
+  assert.equal(selectLandmarkForTile(reg, 'lava', 'TILE-LAVA-01', 'dragonfly-lava-pool')?.id, 'desert-hotspring');
+  // 跨地貌别名同样严格隔离
+  assert.equal(selectLandmarkForTile(reg, 'sand', 'TILE-DESERT-01', 'dragonfly-lava-pool'), null);
+
+  // 持久化 persistedId 优先级：即使池子扩容或顺序打乱，已锁定奇观永远不变
+  const reversedReg: LandmarkRegistry = { version: reg.version, landmarks: [...reg.landmarks].reverse() };
+  const hrwOriginal = selectLandmarkForTile(reg, 'land', 'TILE-HRW-ORDER', 'auto');
+  const hrwReversed = selectLandmarkForTile(reversedReg, 'land', 'TILE-HRW-ORDER', 'auto');
+  assert.equal(hrwOriginal?.id, hrwReversed?.id, 'HRW 哈希结果应与 registry 顺序完全无关');
+
+  const persistedLock = selectLandmarkForTile(reversedReg, 'sand', 'TILE-LOCK-01', 'auto', {
+    persistedId: 'great-pyramid',
+  });
+  assert.equal(persistedLock?.id, 'great-pyramid');
+
+  // excludeIds 保底去重：排除当前默认选中项后应抽到同地貌其他奇观
+  const deduped = selectLandmarkForTile(reg, 'land', 'TILE-HRW-ORDER', 'auto', {
+    excludeIds: new Set([hrwOriginal!.id]),
+  });
+  assert.ok(deduped && deduped.medium === 'land' && deduped.id !== hrwOriginal!.id);
+
+  const ambTone = (c: RGB): RGB => mix(c, [255, 240, 220], 0.1);
+  const sprite = buildLandmarkPixelSprite(
+    pickedSand!,
+    pickedSand!.stages[2]!,
+    {
+      src: pickedSand!.stages[2]!.src,
+      width: 100,
+      height: 100,
+      maxD: 30,
+      heightPx: 60,
+      pixels: [
+        { dx: 0, dy: -10, rgb: [232, 196, 134], emissive: false },
+        { dx: 1, dy: -20, rgb: [255, 246, 194], emissive: true },
+      ],
+    },
+    198,
+    160,
+    1.0,
+    ambTone,
+  );
+  assert.equal(sprite.kind, 'building');
+  assert.equal(sprite.n, 2);
+  assert.equal(sprite.lightOn, true);
 });

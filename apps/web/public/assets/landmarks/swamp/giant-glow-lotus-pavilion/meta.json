@@ -1,0 +1,91 @@
+{
+  "id": "giant-glow-lotus-pavilion",
+  "name": "巨型发光睡莲水上亭台",
+  "subtitle": "荧光荷叶 → 夜光睡莲 → 王莲踏石 → 巨型发光王莲水上飞檐竹亭",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 148,
+  "anchorX": 92,
+  "anchorY": 100,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "荧光荷叶",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/giant-glow-lotus-pavilion/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "夜光睡莲",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/giant-glow-lotus-pavilion/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#f6c0ce"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "王莲踏石",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/giant-glow-lotus-pavilion/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -6,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "王莲水上竹亭",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/giant-glow-lotus-pavilion/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -28,
+          "dy": 6,
+          "color": "#f6c0ce"
+        },
+        {
+          "dx": 28,
+          "dy": 6,
+          "color": "#f6c0ce"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 48,
+          "ry": 16,
+          "count": 7,
+          "color": "#96f2a8"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -16,
+          "rx": 52,
+          "ry": 24,
+          "count": 14,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

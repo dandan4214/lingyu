@@ -1,0 +1,120 @@
+{
+  "id": "abyssal-octopus-lair",
+  "name": "深海巨型章鱼巢穴",
+  "subtitle": "岩洞巨眼 → 触腕缠柱 → 深海章鱼巢 → 活体触腕迷宫",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 188,
+  "logicalHeight": 148,
+  "anchorX": 94,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩洞巨眼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/abyssal-octopus-lair/stage_1.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -4,
+          "color": "#ffce54"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "触腕缠柱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/abyssal-octopus-lair/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -7,
+          "color": "#ffce54"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 38,
+          "ry": 12,
+          "count": 5,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "深海章鱼巢",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/abyssal-octopus-lair/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -11,
+          "color": "#ffd25a"
+        },
+        {
+          "dx": 14,
+          "dy": -10,
+          "color": "#ffd25a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 48,
+          "ry": 15,
+          "count": 7,
+          "color": "#ffd87a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "活体触腕迷宫",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/abyssal-octopus-lair/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -13,
+          "color": "#ffdc6a"
+        },
+        {
+          "dx": 14,
+          "dy": -12,
+          "color": "#ffdc6a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 58,
+          "ry": 18,
+          "count": 10,
+          "color": "#ffe082"
+        },
+        {
+          "type": "fireflies",
+          "dx": 6,
+          "dy": -8,
+          "rx": 44,
+          "ry": 18,
+          "count": 9,
+          "color": "#c6f2ff"
+        }
+      ]
+    }
+  ]
+}

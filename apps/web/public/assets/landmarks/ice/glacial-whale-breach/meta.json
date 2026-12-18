@@ -1,0 +1,86 @@
+{
+  "id": "glacial-whale-breach",
+  "name": "冰川鲸尾破冰奇观",
+  "subtitle": "冰裂水圈 → 巨鲸背鳍 → 破冰巨尾 → 极地蓝鲸跃冰奇观",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 148,
+  "anchorX": 92,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰裂水圈",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/glacial-whale-breach/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "巨鲸背鳍",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/glacial-whale-breach/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "破冰巨尾",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/glacial-whale-breach/stage_3.png",
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -34,
+          "span": 54,
+          "count": 10
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "蓝鲸跃冰奇观",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/glacial-whale-breach/stage_4.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -24,
+          "color": "#ccf8ff"
+        },
+        {
+          "dx": 28,
+          "dy": -12,
+          "color": "#96e8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -48,
+          "span": 66,
+          "intensity": 1.0
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -36,
+          "span": 64,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": -6,
+          "dy": -14,
+          "rx": 46,
+          "ry": 22,
+          "count": 10,
+          "color": "#e2fbff"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "id": "sea-stack-natural-arch",
+  "name": "海蚀象鼻天然石拱",
+  "subtitle": "海岸菱岩 → 穿洞海崖 → 绿苔象鼻拱 → 海崖不规则象鼻巨拱",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 130,
+  "anchorX": 78,
+  "anchorY": 98,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海岸菱岩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "穿洞海崖",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "绿苔象鼻拱",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海崖象鼻拱",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_4.png"
+    }
+  ]
+}

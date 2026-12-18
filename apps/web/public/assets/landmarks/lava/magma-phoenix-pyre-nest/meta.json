@@ -1,0 +1,107 @@
+{
+  "id": "magma-phoenix-pyre-nest",
+  "name": "熔岩凤凰雕塑祭坛",
+  "subtitle": "圣火石座 → 金羽石碑 → 凤凰石像坛 → 涅槃凤凰鎏金巨像圣殿",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 148,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "圣火石座",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/magma-phoenix-pyre-nest/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -6,
+          "color": "#ff9e38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "金羽石碑",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/magma-phoenix-pyre-nest/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#ffbb42"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "凤凰石像坛",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/magma-phoenix-pyre-nest/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -28,
+          "color": "#ffcf52"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -14,
+          "rx": 42,
+          "ry": 20,
+          "count": 8
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "凤凰鎏金圣殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/magma-phoenix-pyre-nest/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -38,
+          "color": "#ffe880"
+        },
+        {
+          "dx": -38,
+          "dy": -6,
+          "color": "#ff9838"
+        },
+        {
+          "dx": 38,
+          "dy": -6,
+          "color": "#ff9838"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -20,
+          "rx": 54,
+          "ry": 26,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -28,
+          "rx": 50,
+          "ry": 26,
+          "count": 14,
+          "color": "#ffbe48"
+        }
+      ]
+    }
+  ]
+}

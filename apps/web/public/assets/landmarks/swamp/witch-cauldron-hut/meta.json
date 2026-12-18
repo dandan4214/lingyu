@@ -1,0 +1,91 @@
+{
+  "id": "witch-cauldron-hut",
+  "name": "沼泽炼金木屋",
+  "subtitle": "冒泡石锅 → 歪斜木棚 → 炼金高脚屋 → 星雾魔法温室村",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "sanctuary",
+  "logicalWidth": 112,
+  "logicalHeight": 116,
+  "anchorX": 56,
+  "anchorY": 88,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冒泡石锅",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/witch-cauldron-hut/stage_1.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -6,
+          "seed": 1
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "歪斜木棚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/witch-cauldron-hut/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "炼金高脚屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/witch-cauldron-hut/stage_3.png",
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -26,
+          "seed": 3
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星雾魔法村",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/witch-cauldron-hut/stage_4.png",
+      "glows": [
+        {
+          "dx": -5,
+          "dy": -9,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 20,
+          "dy": -8,
+          "color": "#84f2a8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -26,
+          "seed": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -22,
+          "dy": -10,
+          "seed": 8
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -14,
+          "rx": 30,
+          "ry": 16,
+          "count": 10,
+          "color": "#d498f8"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "id": "tuscan-vineyard-winery",
+  "name": "托斯卡纳葡萄酒庄园",
+  "subtitle": "葡萄藤架 → 石砌酒窖 → 橡木桶院 → 托斯卡纳丝柏葡萄酒庄园",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 100,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "葡萄藤架",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/tuscan-vineyard-winery/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "石砌酒窖",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/tuscan-vineyard-winery/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "橡木桶院",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/tuscan-vineyard-winery/stage_3.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -8,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "托斯卡纳酒庄",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/tuscan-vineyard-winery/stage_4.png",
+      "glows": [
+        {
+          "dx": 20,
+          "dy": -30,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 2,
+          "dy": -4,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": -12,
+          "dy": -10,
+          "rx": 48,
+          "ry": 20,
+          "count": 10,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

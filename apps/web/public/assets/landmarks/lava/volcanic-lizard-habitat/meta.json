@@ -1,0 +1,138 @@
+{
+  "id": "volcanic-lizard-habitat",
+  "name": "火山巨型蜥蜴栖息地",
+  "subtitle": "岩边小蜥 → 红晶幼蜥 → 盘岩晶脊蜥 → 火山晶脊巨蜥",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 188,
+  "logicalHeight": 144,
+  "anchorX": 94,
+  "anchorY": 88,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩边小蜥",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/volcanic-lizard-habitat/stage_1.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": -3,
+          "color": "#ff9e38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "红晶幼蜥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/volcanic-lizard-habitat/stage_2.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -14,
+          "color": "#ffaa3c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -4,
+          "rx": 34,
+          "ry": 14,
+          "count": 6
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "盘岩晶脊蜥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/volcanic-lizard-habitat/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -22,
+          "color": "#ffbe48"
+        },
+        {
+          "dx": -24,
+          "dy": -8,
+          "color": "#ff942e"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 4,
+          "dy": 22,
+          "rx": 42,
+          "ry": 12,
+          "count": 6
+        },
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -10,
+          "rx": 46,
+          "ry": 18,
+          "count": 9
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "火山晶脊巨蜥",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/volcanic-lizard-habitat/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -34,
+          "color": "#ffd864"
+        },
+        {
+          "dx": -10,
+          "dy": -30,
+          "color": "#ffaa38"
+        },
+        {
+          "dx": -30,
+          "dy": -10,
+          "color": "#ffbe48"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 6,
+          "dy": 24,
+          "rx": 52,
+          "ry": 14,
+          "count": 8
+        },
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -12,
+          "rx": 58,
+          "ry": 22,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -20,
+          "rx": 52,
+          "ry": 24,
+          "count": 12,
+          "color": "#ffba42"
+        }
+      ]
+    }
+  ]
+}

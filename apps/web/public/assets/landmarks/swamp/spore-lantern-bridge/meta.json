@@ -1,0 +1,95 @@
+{
+  "id": "spore-lantern-bridge",
+  "name": "孢子灯廊木桥",
+  "subtitle": "沼泽拱桥 → 灯笼木桥 → 幻紫风雨廊桥 → 宏伟荧光灯廊大桥",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 140,
+  "anchorX": 90,
+  "anchorY": 96,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沼泽拱桥",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/spore-lantern-bridge/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "灯笼木桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/spore-lantern-bridge/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#84f2a8"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "风雨廊桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/spore-lantern-bridge/stage_3.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -12,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 14,
+          "dy": -24,
+          "color": "#d498f8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "荧光大廊桥",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/spore-lantern-bridge/stage_4.png",
+      "glows": [
+        {
+          "dx": -20,
+          "dy": -10,
+          "color": "#84f2a8"
+        },
+        {
+          "dx": 0,
+          "dy": -24,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 20,
+          "dy": -30,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -30,
+          "rx": 46,
+          "ry": 26,
+          "count": 14
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 48,
+          "ry": 20,
+          "count": 10,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

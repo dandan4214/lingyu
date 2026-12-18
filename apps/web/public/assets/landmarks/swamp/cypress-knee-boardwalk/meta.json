@@ -1,0 +1,40 @@
+{
+  "id": "cypress-knee-boardwalk",
+  "name": "沼泽芦苇落羽杉林",
+  "subtitle": "嫩绿芦苇 → 香蒲杉树 → 双杉芦苇荡 → 落羽杉香蒲秘境栈道",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 128,
+  "anchorX": 78,
+  "anchorY": 100,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "嫩绿芦苇",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/cypress-knee-boardwalk/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "香蒲杉树",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/cypress-knee-boardwalk/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双杉芦苇荡",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/cypress-knee-boardwalk/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "落羽杉栈道",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/cypress-knee-boardwalk/stage_4.png"
+    }
+  ]
+}

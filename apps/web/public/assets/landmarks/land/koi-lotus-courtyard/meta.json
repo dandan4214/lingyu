@@ -1,0 +1,58 @@
+{
+  "id": "koi-lotus-courtyard",
+  "name": "苏式锦鲤园林",
+  "subtitle": "太湖锦鲤池 → 白墙月洞门 → 黛瓦水榭 → 姑苏锦鲤名园",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 148,
+  "logicalHeight": 122,
+  "anchorX": 74,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "锦鲤石池",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/koi-lotus-courtyard/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "白墙月门",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/koi-lotus-courtyard/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "黛瓦水榭",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/koi-lotus-courtyard/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "姑苏名园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/koi-lotus-courtyard/stage_4.png",
+      "glows": [
+        {
+          "dx": 20,
+          "dy": -14,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 4,
+          "dy": 5,
+          "rx": 24,
+          "ry": 8,
+          "count": 7,
+          "color": "#ff6a38"
+        }
+      ]
+    }
+  ]
+}

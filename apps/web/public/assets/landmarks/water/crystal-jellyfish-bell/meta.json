@@ -1,0 +1,58 @@
+{
+  "id": "crystal-jellyfish-bell",
+  "name": "深海荧光水母群",
+  "subtitle": "水下幼母 → 双伞海月 → 水中水母群 → 蔚蓝深海水母星海",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 128,
+  "anchorX": 78,
+  "anchorY": 66,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "水下幼母",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双伞海月",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "水中水母",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "深海水母海",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/crystal-jellyfish-bell/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 10,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 44,
+          "ry": 14,
+          "count": 6,
+          "color": "#d498f8"
+        }
+      ]
+    }
+  ]
+}

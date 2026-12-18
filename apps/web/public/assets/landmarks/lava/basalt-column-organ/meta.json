@@ -1,0 +1,57 @@
+{
+  "id": "basalt-column-organ",
+  "name": "玄武岩柱熔岩瀑",
+  "subtitle": "玄武岩芽 → 阶梯石柱 → 熔岩飞瀑 → 巨型玄武岩柱熔岩圣殿",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 128,
+  "anchorX": 74,
+  "anchorY": 100,
+  "footprintRadius": 0.32,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "玄武岩芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/basalt-column-organ/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "阶梯石柱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/basalt-column-organ/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "熔岩飞瀑",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/basalt-column-organ/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "玄武熔岩殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/basalt-column-organ/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -46,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 6,
+          "rx": 24,
+          "ry": 8,
+          "count": 5
+        }
+      ]
+    }
+  ]
+}

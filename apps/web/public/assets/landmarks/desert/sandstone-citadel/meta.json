@@ -1,0 +1,143 @@
+{
+  "id": "sandstone-citadel",
+  "name": "风蚀砂岩古城",
+  "subtitle": "孤立哨塔 → 散落沙村 → 错落古城 → 不夜烟火商都",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 112,
+  "logicalHeight": 112,
+  "anchorX": 56,
+  "anchorY": 82,
+  "footprintRadius": 0.27,
+  "groundShadow": "soft",
+  "sourceTag": "unified-4stage-animated",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立哨塔",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/sandstone-citadel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "散落沙村",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/sandstone-citadel/stage_2.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -16,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -18,
+          "dy": -8,
+          "seed": 2
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "错落古城",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/sandstone-citadel/stage_3.png",
+      "glows": [
+        {
+          "dx": -3,
+          "dy": 5,
+          "color": "#efc247"
+        },
+        {
+          "dx": -2,
+          "dy": -22,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -11,
+          "dy": -12,
+          "seed": 3
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 14,
+          "dy": -21,
+          "seed": 7
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "烟火商都",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/sandstone-citadel/stage_4.png",
+      "glows": [
+        {
+          "dx": -1,
+          "dy": -59,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -5,
+          "dy": 5,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 12,
+          "dy": 6,
+          "color": "#efc247"
+        },
+        {
+          "dx": -22,
+          "dy": 8,
+          "color": "#efc247"
+        },
+        {
+          "dx": 13,
+          "dy": -18,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -11,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -23,
+          "dy": -15,
+          "seed": 1
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 15,
+          "dy": -30,
+          "seed": 5
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -16,
+          "dy": 4,
+          "seed": 9
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -6,
+          "rx": 30,
+          "ry": 14,
+          "count": 7,
+          "color": "#ffdf80"
+        }
+      ]
+    }
+  ]
+}

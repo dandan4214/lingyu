@@ -1,0 +1,55 @@
+{
+  "id": "megalith-stonehenge-ring",
+  "name": "远古宏伟巨石阵",
+  "subtitle": "巨石断碑 → 残缺石门 → 错落巨石阵 → 史前沧桑巨石圣阵",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 144,
+  "anchorX": 92,
+  "anchorY": 108,
+  "footprintRadius": 0.42,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "巨石断碑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/megalith-stonehenge-ring/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "残缺石门",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/megalith-stonehenge-ring/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "错落石阵",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/megalith-stonehenge-ring/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "史前巨石阵",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/megalith-stonehenge-ring/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -5,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -6,
+          "seed": 3
+        }
+      ]
+    }
+  ]
+}

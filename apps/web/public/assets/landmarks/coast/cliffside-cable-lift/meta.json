@@ -1,0 +1,47 @@
+{
+  "id": "cliffside-cable-lift",
+  "name": "白崖海景缆车站",
+  "subtitle": "崖边木台 → 单轨缆车 → 悬崖车站 → 白崖云海观光缆车",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 128,
+  "anchorX": 72,
+  "anchorY": 100,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "崖边木台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/cliffside-cable-lift/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "单轨缆车",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/cliffside-cable-lift/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "悬崖车站",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/cliffside-cable-lift/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "观光缆车站",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/cliffside-cable-lift/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -26,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

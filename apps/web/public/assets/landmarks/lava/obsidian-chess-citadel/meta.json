@@ -1,0 +1,55 @@
+{
+  "id": "obsidian-chess-citadel",
+  "name": "黑曜石烽火要塞",
+  "subtitle": "焦岩掩体 → 熔岩箭塔 → 三塔要塞 → 火山铁壁黑曜堡垒",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 132,
+  "anchorX": 72,
+  "anchorY": 102,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦岩掩体",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/obsidian-chess-citadel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "熔岩箭塔",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/obsidian-chess-citadel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三塔要塞",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/obsidian-chess-citadel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "黑曜石堡垒",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/obsidian-chess-citadel/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -32,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -20,
+          "dy": -24,
+          "seed": 4
+        }
+      ]
+    }
+  ]
+}

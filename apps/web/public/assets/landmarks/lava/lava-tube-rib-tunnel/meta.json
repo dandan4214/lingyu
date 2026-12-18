@@ -1,0 +1,47 @@
+{
+  "id": "lava-tube-rib-tunnel",
+  "name": "熔岩隧道焦岩廊",
+  "subtitle": "焦岩单拱 → 熔岩地穴 → 三拱火道 → 深地火山熔岩巨廊",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 148,
+  "logicalHeight": 120,
+  "anchorX": 74,
+  "anchorY": 92,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦岩单拱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/lava-tube-rib-tunnel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "熔岩地穴",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/lava-tube-rib-tunnel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三拱火道",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/lava-tube-rib-tunnel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "火山隧道廊",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/lava-tube-rib-tunnel/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#f6862c"
+        }
+      ]
+    }
+  ]
+}

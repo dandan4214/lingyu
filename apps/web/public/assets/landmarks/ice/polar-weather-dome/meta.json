@@ -1,0 +1,56 @@
+{
+  "id": "polar-weather-dome",
+  "name": "极地科考雷达站",
+  "subtitle": "橙色气象舱 → 雷达穹顶 → 极地科考站 → 南极科研大基地",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 126,
+  "anchorX": 72,
+  "anchorY": 96,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "气象小舱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/polar-weather-dome/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "雷达穹顶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/polar-weather-dome/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "极地科考站",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/polar-weather-dome/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "南极科考基地",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/polar-weather-dome/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -6,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -16,
+          "span": 46,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

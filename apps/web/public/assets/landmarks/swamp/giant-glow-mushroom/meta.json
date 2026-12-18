@@ -1,0 +1,64 @@
+{
+  "id": "giant-glow-mushroom",
+  "name": "擎天荧光巨菇",
+  "subtitle": "紫孢菌芽 → 三朵荧光菇 → 巨型蘑菇屋 → 千菇荧光秘境",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 140,
+  "anchorX": 88,
+  "anchorY": 108,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "紫孢菌芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/giant-glow-mushroom/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "荧光菇丛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/giant-glow-mushroom/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "蘑菇小屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/giant-glow-mushroom/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -5,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "千菇秘境",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/giant-glow-mushroom/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -6,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -40,
+          "rx": 36,
+          "ry": 42,
+          "count": 18
+        }
+      ]
+    }
+  ]
+}

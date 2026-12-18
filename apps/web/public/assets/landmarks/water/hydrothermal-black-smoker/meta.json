@@ -1,0 +1,61 @@
+{
+  "id": "hydrothermal-black-smoker",
+  "name": "深海热液锥塔管虫",
+  "subtitle": "海底热缝 → 硫磺矿锥 → 红冠管虫塔 → 深渊热液奇观群",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 140,
+  "logicalHeight": 130,
+  "anchorX": 70,
+  "anchorY": 102,
+  "footprintRadius": 0.32,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海底热缝",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/hydrothermal-black-smoker/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "硫磺矿锥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/hydrothermal-black-smoker/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "红冠管虫",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/hydrothermal-black-smoker/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "热液烟囱群",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/hydrothermal-black-smoker/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -50,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -54,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -18,
+          "dy": -36,
+          "seed": 7
+        }
+      ]
+    }
+  ]
+}

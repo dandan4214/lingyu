@@ -15,6 +15,15 @@ import {
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes.ts';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
 import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
+import {
+  buildLandmarkPixelSprite,
+  landmarkStore,
+  pickLandmarkStage,
+  selectLandmarkForTile,
+  type LandmarkAnimFx,
+  type LandmarkMeta,
+  type LandmarkStageSpec,
+} from './landmarkLibrary.ts';
 
 export const DIORAMA_W = 396;
 export const DIORAMA_H = 308;
@@ -434,6 +443,54 @@ function rawSurfaceHeight(
  * 在每座建筑/金字塔/宫殿/楼阁脚下自动整平出一块平坦台基，四周平滑过渡到自然斜坡，
  * 彻底消除建筑一角悬空、像贴纸漂浮在山坡上的违和感！
  */
+/** 规则同心圆/圆角梯田统一分层函数：同时驱动 3D 地形高度与色彩纹理，确保 100% 像素级对齐！ */
+function evalConcentricTerrace(u: number, v: number, terraceStage: number): { inside: boolean; band: number; totalBands: number } {
+  const maxRad = 0.36 + terraceStage * 0.032;
+  const d = Math.hypot(u - 0.5, v - 0.5);
+  const totalBands = Math.min(5, 2 + terraceStage);
+  if (d > maxRad) return { inside: false, band: 0, totalBands };
+  const nr = clamp(d / maxRad, 0, 1);
+  // 规则平滑同心圆阶梯（外圈最底 0 阶为实心青草土坡，向内逐圈抬升 1..totalBands）
+  const band = Math.floor((1 - nr) * totalBands) + 1;
+  return { inside: true, band, totalBands };
+}
+
+/**
+ * 火山化石床 3D 玄武岩地壳抬升评估（与 surfaceHeight 和 bakeBlockBase 共享同一套数学模型）：
+ * 让火山地皮自身冷却隆起为有机暗黑玄武岩台地，熔岩沟渠自然绕着岩岛边缘流淌，彻底杜绝“一块饼干贴在亮黄岩浆上”的割裂感！
+ */
+function evalVolcanicFossilCrust(
+  u: number,
+  v: number,
+  stage: number,
+  seedNum: number,
+): { crustMask: number; rimFactor: number } {
+  const du = u - 0.5;
+  const dv = v - 0.5;
+  // 在等距屏幕坐标系中旋转（dx = u - v 为水平轴，dy = u + v 为纵轴）
+  const sx = du - dv;
+  const sy = du + dv;
+  // 1..4 阶玄武岩发掘场底床覆盖全部四个化石区域（未发掘处呈覆土隆起轮廓），随阶段略微向外扩展
+  const cfg =
+    stage === 1
+      ? { rx: 0.56, ry: 0.36, ang: -0.20 }
+      : stage === 2
+        ? { rx: 0.58, ry: 0.38, ang: -0.20 }
+        : stage === 3
+          ? { rx: 0.60, ry: 0.39, ang: -0.20 }
+          : { rx: 0.62, ry: 0.40, ang: -0.20 };
+  const ca = Math.cos(cfg.ang);
+  const sa = Math.sin(cfg.ang);
+  const rxCoord = sx * ca + sy * sa;
+  const ryCoord = -sx * sa + sy * ca;
+  const warp = (fbm2(u * 7.5, v * 7.5, seedNum + 91) - 0.5) * 0.26;
+  const d = Math.hypot(rxCoord / cfg.rx, ryCoord / cfg.ry) + warp;
+  // d <= 0.85 为坚实冷却玄武岩床；0.85..1.18 为过渡熔岩礁石边
+  const crustMask = clamp((1.12 - d) / 0.34, 0, 1);
+  const rimFactor = d > 0.72 && d < 1.18 ? 1 - Math.abs(d - 0.95) / 0.23 : 0;
+  return { crustMask, rimFactor: clamp(rimFactor, 0, 1) };
+}
+
 function surfaceHeight(
   medium: MediumType,
   u: number,
@@ -441,8 +498,27 @@ function surfaceHeight(
   seedNum: number,
   slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
   sandOasis?: SandOasisLayout | null,
+  landmarkFlat?: { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null,
 ): number {
   let h = rawSurfaceHeight(medium, u, v, seedNum, slots, sandOasis);
+  // 规则同心圆阶梯梯田山：3~5 层整圈阶梯与色彩纹路 100% 严格重合，最外围永远是真实青草泥土！
+  if (landmarkFlat?.terraceStage && medium === 'land') {
+    const tInfo = evalConcentricTerrace(u, v, landmarkFlat.terraceStage);
+    if (tInfo.inside) {
+      h = 1.6 + tInfo.band * 2.1;
+    } else {
+      h = Math.min(h, 2.0);
+    }
+  }
+  // 火山玄武岩化石台地：地皮自身顺应化石床轮廓自然抬升冷却，化石仿佛直接从火山玄武岩中析出！
+  if (landmarkFlat?.fossilStage && medium === 'lava') {
+    const fInfo = evalVolcanicFossilCrust(u, v, landmarkFlat.fossilStage, seedNum);
+    if (fInfo.crustMask > 0) {
+      const plateauH = 2.6;
+      const smooth = fInfo.crustMask * fInfo.crustMask * (3 - 2 * fInfo.crustMask);
+      h = h * (1 - smooth) + Math.max(h, plateauH) * smooth;
+    }
+  }
   for (const sl of slots) {
     const rFlat = FOUNDATION_RADIUS[sl.species];
     if (!rFlat) continue;
@@ -462,6 +538,38 @@ function surfaceHeight(
       const t = (dist - rFlat) / (rBlend - rFlat);
       const smooth = t * t * (3 - 2 * t);
       h = baseH + (h - baseH) * smooth;
+    }
+  }
+  if (landmarkFlat && landmarkFlat.r > 0) {
+    // 奇观主景采用 9 点采样（中心+4正交+4对角）2:1 等距菱形整平基台，确保四条底边与四个尖角 100% 严丝合缝贴地，绝不悬空！
+    const rFlat = landmarkFlat.r;
+    const rBlend = rFlat + 0.11;
+    const dist = Math.max(Math.abs(u - landmarkFlat.u), Math.abs(v - landmarkFlat.v));
+    if (dist < rBlend) {
+      const lu = landmarkFlat.u;
+      const lv = landmarkFlat.v;
+      const uL = clamp(lu - rFlat, 0.06, 0.94);
+      const uR = clamp(lu + rFlat, 0.06, 0.94);
+      const vT = clamp(lv - rFlat, 0.06, 0.94);
+      const vB = clamp(lv + rFlat, 0.06, 0.94);
+      const baseH = Math.min(
+        rawSurfaceHeight(medium, lu, lv, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uL, lv, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uR, lv, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, lu, vT, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, lu, vB, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uL, vT, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uR, vT, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uL, vB, seedNum, slots, sandOasis),
+        rawSurfaceHeight(medium, uR, vB, seedNum, slots, sandOasis),
+      );
+      if (dist <= rFlat) {
+        h = baseH;
+      } else {
+        const t = (dist - rFlat) / (rBlend - rFlat);
+        const smooth = t * t * (3 - 2 * t);
+        h = baseH + (h - baseH) * smooth;
+      }
     }
   }
   return h;
@@ -580,6 +688,8 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
  */
 export class DioramaRenderer {
   private bakedBase = new Uint32Array(DIORAMA_W * DIORAMA_H);
+  /** 顶面有效地形像素掩码（1=顶面地表，0=天空或侧面剖面），确保所有接触阴影绝不悬空、绝不溢出崖壁！ */
+  private topSurfaceMask = new Uint8Array(DIORAMA_W * DIORAMA_H);
   private frameBuf = new Uint32Array(DIORAMA_W * DIORAMA_H);
   private animCells: AnimatedCell[] = [];
   private sprites: PixelSprite[] = [];
@@ -607,6 +717,47 @@ export class DioramaRenderer {
   /** 戴森球式新建筑全息蓝图扫描实体化进度：key 为 species@bx,by，值为开始时间戳 */
   private holoScans = new Map<string, number>();
   private curTime = 0;
+  private enableLandmarks: boolean;
+  private landmarkOverride: string | null = 'auto';
+  private landmarkStageOverride: 1 | 2 | 3 | 4 | null = null;
+  private persistedLandmarkId: string | null = null;
+  private activeLandmark: { meta: LandmarkMeta; stage: LandmarkStageSpec; u: number; v: number } | null = null;
+  private unsubLandmarks: (() => void) | null = null;
+
+  constructor(options?: { enableLandmarks?: boolean }) {
+    this.enableLandmarks = options?.enableLandmarks ?? true;
+    if (this.enableLandmarks) {
+      this.unsubLandmarks = landmarkStore.subscribe(() => {
+        if (this.state) this.rebuildSprites(false, new Set());
+      });
+    }
+  }
+
+  public dispose(): void {
+    this.unsubLandmarks?.();
+    this.unsubLandmarks = null;
+  }
+
+  public setLandmarkConfig(
+    overrideId: string | null,
+    stageOverride: 1 | 2 | 3 | 4 | null = null,
+    persistedLandmarkId: string | null = null,
+  ): void {
+    const changed =
+      this.landmarkOverride !== overrideId ||
+      this.landmarkStageOverride !== stageOverride ||
+      this.persistedLandmarkId !== persistedLandmarkId;
+    this.landmarkOverride = overrideId;
+    this.landmarkStageOverride = stageOverride;
+    this.persistedLandmarkId = persistedLandmarkId;
+    if (changed && this.state) {
+      this.rebuildSprites(true, new Set());
+    }
+  }
+
+  public getActiveLandmarkInfo(): { meta: LandmarkMeta; stage: LandmarkStageSpec } | null {
+    return this.activeLandmark ? { meta: this.activeLandmark.meta, stage: this.activeLandmark.stage } : null;
+  }
 
   public setShowGrid(show: boolean): void {
     if (this.showGrid === show) return;
@@ -650,6 +801,170 @@ export class DioramaRenderer {
 
   public getRobotForm(): RobotBiomeForm {
     return this.robot.form;
+  }
+
+  private getLandmarkFlat(): { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null {
+    if (!this.activeLandmark) return null;
+    const isTerrace = this.activeLandmark.meta.terrainOverlay === 'rice_terraces';
+    const isFossil = this.activeLandmark.meta.terrainOverlay === 'volcanic_fossil_bed';
+    return {
+      u: this.activeLandmark.u,
+      v: this.activeLandmark.v,
+      // 梯田奇观仅在青瓦水房脚下留极小局部平盘；火山化石床由 evalVolcanicFossilCrust 自身平滑抬升玄武岩台地，不再用方形硬平盘！
+      r: isTerrace ? 0.08 : isFossil ? 0 : this.activeLandmark.meta.footprintRadius,
+      terraceStage: isTerrace ? this.activeLandmark.stage.stage : undefined,
+      fossilStage: isFossil ? this.activeLandmark.stage.stage : undefined,
+    };
+  }
+
+  /**
+   * 按地貌与真实地形起伏智能选定奇观落位 (u, v)：
+   * 滨海自动识别岸线，把灯塔/剧场/沉船稳妥落在内陆或沙滩平坡，把水上渔村落在浅海滩，彻底避免半边悬在海崖上！
+   */
+  private resolveLandmarkAnchorUV(meta: LandmarkMeta, medium: MediumType, seedNum: number): { u: number; v: number } {
+    if (medium === 'coast') {
+      const wantsShallowWater = meta.id === 'stilt-fishing-village';
+      const wantsShoreEdge =
+        meta.id === 'harbor-wooden-crane-pier' ||
+        meta.id === 'sea-stack-natural-arch' ||
+        meta.id === 'hermit-crab-shell-town' ||
+        meta.id === 'sea-turtle-lagoon' ||
+        meta.id === 'cliffside-tidal-watermill' ||
+        meta.id === 'whale-fall-rib-cove';
+      let bestU = 0.5;
+      let bestV = 0.5;
+      let bestScore = -1e9;
+      for (let gv = 0.28; gv <= 0.72; gv += 0.06) {
+        for (let gu = 0.28; gu <= 0.72; gu += 0.06) {
+          if (!isInsideFootprint(gu, gv, seedNum, medium)) continue;
+          const sd = coastSeaSigned(gu, gv, seedNum);
+          const centerBonus = -Math.hypot(gu - 0.5, gv - 0.5) * 1.4;
+          const score = wantsShallowWater
+            ? -Math.abs(sd - 0.06) * 4.0 + centerBonus
+            : wantsShoreEdge
+              ? -Math.abs(sd + 0.01) * 10.0 + centerBonus
+              : (sd < -0.14 ? 2.5 : -Math.abs(sd + 0.18) * 9.0) + centerBonus;
+          if (score > bestScore) {
+            bestScore = score;
+            bestU = gu;
+            bestV = gv;
+          }
+        }
+      }
+      return { u: bestU, v: bestV };
+    }
+    return { u: 0.5, v: 0.5 };
+  }
+
+  private rebuildSprites(sameTileTokenChanged: boolean, prevSlotIds: Set<number>): void {
+    const state = this.state;
+    if (!state) return;
+    const amb = AMBIENCE_REGISTRY[state.ambience];
+    const tint = hex(amb.tint);
+    const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
+    const seedNum = hashString(state.tileSeed);
+
+    // 尝试从解耦的「主景奇观美术库」解析 C 位奇观
+    let mountedLandmarkSprite: PixelSprite | null = null;
+    const prevLandmarkKey = this.activeLandmark
+      ? `${this.activeLandmark.meta.id}:s${this.activeLandmark.stage.stage}`
+      : null;
+    const hadLandmark = this.activeLandmark !== null;
+    this.activeLandmark = null;
+
+    let pendingMeta: LandmarkMeta | null = null;
+    let pendingStage: LandmarkStageSpec | null = null;
+    let pendingBitmap: ReturnType<typeof landmarkStore.getBitmap> = null;
+    if (this.enableLandmarks && state.isLit) {
+      void landmarkStore.ensureRegistry();
+      const meta = selectLandmarkForTile(
+        landmarkStore.getRegistry(),
+        state.medium,
+        state.tileSeed,
+        this.landmarkOverride,
+        { persistedId: this.persistedLandmarkId },
+      );
+      if (meta) {
+        const stage = pickLandmarkStage(meta, state.richness, this.landmarkStageOverride);
+        const bitmap = landmarkStore.getBitmap(stage.src, meta.anchorX, meta.anchorY);
+        if (bitmap) {
+          pendingMeta = meta;
+          pendingStage = stage;
+          pendingBitmap = bitmap;
+          const anchorUV = this.resolveLandmarkAnchorUV(meta, state.medium, seedNum);
+          this.activeLandmark = { meta, stage, u: anchorUV.u, v: anchorUV.v };
+        }
+      }
+    }
+
+    // 奇观挂载或切换时，立即用奇观整平基台重烘焙底盘（同时在挂载奇观时避免随机凹坑绿洲破坏地基平整度）
+    const hasLandmarkNow = this.activeLandmark !== null;
+    const effectiveOasis = hasLandmarkNow ? null : (state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null);
+    this.sandOasis = effectiveOasis;
+    if (hadLandmark !== hasLandmarkNow || hasLandmarkNow) {
+      this.bakedBase.fill(0);
+      this.animCells = [];
+      this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, effectiveOasis);
+    }
+
+    const lmFlat = this.getLandmarkFlat();
+    if (pendingMeta && pendingStage && pendingBitmap && this.activeLandmark) {
+      const lu = this.activeLandmark.u;
+      const lv = this.activeLandmark.v;
+      const pos = projectUV(lu, lv);
+      const elev = Math.round(surfaceHeight(state.medium, lu, lv, seedNum, state.activeSlots, effectiveOasis, lmFlat));
+      const bx = Math.round(pos.x);
+      // 奇观锚点对齐 2:1 等距底面中心，下沉 1px 严密扎根进已整平的沙丘台基
+      const by = Math.round(pos.y - elev) + 1;
+      mountedLandmarkSprite = buildLandmarkPixelSprite(pendingMeta, pendingStage, pendingBitmap, bx, by, pos.depth, ambTone);
+      const curLandmarkKey = `${pendingMeta.id}:s${pendingStage.stage}`;
+      if (sameTileTokenChanged && prevLandmarkKey !== curLandmarkKey) {
+        this.holoScans.set(`${mountedLandmarkSprite.species}@${bx},${by}`, this.curTime);
+      }
+    }
+
+    const activeLm = this.activeLandmark;
+    const builtSprites: PixelSprite[] = [];
+    for (const slot of state.activeSlots) {
+      const hasFoundation = Boolean(FOUNDATION_RADIUS[slot.species]);
+      const su = hasFoundation ? clamp(slot.u, 0.17, 0.78) : slot.u;
+      const sv = hasFoundation ? clamp(slot.v, 0.17, 0.78) : slot.v;
+      if (activeLm) {
+        // 当外部 C 位奇观挂载时，自动清空中心区、镜头前向遮挡区与重复程序化建筑，仅保留外围自然生态陪衬！
+        if (slot.role === 'hero' || slot.role === 'landmark') continue;
+        if (FOUNDATION_RADIUS[slot.species]) continue;
+        // 梯田水化模式：水田内不长违和的灰石柱/零散建筑，仅在外围田埂保留自然樱花/乔木！
+        if (activeLm.meta.terrainOverlay === 'rice_terraces') {
+          const dC = Math.hypot(su - 0.5, sv - 0.5);
+          if (dC < 0.34) continue;
+          if (!['oak', 'sakura', 'maple', 'pine', 'bamboo'].includes(slot.species)) continue;
+        }
+        const du = su - activeLm.u;
+        const dv = sv - activeLm.v;
+        const dist = Math.hypot(du, dv);
+        if (dist < activeLm.meta.footprintRadius * 1.22) continue;
+        // 前方镜头视锥净空：防止随机高树/枯木挡住 C 位奇观正面（等距前方为 du+dv > 0）
+        if (du + dv > 0.04 && dist < activeLm.meta.footprintRadius * 1.65) continue;
+      }
+      const pos = projectUV(su, sv);
+      const elev = Math.round(surfaceHeight(state.medium, su, sv, seedNum, state.activeSlots, effectiveOasis, lmFlat));
+      const bx = Math.round(pos.x);
+      // 大型建筑与地标向下沉降嵌入地基 2px，配合 2:1 等距 V 底与嵌入式基座脚彻底扎根地表
+      const sinkPx = hasFoundation ? 2 : 0;
+      const by = Math.round(pos.y - elev) + sinkPx;
+      const sp = buildSpriteFromSlot(slot, bx, by, pos.depth, ambTone);
+      if (activeLm && sp.kind === 'building') continue;
+      if (sameTileTokenChanged && sp.kind === 'building' && !prevSlotIds.has(slot.id)) {
+        this.holoScans.set(`${sp.species}@${bx},${by}`, this.curTime);
+      }
+      builtSprites.push(sp);
+    }
+
+    if (mountedLandmarkSprite) {
+      builtSprites.push(mountedLandmarkSprite);
+    }
+    builtSprites.sort((a, b) => a.depth - b.depth);
+    this.sprites = builtSprites;
   }
 
   public loadState(state: ResolvedTileState): void {
@@ -696,24 +1011,7 @@ export class DioramaRenderer {
     if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium) {
       this.holoScans.clear();
     }
-    this.sprites = state.activeSlots.map((slot) => {
-      const hasFoundation = Boolean(FOUNDATION_RADIUS[slot.species]);
-      // 大型建筑向内收缩安全边距，确保 2:1 等距 V 底稳坐地皮台基内部、不探出悬崖边缘
-      const su = hasFoundation ? clamp(slot.u, 0.17, 0.78) : slot.u;
-      const sv = hasFoundation ? clamp(slot.v, 0.17, 0.78) : slot.v;
-      const pos = projectUV(su, sv);
-      const elev = Math.round(surfaceHeight(state.medium, su, sv, seedNum, state.activeSlots, sandOasis));
-      const bx = Math.round(pos.x);
-      // 大型建筑与地标向下沉降嵌入地基 2px，配合 2:1 等距 V 底与嵌入式基座脚彻底扎根地表
-      const sinkPx = hasFoundation ? 2 : 0;
-      const by = Math.round(pos.y - elev) + sinkPx;
-      const sp = buildSpriteFromSlot(slot, bx, by, pos.depth, ambTone);
-      if (sameTileTokenChanged && sp.kind === 'building' && !prevSlotIds.has(slot.id)) {
-        this.holoScans.set(`${sp.species}@${bx},${by}`, this.curTime);
-      }
-      return sp;
-    });
-    this.sprites.sort((a, b) => a.depth - b.depth);
+    this.rebuildSprites(sameTileTokenChanged, prevSlotIds);
 
     // 3. 初始化深层剖面动态生物与环境粒子
     const rng = createRng(seedNum ^ 0x4219);
@@ -963,7 +1261,10 @@ export class DioramaRenderer {
     // 彻底避免内外两套网格大小不一或错位叠影！
 
     // 1. 顶面等距体素高度场（随机不规则轮廓 + 从后往前按 py 扫描，画出强立体凹凸山丘、海岛、阶地、火山与沙丘！）
+    this.topSurfaceMask.fill(0);
     const activeSlots = this.state?.activeSlots ?? [];
+    const lmFlat = this.getLandmarkFlat();
+    const terraceStage = lmFlat?.terraceStage ?? 0;
     for (let py = ISO_CY - ISO_RY; py <= ISO_CY + ISO_RY; py++) {
       for (let px = ISO_CX - ISO_RX; px <= ISO_CX + ISO_RX; px++) {
         const dx = (px - ISO_CX) / ISO_RX;
@@ -973,11 +1274,11 @@ export class DioramaRenderer {
         const v = (dy - dx) * 0.5 + 0.5;
         if (!isInsideFootprint(u, v, seedNum, medium)) continue;
         const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
-        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis);
+        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis, lmFlat);
         const h = Math.round(hFloat);
         // 计算坡面斜率光照（左上受光、右下背阴，凹凸立体起伏感强凸显！）
-        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots, sandOasis);
-        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots, sandOasis);
+        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots, sandOasis, lmFlat);
+        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots, sandOasis, lmFlat);
         const slopeLight = clamp((hFloat - hu) * 0.095 + (hFloat - hv) * 0.085, -0.28, 0.3);
 
         let col: RGB;
@@ -986,7 +1287,38 @@ export class DioramaRenderer {
         // 《饥荒》风格多质感拼布地皮斑块 + 锯齿自然过渡边缘
         const turfN = fbm2(u * 4.4 + 3.1, v * 4.4 + 1.7, seedNum + 88) + (valueNoise2(px, py, seedNum + 19) - 0.5) * 0.14;
 
-        if (medium === 'coast') {
+        if (medium === 'land' && terraceStage > 0) {
+          // 🌾 规则同心圆大片梯田：与 surfaceHeight 共享同一套 evalConcentricTerrace，地形与花纹 100% 严丝合缝！
+          const cur = evalConcentricTerrace(u, v, terraceStage);
+          if (cur.inside) {
+            const b1 = evalConcentricTerrace(clamp(u + 0.012, 0, 1), v, terraceStage).band;
+            const b2 = evalConcentricTerrace(u, clamp(v + 0.012, 0, 1), terraceStage).band;
+            const b3 = evalConcentricTerrace(clamp(u - 0.012, 0, 1), v, terraceStage).band;
+            const b4 = evalConcentricTerrace(u, clamp(v - 0.012, 0, 1), terraceStage).band;
+            const isDike = cur.band !== b1 || cur.band !== b2 || cur.band !== b3 || cur.band !== b4;
+            if (isDike) {
+              // 整圈清晰泥土+草边田埂
+              col = (cur.band > b1 || cur.band > b2) ? hex('#6c4e2e') : hex('#588638');
+            } else {
+              // 每一整圈统一主题：顶圈清澈水田 → 次圈金黄麦浪 → 再下圈清澈水田 → 外圈翠绿青草稻田
+              const layerTheme = (cur.totalBands - cur.band) % 3;
+              if (layerTheme === 0) {
+                const skyRef = fbm2(u * 4.2, v * 4.2, seedNum + 29);
+                col = skyRef > 0.58 ? hex('#a8dfec') : skyRef < 0.34 ? hex('#60adc9') : hex('#82cae0');
+                wave = 1;
+              } else if (layerTheme === 1) {
+                const stalk = ((px + py * 2) % 3) === 0;
+                col = stalk ? hex('#ebd06c') : hex('#cca948');
+              } else {
+                const stalk = ((px + py) % 3) === 0;
+                col = stalk ? hex('#82be52') : hex('#609c40');
+              }
+            }
+          } else {
+            // 梯田山脚外围：纯粹肥沃草地与泥土
+            col = turfN > 0.66 ? hex('#8f6d42') : n > 0.68 ? topB : n < 0.28 ? topC : topA;
+          }
+        } else if (medium === 'coast') {
           const sd = coastSeaSigned(u, v, seedNum);
           if (sd < -0.085) col = turfN > 0.62 ? hex('#829e52') : n > 0.6 ? topA : mix(topA, hex('#5d8c42'), 0.35);
           else if (sd < 0) col = mix(topB, hex('#ebd7a7'), n * 0.3);
@@ -997,7 +1329,29 @@ export class DioramaRenderer {
           }
         } else if (medium === 'lava') {
           const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
-          if (lv > 0.64) { col = hex('#fff099'); wave = 2; }
+          const fossilStage = lmFlat?.fossilStage ?? 0;
+          const fInfo = fossilStage > 0 ? evalVolcanicFossilCrust(u, v, fossilStage, seedNum) : null;
+          if (fInfo && fInfo.crustMask > 0.42) {
+            // 化石床核心冷却玄武岩壳：彻底屏蔽底部的亮黄液态岩浆，与化石精灵的玄武岩基质浑然一体！
+            const rockN = fbm2(u * 10, v * 10, seedNum + 5);
+            const crackN = fbm2(u * 16, v * 16, seedNum + 23);
+            if (fInfo.rimFactor > 0.45 && crackN > 0.68) {
+              col = hex('#9e2518'); // 岩岛边缘隐约透出的暗红余热岩缝
+              wave = 4;
+            } else {
+              col = fInfo.crustMask > 0.78
+                ? (rockN > 0.58 ? hex('#3b323b') : rockN < 0.34 ? hex('#262028') : hex('#312932'))
+                : (rockN > 0.56 ? hex('#362c35') : hex('#221b23'));
+            }
+          } else if (fInfo && fInfo.rimFactor > 0.2) {
+            // 玄武岩化石岛外圈自然流淌的炽热岩浆沟渠
+            if (lv > 0.56) { col = hex('#f57424'); wave = 2; }
+            else if (lv > 0.44) { col = hex('#9e2518'); wave = 4; }
+            else {
+              const rockN = fbm2(u * 9, v * 9, seedNum + 5);
+              col = rockN > 0.58 ? hex('#3a3039') : hex('#241d25');
+            }
+          } else if (lv > 0.64) { col = hex('#fff099'); wave = 2; }
           else if (lv > 0.57) { col = hex('#f57424'); wave = 2; }
           else if (lv > 0.51) { col = hex('#9e2518'); wave = 4; }
           else {
@@ -1125,6 +1479,7 @@ export class DioramaRenderer {
         if (topY >= 0 && topY < DIORAMA_H) {
           const idx = topY * DIORAMA_W + px;
           this.bakedBase[idx] = topPacked;
+          this.topSurfaceMask[idx] = 1;
           if (wave === 1 || wave === 2 || wave === 3) {
             this.animCells.push({ idx, x: px, y: topY, wave });
           }
@@ -1157,7 +1512,7 @@ export class DioramaRenderer {
         }
         if (edgePy < 0) continue;
         const blockThick = getBlockThick(medium);
-        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots, sandOasis));
+        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots, sandOasis, lmFlat));
         const yTop = edgePy - hEdge;
         const totalDepth = blockThick + hEdge;
         for (let d = 1; d <= totalDepth; d++) {
@@ -1368,29 +1723,220 @@ export class DioramaRenderer {
         }
       }
     } else if (medium === 'water') {
-      for (let k = 0; k < 6 + Math.round(R * 6); k++) {
-        const side = (k % 2) as 0 | 1;
-        const t = 0.12 + rng() * 0.76;
-        const h = 4 + Math.round(rng() * 7);
-        const col = k % 3 === 0 ? PALETTES.sakura[3]! : k % 3 === 1 ? PALETTES.maple[3]! : PALETTES.oak[3]!;
-        for (let s = 0; s < h; s++) {
-          const p = sideToXY(side, t + Math.sin(s + k) * 0.01, 0.8 - s / blockThick, blockThick);
-          stamp(p.x, p.y, col);
+      const lmId = this.activeLandmark?.meta.id;
+      // 🌊 水下侧面剖面联动透视：当挂载巨藻林/珊瑚大礁/荧光水母群时，直接在透明海水前侧剖面内绘出直达海底的根系、沉水珊瑚礁与深海游动水母！
+      if (lmId === 'kelp-forest-sanctuary') {
+        for (let k = 0; k < 14; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.14 + ((k * 0.137) % 0.72);
+          for (let s = 0; s < 34; s++) {
+            const df = 0.84 - (s / 38);
+            const p = sideToXY(side, t + Math.sin(s * 0.3 + k) * 0.025, df, blockThick);
+            const c = s % 3 === 0 ? hex('#4ba858') : hex('#2c7848');
+            stamp(p.x, p.y, c);
+            if (s < 10) stamp(p.x + 1, p.y, hex('#1f5a38'));
+          }
+        }
+      } else if (lmId === 'leviathan-coral-reef') {
+        const coralCols = [hex('#f47c8e'), hex('#ffba5a'), hex('#b878f4'), hex('#5ae2c8')];
+        for (let k = 0; k < 12; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.16 + ((k * 0.15) % 0.68);
+          const base = sideToXY(side, t, 0.82, blockThick);
+          const cc = coralCols[k % coralCols.length]!;
+          for (let dx = -5; dx <= 5; dx++) {
+            for (let dy = -6; dy <= 0; dy++) {
+              if (Math.abs(dx) + Math.abs(dy) <= 6) stamp(base.x + dx, base.y + dy, cc, dy < -3);
+            }
+          }
+        }
+      } else if (lmId === 'crystal-jellyfish-bell') {
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.18 + ((k * 0.19) % 0.64);
+          const df = 0.24 + (k % 3) * 0.16;
+          const jp = sideToXY(side, t, df, blockThick);
+          for (let dx = -4; dx <= 4; dx++) {
+            for (let dy = -3; dy <= 0; dy++) {
+              if (dx * dx / 16 + dy * dy / 9 <= 1) stamp(jp.x + dx, jp.y + dy, dy < -1 ? hex('#dcfdff') : hex('#d498f8'), true);
+            }
+          }
+          for (let tx = -2; tx <= 2; tx += 2) {
+            for (let ty = 1; ty <= 7; ty++) stamp(jp.x + tx, jp.y + ty, hex('#96e2ff'), ty < 4);
+          }
+        }
+      } else if (lmId === 'giant-pearl-clam-palace') {
+        // 巨贝珍珠宫：水下礁石层、粉紫珊瑚与闪耀微珠剖面
+        const reefCols = [hex('#b8a4dc'), hex('#f080a4'), hex('#5ad6b8'), hex('#ffe8be')];
+        for (let k = 0; k < 10; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.14 + ((k * 0.17) % 0.72);
+          const base = sideToXY(side, t, 0.8, blockThick);
+          const cc = reefCols[k % reefCols.length]!;
+          for (let dx = -4; dx <= 4; dx++) {
+            for (let dy = -5; dy <= 0; dy++) {
+              if (Math.abs(dx) + Math.abs(dy) <= 5) stamp(base.x + dx, base.y + dy, cc, dy < -3);
+            }
+          }
+          if (k % 3 === 0) stamp(base.x, base.y - 4, hex('#fffbe8'), true);
+        }
+      } else if (lmId === 'abyssal-octopus-lair') {
+        // 深海巨型章鱼巢穴：垂入深海剖面的弯曲紫红触腕与浅粉吸盘
+        for (let k = 0; k < 6; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t0 = 0.18 + ((k * 0.21) % 0.62);
+          for (let s = 0; s < 24; s++) {
+            const df = 0.12 + (s / 30);
+            const wave = Math.sin(s * 0.35 + k * 1.4) * 0.04;
+            const p = sideToXY(side, t0 + wave, df, blockThick);
+            stamp(p.x, p.y, s < 14 ? hex('#b454a0') : hex('#7c3474'));
+            if (s < 16) stamp(p.x + 1, p.y, hex('#d47cc0'));
+            if (s % 4 === 2 && s < 20) stamp(p.x - 1, p.y + 1, hex('#f8e2f0'), true);
+          }
+        }
+      } else if (lmId === 'crystal-manta-school') {
+        // 深海水晶鳐鱼群：中层透明海水中穿梭的发光水晶鳐影
+        for (let k = 0; k < 6; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.18 + ((k * 0.19) % 0.64);
+          const df = 0.22 + (k % 3) * 0.18;
+          const mp = sideToXY(side, t, df, blockThick);
+          for (let dx = -5; dx <= 5; dx++) {
+            const span = Math.max(0, 2 - Math.abs(dx) / 2.6);
+            for (let dy = -Math.round(span); dy <= Math.round(span); dy++) {
+              stamp(mp.x + dx, mp.y + dy, Math.abs(dx) <= 1 ? hex('#dcfcff') : hex('#5caee4'), Math.abs(dx) <= 1);
+            }
+          }
+        }
+      } else if (lmId === 'abyssal-anglerfish-trench') {
+        // 深海发光灯笼鱼沉渊巢：深海剖面中的幽蓝发光诱饵与暗渊鱼影
+        for (let k = 0; k < 7; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.16 + ((k * 0.18) % 0.68);
+          const df = 0.34 + (k % 3) * 0.18;
+          const ap = sideToXY(side, t, df, blockThick);
+          for (let dx = -3; dx <= 3; dx++) {
+            for (let dy = -2; dy <= 2; dy++) {
+              if (Math.abs(dx) + Math.abs(dy) <= 3) stamp(ap.x + dx, ap.y + dy, hex('#383e6c'));
+            }
+          }
+          stamp(ap.x - 4, ap.y - 2, hex('#76ecff'), true);
+          stamp(ap.x - 4, ap.y - 3, hex('#e6fdff'), true);
+        }
+      } else {
+        for (let k = 0; k < 6 + Math.round(R * 6); k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.12 + rng() * 0.76;
+          const h = 4 + Math.round(rng() * 7);
+          const col = k % 3 === 0 ? PALETTES.sakura[3]! : k % 3 === 1 ? PALETTES.maple[3]! : PALETTES.oak[3]!;
+          for (let s = 0; s < h; s++) {
+            const p = sideToXY(side, t + Math.sin(s + k) * 0.01, 0.8 - s / blockThick, blockThick);
+            stamp(p.x, p.y, col);
+          }
         }
       }
-      if (R >= 0.65) {
-        const pc = sideToXY(1, 0.62, 0.78, blockThick);
-        for (let dx = -6; dx <= 6; dx++) for (let dy = -3; dy <= 0; dy++) stamp(pc.x + dx, pc.y + dy, PALETTES.wood[dy === -3 ? 2 : 0]!);
-        for (let dy = -9; dy <= -4; dy++) stamp(pc.x - 1, pc.y + dy, PALETTES.wood[1]!);
-        stamp(pc.x + 3, pc.y - 2, hex('#ffe47a'), true);
-        stamp(pc.x + 4, pc.y - 2, hex('#ffe47a'), true);
-      }
     } else if (medium === 'lava') {
-      for (let k = 0; k < 2 + Math.round(R * 4); k++) {
-        const p = sideToXY((k % 2) as 0 | 1, 0.2 + rng() * 0.6, 0.35 + rng() * 0.42, blockThick);
-        stamp(p.x, p.y, PALETTES.obsidian[3]!, true);
-        stamp(p.x, p.y - 1, PALETTES.obsidian[4]!, true);
-        stamp(p.x + 1, p.y, PALETTES.obsidian[2]!, true);
+      const lmId = this.activeLandmark?.meta.id;
+      if (lmId === 'magma-beetle-nest') {
+        // 熔岩甲虫巢穴：地下多层黑曜石巢室 + 炽橙地脉通道 + 发光幼虫
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.16 + ((k * 0.17) % 0.68);
+          const df = 0.28 + (k % 2) * 0.34;
+          const cp = sideToXY(side, t, df, blockThick);
+          for (let dx = -5; dx <= 5; dx++) {
+            for (let dy = -3; dy <= 3; dy++) {
+              const d = Math.hypot(dx / 5, dy / 3);
+              if (d <= 1.0) {
+                const c = d < 0.42 ? hex('#ffe888') : d < 0.72 ? hex('#f57c24') : hex('#8a2816');
+                stamp(cp.x + dx, cp.y + dy, c, d < 0.7);
+              }
+            }
+          }
+          // 巢室之间垂向通道
+          if (k % 2 === 0) {
+            for (let s = 0; s < 10; s++) {
+              const tp = sideToXY(side, t + 0.03, Math.min(0.85, df + s * 0.035), blockThick);
+              stamp(tp.x, tp.y, s % 2 === 0 ? hex('#f06820') : hex('#9c2c16'), s % 2 === 0);
+            }
+          }
+        }
+      } else if (lmId === 'flame-fern-primeval-forest') {
+        // 火焰巨蕨原始森林：伸入玄武岩剖面的炙热根系脉络
+        for (let k = 0; k < 10; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.14 + ((k * 0.16) % 0.72);
+          for (let s = 0; s < 16; s++) {
+            const p = sideToXY(side, t + Math.sin(s * 0.45 + k) * 0.025, 0.12 + s * 0.045, blockThick);
+            stamp(p.x, p.y, s < 6 ? hex('#ff9c34') : hex('#b8381a'), s < 8);
+          }
+        }
+      } else if (lmId === 'volcanic-lizard-habitat') {
+        // 火山巨型蜥蜴栖息地：玄武岩深层晶脉与炽热岩浆裂缝
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.18 + ((k * 0.18) % 0.66);
+          const p = sideToXY(side, t, 0.34 + (k % 3) * 0.18, blockThick);
+          stamp(p.x, p.y, hex('#ffa834'), true);
+          stamp(p.x + 1, p.y - 1, hex('#ffe678'), true);
+          stamp(p.x - 1, p.y + 1, hex('#d84a1c'), true);
+        }
+      } else if (lmId === 'crimson-obsidian-geode-forest') {
+        // 炽晶黑曜巨石晶簇林：地下红紫双色发光晶脉
+        for (let k = 0; k < 10; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.14 + ((k * 0.16) % 0.72);
+          const p = sideToXY(side, t, 0.3 + (k % 3) * 0.2, blockThick);
+          const cc = k % 2 === 0 ? hex('#ff9c34') : hex('#d498f8');
+          for (let dy = -3; dy <= 1; dy++) stamp(p.x, p.y + dy, cc, true);
+          stamp(p.x + 1, p.y - 1, hex('#ffe89a'), true);
+        }
+      } else {
+        for (let k = 0; k < 2 + Math.round(R * 4); k++) {
+          const p = sideToXY((k % 2) as 0 | 1, 0.2 + rng() * 0.6, 0.35 + rng() * 0.42, blockThick);
+          stamp(p.x, p.y, PALETTES.obsidian[3]!, true);
+          stamp(p.x, p.y - 1, PALETTES.obsidian[4]!, true);
+          stamp(p.x + 1, p.y, PALETTES.obsidian[2]!, true);
+        }
+      }
+    } else if (medium === 'ice') {
+      const lmId = this.activeLandmark?.meta.id;
+      if (lmId === 'frozen-mammoth-glacier') {
+        // 远古猛犸象冰封遗迹：透明冰崖剖面中封存的象牙与远古骨骼
+        const p0 = sideToXY(0, 0.32, 0.44, blockThick);
+        for (let i = 0; i < 14; i++) {
+          stamp(p0.x + i, p0.y - Math.round(i * 0.35), hex('#efe6d5'));
+          if (i % 3 === 1) stamp(p0.x + i, p0.y - Math.round(i * 0.35) + 2, hex('#cbbba0'));
+        }
+      } else if (lmId === 'glacial-whale-breach') {
+        // 冰川鲸尾破冰奇观：冰下透明海水中潜游的深蓝巨鲸身躯轮廓
+        const wp = sideToXY(1, 0.48, 0.54, blockThick);
+        for (let dx = -12; dx <= 12; dx++) {
+          const r = Math.round(4 * Math.sqrt(Math.max(0, 1 - (dx * dx) / 144)));
+          for (let dy = -r; dy <= r; dy++) {
+            stamp(wp.x + dx, wp.y + dy, dy > 1 ? hex('#daecfc') : hex('#3c72b2'));
+          }
+        }
+      }
+    } else if (medium === 'swamp') {
+      const lmId = this.activeLandmark?.meta.id;
+      if (lmId === 'swamp-witch-cauldron-tree') {
+        // 沼泽女巫枯树炼金屋：渗入泥炭剖面的荧光绿魔药根脉
+        for (let k = 0; k < 8; k++) {
+          const side = (k % 2) as 0 | 1;
+          const t = 0.16 + ((k * 0.18) % 0.68);
+          for (let s = 0; s < 12; s++) {
+            const p = sideToXY(side, t + Math.sin(s * 0.5 + k) * 0.02, 0.14 + s * 0.055, blockThick);
+            stamp(p.x, p.y, s < 6 ? hex('#84f2a8') : hex('#4c8c58'), s < 6);
+          }
+        }
+      } else if (lmId === 'sunken-gator-totem-altar') {
+        // 沉沼石像鬼鳄鱼古坛：黑泥水下剖面闪烁的一双毒绿鳄眼
+        for (const side of [0, 1] as const) {
+          const ep = sideToXY(side, 0.46, 0.48, blockThick);
+          stamp(ep.x - 2, ep.y, hex('#84f2a8'), true);
+          stamp(ep.x + 2, ep.y, hex('#84f2a8'), true);
+        }
       }
     }
   }
@@ -1398,6 +1944,484 @@ export class DioramaRenderer {
   /**
    * 全组件专属趣味点击交互：点哪儿都有对应反馈！
    */
+  private drawLandmarkAnimFx(
+    effects: LandmarkAnimFx[],
+    bx: number,
+    by: number,
+    time: number,
+    wv: number,
+    ambTone: (c: RGB) => RGB,
+    isNight: boolean,
+  ): void {
+    const plotBlend = (x: number, y: number, c: RGB, a: number) => {
+      const ix = Math.round(x);
+      const iy = Math.round(y);
+      if (ix >= 0 && ix < DIORAMA_W && iy >= 0 && iy < DIORAMA_H) {
+        blendPixel(this.frameBuf, iy * DIORAMA_W + ix, c, a);
+      }
+    };
+
+    for (const fx of effects) {
+      if (fx.type === 'armillary_orbit') {
+        // 拱门圣坛：3D 实时旋转双环星轨 + 科技感青蓝脉冲光柱与核心高光
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        const pulse = 0.72 + 0.28 * Math.sin(time * 3.2);
+
+        // 1. 垂直全息科技光柱（自水镜中心向上穿透星环）
+        for (let dy = -fx.rx - 4; dy <= 24; dy++) {
+          const halfW = dy > 16 ? 3 : 2;
+          for (let dx = -halfW; dx <= halfW; dx++) {
+            const fade = (1 - Math.abs(dx) / (halfW + 0.8)) * (isNight ? 0.32 : 0.16) * pulse;
+            plotBlend(cx + dx, cy + dy, [110, 232, 255], fade);
+          }
+        }
+
+        // 2. 双倾斜 3D 实时旋转星轨（环 A 金色，环 B 科技青蓝）
+        const segs = 36;
+        for (let ring = 0; ring < 2; ring++) {
+          const spin = ring === 0 ? time * 1.15 : -time * 0.88;
+          const tilt = ring === 0 ? 0.48 : -0.52;
+          const cosT = Math.cos(tilt);
+          const sinT = Math.sin(tilt);
+          const r = ring === 0 ? fx.rx : fx.rx - 2;
+          for (let i = 0; i < segs; i++) {
+            const a = (i / segs) * Math.PI * 2 + spin;
+            const lx = Math.cos(a) * r;
+            const ly = Math.sin(a) * (r * 0.44);
+            const lz = Math.sin(a); // >0 在前，<0 在后
+            const px = cx + Math.round(lx * cosT - ly * sinT);
+            const py = cy + Math.round(lx * sinT + ly * cosT);
+            const front = lz >= 0;
+            const col: RGB =
+              ring === 0
+                ? front
+                  ? [255, 240, 168]
+                  : [212, 155, 42]
+                : front
+                  ? [170, 246, 255]
+                  : [78, 178, 214];
+            if (front) {
+              this.setPx(px, py, pack(col));
+            } else {
+              plotBlend(px, py, col, 0.72);
+            }
+          }
+          // 轨道上两颗高速旋转的亮白高光星珠
+          for (let orb = 0; orb < 2; orb++) {
+            const a = spin * 2.2 + orb * Math.PI;
+            const lx = Math.cos(a) * r;
+            const ly = Math.sin(a) * (r * 0.44);
+            const px = cx + Math.round(lx * cosT - ly * sinT);
+            const py = cy + Math.round(lx * sinT + ly * cosT);
+            this.setPx(px, py, pack([255, 255, 255]));
+            plotBlend(px - 1, py, [150, 245, 255], 0.55);
+            plotBlend(px + 1, py, [150, 245, 255], 0.55);
+          }
+        }
+
+        // 3. 中央脉冲科技菱形星核 + 外部霓虹光晕
+        for (let dy = -3; dy <= 3; dy++) {
+          for (let dx = -3; dx <= 3; dx++) {
+            const d = Math.abs(dx) + Math.abs(dy);
+            if (d <= 3) {
+              const coreCol: RGB = d <= 1 ? [245, 255, 255] : d === 2 ? [130, 238, 255] : [64, 192, 238];
+              this.setPx(cx + dx, cy + dy, pack(coreCol));
+            }
+          }
+        }
+        for (let dy = -7; dy <= 7; dy++) {
+          for (let dx = -7; dx <= 7; dx++) {
+            const dist = Math.hypot(dx, dy);
+            if (dist <= 7) {
+              plotBlend(cx + dx, cy + dy, [120, 238, 255], (1 - dist / 7) * (isNight ? 0.45 : 0.24) * pulse);
+            }
+          }
+        }
+      } else if (fx.type === 'floating_balloon') {
+        // 热气球舰队：实时上下浮动 + 随风轻晃 + 动态牵引缆绳 + 鲜明高对比条纹（绝无与沙地冲突的黄色横杠！）
+        const bobY = Math.round(Math.sin(time * 1.45 + fx.phase) * fx.amp);
+        const bobX = Math.round(Math.cos(time * 0.72 + fx.phase) * 1.1 + clamp(wv * 0.8, -2, 2));
+        const cx = bx + fx.dx + bobX;
+        const cy = by + fx.dy + bobY;
+        const rx = fx.rx;
+        const ry = fx.ry;
+        const mouthY = cy + ry + 2;
+        const basketY = mouthY + (rx >= 12 ? 6 : 4);
+
+        // 动态系留缆绳（连接地面锚点与浮动吊篮）
+        if (fx.tetherTo) {
+          const x0 = bx + fx.tetherTo.dx;
+          const y0 = by + fx.tetherTo.dy;
+          const x1 = cx;
+          const y1 = basketY + 2;
+          const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0)));
+          const ropeCol = pack(ambTone([116, 84, 48]));
+          for (let i = 0; i <= steps; i++) {
+            const u = i / steps;
+            const sag = Math.sin(u * Math.PI) * 2.5;
+            this.setPx(Math.round(x0 + (x1 - x0) * u), Math.round(y0 + (y1 - y0) * u + sag), ropeCol);
+          }
+        }
+
+        // 高对比球囊色板（彻底去除易与沙地混淆的黄色横带，改用朱红/青瓷/珊瑚/靛蓝+象牙白+深色细边）
+        const palMap: Record<typeof fx.palette, [RGB, RGB, RGB, RGB]> = {
+          crimson: [[224, 92, 72], [186, 66, 52], [136, 44, 38], [98, 32, 30]],
+          teal: [[118, 206, 224], [70, 158, 184], [44, 114, 142], [32, 78, 102]],
+          amber: [[232, 126, 78], [198, 92, 54], [148, 62, 38], [104, 44, 30]],
+          indigo: [[132, 142, 224], [86, 96, 182], [58, 66, 138], [40, 44, 98]],
+        };
+        const [pHi, pMid, pDark, pTrim] = palMap[fx.palette];
+        const ivHi: RGB = [248, 242, 228];
+        const ivMid: RGB = [222, 212, 192];
+        const ivDark: RGB = [184, 172, 152];
+        const flameFlicker = Math.sin(time * 9.5 + fx.phase) > -0.2;
+
+        // 1. 球囊本体（干净立体纵条纹，底部深色收口边，绝无黄色横杠！）
+        for (let dy = -ry; dy <= ry + 2; dy++) {
+          const v = dy / Math.max(1, ry);
+          const wNorm = v < 0 ? Math.sqrt(Math.max(0, 1 - v * v)) : Math.max(0, 1 - Math.pow(v / 1.22, 1.38));
+          const hw = Math.round(rx * wNorm);
+          if (hw < 2 && v > 0.88) continue;
+          for (let dx = -hw; dx <= hw; dx++) {
+            const au = dx / Math.max(1, hw);
+            const panel = Math.floor((au + 1) * 3) & 1;
+            const sun = -au * 0.55 - v * 0.32;
+            let c: RGB;
+            let emissive = false;
+            if (v > 0.78 && Math.abs(au) < 0.55 && flameFlicker) {
+              c = v > 0.94 ? [255, 244, 184] : [245, 192, 84];
+              emissive = true;
+            } else if (v > 0.88) {
+              c = pTrim;
+            } else if (panel === 0) {
+              c = sun > 0.22 ? pHi : sun > -0.22 ? pMid : pDark;
+            } else {
+              c = sun > 0.2 ? ivHi : sun > -0.25 ? ivMid : ivDark;
+            }
+            this.setPx(cx + dx, cy + dy, pack(emissive ? c : ambTone(c)));
+          }
+        }
+        // 球顶精致小顶冠
+        this.setPx(cx, cy - ry - 1, pack(ambTone(pTrim)));
+
+        // 2. 吊篮缆绳与燃烧喷火
+        const ropeSpan = Math.max(2, Math.floor(rx / 4));
+        const rCol = pack(ambTone([108, 78, 46]));
+        for (let y = mouthY; y <= basketY; y++) {
+          this.setPx(cx - ropeSpan, y, rCol);
+          this.setPx(cx + ropeSpan, y, rCol);
+        }
+        if (flameFlicker) {
+          this.setPx(cx, mouthY + 1, pack([255, 246, 188]));
+          this.setPx(cx, mouthY + 2, pack([248, 178, 72]));
+          plotBlend(cx, mouthY + 1, [255, 210, 110], isNight ? 0.55 : 0.25);
+        }
+
+        // 3. 吊篮 / 飞艇流线吊舱
+        if (fx.gondola) {
+          const gw = Math.max(6, Math.floor(rx / 2) + 2);
+          for (let dy = 0; dy < 5; dy++) {
+            const hw = dy < 3 ? gw : gw - (dy - 2) * 2;
+            for (let dx = -hw; dx <= hw; dx++) {
+              const isWin = dy === 1 && (Math.abs(dx) === 2 || Math.abs(dx) === 5);
+              const col: RGB = isWin
+                ? [255, 242, 168]
+                : ambTone(dx < 0 ? [176, 122, 74] : dy < 3 ? [142, 94, 56] : [108, 68, 40]);
+              this.setPx(cx + dx, basketY + dy, pack(col));
+            }
+          }
+          this.setPx(cx - gw - 1, basketY + 1, pack(ambTone(pHi)));
+          this.setPx(cx + gw + 1, basketY + 1, pack(ambTone(pHi)));
+        } else {
+          const bw = Math.max(2, Math.floor(rx / 4) + 1);
+          for (let dy = 0; dy < 4; dy++) {
+            for (let dx = -bw; dx <= bw; dx++) {
+              this.setPx(cx + dx, basketY + dy, pack(ambTone(dx < 0 ? [196, 154, 94] : [142, 104, 58])));
+            }
+          }
+        }
+      } else if (fx.type === 'chimney_smoke') {
+        // 古城烟火气：屋顶袅袅升起、随风飘散的暖白炊烟
+        const sx = bx + fx.dx;
+        const sy = by + fx.dy;
+        for (let i = 0; i < 5; i++) {
+          const life = (time * 0.34 + i * 0.2 + fx.seed * 0.13) % 1;
+          const px = sx + Math.sin(life * 5.2 + fx.seed) * 2.2 + life * clamp(wv * 5, -6, 6);
+          const py = sy - life * 18;
+          const alpha = Math.sin(life * Math.PI) * (isNight ? 0.34 : 0.42);
+          const col: RGB = isNight ? [210, 200, 185] : [248, 240, 224];
+          plotBlend(px, py, col, alpha);
+          if (life > 0.25) {
+            plotBlend(px + 1, py, col, alpha * 0.72);
+            plotBlend(px, py - 1, col, alpha * 0.65);
+          }
+        }
+      } else if (fx.type === 'fireflies') {
+        // 仙人掌夜昙/龙血树/绿洲：柔和漂浮萤火花粉
+        const col = hex(fx.color);
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.17 + fx.dx * 0.1;
+          const px = bx + fx.dx + Math.sin(time * (0.7 + (i % 3) * 0.22) + ph) * fx.rx;
+          const py = by + fx.dy + Math.cos(time * (0.85 + (i % 2) * 0.28) + ph * 1.3) * fx.ry;
+          const glow = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 3.1 + ph), 2);
+          plotBlend(px, py, col, glow * (isNight ? 0.95 : 0.65));
+          plotBlend(px + 1, py, col, glow * 0.3);
+          plotBlend(px - 1, py, col, glow * 0.3);
+        }
+      } else if (fx.type === 'drifting_clouds') {
+        // 热气球终极形态：环绕高空飞艇缓缓飘过的柔和像素云朵
+        const cloudCol: RGB = ambTone(isNight ? [175, 190, 215] : [252, 246, 236]);
+        for (let i = 0; i < fx.count; i++) {
+          const u = ((time * (0.045 + (i % 2) * 0.018) + i / fx.count) % 1) * 2 - 1; // -1..+1
+          const cx = bx + fx.dx + Math.round(u * fx.span);
+          const cy = by + fx.dy + (i % 2 === 0 ? -4 : 5) + Math.round(Math.sin(time * 0.8 + i) * 1.2);
+          const fade = Math.max(0, 1 - Math.abs(u) * 1.05);
+          if (fade <= 0.05) continue;
+          const cw = 9 + (i % 2) * 3;
+          const ch = 4;
+          for (let dy = -ch; dy <= 1; dy++) {
+            for (let dx = -cw; dx <= cw; dx++) {
+              const d = (dx * dx) / (cw * cw) + (dy * dy) / (ch * ch);
+              if (d <= 1.0) {
+                plotBlend(cx + dx, cy + dy, cloudCol, (1 - d * 0.6) * fade * (isNight ? 0.38 : 0.68));
+              }
+            }
+          }
+        }
+      } else if (fx.type === 'lava_bubbles') {
+        // 🌋 岩浆咕嘟冒泡动效：膨胀隆起亮黄熔岩泡 → 顶部爆裂闪光环 → 飞溅火星小泡！
+        for (let i = 0; i < fx.count; i++) {
+          const period = 1.65 + (i % 4) * 0.35;
+          const phase = ((time / period) + i * 0.37) % 1;
+          // 每个周期在岩浆池椭圆内换一个确定性冒泡点
+          const cycleIdx = Math.floor(time / period + i * 0.37);
+          const ang = (cycleIdx * 2.399 + i * 1.7) % (Math.PI * 2);
+          const radFrac = 0.18 + (((cycleIdx * 37 + i * 19) % 100) / 100) * 0.72;
+          const cx = bx + fx.dx + Math.round(Math.cos(ang) * fx.rx * radFrac);
+          const cy = by + fx.dy + Math.round(Math.sin(ang) * fx.ry * radFrac);
+
+          if (phase < 0.65) {
+            // 阶段 1：岩浆泡缓缓膨胀隆起（半径 1 → 3.5px）
+            const grow = phase / 0.65;
+            const r = 1.0 + Math.sin(grow * Math.PI * 0.5) * 2.6;
+            const ir = Math.ceil(r);
+            for (let dy = -ir; dy <= 1; dy++) {
+              for (let dx = -ir; dx <= ir; dx++) {
+                const d = Math.hypot(dx / Math.max(1, r), (dy + r * 0.25) / Math.max(1, r * 0.85));
+                if (d <= 1.0) {
+                  const col: RGB =
+                    d < 0.42
+                      ? [255, 248, 184]
+                      : d < 0.78
+                        ? [255, 178, 64]
+                        : [228, 76, 28];
+                  plotBlend(cx + dx, cy + dy, col, 0.85 + grow * 0.15);
+                }
+              }
+            }
+          } else if (phase < 0.9) {
+            // 阶段 2：噗嗤爆开！外扩亮金波纹环 + 飞溅上升的小岩浆泡
+            const pop = (phase - 0.65) / 0.25;
+            const ringR = 2.6 + pop * 3.8;
+            const ringAlpha = (1 - pop) * 0.85;
+            for (let k = 0; k < 12; k++) {
+              const a = (k / 12) * Math.PI * 2;
+              plotBlend(cx + Math.cos(a) * ringR, cy + Math.sin(a) * ringR * 0.5, [255, 224, 118], ringAlpha);
+            }
+            for (let s = -1; s <= 1; s++) {
+              const sx = cx + s * (1.5 + pop * 3.5);
+              const sy = cy - Math.sin(pop * Math.PI) * (5.5 + Math.abs(s) * 2.5);
+              plotBlend(sx, sy, s === 0 ? [255, 246, 172] : [255, 132, 42], 1 - pop * 0.65);
+            }
+          }
+        }
+      } else if (fx.type === 'swimming_fish') {
+        // 🐠 水域珊瑚礁/莲池实时游动鱼群（彻底告别千篇一律的萤火虫！）
+        const baseCol = fx.color ? hex(fx.color) : ([255, 162, 68] as RGB);
+        for (let i = 0; i < fx.count; i++) {
+          const ang = time * (0.55 + (i % 3) * 0.18) * (i % 2 === 0 ? 1 : -1) + i * 1.45;
+          const rad = 0.45 + (i % 3) * 0.22;
+          const fxX = bx + fx.dx + Math.round(Math.cos(ang) * fx.rx * rad);
+          const fxY = by + fx.dy + Math.round(Math.sin(ang) * fx.ry * rad);
+          const dir = -Math.sin(ang) * (i % 2 === 0 ? 1 : -1) >= 0 ? 1 : -1;
+          const col: RGB = i % 3 === 0 ? [255, 224, 92] : baseCol;
+          this.setPx(fxX, fxY, pack(col));
+          this.setPx(fxX + dir, fxY, pack([255, 248, 232]));
+          this.setPx(fxX - dir, fxY, pack(col));
+          this.setPx(fxX - dir * 2, fxY + ((Math.floor(time * 8 + i) & 1) ? -1 : 1), pack(col));
+        }
+      } else if (fx.type === 'waterfall_spray') {
+        // 🌊 瀑布飞沫与底部水雾（渡槽/海神废墟/冰瀑专属！）
+        const w = fx.width ?? 4;
+        for (let i = 0; i < w * 2; i++) {
+          const life = (time * 1.6 + i * 0.23) % 1;
+          const wx = bx + fx.dx + ((i % w) - Math.floor(w / 2));
+          const wy = by + fx.dy + Math.round(life * fx.height);
+          plotBlend(wx, wy, [238, 252, 255], 0.72);
+        }
+        // 底部溅起白雾
+        const botY = by + fx.dy + fx.height;
+        for (let k = -w; k <= w; k++) {
+          const a = (0.35 + 0.35 * Math.sin(time * 6 + k * 1.7)) * (1 - Math.abs(k) / (w + 1));
+          plotBlend(bx + fx.dx + k, botY, [242, 252, 255], a);
+          plotBlend(bx + fx.dx + k, botY - 1, [220, 245, 255], a * 0.65);
+        }
+      } else if (fx.type === 'snowfall') {
+        // ❄️ 极地飘雪（冰海奇观专属！）
+        for (let i = 0; i < fx.count; i++) {
+          const fall = (time * (0.28 + (i % 3) * 0.08) + i * 0.31) % 1;
+          const sx = bx + fx.dx + Math.round(Math.sin(i * 4.1 + fall * 5) * fx.span * 0.5 + (((i * 37) % 100) / 100 - 0.5) * fx.span);
+          const sy = by + fx.dy - 36 + Math.round(fall * 48);
+          plotBlend(sx, sy, [244, 252, 255], Math.sin(fall * Math.PI) * 0.85);
+        }
+      } else if (fx.type === 'aurora_ribbon') {
+        // 🌌 极地/星海微光极光带（柔和飘动多层彩幕，支持 intensity 强化）
+        const mult = fx.intensity ?? 1.0;
+        const height = Math.round(7 * mult);
+        for (let s = -fx.span; s <= fx.span; s += 2) {
+          const u = s / Math.max(1, fx.span);
+          const fade = Math.max(0, 1 - u * u);
+          const wy = Math.round(Math.sin(u * 4.5 + time * 1.2) * 4.5);
+          const col: RGB = u < -0.2 ? [124, 246, 186] : u > 0.2 ? [196, 142, 255] : [132, 224, 255];
+          for (let h = 0; h < height; h++) {
+            plotBlend(bx + fx.dx + s, by + fx.dy + wy - h, col, fade * (1 - h / height) * (isNight ? 0.52 : 0.34) * Math.min(1.5, mult));
+          }
+        }
+      } else if (fx.type === 'purple_spores') {
+        // 🍄 毒沼荧光巨菇：缓缓飘落的紫色荧光孢子微粒（取代刺眼环式扫射）
+        for (let i = 0; i < fx.count; i++) {
+          const life = (time * (0.22 + (i % 3) * 0.06) + i * 0.29) % 1;
+          const ang = i * 2.13 + time * 0.6;
+          const sx = bx + fx.dx + Math.round(Math.sin(ang) * fx.rx * (0.4 + 0.6 * ((i * 19) % 10) / 10));
+          const sy = by + fx.dy + Math.round(life * fx.ry);
+          const alpha = Math.sin(life * Math.PI) * (isNight ? 0.92 : 0.72);
+          const col: RGB = i % 3 === 0 ? [232, 168, 255] : [188, 108, 245];
+          plotBlend(sx, sy, col, alpha);
+          plotBlend(sx + 1, sy, col, alpha * 0.35);
+        }
+      } else if (fx.type === 'flying_dragonfly') {
+        // 🐝 《饥荒》龙蝇 Boss：盘旋于岩浆池上空，扇动半透明火翼、复眼绿光与熔岩纹腹！
+        const ang = time * 1.15;
+        const cx = bx + fx.dx + Math.round(Math.cos(ang) * fx.rx);
+        const cy = by + fx.dy + Math.round(Math.sin(ang * 2) * fx.ry);
+        const flap = Math.sin(time * 28) > 0 ? -3 : 2;
+        const dir = -Math.sin(ang) >= 0 ? 1 : -1;
+        // 半透明扇动双翼
+        for (let wx = -5; wx <= 5; wx++) {
+          if (Math.abs(wx) < 2) continue;
+          plotBlend(cx + wx, cy - 3 + flap, [255, 224, 150], 0.68);
+          plotBlend(cx + wx, cy - 2 + flap, [255, 168, 80], 0.55);
+        }
+        // 胖墩熔岩节肢躯干（深褐+炽橙条纹）
+        for (let bxOff = -3; bxOff <= 3; bxOff++) {
+          const bodyCol: RGB = bxOff % 2 === 0 ? [246, 114, 38] : [68, 42, 34];
+          this.setPx(cx + bxOff, cy, pack(bodyCol));
+          this.setPx(cx + bxOff, cy + 1, pack(bxOff % 2 === 0 ? [255, 186, 62] : [48, 30, 26]));
+        }
+        // 龙蝇标志性绿色发光大复眼 + 嘴部火星
+        this.setPx(cx + dir * 3, cy - 1, pack([138, 255, 110]));
+        this.setPx(cx + dir * 4, cy - 1, pack([220, 255, 180]));
+        plotBlend(cx - dir * 4, cy + 1, [255, 210, 90], 0.75);
+      } else if (fx.type === 'hourglass_drips') {
+        // ⏳ 星尘沙漏：星光液体一滴一滴缓缓下滴（不做连续流！）+ 底部落滴微光涟漪
+        for (let i = 0; i < 3; i++) {
+          const ph = (time * 0.75 + i / 3) % 1;
+          const dy = Math.round(ph * fx.height);
+          const x = bx + fx.dx;
+          const y = by + fx.dy + dy;
+          if (ph < 0.88) {
+            this.setPx(x, y, pack([230, 252, 255]));
+            plotBlend(x, y - 1, [126, 224, 255], 0.75);
+            plotBlend(x, y + 1, [190, 150, 255], 0.5);
+          } else {
+            // 滴落溅起小星光涟漪
+            const r = Math.round(((ph - 0.88) / 0.12) * 4);
+            plotBlend(x - r, by + fx.dy + fx.height, [160, 240, 255], 0.65);
+            plotBlend(x + r, by + fx.dy + fx.height, [160, 240, 255], 0.65);
+          }
+        }
+      } else if (fx.type === 'rotating_ferris_wheel') {
+        // 🎡 银河星光摩天轮：实时缓慢旋转的发光辐条与挂满点点星光的观景星舱！
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        const spin = time * 0.42;
+        const cabCols: RGB[] = [[255, 240, 160], [126, 236, 255], [255, 166, 218], [132, 242, 168]];
+        for (let k = 0; k < fx.spokes; k++) {
+          const a = (k / fx.spokes) * Math.PI * 2 + spin;
+          const ex = cx + Math.round(Math.cos(a) * fx.r);
+          const ey = cy + Math.round(Math.sin(a) * fx.r);
+          // 旋转微光辐条
+          const steps = Math.max(4, Math.round(fx.r * 0.6));
+          for (let s = 2; s < steps; s++) {
+            const u = s / steps;
+            plotBlend(cx + (ex - cx) * u, cy + (ey - cy) * u, [156, 206, 255], 0.5);
+          }
+          // 轮缘点点星光 + 竖直下垂的彩色发光吊厢
+          const col = cabCols[k % cabCols.length]!;
+          this.setPx(ex, ey, pack([255, 255, 255]));
+          for (let dy = 2; dy <= 4; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              plotBlend(ex + dx, ey + dy, dx === 0 && dy === 3 ? [255, 255, 255] : col, 0.92);
+            }
+          }
+        }
+      } else if (fx.type === 'lava_cascade') {
+        // 🌋 火山神龛/熔岩拱桥：炽热熔岩顺阶梯/岩柱缓缓下流并溅出火星
+        const w = fx.width ?? 3;
+        for (let i = 0; i < w * 3; i++) {
+          const life = (time * 0.95 + i * 0.21) % 1;
+          const lx = bx + fx.dx + ((i % w) - Math.floor(w / 2));
+          const ly = by + fx.dy + Math.round(life * fx.height);
+          plotBlend(lx, ly, life < 0.35 ? [255, 232, 128] : [255, 136, 44], 0.88);
+        }
+      } else if (fx.type === 'fountain_cascade') {
+        // ⛲ 星光阶梯涌泉：上层星水向四周弧形倾泻入超大星水外池
+        for (let side = -1; side <= 1; side += 2) {
+          for (let i = 0; i < 6; i++) {
+            const life = (time * 1.35 + i / 6) % 1;
+            const px = bx + fx.dx + side * Math.round(4 + life * fx.rx);
+            const py = by + fx.dy + Math.round(life * life * fx.height);
+            plotBlend(px, py, i % 2 === 0 ? [232, 252, 255] : [132, 224, 255], 0.82);
+          }
+        }
+      } else if (fx.type === 'snowglobe_glitter') {
+        // 🔮 滨海玩具水晶球：严格限定在圆球玻璃罩内旋转飘落的雪花/珍珠亮片 + 玻璃弧面流光闪烁！
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        const innerR = Math.max(4, fx.r - 2);
+        const tintCol = fx.color ? hex(fx.color) : ([236, 252, 255] as RGB);
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 1.73 + 0.4;
+          const fall = ((time * (0.22 + (i % 3) * 0.06) + i / fx.count) % 1) * 2 - 1; // -1..+1
+          const swirlX = Math.sin(time * (0.95 + (i % 4) * 0.18) + ph) * (innerR * 0.78);
+          const pyOff = fall * (innerR * 0.78);
+          // 严格裁切在球形玻璃罩内，绝不穿出球外！
+          if (swirlX * swirlX + pyOff * pyOff > innerR * innerR) continue;
+          const px = Math.round(cx + swirlX);
+          const py = Math.round(cy + pyOff);
+          const twinkle = 0.45 + 0.55 * Math.pow(0.5 + 0.5 * Math.sin(time * 4.2 + ph * 2), 2);
+          plotBlend(px, py, i % 3 === 0 ? [255, 252, 220] : tintCol, twinkle * 0.92);
+        }
+        // 水晶球左上玻璃弧面周期性流光呼吸
+        const glint = 0.25 + 0.45 * Math.pow(0.5 + 0.5 * Math.sin(time * 1.8), 2);
+        plotBlend(cx - Math.round(fx.r * 0.48), cy - Math.round(fx.r * 0.52), [255, 255, 255], glint);
+        plotBlend(cx - Math.round(fx.r * 0.40), cy - Math.round(fx.r * 0.60), [220, 248, 255], glint * 0.8);
+      } else if (fx.type === 'volcanic_ash_dust') {
+        // 🌋 火山化石床专属微交互：轻扬火山灰尘屑 + 温热暗橙余烬缓缓飘升
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.31;
+          const life = (time * (0.28 + (i % 3) * 0.08) + i / fx.count) % 1;
+          const ox = Math.sin(ph * 1.7) * fx.rx + Math.sin(time * 1.1 + ph) * 3.5;
+          const oy = Math.cos(ph * 1.3) * fx.ry - life * 16;
+          const alpha = Math.sin(life * Math.PI) * 0.75;
+          const col: RGB = i % 3 === 0 ? [255, 166, 72] : [132, 118, 126];
+          plotBlend(bx + fx.dx + Math.round(ox), by + fx.dy + Math.round(oy), col, alpha);
+        }
+      }
+    }
+  }
+
   public interactAt(mx: number, my: number): boolean {
     // 优先检测是否点中了陪伴小机器人
     if (this.state && Math.hypot(mx - this.robot.screenX, my - (this.robot.screenY - 7)) < 14) {
@@ -1988,6 +3012,13 @@ export class DioramaRenderer {
         v: s.v,
         r: FOUNDATION_RADIUS[s.species] ? FOUNDATION_RADIUS[s.species]! * 0.78 : 0.052,
       }));
+    if (this.activeLandmark) {
+      obstacles.push({
+        u: this.activeLandmark.u,
+        v: this.activeLandmark.v,
+        r: this.activeLandmark.meta.footprintRadius * 0.85,
+      });
+    }
     this.robot.update(
       dt,
       st,
@@ -2001,7 +3032,7 @@ export class DioramaRenderer {
       },
       (u, v) => {
         const p = projectUV(u, v);
-        const elev = Math.round(surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis));
+        const elev = Math.round(surfaceHeight(st.medium, u, v, seedNumCur, st.activeSlots, this.sandOasis, this.getLandmarkFlat()));
         return { x: p.x, y: p.y - elev };
       },
       (side, t, depthFrac) => sideToXY(side, t, depthFrac, blockThick),
@@ -2029,30 +3060,100 @@ export class DioramaRenderer {
       }
       const jOff = Math.round(o.jumpY);
 
-      // 建筑与植物脚底嵌入式基座裙边 + 接触阴影（AO）：彻底把建筑与地形像素级咬合在一起！
-      if (o.kind === 'building' || o.kind === 'plant') {
-        const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.68), 6, 18) : clamp(Math.round(o.maxD * 0.44), 3, 9);
-        const ry = Math.max(2, Math.round(rx * 0.45));
-        const skirtCol = ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0]));
-        for (let sy = -ry + 1; sy <= ry + 1; sy++) {
-          for (let sx = -rx; sx <= rx; sx++) {
-            const norm = (sx * sx) / (rx * rx) + (sy * sy) / ((ry + 0.5) * (ry + 0.5));
-            if (norm > 1) continue;
-            const px = o.bx + sx;
-            const py = o.by + sy;
-            if (px >= 0 && px < DIORAMA_W && py >= 0 && py < DIORAMA_H) {
-              if (o.kind === 'building' && sy >= -1 && sy <= 1 && norm < 0.72) {
-                // 嵌入式地形基座裙边（让建筑底部 2px 与地面材质无缝咬合）
-                blendPixel(this.frameBuf, py * DIORAMA_W + px, skirtCol, 0.52);
-              }
-              const aoAlpha = (1 - norm) * (o.kind === 'building' ? 0.42 : 0.26);
-              blendPixel(this.frameBuf, py * DIORAMA_W + px, [16, 18, 24], aoAlpha);
+      // 建筑与植物脚底嵌入式基座裙边 + 地形贴合接触阴影（AO）：
+      // 阴影逐像素投射到真实地形高程 surfaceHeight(su, sv) 并严格裁切在 topSurfaceMask 内，彻底杜绝山坡/崖边阴影悬空！
+      const lmFlatCur = this.getLandmarkFlat();
+      const drawTerrainConformingShadow = (
+        baseX: number,
+        baseY: number,
+        rx: number,
+        ry: number,
+        shape: 'diamond' | 'ellipse',
+        shadowRgb: RGB,
+        maxAlpha: number,
+        skirtRgb?: RGB,
+      ) => {
+        const baseDx = (baseX - ISO_CX) / ISO_RX;
+        const baseDy = (baseY - ISO_CY) / ISO_RY;
+        const refElev = Math.round(
+          surfaceHeight(
+            st.medium,
+            clamp((baseDx + baseDy) * 0.5 + 0.5, 0.05, 0.95),
+            clamp((baseDy - baseDx) * 0.5 + 0.5, 0.05, 0.95),
+            seedNumCur,
+            st.activeSlots,
+            this.sandOasis,
+            lmFlatCur,
+          ),
+        );
+        const flatY0 = baseY + refElev;
+        const u0 = ((baseX - ISO_CX) / ISO_RX + (flatY0 - ISO_CY) / ISO_RY) * 0.5 + 0.5;
+        const v0 = ((flatY0 - ISO_CY) / ISO_RY - (baseX - ISO_CX) / ISO_RX) * 0.5 + 0.5;
+
+        for (let sy = -ry; sy <= ry + 1; sy++) {
+          for (let sx = -rx - 1; sx <= rx + 1; sx++) {
+            const norm =
+              shape === 'diamond'
+                ? Math.abs(sx) / (rx + 1.5) + Math.abs(sy) / (ry + 1.5)
+                : (sx * sx) / (rx * rx) + (sy * sy) / ((ry + 0.5) * (ry + 0.5));
+            if (norm > 1.0) continue;
+            const du = (sx / ISO_RX + sy / ISO_RY) * 0.5;
+            const dv = (sy / ISO_RY - sx / ISO_RX) * 0.5;
+            const su = u0 + du;
+            const sv = v0 + dv;
+            if (su < 0.02 || su > 0.98 || sv < 0.02 || sv > 0.98) continue;
+            if (!isInsideFootprint(su, sv, seedNumCur, st.medium)) continue;
+            const hLocal = Math.round(surfaceHeight(st.medium, su, sv, seedNumCur, st.activeSlots, this.sandOasis, lmFlatCur));
+            const proj = projectUV(su, sv);
+            const px = Math.round(proj.x);
+            const py = Math.round(proj.y - hLocal);
+            if (px < 0 || px >= DIORAMA_W || py < 0 || py >= DIORAMA_H) continue;
+            // 严格校验落点属于顶面地表（绝不画到天空空处或垂落侧面剖面上！）
+            if (this.topSurfaceMask[py * DIORAMA_W + px] !== 1) continue;
+            if (skirtRgb && shape === 'diamond' && norm > 0.72) {
+              blendPixel(this.frameBuf, py * DIORAMA_W + px, skirtRgb, (1 - norm) * 1.35);
+            } else if (skirtRgb && shape === 'ellipse' && sy >= -1 && sy <= 1 && norm < 0.72) {
+              blendPixel(this.frameBuf, py * DIORAMA_W + px, skirtRgb, 0.48);
             }
+            const aoAlpha = (1 - (shape === 'diamond' ? norm * norm : norm)) * maxAlpha;
+            blendPixel(this.frameBuf, py * DIORAMA_W + px, shadowRgb, aoAlpha);
           }
         }
+      };
+
+      if (o.species.startsWith('landmark:')) {
+        const shadowMode = this.activeLandmark?.meta.groundShadow ?? 'diamond';
+        if (shadowMode === 'diamond') {
+          const rx = clamp(Math.round(o.maxD * 0.96), 10, 50);
+          const ry = Math.max(5, Math.round(rx * 0.5));
+          const skirtCol = ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0]));
+          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'diamond', [34, 24, 14], 0.34, skirtCol);
+        } else if (shadowMode === 'soft') {
+          const rx = clamp(Math.round(o.maxD * 0.72), 10, 36);
+          const ry = Math.max(5, Math.round(rx * 0.45));
+          drawTerrainConformingShadow(o.bx, o.by, rx, ry, 'ellipse', [38, 28, 16], 0.16);
+        }
+      } else if (o.kind === 'building' || o.kind === 'plant') {
+        const rx = o.kind === 'building' ? clamp(Math.round(o.maxD * 0.68), 6, 18) : clamp(Math.round(o.maxD * 0.44), 3, 9);
+        const ry = Math.max(2, Math.round(rx * 0.45));
+        const skirtCol = o.kind === 'building' ? ambTone(hex(MEDIUM_REGISTRY[st.medium].sideL[0])) : undefined;
+        drawTerrainConformingShadow(
+          o.bx,
+          o.by,
+          rx,
+          ry,
+          'ellipse',
+          [16, 18, 24],
+          o.kind === 'building' ? 0.38 : 0.24,
+          skirtCol,
+        );
       }
 
-      const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + o.shakePos;
+      const isCarnivorousPlant = o.species.startsWith('landmark:carnivorous-pitcher-grove');
+      // 模仿《植物大战僵尸》大嘴花：明显且富有弹性的左右摇晃与微微点头呼吸！
+      const plantSway = isCarnivorousPlant ? Math.sin(time * 3.4 + o.bx * 0.03) * 3.6 : 0;
+      const plantBob = isCarnivorousPlant ? -Math.abs(Math.sin(time * 3.4 + o.bx * 0.03)) * 1.6 : 0;
+      const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + plantSway + o.shakePos;
       const holoKey = `${o.species}@${o.bx},${o.by}`;
       const scanStart = this.holoScans.get(holoKey);
       let scanFrac = 2; // >1 表示已完成实体化
@@ -2063,6 +3164,12 @@ export class DioramaRenderer {
           scanFrac = 2;
         }
       }
+      const isSubmergedJelly = o.species.startsWith('landmark:crystal-jellyfish-bell');
+      const isKelp = o.species.startsWith('landmark:kelp-forest-sanctuary');
+      const isCoral = o.species.startsWith('landmark:leviathan-coral-reef');
+      const isVolcanicFossil = o.species.startsWith('landmark:volcanic-fossil-bed');
+      const isSnowglobe = o.species.startsWith('landmark:nordic-snowglobe-village');
+      const isSpiderCave = o.species.startsWith('landmark:spider-silk-canopy-web');
       for (let i = 0; i < o.n; i++) {
         if (!o.alive[i]) {
           // 落叶 1.5~2.7 秒后自动复原回枝头
@@ -2077,8 +3184,9 @@ export class DioramaRenderer {
         if (o.edge[i]) {
           dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
         }
+        const dyPlant = isCarnivorousPlant ? Math.round(plantBob * o.hf[i]!) : 0;
         const x = o.bx + o.px[i]! + Math.round(dx);
-        const y = o.by + o.py[i]! + jOff;
+        const y = o.by + o.py[i]! + jOff + dyPlant;
         if (scanFrac < 1) {
           const hNorm = o.hf[i]!; // 0 脚底 -> 1 顶部
           if (Math.abs(hNorm - scanFrac) < 0.08) {
@@ -2092,11 +3200,82 @@ export class DioramaRenderer {
             this.setPx(x, y, o.col[i]!);
           }
         } else {
-          this.setPx(x, y, o.col[i]!);
+          const isSubmergedKelpRoot = isKelp && o.py[i]! > 0;
+          const isSubmergedCoral = isCoral && o.py[i]! > -4;
+          if (isSnowglobe && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+            const c32 = o.col[i]!;
+            const r = c32 & 0xff;
+            const g = (c32 >> 8) & 0xff;
+            const b = (c32 >> 16) & 0xff;
+            // 玩具水晶球半透明淡青玻璃膜层（r/g/b 呈通透冰蓝且非纯白高光时半透明折射，内部微缩海景与木底座保持 100% 实色清晰！）
+            const isGlassTint = b >= 220 && g >= 205 && r >= 150 && r <= 205;
+            if (isGlassTint) {
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, [r, g, b], 0.34);
+            } else {
+              this.setPx(x, y, c32);
+            }
+          } else if (isSpiderCave && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+            const c32 = o.col[i]!;
+            const r = c32 & 0xff;
+            const g = (c32 >> 8) & 0xff;
+            const b = (c32 >> 16) & 0xff;
+            // 毒沼蜘蛛洞穴：红/荧光绿复眼每隔约 3.2 秒短暂眨眼闪烁！
+            const isSpiderEye = (r >= 220 && g <= 90 && b <= 90) || (g >= 225 && r <= 140 && b <= 140);
+            const blinkClosed = (time % 3.4) > 3.18;
+            if (isSpiderEye && blinkClosed) {
+              this.setPx(x, y, pack([34, 24, 42]));
+            } else {
+              this.setPx(x, y, c32);
+            }
+          } else if (isVolcanicFossil && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+            // 严格裁切在真实 3D 地皮顶面轮廓内（绝不悬出火山崖边！），并对暗玄武岩过渡像素做柔和地表融合
+            if (!this.topSurfaceMask[y * DIORAMA_W + x]) continue;
+            const c32 = o.col[i]!;
+            const r = c32 & 0xff;
+            const g = (c32 >> 8) & 0xff;
+            const b = (c32 >> 16) & 0xff;
+            // 暗色玄武岩外圈像素半透明融进真实 3D 地表高度与斜率光照，亮象牙色化石骨骼保持 100% 锐利！
+            const isDarkCrust = r < 76 && g < 64 && b < 78;
+            if (isDarkCrust && o.edge[i]) {
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, [r, g, b], 0.55);
+            } else if (isDarkCrust) {
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, [r, g, b], 0.82);
+            } else {
+              this.setPx(x, y, c32);
+            }
+          } else if ((isSubmergedJelly || isSubmergedKelpRoot || isSubmergedCoral) && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+            const c32 = o.col[i]!;
+            const r = c32 & 0xff;
+            const g = (c32 >> 8) & 0xff;
+            const b = (c32 >> 16) & 0xff;
+            // 水下折射透视：将水母、珊瑚大礁沉水区与深海巨藻根系半透明融进蔚蓝海水层！
+            const depthFade = isSubmergedKelpRoot ? clamp(1 - o.py[i]! / 38, 0.34, 0.78) : isSubmergedCoral ? 0.78 : 0.72;
+            const refracted: RGB = [
+              Math.round(r * 0.76 + 24 * 0.24),
+              Math.round(g * 0.86 + 108 * 0.14),
+              Math.round(b * 0.94 + 168 * 0.06),
+            ];
+            blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, depthFade);
+          } else {
+            this.setPx(x, y, o.col[i]!);
+          }
         }
         if (o.sheddable && o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
           this.detachLeaf(o, i, x, y, 0);
         }
+      }
+
+      // 奇观专属实时动态特效（旋转科技星轨、多只浮动热气球、古城炊烟、萤火花粉）
+      if (o.species.startsWith('landmark:') && this.activeLandmark?.stage.animFx?.length) {
+        this.drawLandmarkAnimFx(
+          this.activeLandmark.stage.animFx,
+          o.bx,
+          o.by + jOff,
+          time,
+          wv,
+          ambTone,
+          isNight,
+        );
       }
 
       // 暖灯辉光 & 灯塔旋转扫海光束（支持点击开关灯！）

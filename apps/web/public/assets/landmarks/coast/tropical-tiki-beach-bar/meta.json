@@ -1,0 +1,108 @@
+{
+  "id": "tropical-tiki-beach-bar",
+  "name": "热带棕榈提基海滩吧",
+  "subtitle": "椰影冲浪板 → 竹编遮阳亭 → 篝火提基吧 → 双层棕榈海滩营地",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 180,
+  "logicalHeight": 142,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "椰影冲浪板",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/tropical-tiki-beach-bar/stage_1.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": 2,
+          "color": "#ffb84d"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "竹编遮阳亭",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/tropical-tiki-beach-bar/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "篝火提基吧",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/tropical-tiki-beach-bar/stage_3.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": 11,
+          "color": "#ffaa38"
+        },
+        {
+          "dx": 4,
+          "dy": -12,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -4,
+          "dy": 8,
+          "seed": 21
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "棕榈海滩营地",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/tropical-tiki-beach-bar/stage_4.png",
+      "glows": [
+        {
+          "dx": 22,
+          "dy": -20,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 6,
+          "dy": 14,
+          "color": "#ffaa38"
+        },
+        {
+          "dx": -22,
+          "dy": -2,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": 10,
+          "seed": 22
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -8,
+          "rx": 48,
+          "ry": 20,
+          "count": 12,
+          "color": "#ffd87a"
+        }
+      ]
+    }
+  ]
+}

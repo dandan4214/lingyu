@@ -1,0 +1,68 @@
+{
+  "id": "polar-bear-glacier-den",
+  "name": "北极熊冰川浮冰之家",
+  "subtitle": "雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "雪洞冰块",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "探头幼熊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "母子冰窟",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "北极熊冰川家",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_4.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": -12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 20,
+          "dy": -44,
+          "color": "#ccf8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -56,
+          "span": 62,
+          "intensity": 1.1
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -36,
+          "span": 64,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "id": "penguin-iceberg-rookery",
+  "name": "帝企鹅浮冰栖息崖",
+  "subtitle": "浮冰双企鹅 → 冰阶企鹅群 → 帝企鹅冰山 → 极地企鹅大家族",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 122,
+  "anchorX": 78,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮冰企鹅",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/penguin-iceberg-rookery/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "冰阶企鹅群",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/penguin-iceberg-rookery/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "帝企鹅山",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/penguin-iceberg-rookery/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "企鹅大家族",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/penguin-iceberg-rookery/stage_4.png",
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -14,
+          "span": 48,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

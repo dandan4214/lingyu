@@ -1,0 +1,58 @@
+{
+  "id": "ancient-stone-bridge-canal",
+  "name": "江南乌篷石拱桥",
+  "subtitle": "溪上石板 → 乌篷石桥 → 枕河白墙屋 → 烟雨垂柳江南水乡",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 152,
+  "logicalHeight": 118,
+  "anchorX": 76,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "溪上石板",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/ancient-stone-bridge-canal/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "乌篷石桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/ancient-stone-bridge-canal/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "枕河白墙",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/ancient-stone-bridge-canal/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "烟雨江南",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/ancient-stone-bridge-canal/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": 3,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 6,
+          "rx": 28,
+          "ry": 9,
+          "count": 5,
+          "color": "#ff8844"
+        }
+      ]
+    }
+  ]
+}

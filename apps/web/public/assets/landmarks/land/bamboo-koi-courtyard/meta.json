@@ -1,0 +1,106 @@
+{
+  "id": "bamboo-koi-courtyard",
+  "name": "中式青瓦竹林锦鲤园",
+  "subtitle": "竹笋水潭 → 青石曲桥 → 飞檐水榭 → 青瓦竹林锦鲤园林",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 182,
+  "logicalHeight": 144,
+  "anchorX": 91,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "竹笋水潭",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/bamboo-koi-courtyard/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "青石曲桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/bamboo-koi-courtyard/stage_2.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 4,
+          "rx": 24,
+          "ry": 9,
+          "count": 4,
+          "color": "#ff8844"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "飞檐水榭",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/bamboo-koi-courtyard/stage_3.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -9,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 2,
+          "dy": 6,
+          "rx": 36,
+          "ry": 13,
+          "count": 6,
+          "color": "#ff8844"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "竹林锦鲤园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/bamboo-koi-courtyard/stage_4.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": -28,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 10,
+          "dy": -12,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -26,
+          "dy": 0,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 8,
+          "rx": 46,
+          "ry": 16,
+          "count": 9,
+          "color": "#ff7a38"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -12,
+          "rx": 50,
+          "ry": 22,
+          "count": 10,
+          "color": "#e2ff9c"
+        }
+      ]
+    }
+  ]
+}

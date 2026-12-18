@@ -1,0 +1,55 @@
+{
+  "id": "peat-bog-watermill",
+  "name": "沼泽泥炭水车坊",
+  "subtitle": "泥炭木棚 → 苔藓水轮 → 沼泽磨坊 → 湿地泥炭大水车坊",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 122,
+  "anchorX": 72,
+  "anchorY": 94,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "泥炭木棚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/peat-bog-watermill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "苔藓水轮",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/peat-bog-watermill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "沼泽磨坊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/peat-bog-watermill/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "泥炭水车坊",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/peat-bog-watermill/stage_4.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": -4,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 14,
+          "dy": -24,
+          "seed": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "id": "cactus-bloom-valley",
+  "name": "巨型仙人掌花谷",
+  "subtitle": "沙地幼球 → 抽臂花苞 → 野性仙人掌群 → 广域擎天夜昙谷",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "nature",
+  "logicalWidth": 172,
+  "logicalHeight": 136,
+  "anchorX": 86,
+  "anchorY": 106,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "sourceTag": "unified-4stage-animated",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙地幼球",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/cactus-bloom-valley/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "抽臂花苞",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/cactus-bloom-valley/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "仙人掌群",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/cactus-bloom-valley/stage_3.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -38,
+          "color": "#fce0e4"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "擎天夜昙谷",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/cactus-bloom-valley/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -64,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -28,
+          "dy": -36,
+          "color": "#ffeef0"
+        },
+        {
+          "dx": 24,
+          "dy": -38,
+          "color": "#efc247"
+        }
+      ]
+    }
+  ]
+}

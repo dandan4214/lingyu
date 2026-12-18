@@ -1,0 +1,47 @@
+{
+  "id": "hollow-log-lantern-tunnel",
+  "name": "巨木空心树洞廊",
+  "subtitle": "青苔断木 → 树洞微光 → 菌菇巨木廊 → 千年空心古木隧洞",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 122,
+  "anchorX": 76,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "青苔断木",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/hollow-log-lantern-tunnel/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "树洞微光",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/hollow-log-lantern-tunnel/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "菌菇巨木",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/hollow-log-lantern-tunnel/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "千年古木洞",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/hollow-log-lantern-tunnel/stage_4.png",
+      "glows": [
+        {
+          "dx": 28,
+          "dy": -10,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

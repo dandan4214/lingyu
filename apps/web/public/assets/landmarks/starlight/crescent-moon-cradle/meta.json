@@ -1,0 +1,103 @@
+{
+  "id": "crescent-moon-cradle",
+  "name": "星湾荧光圣树",
+  "subtitle": "星尘嫩芽 → 尖顶星树 → 荧光垂须树 → 庞大阿凡达荧光神树",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "nature",
+  "logicalWidth": 164,
+  "logicalHeight": 156,
+  "anchorX": 82,
+  "anchorY": 122,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星尘嫩芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/crescent-moon-cradle/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -14,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "尖顶星树",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/crescent-moon-cradle/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -14,
+          "color": "#76ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "荧光垂须树",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/crescent-moon-cradle/stage_3.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": -14,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 18,
+          "dy": -14,
+          "color": "#f29cff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星海荧光神树",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/crescent-moon-cradle/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -96,
+          "color": "#dcfdff"
+        },
+        {
+          "dx": -34,
+          "dy": -14,
+          "color": "#76ecff"
+        },
+        {
+          "dx": -14,
+          "dy": -8,
+          "color": "#f29cff"
+        },
+        {
+          "dx": 14,
+          "dy": -8,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 34,
+          "dy": -14,
+          "color": "#f29cff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "purple_spores",
+          "dx": 0,
+          "dy": -42,
+          "rx": 46,
+          "ry": 44,
+          "count": 18
+        }
+      ]
+    }
+  ]
+}

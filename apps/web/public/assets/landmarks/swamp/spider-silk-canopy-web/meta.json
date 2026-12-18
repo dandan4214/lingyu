@@ -1,0 +1,52 @@
+{
+  "id": "spider-silk-canopy-web",
+  "name": "幽瞳巨蛛洞穴网",
+  "subtitle": "蛛丝小洞 → 探爪蛛巢 → 半地蛛网 → 巨蛛探头满地蛛网洞",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 188,
+  "logicalHeight": 136,
+  "anchorX": 94,
+  "anchorY": 96,
+  "footprintRadius": 0.44,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "蛛丝小洞",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/spider-silk-canopy-web/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "探爪蛛巢",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/spider-silk-canopy-web/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "半地蛛网",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/spider-silk-canopy-web/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "巨蛛满地网",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/spider-silk-canopy-web/stage_4.png",
+      "glows": [
+        {
+          "dx": -3,
+          "dy": -1,
+          "color": "#ff4444"
+        },
+        {
+          "dx": 3,
+          "dy": -1,
+          "color": "#ff4444"
+        }
+      ]
+    }
+  ]
+}

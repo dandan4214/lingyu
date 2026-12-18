@@ -1,0 +1,75 @@
+{
+  "id": "giant-pumpkin-king-patch",
+  "name": "丰收巨型南瓜王瓜田",
+  "subtitle": "泥土嫩蔓 → 黄金小瓜 → 稻草南瓜田 → 巨型发光南瓜王瓜田",
+  "theme": "land",
+  "medium": "land",
+  "category": "nature",
+  "logicalWidth": 180,
+  "logicalHeight": 140,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "泥土嫩蔓",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黄金小瓜",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "稻草南瓜田",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "巨型南瓜王",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -14,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 10,
+          "dy": -14,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 2,
+          "dy": -4,
+          "color": "#ffbe48"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 50,
+          "ry": 20,
+          "count": 12,
+          "color": "#ffda70"
+        },
+        {
+          "type": "flying_dragonfly",
+          "dx": -10,
+          "dy": -24,
+          "rx": 42,
+          "ry": 14
+        }
+      ]
+    }
+  ]
+}

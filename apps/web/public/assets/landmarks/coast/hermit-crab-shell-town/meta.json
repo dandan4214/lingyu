@@ -1,0 +1,115 @@
+{
+  "id": "hermit-crab-shell-town",
+  "name": "潮汐寄居蟹巨壳镇",
+  "subtitle": "海滩螺壳 → 提灯寄居蟹 → 壳顶双渔屋 → 巨壳海螺渔村镇",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海滩螺壳",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/hermit-crab-shell-town/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "提灯寄居蟹",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/hermit-crab-shell-town/stage_2.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -30,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "壳顶双渔屋",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/hermit-crab-shell-town/stage_3.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": -30,
+          "color": "#ffe48c"
+        },
+        {
+          "dx": 7,
+          "dy": -26,
+          "color": "#ffe48c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -8,
+          "dy": -38,
+          "seed": 15
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "巨壳海螺镇",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/hermit-crab-shell-town/stage_4.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -43,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -12,
+          "dy": -32,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": 18,
+          "dy": -35,
+          "color": "#ffe28a"
+        },
+        {
+          "dx": -28,
+          "dy": -19,
+          "color": "#ffd26a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -51,
+          "seed": 17
+        },
+        {
+          "type": "swimming_fish",
+          "dx": -8,
+          "dy": 22,
+          "rx": 42,
+          "ry": 11,
+          "count": 6,
+          "color": "#a8ecff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -24,
+          "rx": 44,
+          "ry": 18,
+          "count": 8,
+          "color": "#ffe48c"
+        }
+      ]
+    }
+  ]
+}

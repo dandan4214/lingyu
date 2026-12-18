@@ -1,0 +1,48 @@
+{
+  "id": "giant-clam-pearl-atoll",
+  "name": "巨型砗磲珍珠礁",
+  "subtitle": "幼贝礁石 → 微光蚌珠 → 巨型紫边砗磲 → 海底明珠大贝礁",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 118,
+  "anchorX": 74,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "幼贝礁石",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/giant-clam-pearl-atoll/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "微光蚌珠",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/giant-clam-pearl-atoll/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "紫边砗磲",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/giant-clam-pearl-atoll/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "明珠大贝礁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/giant-clam-pearl-atoll/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#fff8dc",
+          "isBeacon": true
+        }
+      ]
+    }
+  ]
+}

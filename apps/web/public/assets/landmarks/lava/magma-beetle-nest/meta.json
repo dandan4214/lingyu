@@ -1,0 +1,143 @@
+{
+  "id": "magma-beetle-nest",
+  "name": "熔岩甲虫巢穴",
+  "subtitle": "岩缝虫洞 → 搬矿蚁丘 → 连环黑曜巢 → 熔岩甲虫母巢",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "sanctuary",
+  "logicalWidth": 186,
+  "logicalHeight": 142,
+  "anchorX": 93,
+  "anchorY": 90,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩缝虫洞",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/magma-beetle-nest/stage_1.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": 0,
+          "color": "#ff9e38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "搬矿蚁丘",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/magma-beetle-nest/stage_2.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -6,
+          "color": "#ffaa3c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 4,
+          "dy": -20,
+          "seed": 41
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "连环黑曜巢",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/magma-beetle-nest/stage_3.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -14,
+          "color": "#ffbe48"
+        },
+        {
+          "dx": -32,
+          "dy": -6,
+          "color": "#ff8828"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -34,
+          "seed": 43
+        },
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -6,
+          "rx": 46,
+          "ry": 16,
+          "count": 9
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "熔岩甲虫母巢",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/magma-beetle-nest/stage_4.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -18,
+          "color": "#ffd25a"
+        },
+        {
+          "dx": -26,
+          "dy": -16,
+          "color": "#ff942e"
+        },
+        {
+          "dx": 38,
+          "dy": -10,
+          "color": "#ff942e"
+        },
+        {
+          "dx": 6,
+          "dy": 2,
+          "color": "#ffb43e"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 4,
+          "dy": -46,
+          "seed": 47
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": -26,
+          "dy": -34,
+          "seed": 53
+        },
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -8,
+          "rx": 56,
+          "ry": 20,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 2,
+          "dy": -12,
+          "rx": 48,
+          "ry": 18,
+          "count": 10,
+          "color": "#ffaa38"
+        }
+      ]
+    }
+  ]
+}

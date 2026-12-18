@@ -1,0 +1,47 @@
+{
+  "id": "will-o-wisp-graveyard",
+  "name": "幽火古苔石碑林",
+  "subtitle": "孤立十字碑 → 青苔三碑 → 幽火碑林 → 秘境苍苔灵火古林",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 122,
+  "anchorX": 76,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立石碑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/will-o-wisp-graveyard/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "青苔三碑",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/will-o-wisp-graveyard/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "幽火碑林",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/will-o-wisp-graveyard/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "苍苔灵火林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/will-o-wisp-graveyard/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

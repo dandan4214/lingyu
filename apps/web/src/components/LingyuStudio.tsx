@@ -16,6 +16,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import { landmarkStore, type LandmarkMeta } from '@/renderer/landmarkLibrary';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -45,99 +46,155 @@ let sharedNeighborRenderer: DioramaRenderer | null = null;
 const NEIGHBOR_BW_CACHE = new Map<string, ImageData>();
 
 /**
- * 全场唯一等距蓝图底网格：严格以生态箱中心为对称原点（左右上下 100% 对称），
- * 通过大画幅 SVG 原生径向渐隐遮罩向四周镜头边缘柔和虚化，绝不突然截断，并与当前介质真实厚度 blockThick 像素级对齐！
+ * 全场唯一等距星空粒子波浪底网：以生态箱中心为对称原点，
+ * 将静态蓝图网格升级为带轻微 3D 起伏波浪与星光呼吸闪烁的宇宙粒子海（60fps Canvas 轻渲染），
+ * 自动随当前地貌切换柔和星尘色温，并向四周柔和径向虚化，与浮空像素孤岛浑然一体！
  */
-function StageWideIsoGrid({ isDark, visible, blockThick }: { isDark: boolean; visible: boolean; blockThick: number }) {
+function StageWideIsoGrid({
+  isDark,
+  visible,
+  blockThick,
+  medium,
+}: {
+  isDark: boolean;
+  visible: boolean;
+  blockThick: number;
+  medium: MediumType;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!visible) return;
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    // 与原 SVG 340%×340% 逻辑视野严格对齐，使用适中分辨率确保 60fps 丝滑且像素粒子锐利
+    const padX = DIORAMA_W * 1.2;
+    const padY = DIORAMA_H * 1.2;
+    const vbX = -padX;
+    const vbY = -padY;
+    const vbW = DIORAMA_W + padX * 2;
+    const vbH = DIORAMA_H + padY * 2;
+    const scale = 0.85;
+    const cw = Math.round(vbW * scale);
+    const ch = Math.round(vbH * scale);
+    if (cv.width !== cw || cv.height !== ch) {
+      cv.width = cw;
+      cv.height = ch;
+    }
+
+    const cx = DIORAMA_W >> 1;
+    const baseCy = ISO_CY + blockThick;
+
+    // 随地貌微调星尘高光色（低调克制，绝不抢主地皮风头）
+    const biomeTint: Record<MediumType, [number, number, number]> = {
+      ice: [168, 228, 255],
+      lava: [255, 168, 112],
+      starlight: [188, 174, 255],
+      water: [122, 218, 245],
+      coast: [152, 224, 232],
+      sand: [244, 206, 146],
+      swamp: [156, 222, 184],
+      land: [176, 226, 178],
+    };
+    const [tr, tg, tb] = isDark ? biomeTint[medium] : [68, 96, 128];
+    const [br, bg, bb] = isDark ? [136, 192, 235] : [88, 112, 138];
+
+    // 预生成高密度对称等距粒子点阵（步长 0.075，约 3200+ 颗细腻微星点，呈现市面高端音乐声波可视化质感）
+    interface WaveNode {
+      baseX: number;
+      baseY: number;
+      rNorm: number; // 距地皮中心 (u=0.5, v=0.5) 的归一化径向距离（用于由内向外的同心声波扩散）
+      ang: number;   // 方位角（用于极细微的频谱起伏变化）
+      fade: number;
+      phase: number;
+    }
+    const nodes: WaveNode[] = [];
+    const step = 0.075;
+    const minUV = -1.65;
+    const maxUV = 2.65;
+    const maxR = ISO_RX * 2.75;
+    for (let u = minUV; u <= maxUV + 1e-4; u += step) {
+      for (let v = minUV; v <= maxUV + 1e-4; v += step) {
+        const bx = cx + (u - v) * ISO_RX;
+        const by = baseCy + (u + v - 1) * ISO_RY;
+        // 在等距投影反演的真实平面半径上做径向距离计算，保证声波环与地皮等距视角 100% 贴合（2:1 椭圆环）
+        const dist = Math.hypot((bx - cx) * 0.92, (by - baseCy) * 1.84);
+        if (dist > maxR) continue;
+        const rNorm = dist / maxR; // 0(中心) -> 1(最外缘)
+        const tFade = Math.max(0, 1 - rNorm);
+        const fade = tFade * tFade * (3 - 2 * tFade);
+        nodes.push({
+          baseX: bx,
+          baseY: by,
+          rNorm,
+          ang: Math.atan2(v - 0.5, u - 0.5),
+          fade,
+          phase: u * 4.3 + v * 6.1,
+        });
+      }
+    }
+
+    let raf = 0;
+    const start = performance.now();
+    const render = (now: number) => {
+      const t = (now - start) * 0.001;
+      ctx.clearRect(0, 0, cw, ch);
+
+      // 模拟舒缓音乐节拍包络（中心向外周期性推出细腻的声波振动环）
+      const beatPulse = 0.72 + 0.28 * Math.sin(t * 2.1);
+
+      for (let i = 0; i < nodes.length; i++) {
+        const n = nodes[i]!;
+        // 由中心向四周扩散的双谐波音乐振动波：
+        // 主声波环（清晰节奏脉冲）+ 细密高频副谐波（细腻振颤质感）+ 极轻微方位角频谱微调
+        const radial1 = Math.sin(n.rNorm * 17.5 - t * 3.1);
+        const ringCrest = Math.pow(Math.max(0, radial1), 3); // 利落的声波峰顶，非大波浪
+        const harmonic2 = Math.sin(n.rNorm * 31.0 - t * 4.7 + Math.cos(n.ang * 4) * 0.35);
+        const fineVib = Math.max(0, harmonic2) * 0.28;
+
+        // 随距离柔和衰减，中心附近振动最灵动、外围渐归宁静
+        const env = (1 - n.rNorm * 0.58) * beatPulse;
+        const energy = Math.min(1, (ringCrest * 0.82 + fineVib) * env);
+
+        // 克制精致的垂直振动抬升（最大约 3.8px，呈现声波弹跳而非大浪起伏）
+        const liftY = energy * 3.8 + radial1 * 0.55 * env;
+
+        const sx = (n.baseX - vbX) * scale;
+        const sy = (n.baseY - liftY - vbY) * scale;
+
+        const twinkle = 0.82 + 0.18 * Math.sin(t * 2.6 + n.phase);
+        const alpha = n.fade * (0.12 + energy * 0.74) * twinkle * (isDark ? 1 : 0.76);
+        if (alpha < 0.025) continue;
+
+        const mixT = Math.min(1, energy * 1.15);
+        const r = Math.round(br + (tr - br) * mixT);
+        const g = Math.round(bg + (tg - bg) * mixT);
+        const b = Math.round(bb + (tb - bb) * mixT);
+
+        // 细密星尘点：静息态 1px 细腻微点，声波环经过瞬间微涨至 1.8px 亮起！
+        const size = energy > 0.52 ? 1.8 : energy > 0.24 ? 1.35 : 1.0;
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+        ctx.fillRect(Math.round(sx - size * 0.5), Math.round(sy - size * 0.5), size, size);
+      }
+
+      raf = requestAnimationFrame(render);
+    };
+
+    raf = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(raf);
+  }, [isDark, visible, blockThick, medium]);
+
   if (!visible) return null;
-  const strokeCol = isDark ? 'rgba(135, 198, 232, 0.22)' : 'rgba(98, 120, 140, 0.16)';
-  const majorStrokeCol = isDark ? 'rgba(165, 220, 248, 0.34)' : 'rgba(72, 96, 120, 0.25)';
-  const tickCol = isDark ? 'rgba(195, 240, 255, 0.38)' : 'rgba(64, 88, 112, 0.28)';
-  const cx = DIORAMA_W >> 1;
-  const baseCy = ISO_CY + blockThick;
-  const lines: Array<{ x1: number; y1: number; x2: number; y2: number; key: string; major: boolean }> = [];
-  const cells = 10;
-  // 严格关于 (u=0.5, v=0.5) 中心对称：-30..40（对称半径 35 格），保证左右上下覆盖完全对称！
-  const minC = -30;
-  const maxC = 40;
-  const spanMin = minC / cells;
-  const spanMax = maxC / cells;
-
-  for (let i = minC; i <= maxC; i += 1) {
-    const c = i / cells;
-    const major = i % 10 === 0;
-    lines.push({
-      key: `u-${i}`,
-      x1: cx + (c - spanMin) * ISO_RX,
-      y1: baseCy + (c + spanMin - 1) * ISO_RY,
-      x2: cx + (c - spanMax) * ISO_RX,
-      y2: baseCy + (c + spanMax - 1) * ISO_RY,
-      major,
-    });
-    lines.push({
-      key: `v-${i}`,
-      x1: cx + (spanMin - c) * ISO_RX,
-      y1: baseCy + (spanMin + c - 1) * ISO_RY,
-      x2: cx + (spanMax - c) * ISO_RX,
-      y2: baseCy + (spanMax + c - 1) * ISO_RY,
-      major,
-    });
-  }
-
-  // 扩展 SVG 实际布局盒至 340%×340%（与 viewBox 严格 1:1 映射），使原生径向羽化遮罩向四周柔和消融绝不截断
-  const padX = DIORAMA_W * 1.2;
-  const padY = DIORAMA_H * 1.2;
-  const vbX = -padX;
-  const vbY = -padY;
-  const vbW = DIORAMA_W + padX * 2;
-  const vbH = DIORAMA_H + padY * 2;
 
   return (
-    <svg
-      viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+    <canvas
+      ref={canvasRef}
       className="pointer-events-none absolute -inset-[120%] z-0 h-[340%] w-[340%]"
-    >
-      <defs>
-        <radialGradient id="lyGridLensFade" cx={cx} cy={baseCy} r={ISO_RX * 3.1} gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="white" stopOpacity="1" />
-          <stop offset="48%" stopColor="white" stopOpacity="0.88" />
-          <stop offset="76%" stopColor="white" stopOpacity="0.32" />
-          <stop offset="100%" stopColor="white" stopOpacity="0" />
-        </radialGradient>
-        <mask id="lyGridLensMask" maskUnits="userSpaceOnUse" x={vbX} y={vbY} width={vbW} height={vbH}>
-          <rect x={vbX} y={vbY} width={vbW} height={vbH} fill="url(#lyGridLensFade)" />
-        </mask>
-      </defs>
-      <g mask="url(#lyGridLensMask)">
-        {lines.map((ln) => (
-          <line
-            key={ln.key}
-            x1={ln.x1}
-            y1={ln.y1}
-            x2={ln.x2}
-            y2={ln.y2}
-            stroke={ln.major ? majorStrokeCol : strokeCol}
-            strokeWidth={ln.major ? '0.95' : '0.75'}
-            shapeRendering="crispEdges"
-          />
-        ))}
-        {/* 主格节点十字（关于中心对称排布） */}
-        {[-10, 0, 10, 20].map((iu) =>
-          [-10, 0, 10, 20].map((iv) => {
-            const u = iu / cells;
-            const v = iv / cells;
-            const px = cx + (u - v) * ISO_RX;
-            const py = baseCy + (u + v - 1) * ISO_RY;
-            return (
-              <g key={`t-${iu}-${iv}`} stroke={tickCol} strokeWidth="1" shapeRendering="crispEdges">
-                <line x1={px - 3} y1={py} x2={px + 3} y2={py} />
-                <line x1={px} y1={py - 1.5} x2={px} y2={py + 1.5} />
-              </g>
-            );
-          }),
-        )}
-      </g>
-    </svg>
+      style={{ imageRendering: 'pixelated' }}
+    />
   );
 }
 
@@ -185,7 +242,7 @@ function PixelCornerNeighborBlock({
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       if (!sharedNeighborRenderer) {
-        sharedNeighborRenderer = new DioramaRenderer();
+        sharedNeighborRenderer = new DioramaRenderer({ enableLandmarks: false });
         sharedNeighborRenderer.setShowGrid(false);
         sharedNeighborRenderer.setHideRobot(true);
       }
@@ -287,6 +344,9 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const [showGrid, setShowGrid] = useState(true);
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
+  const [landmarkOverride, setLandmarkOverride] = useState<string>('auto');
+  const [landmarkStageOverride, setLandmarkStageOverride] = useState<1 | 2 | 3 | 4 | null>(null);
+  const [availableLandmarks, setAvailableLandmarks] = useState<LandmarkMeta[]>([]);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
   const [orbitHud, setOrbitHud] = useState<{ lat: string; lon: string; active: boolean }>({ lat: '12.6°N', lon: '22.9°E', active: false });
   // 过渡状态：idle | aligning(星球正向转正) | wiping(14 泳道像素错落刷屏切屏) | hopping(小机器人火箭发射切邻地)
@@ -457,6 +517,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
           lit,
           logicalDate: arcTile?.logicalDate ?? null,
           frozen: true,
+          landmarkId: arcTile?.landmarkId ?? null,
           hourly: arcTile?.hourly ?? {},
         };
       }
@@ -478,6 +539,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
           lit,
           logicalDate: realTile?.logicalDate ?? null,
           frozen: Boolean(realTile?.frozen),
+          landmarkId: realTile?.landmarkId ?? null,
           hourly: realTile?.hourly ?? {},
         };
       }
@@ -488,7 +550,17 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
       const st = resolveTileState(bp, lit ? rec.tokens : 0, meta.revealOrder + 1, rec.ambience, {
         forceEasterEgg: rec.forceEgg,
       });
-      return { meta, rec, bp, st, lit, logicalDate: null as string | null, frozen: false, hourly: {} as Record<string, number> };
+      return {
+        meta,
+        rec,
+        bp,
+        st,
+        lit,
+        logicalDate: null as string | null,
+        frozen: false,
+        landmarkId: null as string | null,
+        hourly: {} as Record<string, number>,
+      };
     });
   }, [planet, tileRecords, litCount, dataMode, realSnapshot, viewingArchive]);
 
@@ -692,6 +764,28 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   useEffect(() => {
     dioramaRendererRef.current?.setRobotActionPreview(robotPreview);
   }, [robotPreview, view]);
+
+  useEffect(() => {
+    void landmarkStore.ensureRegistry().then((reg) => {
+      if (reg) setAvailableLandmarks(reg.landmarks);
+    });
+    return () => {
+      dioramaRendererRef.current?.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (landmarkOverride !== 'auto' && landmarkOverride !== 'none') {
+      const lm = availableLandmarks.find((l) => l.id === landmarkOverride);
+      if (lm && lm.medium !== curState.medium) {
+        setLandmarkOverride('auto');
+      }
+    }
+  }, [curState.medium, landmarkOverride, availableLandmarks]);
+
+  useEffect(() => {
+    dioramaRendererRef.current?.setLandmarkConfig(landmarkOverride, landmarkStageOverride, curEntry.landmarkId);
+  }, [landmarkOverride, landmarkStageOverride, curEntry.landmarkId, view]);
 
   useEffect(() => {
     dioramaRendererRef.current?.setShowGrid(showGrid);
@@ -1128,7 +1222,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
             }}
           >
             {/* 全场唯一等距蓝图底网格：10×10 均匀格距 + 实时介质厚度对齐，直铺到 4 块黑白附属生态箱脚底下 */}
-            <StageWideIsoGrid isDark={isDark} visible={showGrid} blockThick={getBlockThick(curState.medium)} />
+            <StageWideIsoGrid isDark={isDark} visible={showGrid} blockThick={getBlockThick(curState.medium)} medium={curState.medium} />
 
             {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：带缓存与错峰异步烘焙，60fps 零卡顿 */}
             {neighborTiles.map((nb, idx) => {
@@ -1633,6 +1727,130 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
                     <button onClick={() => setRegrowKey((k) => k + 1)} className="cursor-pointer rounded-full bg-[var(--pill)] px-3 py-1.5 text-xs">重新长出</button>
                   </div>
                 </div>
+
+                {availableLandmarks.length > 0 && (() => {
+                  const biomeLandmarks = availableLandmarks.filter((l) => l.medium === curState.medium);
+                  const selectedLm = biomeLandmarks.find((l) => l.id === landmarkOverride) ?? null;
+                  const stageLabels = selectedLm
+                    ? selectedLm.stages.map((s) => `${['①', '②', '③', '④'][s.stage - 1]}${s.label}`)
+                    : ['①雏形', '②成型', '③繁荣', '④奇观'];
+                  const knownCats = new Set(['wonder', 'nature', 'sanctuary']);
+                  const categoryGroups = [
+                    { key: 'wonder', title: '🏛️ 奇观建筑', items: biomeLandmarks.filter((l) => l.category === 'wonder') },
+                    { key: 'nature', title: '🌿 自然生态', items: biomeLandmarks.filter((l) => l.category === 'nature') },
+                    { key: 'sanctuary', title: '🏮 聚落秘境', items: biomeLandmarks.filter((l) => l.category === 'sanctuary') },
+                    { key: 'other', title: '✨ 其他奇观', items: biomeLandmarks.filter((l) => !knownCats.has(l.category)) },
+                  ].filter((g) => g.items.length > 0);
+
+                  return (
+                    <div className="flex flex-col gap-2.5 border-t border-[var(--line)] pt-3">
+                      <div className="flex items-center justify-between text-xs text-[var(--mute)]">
+                        <span className="font-medium text-[var(--fg)]">🏛️ 地皮介质与奇观美术库</span>
+                        <span className="rounded-full bg-[var(--pill)] px-2 py-0.5 text-[10px] font-medium text-[var(--fg)]">
+                          全库 {availableLandmarks.length} 套 · 当前 {biomeLandmarks.length} 套
+                        </span>
+                      </div>
+
+                      {/* 1. 按 8 大地皮介质归类切换页签（沙盒模式下点击直接切介质并只展开对应奇观池） */}
+                      {dataMode === 'sandbox' && (
+                        <div className="grid grid-cols-4 gap-1">
+                          {ALL_MEDIA.map((m) => {
+                            const cnt = availableLandmarks.filter((l) => l.medium === m).length;
+                            const active = curState.medium === m;
+                            return (
+                              <button
+                                key={m}
+                                onClick={() => {
+                                  updateCurrentTile({ mediumOverride: m });
+                                  setLandmarkOverride('auto');
+                                }}
+                                className={`cursor-pointer rounded-lg px-1.5 py-1 text-center text-[10px] font-medium transition-colors ${
+                                  active
+                                    ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm'
+                                    : 'bg-[var(--pill)] text-[var(--mute)] hover:text-[var(--fg)]'
+                                }`}
+                                title={`${MEDIUM_REGISTRY[m].name}（已入池 ${cnt} 套奇观）`}
+                              >
+                                {MEDIUM_REGISTRY[m].icon} {MEDIUM_REGISTRY[m].name}
+                                <span className="ml-0.5 opacity-70">{cnt}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* 2. 当前介质专属池模式切换 */}
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-[11px] font-medium text-[var(--mute)]">
+                          {MEDIUM_REGISTRY[curState.medium].icon} {MEDIUM_REGISTRY[curState.medium].name}专属池
+                        </span>
+                        <div className="inline-flex rounded-full bg-[var(--pill)] p-0.5 text-[10px]">
+                          <button
+                            onClick={() => setLandmarkOverride('auto')}
+                            className={`cursor-pointer rounded-full px-2 py-0.5 font-medium ${landmarkOverride === 'auto' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)]'}`}
+                          >
+                            🎲 自动入池
+                          </button>
+                          <button
+                            onClick={() => setLandmarkOverride('none')}
+                            className={`cursor-pointer rounded-full px-2 py-0.5 font-medium ${landmarkOverride === 'none' ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)]'}`}
+                          >
+                            纯程序化
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* 3. 按类别归类展示当前介质奇观 */}
+                      <div className="flex flex-col gap-2 rounded-xl border border-[var(--line)] bg-[var(--bg)]/50 p-2">
+                        {categoryGroups.map((grp) => (
+                          <div key={grp.key} className="flex flex-col gap-1">
+                            <span className="text-[10px] font-medium text-[var(--mute)]">{grp.title}</span>
+                            <div className="flex flex-wrap gap-1">
+                              {grp.items.map((lm) => (
+                                <button
+                                  key={lm.id}
+                                  onClick={() => setLandmarkOverride(lm.id)}
+                                  className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                    landmarkOverride === lm.id
+                                      ? 'bg-amber-400 text-zinc-950 shadow-sm'
+                                      : 'bg-[var(--pill)] text-[var(--fg)] hover:opacity-85'
+                                  }`}
+                                  title={lm.subtitle}
+                                >
+                                  {lm.name}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* 4. 四阶段形态进化预览条 */}
+                      <div className="flex flex-col gap-1">
+                        {selectedLm && (
+                          <span className="text-[10px] text-[var(--mute)]">进化路线：{selectedLm.subtitle}</span>
+                        )}
+                        <div className="inline-flex w-fit flex-wrap rounded-full bg-[var(--pill)] p-0.5 text-[11px]">
+                          {([
+                            [null, '跟随能量'],
+                            [1, stageLabels[0]!],
+                            [2, stageLabels[1]!],
+                            [3, stageLabels[2]!],
+                            [4, stageLabels[3]!],
+                          ] as const).map(([st, label]) => (
+                            <button
+                              key={String(st)}
+                              onClick={() => setLandmarkStageOverride(st)}
+                              className={`cursor-pointer rounded-full px-2 py-0.5 ${landmarkStageOverride === st ? 'bg-[var(--card)] text-[var(--fg)] shadow-sm' : 'text-[var(--mute)]'}`}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex flex-col gap-1.5 border-t border-[var(--line)] pt-3">
                   <label className="flex items-center justify-between text-xs text-[var(--mute)]">

@@ -1,0 +1,40 @@
+{
+  "id": "tidal-salt-pans",
+  "name": "滨海粉白晒盐场",
+  "subtitle": "单格盐田 → 粉白双池 → 风车晒盐场 → 雪白盐山大盐田",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 148,
+  "logicalHeight": 118,
+  "anchorX": 74,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "单格盐田",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/tidal-salt-pans/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "粉白双池",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/tidal-salt-pans/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "风车盐场",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/tidal-salt-pans/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "雪白大盐田",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/tidal-salt-pans/stage_4.png"
+    }
+  ]
+}

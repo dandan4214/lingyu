@@ -1,0 +1,47 @@
+{
+  "id": "floating-library-archive",
+  "name": "悬书星海图书馆",
+  "subtitle": "星书石台 → 秘典书塔 → 悬书书库 → 阿卡西星海大图书馆",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 144,
+  "logicalHeight": 134,
+  "anchorX": 72,
+  "anchorY": 104,
+  "footprintRadius": 0.32,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星书石台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/floating-library-archive/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "秘典书塔",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/floating-library-archive/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "悬书书库",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/floating-library-archive/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "星海图书馆",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/floating-library-archive/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -38,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

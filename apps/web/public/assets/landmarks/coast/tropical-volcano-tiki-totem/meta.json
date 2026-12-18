@@ -1,0 +1,52 @@
+{
+  "id": "tropical-volcano-tiki-totem",
+  "name": "海岛提基图腾柱",
+  "subtitle": "木雕小柱 → 彩纹图腾 → 火把祭坛 → 椰林部族大盛典",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 128,
+  "anchorX": 68,
+  "anchorY": 100,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木雕小柱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/tropical-volcano-tiki-totem/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "彩纹图腾",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/tropical-volcano-tiki-totem/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "火把祭坛",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/tropical-volcano-tiki-totem/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "部族大盛典",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/tropical-volcano-tiki-totem/stage_4.png",
+      "glows": [
+        {
+          "dx": -18,
+          "dy": 1,
+          "color": "#efc247"
+        },
+        {
+          "dx": 18,
+          "dy": 1,
+          "color": "#efc247"
+        }
+      ]
+    }
+  ]
+}

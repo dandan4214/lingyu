@@ -1,0 +1,66 @@
+{
+  "id": "pirate-shipwreck-cove",
+  "name": "搁浅巨型涡轮轮船",
+  "subtitle": "礁石铁锚 → 钢铁船身 → 双囱蒸汽轮 → 巨型明轮涡轮母舰",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 164,
+  "logicalHeight": 134,
+  "anchorX": 82,
+  "anchorY": 100,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "礁石铁锚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "钢铁船身",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双囱蒸汽轮",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "巨型涡轮舰",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -15,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 26,
+          "dy": 8,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -8,
+          "dy": -43,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 6,
+          "dy": -43,
+          "seed": 5
+        }
+      ]
+    }
+  ]
+}

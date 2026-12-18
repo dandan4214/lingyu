@@ -1,0 +1,58 @@
+{
+  "id": "sea-dragon-skeleton-reef",
+  "name": "海龙全骨珊瑚礁",
+  "subtitle": "海底龙骨 → 粗壮龙脊 → 龙头珊瑚礁 → 沧海海龙巨骨圣礁",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 168,
+  "logicalHeight": 124,
+  "anchorX": 84,
+  "anchorY": 96,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海底龙骨",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/sea-dragon-skeleton-reef/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "粗壮龙脊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/sea-dragon-skeleton-reef/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "龙头珊瑚礁",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/sea-dragon-skeleton-reef/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海龙巨骨礁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/sea-dragon-skeleton-reef/stage_4.png",
+      "glows": [
+        {
+          "dx": 38,
+          "dy": -1,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -6,
+          "rx": 50,
+          "ry": 16,
+          "count": 9,
+          "color": "#ff9872"
+        }
+      ]
+    }
+  ]
+}

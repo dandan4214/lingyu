@@ -1,0 +1,90 @@
+{
+  "id": "great-pyramid",
+  "name": "黄金大金字塔",
+  "subtitle": "古沙界碑 → 阶梯祭坛 → 黄金金字塔 → 太阳神殿",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 100,
+  "logicalHeight": 100,
+  "anchorX": 50,
+  "anchorY": 74,
+  "footprintRadius": 0.25,
+  "sourceTag": "unified-4stage-organic",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "古沙界碑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/great-pyramid/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "阶梯祭坛",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/great-pyramid/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -24,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "黄金金字塔",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/great-pyramid/stage_3.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": 8,
+          "color": "#efc247"
+        },
+        {
+          "dx": 21,
+          "dy": 1,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "太阳神殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/great-pyramid/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -45,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -6,
+          "dy": 12,
+          "color": "#efc247"
+        },
+        {
+          "dx": 27,
+          "dy": 5,
+          "color": "#efc247"
+        },
+        {
+          "dx": 34,
+          "dy": -12,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -52,
+          "span": 46,
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

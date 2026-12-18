@@ -1,0 +1,75 @@
+{
+  "id": "sakura-shrine-hill",
+  "name": "樱丘古社",
+  "subtitle": "孤立鸟居 → 石阶小樱 → 繁樱古社 → 漫山垂樱神木林",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 108,
+  "footprintRadius": 0.42,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立鸟居",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/sakura-shrine-hill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "石阶小樱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/sakura-shrine-hill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "繁樱古社",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/sakura-shrine-hill/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "漫山垂樱林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/sakura-shrine-hill/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -3,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -15,
+          "dy": 11,
+          "color": "#efc247"
+        },
+        {
+          "dx": 15,
+          "dy": 11,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -28,
+          "rx": 52,
+          "ry": 26,
+          "count": 16,
+          "color": "#ffd2e0"
+        }
+      ]
+    }
+  ]
+}

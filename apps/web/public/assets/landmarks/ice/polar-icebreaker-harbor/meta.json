@@ -1,0 +1,95 @@
+{
+  "id": "polar-icebreaker-harbor",
+  "name": "极地蒸汽破冰船港",
+  "subtitle": "冰面浮标 → 冰间水道 → 破冰船首 → 蒸汽破冰科考船港",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 144,
+  "anchorX": 90,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰面浮标",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/polar-icebreaker-harbor/stage_1.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": -7,
+          "color": "#ffe28a"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "冰间水道",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/polar-icebreaker-harbor/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "破冰进港",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/polar-icebreaker-harbor/stage_3.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": -14,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 7,
+          "dy": -28,
+          "seed": 61
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "破冰科考港",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/polar-icebreaker-harbor/stage_4.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -14,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -44,
+          "dy": 4,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 11,
+          "dy": -32,
+          "seed": 62
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 20,
+          "dy": -32,
+          "seed": 63
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -34,
+          "span": 64,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

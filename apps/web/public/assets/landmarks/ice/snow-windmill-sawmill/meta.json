@@ -1,0 +1,56 @@
+{
+  "id": "snow-windmill-sawmill",
+  "name": "雪原风车锯木坊",
+  "subtitle": "原木木棚 → 雪顶风车 → 寒风锯木坊 → 极北雪原林场风车",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 128,
+  "anchorX": 72,
+  "anchorY": 98,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "原木木棚",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/snow-windmill-sawmill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "雪顶风车",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/snow-windmill-sawmill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "寒风锯木",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/snow-windmill-sawmill/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "极北风车坊",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/snow-windmill-sawmill/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -6,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -16,
+          "span": 42,
+          "count": 9
+        }
+      ]
+    }
+  ]
+}

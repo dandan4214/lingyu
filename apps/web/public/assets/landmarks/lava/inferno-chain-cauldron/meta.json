@@ -1,0 +1,57 @@
+{
+  "id": "inferno-chain-cauldron",
+  "name": "悬链熔金炼金鼎",
+  "subtitle": "双石吊柱 → 悬空铁锅 → 熔金大鼎 → 天火悬链炼金巨鼎",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 140,
+  "logicalHeight": 128,
+  "anchorX": 70,
+  "anchorY": 100,
+  "footprintRadius": 0.32,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "双石吊柱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/inferno-chain-cauldron/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "悬空铁锅",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/inferno-chain-cauldron/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "熔金大鼎",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/inferno-chain-cauldron/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "天火炼金鼎",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/inferno-chain-cauldron/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": -22,
+          "rx": 9,
+          "ry": 3,
+          "count": 4
+        }
+      ]
+    }
+  ]
+}

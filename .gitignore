@@ -6,7 +6,10 @@ out/
 .env
 .env.local
 *.log
+*.tsbuildinfo
 .DS_Store
+__pycache__/
+*.pyc
 
 # Local-first personal Token usage data
 .lingyu-data/

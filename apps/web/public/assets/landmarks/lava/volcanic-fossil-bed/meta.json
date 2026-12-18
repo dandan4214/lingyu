@@ -1,0 +1,123 @@
+{
+  "id": "volcanic-fossil-bed",
+  "name": "熔岩古生化石床",
+  "subtitle": "菊石岩板 → 三叶虫化石 → 火山小恐龙 → 太古巨龙翼骨",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 164,
+  "logicalHeight": 116,
+  "anchorX": 82,
+  "anchorY": 76,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "terrainOverlay": "volcanic_fossil_bed",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "菊石岩板",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/volcanic-fossil-bed/stage_1.png",
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -4,
+          "rx": 36,
+          "ry": 14,
+          "count": 6
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "三叶虫化石",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/volcanic-fossil-bed/stage_2.png",
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -4,
+          "rx": 42,
+          "ry": 16,
+          "count": 8
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "火山小恐龙",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/volcanic-fossil-bed/stage_3.png",
+      "glows": [
+        {
+          "dx": -42,
+          "dy": 14,
+          "color": "#f6862c"
+        },
+        {
+          "dx": 42,
+          "dy": 10,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -6,
+          "rx": 48,
+          "ry": 18,
+          "count": 10
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -14,
+          "rx": 46,
+          "ry": 18,
+          "count": 6,
+          "color": "#ff8c38"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "太古巨龙翼骨",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/volcanic-fossil-bed/stage_4.png",
+      "glows": [
+        {
+          "dx": -56,
+          "dy": 20,
+          "color": "#ff9e3d"
+        },
+        {
+          "dx": 54,
+          "dy": 14,
+          "color": "#ff9e3d"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -8,
+          "rx": 54,
+          "ry": 20,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 64,
+          "ry": 26,
+          "count": 12,
+          "color": "#ff943a"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "id": "starlight-astrolabe",
+  "name": "星海浑天巨仪",
+  "subtitle": "星能基座 → 单环星仪 → 双塔全息仪 → 科幻星海浑天圣仪",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 148,
+  "logicalHeight": 136,
+  "anchorX": 74,
+  "anchorY": 104,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星能基座",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/starlight-astrolabe/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "单环星仪",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/starlight-astrolabe/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "全息星仪",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/starlight-astrolabe/stage_3.png",
+      "animFx": [
+        {
+          "type": "armillary_orbit",
+          "dx": 0,
+          "dy": -32,
+          "rx": 18,
+          "ry": 8
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "科幻浑天仪",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/starlight-astrolabe/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -34,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "armillary_orbit",
+          "dx": 0,
+          "dy": -34,
+          "rx": 24,
+          "ry": 10
+        },
+        {
+          "type": "armillary_orbit",
+          "dx": 0,
+          "dy": -34,
+          "rx": 14,
+          "ry": 14
+        }
+      ]
+    }
+  ]
+}

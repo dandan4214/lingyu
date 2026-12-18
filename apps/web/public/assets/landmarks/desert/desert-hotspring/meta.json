@@ -1,0 +1,104 @@
+{
+  "id": "desert-hotspring",
+  "name": "龙蝇沸腾岩浆池",
+  "subtitle": "焦黑裂隙 → 岩浆白骨 → 幼蝇环池 → 龙蝇飞翔沸腾熔岩口",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 136,
+  "logicalHeight": 126,
+  "anchorX": 68,
+  "anchorY": 92,
+  "footprintRadius": 0.28,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦黑裂隙",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/desert-hotspring/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "岩浆白骨",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/desert-hotspring/stage_2.png",
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 0,
+          "rx": 12,
+          "ry": 5,
+          "count": 3
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "幼蝇环池",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/desert-hotspring/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 2,
+          "color": "#f6862c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 2,
+          "rx": 18,
+          "ry": 8,
+          "count": 6
+        },
+        {
+          "type": "flying_dragonfly",
+          "dx": 0,
+          "dy": -30,
+          "rx": 18,
+          "ry": 6
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "龙蝇熔岩口",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/desert-hotspring/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 2,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 3,
+          "rx": 25,
+          "ry": 11,
+          "count": 9
+        },
+        {
+          "type": "flying_dragonfly",
+          "dx": 0,
+          "dy": -36,
+          "rx": 26,
+          "ry": 7
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -4,
+          "seed": 1
+        }
+      ]
+    }
+  ]
+}

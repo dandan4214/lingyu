@@ -1,0 +1,92 @@
+{
+  "id": "stardust-quill-library",
+  "name": "星尘巨型羽毛笔图书馆",
+  "subtitle": "露天书台 → 拱窗阅览亭 → 双层藏书楼 → 星尘鹅毛笔大图书馆",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 152,
+  "anchorX": 92,
+  "anchorY": 102,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "露天书台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/stardust-quill-library/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "拱窗阅览亭",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/stardust-quill-library/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "双层藏书楼",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/stardust-quill-library/stage_3.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -14,
+          "color": "#ffe89a"
+        },
+        {
+          "dx": 32,
+          "dy": -24,
+          "color": "#fff4c0"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星尘大图书馆",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/stardust-quill-library/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -12,
+          "color": "#ffdf88"
+        },
+        {
+          "dx": -26,
+          "dy": -6,
+          "color": "#ffd878"
+        },
+        {
+          "dx": 24,
+          "dy": -6,
+          "color": "#ffd878"
+        },
+        {
+          "dx": 38,
+          "dy": -36,
+          "color": "#fff4c0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -24,
+          "rx": 48,
+          "ry": 24,
+          "count": 14,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

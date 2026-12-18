@@ -1,0 +1,49 @@
+{
+  "id": "mammoth-glacier-tusk",
+  "name": "冰封猛犸巨牙崖",
+  "subtitle": "冰中象牙 → 半露猛犸 → 冰崖巨牙 → 远古冰封猛犸化石壁",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 124,
+  "anchorX": 76,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰中象牙",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/mammoth-glacier-tusk/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "半露猛犸",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/mammoth-glacier-tusk/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "冰崖巨牙",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/mammoth-glacier-tusk/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "猛犸化石壁",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/mammoth-glacier-tusk/stage_4.png",
+      "animFx": [
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -12,
+          "span": 48,
+          "count": 10
+        }
+      ]
+    }
+  ]
+}

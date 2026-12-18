@@ -1,0 +1,76 @@
+{
+  "id": "crystal-magma-spire",
+  "name": "熔岩紫晶尖塔",
+  "subtitle": "地壳晶芽 → 紫晶晶簇 → 双峰晶柱 → 擎天共振紫晶塔",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 112,
+  "logicalHeight": 128,
+  "anchorX": 56,
+  "anchorY": 102,
+  "footprintRadius": 0.24,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "地壳晶芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/crystal-magma-spire/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "紫晶晶簇",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/crystal-magma-spire/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "双峰晶柱",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/crystal-magma-spire/stage_3.png",
+      "glows": [
+        {
+          "dx": -9,
+          "dy": -34,
+          "color": "#d498f8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "擎天紫晶塔",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/crystal-magma-spire/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -62,
+          "color": "#f4d8ff",
+          "isBeacon": true
+        },
+        {
+          "dx": -17,
+          "dy": -28,
+          "color": "#d498f8"
+        },
+        {
+          "dx": 17,
+          "dy": -28,
+          "color": "#d498f8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -36,
+          "rx": 32,
+          "ry": 26,
+          "count": 12,
+          "color": "#e4b2ff"
+        }
+      ]
+    }
+  ]
+}

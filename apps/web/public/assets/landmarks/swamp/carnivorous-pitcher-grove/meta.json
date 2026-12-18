@@ -1,0 +1,47 @@
+{
+  "id": "carnivorous-pitcher-grove",
+  "name": "沼泽大嘴食人花",
+  "subtitle": "食人幼苞 → 蔓延藤花 → 巨口花丛 → 正面巨口食人花王丛",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 180,
+  "logicalHeight": 140,
+  "anchorX": 90,
+  "anchorY": 106,
+  "footprintRadius": 0.42,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "食人幼苞",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/carnivorous-pitcher-grove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "蔓延藤花",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/carnivorous-pitcher-grove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "巨口花丛",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/carnivorous-pitcher-grove/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "食人花王丛",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/carnivorous-pitcher-grove/stage_4.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -34,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "id": "pearl-diver-raft",
+  "name": "采珠人贝笼浮台",
+  "subtitle": "木排贝笼 → 双排浮塘 → 珍珠贝亭 → 碧海采珠大浮场",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 148,
+  "logicalHeight": 118,
+  "anchorX": 74,
+  "anchorY": 90,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木排贝笼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/pearl-diver-raft/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双排浮塘",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/pearl-diver-raft/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "珍珠贝亭",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/pearl-diver-raft/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "碧海采珠场",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/pearl-diver-raft/stage_4.png",
+      "glows": [
+        {
+          "dx": 18,
+          "dy": -13,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 0,
+          "rx": 30,
+          "ry": 12,
+          "count": 6,
+          "color": "#ffd872"
+        }
+      ]
+    }
+  ]
+}

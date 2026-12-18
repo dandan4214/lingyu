@@ -1,0 +1,47 @@
+{
+  "id": "whale-rib-beach-arch",
+  "name": "巨鲸白骨海滩湾",
+  "subtitle": "沙埋鲸骨 → 粗壮鲸肋 → 巨鲸全骸 → 沧海鲸落圣骨湾",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 160,
+  "logicalHeight": 120,
+  "anchorX": 80,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙埋鲸骨",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/whale-rib-beach-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "粗壮鲸肋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/whale-rib-beach-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "巨鲸全骸",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/whale-rib-beach-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "沧海鲸落湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/whale-rib-beach-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": 6,
+          "color": "#efc247"
+        }
+      ]
+    }
+  ]
+}

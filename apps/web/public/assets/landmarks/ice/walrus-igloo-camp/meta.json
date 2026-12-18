@@ -1,0 +1,92 @@
+{
+  "id": "walrus-igloo-camp",
+  "name": "极光彩窗冰屋村",
+  "subtitle": "冰面钓屋 → 双屋渔营 → 四屋错落村 → 广域极光冰屋聚落",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "sanctuary",
+  "logicalWidth": 184,
+  "logicalHeight": 138,
+  "anchorX": 92,
+  "anchorY": 96,
+  "footprintRadius": 0.42,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰面钓屋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/walrus-igloo-camp/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双屋渔营",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/walrus-igloo-camp/stage_2.png",
+      "glows": [
+        {
+          "dx": -26,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "错落冰屋村",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/walrus-igloo-camp/stage_3.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": 0,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "极光冰屋聚落",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/walrus-igloo-camp/stage_4.png",
+      "glows": [
+        {
+          "dx": -38,
+          "dy": -16,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 16,
+          "dy": -6,
+          "color": "#efc247"
+        },
+        {
+          "dx": 48,
+          "dy": 2,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": -44,
+          "dy": -34,
+          "seed": 2
+        },
+        {
+          "type": "chimney_smoke",
+          "dx": 28,
+          "dy": -32,
+          "seed": 6
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -20,
+          "span": 64,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

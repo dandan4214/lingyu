@@ -1,0 +1,131 @@
+{
+  "id": "flame-fern-primeval-forest",
+  "name": "火焰巨蕨原始森林",
+  "subtitle": "岩缝火芽 → 烈焰幼蕨 → 羽叶火蕨林 → 火焰巨蕨原林",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 94,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩缝火芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/flame-fern-primeval-forest/stage_1.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -4,
+          "color": "#ff9e38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "烈焰幼蕨",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/flame-fern-primeval-forest/stage_2.png",
+      "glows": [
+        {
+          "dx": 8,
+          "dy": -14,
+          "color": "#ffaa3c"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -4,
+          "rx": 30,
+          "ry": 14,
+          "count": 6
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "羽叶火蕨林",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/flame-fern-primeval-forest/stage_3.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -30,
+          "color": "#ffbe48"
+        },
+        {
+          "dx": -24,
+          "dy": -20,
+          "color": "#ff8828"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -10,
+          "rx": 44,
+          "ry": 18,
+          "count": 9
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -18,
+          "rx": 42,
+          "ry": 20,
+          "count": 8,
+          "color": "#ffaa38"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "火焰巨蕨原林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/flame-fern-primeval-forest/stage_4.png",
+      "glows": [
+        {
+          "dx": 14,
+          "dy": -44,
+          "color": "#ffd25a"
+        },
+        {
+          "dx": -36,
+          "dy": -26,
+          "color": "#ff9834"
+        },
+        {
+          "dx": 42,
+          "dy": -16,
+          "color": "#ff8828"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -12,
+          "rx": 56,
+          "ry": 22,
+          "count": 12
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -24,
+          "rx": 54,
+          "ry": 26,
+          "count": 14,
+          "color": "#ffba42"
+        }
+      ]
+    }
+  ]
+}

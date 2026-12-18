@@ -1,0 +1,102 @@
+{
+  "id": "crimson-obsidian-geode-forest",
+  "name": "炽晶黑曜巨石晶簇林",
+  "subtitle": "黑曜晶芽 → 琉璃双晶 → 黑曜晶洞林 → 炽金黑曜琉璃巨晶簇",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 186,
+  "logicalHeight": 148,
+  "anchorX": 93,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "黑曜晶芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/crimson-obsidian-geode-forest/stage_1.png",
+      "glows": [
+        {
+          "dx": -4,
+          "dy": -10,
+          "color": "#ffaa38"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "琉璃双晶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/crimson-obsidian-geode-forest/stage_2.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -18,
+          "color": "#ffbe48"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "黑曜晶洞林",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/crimson-obsidian-geode-forest/stage_3.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": -28,
+          "color": "#ffd25a"
+        },
+        {
+          "dx": -28,
+          "dy": -14,
+          "color": "#d498f8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "炽金黑曜晶簇",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/crimson-obsidian-geode-forest/stage_4.png",
+      "glows": [
+        {
+          "dx": 10,
+          "dy": -46,
+          "color": "#ffe880"
+        },
+        {
+          "dx": -12,
+          "dy": -36,
+          "color": "#e0a8ff"
+        },
+        {
+          "dx": 34,
+          "dy": -26,
+          "color": "#e0a8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "volcanic_ash_dust",
+          "dx": 0,
+          "dy": -14,
+          "rx": 54,
+          "ry": 22,
+          "count": 10
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -22,
+          "rx": 54,
+          "ry": 26,
+          "count": 14,
+          "color": "#ffba48"
+        }
+      ]
+    }
+  ]
+}

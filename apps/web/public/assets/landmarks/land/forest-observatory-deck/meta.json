@@ -1,0 +1,56 @@
+{
+  "id": "forest-observatory-deck",
+  "name": "森林观星木高台",
+  "subtitle": "林间木台 → 双层木塔 → 望远观景台 → 松林云端观星台",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 136,
+  "logicalHeight": 128,
+  "anchorX": 68,
+  "anchorY": 100,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "林间木台",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/forest-observatory-deck/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双层木塔",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/forest-observatory-deck/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "观景高台",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/forest-observatory-deck/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "云端观星台",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/forest-observatory-deck/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -52,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -56,
+          "span": 42,
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

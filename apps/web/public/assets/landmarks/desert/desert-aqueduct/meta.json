@@ -1,0 +1,63 @@
+{
+  "id": "desert-aqueduct",
+  "name": "引水拱桥渡槽",
+  "subtitle": "干涸石墩 → 单孔渡槽 → 三连拱桥 → 飞瀑空中水渠",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 112,
+  "logicalHeight": 112,
+  "anchorX": 56,
+  "anchorY": 84,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "干涸石墩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/desert-aqueduct/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "单孔渡槽",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/desert-aqueduct/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三连拱桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/desert-aqueduct/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "飞瀑空中渠",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/desert-aqueduct/stage_4.png",
+      "glows": [
+        {
+          "dx": -24,
+          "dy": -18,
+          "color": "#efc247"
+        },
+        {
+          "dx": 24,
+          "dy": -38,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": 2,
+          "rx": 22,
+          "ry": 10,
+          "count": 7,
+          "color": "#c2e8fa"
+        }
+      ]
+    }
+  ]
+}

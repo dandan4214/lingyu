@@ -1,0 +1,47 @@
+{
+  "id": "sunken-swamp-belltower",
+  "name": "鱼人王鱼骨木屋村",
+  "subtitle": "独栋鱼人屋 → 双屋鱼人洼 → 沼泽鱼人村 → 鱼人王红毯王宫",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 128,
+  "anchorX": 78,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "独栋鱼人屋",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/sunken-swamp-belltower/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双屋鱼人洼",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/sunken-swamp-belltower/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "沼泽鱼人村",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/sunken-swamp-belltower/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "鱼人王王宫",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/sunken-swamp-belltower/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

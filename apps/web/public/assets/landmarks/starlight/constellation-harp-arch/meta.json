@@ -1,0 +1,56 @@
+{
+  "id": "constellation-harp-arch",
+  "name": "星弦扬琴竖琴门",
+  "subtitle": "星弦小琴 → 曲颈星琴 → 雕花扬琴 → 银河奏鸣星弦竖琴门",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 138,
+  "anchorX": 78,
+  "anchorY": 106,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星弦小琴",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "曲颈星琴",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "雕花扬琴",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "星弦竖琴门",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/constellation-harp-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": -14,
+          "dy": -44,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -58,
+          "span": 42,
+          "intensity": 1.4
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "id": "tiki-surf-shack",
+  "name": "热带菠萝冲浪吧",
+  "subtitle": "菠萝幼丛 → 冲浪茅棚 → 椰林提基吧 → 巨型菠萝海滩派对",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 120,
+  "anchorX": 72,
+  "anchorY": 92,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "菠萝幼丛",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/tiki-surf-shack/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "冲浪茅棚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/tiki-surf-shack/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "椰林提基吧",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/tiki-surf-shack/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "菠萝海滩吧",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/tiki-surf-shack/stage_4.png",
+      "glows": [
+        {
+          "dx": 18,
+          "dy": 8,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 18,
+          "dy": 6,
+          "seed": 2
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "id": "harbor-wooden-crane-pier",
+  "name": "长板海港市集码头",
+  "subtitle": "石堤木板 → 泊船栈桥 → 渔港鱼市 → 繁华长板泊船大市集",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 176,
+  "logicalHeight": 138,
+  "anchorX": 88,
+  "anchorY": 98,
+  "footprintRadius": 0.38,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "石堤木板",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "泊船栈桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "渔港鱼市",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "长板大市集",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_4.png",
+      "glows": [
+        {
+          "dx": 12,
+          "dy": -26,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 40,
+          "dy": -19,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 12,
+          "dy": -34,
+          "seed": 4
+        },
+        {
+          "type": "swimming_fish",
+          "dx": -26,
+          "dy": 18,
+          "rx": 18,
+          "ry": 8,
+          "count": 4,
+          "color": "#8ee8ff"
+        }
+      ]
+    }
+  ]
+}

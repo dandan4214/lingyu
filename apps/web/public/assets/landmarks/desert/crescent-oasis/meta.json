@@ -1,0 +1,99 @@
+{
+  "id": "crescent-oasis",
+  "name": "月牙绿洲圣殿",
+  "subtitle": "荒漠泉眼 → 棕榈泉驿 → 月牙圣殿 → 星海椰林园林",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "sanctuary",
+  "logicalWidth": 104,
+  "logicalHeight": 104,
+  "anchorX": 52,
+  "anchorY": 76,
+  "footprintRadius": 0.25,
+  "sourceTag": "unified-4stage-organic",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "荒漠泉眼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/crescent-oasis/stage_1.png",
+      "glows": [
+        {
+          "dx": -2,
+          "dy": -1,
+          "color": "#c2e8fa"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "棕榈泉驿",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/crescent-oasis/stage_2.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -8,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "月牙圣殿",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/crescent-oasis/stage_3.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -6,
+          "color": "#efc247"
+        },
+        {
+          "dx": 22,
+          "dy": -2,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星海园林",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/crescent-oasis/stage_4.png",
+      "glows": [
+        {
+          "dx": 7,
+          "dy": -44,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -16,
+          "dy": 3,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -7,
+          "dy": 6,
+          "color": "#efc247"
+        },
+        {
+          "dx": 2,
+          "dy": 9,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": -10,
+          "dy": 0,
+          "rx": 24,
+          "ry": 12,
+          "count": 6,
+          "color": "#c2e8fa"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "id": "shell-amphitheater",
+  "name": "珍珠贝壳剧场",
+  "subtitle": "沙滩巨贝壳 → 珊瑚石阶池 → 珍珠贝壳剧场 → 星潮荧光音乐殿",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 108,
+  "logicalHeight": 108,
+  "anchorX": 54,
+  "anchorY": 80,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙滩巨贝",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/shell-amphitheater/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "珊瑚水阶",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/shell-amphitheater/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "贝壳剧场",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/shell-amphitheater/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "星潮音乐殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/shell-amphitheater/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -18,
+          "color": "#dcfdff",
+          "isBeacon": true
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 4,
+          "rx": 24,
+          "ry": 10,
+          "count": 5,
+          "color": "#ff9e52"
+        }
+      ]
+    }
+  ]
+}

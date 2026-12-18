@@ -1,0 +1,79 @@
+{
+  "id": "coastal-salt-pan-windmill",
+  "name": "海风盐田风车栈",
+  "subtitle": "木框卤水池 → 阶梯粉白盐田 → 提水白风车 → 双风车彩盐栈道",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 144,
+  "anchorX": 92,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "木框卤水池",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "粉白盐田",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "提水白风车",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_3.png",
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -34,
+          "span": 52,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "双风车彩盐栈",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4.png",
+      "glows": [
+        {
+          "dx": 28,
+          "dy": -24,
+          "color": "#fff2c6"
+        },
+        {
+          "dx": 15,
+          "dy": 0,
+          "color": "#ffe28a"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "drifting_clouds",
+          "dx": 0,
+          "dy": -40,
+          "span": 64,
+          "count": 3
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": 4,
+          "rx": 50,
+          "ry": 18,
+          "count": 9,
+          "color": "#fff2f8"
+        }
+      ]
+    }
+  ]
+}

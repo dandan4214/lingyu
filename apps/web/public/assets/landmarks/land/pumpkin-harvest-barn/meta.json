@@ -1,0 +1,55 @@
+{
+  "id": "pumpkin-harvest-barn",
+  "name": "巨型南瓜王瓜田",
+  "subtitle": "破土瓜蔓 → 爬藤黄花 → 满地大南瓜 → 冠军南瓜王丰收庄园",
+  "theme": "land",
+  "medium": "land",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 124,
+  "anchorX": 78,
+  "anchorY": 96,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "破土瓜蔓",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/pumpkin-harvest-barn/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "爬藤黄花",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/pumpkin-harvest-barn/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "满地南瓜",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/pumpkin-harvest-barn/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "冠军南瓜王",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/pumpkin-harvest-barn/stage_4.png",
+      "glows": [
+        {
+          "dx": -28,
+          "dy": 8,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 30,
+          "dy": -30,
+          "seed": 6
+        }
+      ]
+    }
+  ]
+}

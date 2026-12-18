@@ -1,0 +1,58 @@
+{
+  "id": "turtle-island-back",
+  "name": "沧海巨龟桃林仙岛",
+  "subtitle": "浮海巨龟 → 桃林龟背 → 飞檐龟阁 → 蓬莱飞瀑巨龟仙岛",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 156,
+  "logicalHeight": 126,
+  "anchorX": 78,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮海巨龟",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/turtle-island-back/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "桃林龟背",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/turtle-island-back/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "飞檐龟阁",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/turtle-island-back/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "蓬莱巨龟岛",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/turtle-island-back/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -24,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 8,
+          "rx": 42,
+          "ry": 13,
+          "count": 7,
+          "color": "#ffd25a"
+        }
+      ]
+    }
+  ]
+}

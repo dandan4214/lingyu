@@ -1,0 +1,56 @@
+{
+  "id": "aurora-prism-obelisk",
+  "name": "七彩极光棱镜碑",
+  "subtitle": "星棱小晶 → 折射晶柱 → 七彩棱镜 → 银河分光极光巨碑",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "nature",
+  "logicalWidth": 144,
+  "logicalHeight": 134,
+  "anchorX": 72,
+  "anchorY": 104,
+  "footprintRadius": 0.3,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星棱小晶",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/aurora-prism-obelisk/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "折射晶柱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/aurora-prism-obelisk/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "七彩棱镜",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/aurora-prism-obelisk/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "分光极光碑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/aurora-prism-obelisk/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -62,
+          "color": "#dcfdff",
+          "isBeacon": true
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -58,
+          "span": 40
+        }
+      ]
+    }
+  ]
+}

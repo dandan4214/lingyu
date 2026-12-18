@@ -1,0 +1,83 @@
+{
+  "id": "sea-otter-shell-raft-cove",
+  "name": "漂浮海獭贝壳木筏湾",
+  "subtitle": "仰泳小海獭 → 牵手海獭 → 贝壳木筏湾 → 治愈海獭贝壳乐园湾",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 186,
+  "logicalHeight": 142,
+  "anchorX": 93,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "仰泳小海獭",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/sea-otter-shell-raft-cove/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "牵手海獭",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/sea-otter-shell-raft-cove/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "贝壳木筏湾",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/sea-otter-shell-raft-cove/stage_3.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 40,
+          "ry": 13,
+          "count": 5,
+          "color": "#ffd88a"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "海獭贝壳乐园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/sea-otter-shell-raft-cove/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -31,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -26,
+          "dy": -22,
+          "color": "#f6c0ce"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 16,
+          "rx": 52,
+          "ry": 16,
+          "count": 8,
+          "color": "#ffd88a"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 48,
+          "ry": 18,
+          "count": 9,
+          "color": "#ffe8a0"
+        }
+      ]
+    }
+  ]
+}

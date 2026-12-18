@@ -1,0 +1,96 @@
+{
+  "id": "floating-star-citadel",
+  "name": "浮空星海云端灯塔城",
+  "subtitle": "浮石小塔 → 双塔星桥 → 错落星阁 → 悬浮星云尖顶星灯天空之城",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 186,
+  "logicalHeight": 158,
+  "anchorX": 93,
+  "anchorY": 108,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浮石小塔",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/floating-star-citadel/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -20,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "双塔星桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/floating-star-citadel/stage_2.png",
+      "glows": [
+        {
+          "dx": -16,
+          "dy": -22,
+          "color": "#ffe89a"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "错落星阁",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/floating-star-citadel/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -36,
+          "color": "#fff4b8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "云端星灯城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/floating-star-citadel/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -72,
+          "color": "#fff8d6"
+        },
+        {
+          "dx": -38,
+          "dy": -24,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 38,
+          "dy": -26,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -82,
+          "span": 62,
+          "intensity": 1.2
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -34,
+          "rx": 54,
+          "ry": 30,
+          "count": 16,
+          "color": "#fff4b8"
+        }
+      ]
+    }
+  ]
+}

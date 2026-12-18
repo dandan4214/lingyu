@@ -1,0 +1,63 @@
+{
+  "id": "starlight-mirror-fountain",
+  "name": "星海巨池阶梯涌泉",
+  "subtitle": "单层星池 → 双阶银池 → 三阶光池 → 超大星海满水涌泉池",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 180,
+  "logicalHeight": 136,
+  "anchorX": 90,
+  "anchorY": 98,
+  "footprintRadius": 0.42,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "单层星池",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/starlight-mirror-fountain/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双阶银池",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/starlight-mirror-fountain/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三阶光池",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/starlight-mirror-fountain/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "星海大涌泉",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/starlight-mirror-fountain/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -30,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fountain_cascade",
+          "dx": 0,
+          "dy": -26,
+          "rx": 24,
+          "height": 26
+        },
+        {
+          "type": "waterfall_spray",
+          "dx": 0,
+          "dy": -26,
+          "height": 26,
+          "width": 5
+        }
+      ]
+    }
+  ]
+}

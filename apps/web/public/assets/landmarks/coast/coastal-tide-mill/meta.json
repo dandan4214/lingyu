@@ -1,0 +1,56 @@
+{
+  "id": "coastal-tide-mill",
+  "name": "海滨潮汐石磨坊",
+  "subtitle": "潮石地基 → 蓝顶磨坊 → 水轮潮汐坊 → 海岬潮汐大工坊",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "wonder",
+  "logicalWidth": 136,
+  "logicalHeight": 124,
+  "anchorX": 68,
+  "anchorY": 96,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "潮石地基",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/coastal-tide-mill/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "蓝顶磨坊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/coastal-tide-mill/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "潮汐水轮",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/coastal-tide-mill/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "海岬大工坊",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/coastal-tide-mill/stage_4.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -13,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "waterfall_spray",
+          "dx": -17,
+          "dy": 4,
+          "height": 6,
+          "width": 3
+        }
+      ]
+    }
+  ]
+}

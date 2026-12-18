@@ -1,0 +1,66 @@
+{
+  "id": "comet-rail-station",
+  "name": "银河星轨列车站",
+  "subtitle": "星光双轨 → 复古候车站 → 钟楼拱棚站 → 魔法银河9¾列车站",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "sanctuary",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 106,
+  "footprintRadius": 0.42,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星光双轨",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/comet-rail-station/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "复古候车站",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/comet-rail-station/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "钟楼拱棚站",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/comet-rail-station/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "魔法银河车站",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/comet-rail-station/stage_4.png",
+      "glows": [
+        {
+          "dx": -16,
+          "dy": -16,
+          "color": "#ffdf88"
+        },
+        {
+          "dx": -22,
+          "dy": -2,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 18,
+          "dy": -20,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -48,
+          "span": 46,
+          "intensity": 1.2
+        }
+      ]
+    }
+  ]
+}

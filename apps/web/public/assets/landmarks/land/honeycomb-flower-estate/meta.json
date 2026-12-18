@@ -1,0 +1,81 @@
+{
+  "id": "honeycomb-flower-estate",
+  "name": "蜂巢黄金花海庄园",
+  "subtitle": "花丛蜂箱 → 琥珀蜂塔 → 紫金花海 → 黄金巨型蜂巢花海庄园",
+  "theme": "land",
+  "medium": "land",
+  "category": "sanctuary",
+  "logicalWidth": 182,
+  "logicalHeight": 142,
+  "anchorX": 91,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "花丛蜂箱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/honeycomb-flower-estate/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "琥珀蜂塔",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/honeycomb-flower-estate/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "紫金花海",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/honeycomb-flower-estate/stage_3.png",
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 42,
+          "ry": 16,
+          "count": 8,
+          "color": "#ffe870"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "黄金蜂巢庄园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/honeycomb-flower-estate/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -20,
+          "color": "#ffe884"
+        },
+        {
+          "dx": -8,
+          "dy": 12,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "flying_dragonfly",
+          "dx": 4,
+          "dy": -26,
+          "rx": 44,
+          "ry": 16
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -10,
+          "rx": 54,
+          "ry": 22,
+          "count": 14,
+          "color": "#ffdf60"
+        }
+      ]
+    }
+  ]
+}

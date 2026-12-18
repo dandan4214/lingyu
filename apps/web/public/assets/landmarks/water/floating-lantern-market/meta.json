@@ -1,0 +1,52 @@
+{
+  "id": "floating-lantern-market",
+  "name": "水上花船灯笼市集",
+  "subtitle": "孤舟灯火 → 双船水驿 → 花船灯市 → 不夜水上灯笼大集",
+  "theme": "water",
+  "medium": "water",
+  "category": "sanctuary",
+  "logicalWidth": 160,
+  "logicalHeight": 122,
+  "anchorX": 80,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤舟灯火",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/floating-lantern-market/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双船水驿",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/floating-lantern-market/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "花船灯市",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/floating-lantern-market/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "水上灯笼集",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/floating-lantern-market/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -4,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -26,
+          "dy": 3,
+          "color": "#efc247"
+        }
+      ]
+    }
+  ]
+}

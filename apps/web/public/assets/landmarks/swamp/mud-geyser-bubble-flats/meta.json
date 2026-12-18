@@ -1,0 +1,55 @@
+{
+  "id": "mud-geyser-bubble-flats",
+  "name": "沸腾紫泥菌菇洼",
+  "subtitle": "紫泥小洼 → 冒泡毒潭 → 菌菇紫泥池 → 深沼咕嘟荧光泥海",
+  "theme": "swamp",
+  "medium": "swamp",
+  "category": "nature",
+  "logicalWidth": 152,
+  "logicalHeight": 120,
+  "anchorX": 76,
+  "anchorY": 92,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "紫泥小洼",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/swamp/mud-geyser-bubble-flats/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "冒泡毒潭",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/swamp/mud-geyser-bubble-flats/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "菌菇泥池",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/swamp/mud-geyser-bubble-flats/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "荧光紫泥海",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/swamp/mud-geyser-bubble-flats/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#84f2a8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": -4,
+          "seed": 7
+        }
+      ]
+    }
+  ]
+}

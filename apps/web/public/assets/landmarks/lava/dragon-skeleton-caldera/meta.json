@@ -1,0 +1,57 @@
+{
+  "id": "dragon-skeleton-caldera",
+  "name": "炎龙巨骨火山口",
+  "subtitle": "熔岩焦坑 → 龙肋破岩 → 龙头现世 → 熔岩炎龙圣骸池",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "nature",
+  "logicalWidth": 164,
+  "logicalHeight": 124,
+  "anchorX": 82,
+  "anchorY": 94,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "熔岩焦坑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/dragon-skeleton-caldera/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "龙肋破岩",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/dragon-skeleton-caldera/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "龙头现世",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/dragon-skeleton-caldera/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "炎龙圣骸池",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/dragon-skeleton-caldera/stage_4.png",
+      "glows": [
+        {
+          "dx": 32,
+          "dy": -2,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "lava_bubbles",
+          "dx": 0,
+          "dy": 4,
+          "rx": 30,
+          "ry": 10,
+          "count": 7
+        }
+      ]
+    }
+  ]
+}

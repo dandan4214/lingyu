@@ -1,0 +1,55 @@
+{
+  "id": "coconut-hammock-camp",
+  "name": "椰林吊床露营湾",
+  "subtitle": "双株椰树 → 海风吊床 → 沙滩篝火 → 椰林星夜露营湾",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "sanctuary",
+  "logicalWidth": 144,
+  "logicalHeight": 120,
+  "anchorX": 72,
+  "anchorY": 92,
+  "footprintRadius": 0.32,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "双株椰树",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/coconut-hammock-camp/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "海风吊床",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/coconut-hammock-camp/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "沙滩篝火",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/coconut-hammock-camp/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "椰林露营湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/coconut-hammock-camp/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 6,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "chimney_smoke",
+          "dx": 0,
+          "dy": 4,
+          "seed": 1
+        }
+      ]
+    }
+  ]
+}

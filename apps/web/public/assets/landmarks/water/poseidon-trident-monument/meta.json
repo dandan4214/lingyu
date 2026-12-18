@@ -1,0 +1,48 @@
+{
+  "id": "poseidon-trident-monument",
+  "name": "海神三叉戟巨碑",
+  "subtitle": "海石基座 → 黄金戟柄 → 波塞冬三叉戟 → 沧海神戟巨碑",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 132,
+  "logicalHeight": 134,
+  "anchorX": 66,
+  "anchorY": 106,
+  "footprintRadius": 0.3,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "海石基座",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/poseidon-trident-monument/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黄金戟柄",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/poseidon-trident-monument/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "海神三叉戟",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/poseidon-trident-monument/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "沧海神戟碑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/poseidon-trident-monument/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -70,
+          "color": "#dcfdff",
+          "isBeacon": true
+        }
+      ]
+    }
+  ]
+}

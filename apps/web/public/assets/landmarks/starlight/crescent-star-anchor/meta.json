@@ -1,0 +1,94 @@
+{
+  "id": "crescent-star-anchor",
+  "name": "悬星水晶宫殿",
+  "subtitle": "悬星水晶拱 → 双塔悬星门 → 悬星水晶宫 → 强极光千星圣殿",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 114,
+  "logicalHeight": 126,
+  "anchorX": 57,
+  "anchorY": 98,
+  "footprintRadius": 0.27,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "悬星水晶拱",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/crescent-star-anchor/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -12,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "双塔悬星门",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/crescent-star-anchor/stage_2.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "悬星水晶宫",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/crescent-star-anchor/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -26,
+          "color": "#dcfdff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "极光千星殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/crescent-star-anchor/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -48,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -15,
+          "dy": -44,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 15,
+          "dy": -44,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -60,
+          "span": 46,
+          "intensity": 2.2
+        },
+        {
+          "type": "aurora_ribbon",
+          "dx": 4,
+          "dy": -52,
+          "span": 38,
+          "intensity": 1.6
+        }
+      ]
+    }
+  ]
+}

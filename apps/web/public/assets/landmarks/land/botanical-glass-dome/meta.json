@@ -1,0 +1,58 @@
+{
+  "id": "botanical-glass-dome",
+  "name": "多边形植物园玻璃花房",
+  "subtitle": "六角花罩 → 多边形花房 → 棕榈植物园 → 皇家八角玻璃植物园",
+  "theme": "land",
+  "medium": "land",
+  "category": "wonder",
+  "logicalWidth": 156,
+  "logicalHeight": 138,
+  "anchorX": 78,
+  "anchorY": 106,
+  "footprintRadius": 0.36,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "六角花罩",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/land/botanical-glass-dome/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "多边花房",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/land/botanical-glass-dome/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "棕榈花房",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/land/botanical-glass-dome/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "八角植物园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/land/botanical-glass-dome/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -16,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 24,
+          "ry": 12,
+          "count": 6,
+          "color": "#fff4b0"
+        }
+      ]
+    }
+  ]
+}

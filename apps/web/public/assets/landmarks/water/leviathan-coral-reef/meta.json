@@ -1,0 +1,88 @@
+{
+  "id": "leviathan-coral-reef",
+  "name": "广域层叠珊瑚大礁",
+  "subtitle": "浅海珊瑚芽 → 双礁桌珊瑚 → 广域珊瑚带 → 大堡礁珊瑚花园",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 176,
+  "logicalHeight": 128,
+  "anchorX": 88,
+  "anchorY": 96,
+  "footprintRadius": 0.4,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "浅海珊瑚芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/leviathan-coral-reef/stage_1.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -6,
+          "rx": 18,
+          "ry": 8,
+          "count": 2
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "双礁桌珊瑚",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/leviathan-coral-reef/stage_2.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -8,
+          "rx": 32,
+          "ry": 12,
+          "count": 4
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "广域珊瑚带",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/leviathan-coral-reef/stage_3.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -10,
+          "rx": 48,
+          "ry": 18,
+          "count": 7
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "大堡礁花园",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/leviathan-coral-reef/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": 2,
+          "color": "#dcfdff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": -12,
+          "rx": 62,
+          "ry": 22,
+          "count": 11,
+          "color": "#ff9642"
+        }
+      ]
+    }
+  ]
+}

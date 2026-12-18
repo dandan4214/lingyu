@@ -1,0 +1,102 @@
+{
+  "id": "dragonblood-mesa",
+  "name": "塔法龙血树圣丘",
+  "subtitle": "岩缝萌芽 → 幼树抽枝 → 参天古树 → 圣树林境",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "nature",
+  "logicalWidth": 100,
+  "logicalHeight": 100,
+  "anchorX": 50,
+  "anchorY": 74,
+  "footprintRadius": 0.28,
+  "sourceTag": "unified-4stage-organic",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "岩缝萌芽",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/dragonblood-mesa/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "幼树抽枝",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/dragonblood-mesa/stage_2.png",
+      "glows": [
+        {
+          "dx": -13,
+          "dy": -9,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "参天古树",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/dragonblood-mesa/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -19,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -19,
+          "dy": -12,
+          "color": "#efc247"
+        },
+        {
+          "dx": 18,
+          "dy": -10,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "圣树林境",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/dragonblood-mesa/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -62,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 0,
+          "dy": -19,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": -16,
+          "dy": -2,
+          "color": "#efc247"
+        },
+        {
+          "dx": 16,
+          "dy": -1,
+          "color": "#efc247"
+        },
+        {
+          "dx": -22,
+          "dy": -44,
+          "color": "#c2e8fa"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -30,
+          "rx": 32,
+          "ry": 18,
+          "count": 8,
+          "color": "#fff0a0"
+        }
+      ]
+    }
+  ]
+}

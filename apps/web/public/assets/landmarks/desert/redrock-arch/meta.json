@@ -1,0 +1,75 @@
+{
+  "id": "redrock-arch",
+  "name": "风蚀红石巨拱",
+  "subtitle": "风蚀红岩峰 → 穿孔红石拱 → 宏伟红石巨拱 → 悬崖风铃商道",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "nature",
+  "logicalWidth": 148,
+  "logicalHeight": 128,
+  "anchorX": 74,
+  "anchorY": 98,
+  "footprintRadius": 0.26,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "红岩风蚀峰",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/redrock-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "穿孔红石拱",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/redrock-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "宏伟红石拱",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/redrock-arch/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": 0,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "风铃商道",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/redrock-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": -6,
+          "dy": -22,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 6,
+          "dy": -22,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 4,
+          "dy": 4,
+          "color": "#efc247"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 28,
+          "ry": 14,
+          "count": 8,
+          "color": "#ffdf80"
+        }
+      ]
+    }
+  ]
+}

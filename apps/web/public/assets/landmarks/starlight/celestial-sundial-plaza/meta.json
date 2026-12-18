@@ -1,0 +1,82 @@
+{
+  "id": "celestial-sundial-plaza",
+  "name": "宇宙星历黄金日晷广场",
+  "subtitle": "星盘石刻 → 黄金晷针 → 四柱日晷 → 宇宙星历大理石黄金日晷广场",
+  "theme": "starlight",
+  "medium": "starlight",
+  "category": "wonder",
+  "logicalWidth": 184,
+  "logicalHeight": 146,
+  "anchorX": 92,
+  "anchorY": 98,
+  "footprintRadius": 0.36,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "星盘石刻",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/starlight/celestial-sundial-plaza/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "黄金晷针",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/starlight/celestial-sundial-plaza/stage_2.png",
+      "glows": [
+        {
+          "dx": 18,
+          "dy": -22,
+          "color": "#fff0a0"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "四柱日晷",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/starlight/celestial-sundial-plaza/stage_3.png",
+      "glows": [
+        {
+          "dx": 24,
+          "dy": -30,
+          "color": "#fff4b8"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星历大日晷",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/starlight/celestial-sundial-plaza/stage_4.png",
+      "glows": [
+        {
+          "dx": 28,
+          "dy": -42,
+          "color": "#fff8d6"
+        },
+        {
+          "dx": -46,
+          "dy": -18,
+          "color": "#9cf4ff"
+        },
+        {
+          "dx": 46,
+          "dy": -18,
+          "color": "#e0b4ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 52,
+          "ry": 22,
+          "count": 14,
+          "color": "#ffe89a"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "id": "aurora-ice-palace",
+  "name": "极光冰晶圣殿",
+  "subtitle": "冰棱晶石 → 雪拱冰屋 → 多尖塔冰宫 → 擎天极光水晶城堡",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "wonder",
+  "logicalWidth": 112,
+  "logicalHeight": 128,
+  "anchorX": 56,
+  "anchorY": 102,
+  "footprintRadius": 0.25,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "冰棱晶石",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/aurora-ice-palace/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "雪拱冰屋",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/aurora-ice-palace/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "多尖塔冰宫",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/aurora-ice-palace/stage_3.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -36,
+          "color": "#dcfdff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "极光水晶城",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/aurora-ice-palace/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -64,
+          "color": "#dcfdff",
+          "isBeacon": true
+        },
+        {
+          "dx": 0,
+          "dy": -8,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "aurora_ribbon",
+          "dx": 0,
+          "dy": -62,
+          "span": 38
+        },
+        {
+          "type": "snowfall",
+          "dx": 0,
+          "dy": -20,
+          "span": 46,
+          "count": 12
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "sea-turtle-lagoon",
+  "name": "海龟产卵碧蓝湾",
+  "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾",
+  "theme": "coast",
+  "medium": "coast",
+  "category": "nature",
+  "logicalWidth": 184,
+  "logicalHeight": 140,
+  "anchorX": 92,
+  "anchorY": 88,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "沙滩龟蛋窝",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "幼龟入海",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_2.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 26,
+          "ry": 9,
+          "count": 4,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "椰影双龟湾",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_3.png",
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 14,
+          "rx": 38,
+          "ry": 12,
+          "count": 6,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "珊瑚巨龟圣湾",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_4.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": 0,
+          "color": "#ffe8be"
+        },
+        {
+          "dx": -32,
+          "dy": 14,
+          "color": "#ccf8ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 16,
+          "rx": 48,
+          "ry": 15,
+          "count": 8,
+          "color": "#ffd87a"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -4,
+          "rx": 46,
+          "ry": 16,
+          "count": 8,
+          "color": "#d8f8ff"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "id": "pyroclastic-ash-monolith",
+  "name": "火山符文方尖碑",
+  "subtitle": "焦岩碎碑 → 铭文方尖 → 三碑火阵 → 擎天熔岩符文方尖碑",
+  "theme": "lava",
+  "medium": "lava",
+  "category": "wonder",
+  "logicalWidth": 140,
+  "logicalHeight": 134,
+  "anchorX": 70,
+  "anchorY": 104,
+  "footprintRadius": 0.3,
+  "groundShadow": "soft",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "焦岩碎碑",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/lava/pyroclastic-ash-monolith/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "铭文方尖",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/lava/pyroclastic-ash-monolith/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "三碑火阵",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/lava/pyroclastic-ash-monolith/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "熔岩方尖碑",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/lava/pyroclastic-ash-monolith/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -62,
+          "color": "#ffdc76",
+          "isBeacon": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "id": "glacier-ice-arch",
+  "name": "冰川立体蓝冰桥",
+  "subtitle": "深蓝冰溪谷 → 立体蓝冰桥 → 雕栏冰拱桥 → 极光暖灯冰桥",
+  "theme": "ice",
+  "medium": "ice",
+  "category": "nature",
+  "logicalWidth": 114,
+  "logicalHeight": 114,
+  "anchorX": 57,
+  "anchorY": 86,
+  "footprintRadius": 0.27,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "深蓝冰溪谷",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/ice/glacier-ice-arch/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "立体蓝冰桥",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/ice/glacier-ice-arch/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "雕栏冰拱桥",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/ice/glacier-ice-arch/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "极光暖灯冰桥",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/ice/glacier-ice-arch/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -34,
+          "color": "#fff0a0",
+          "isBeacon": true
+        },
+        {
+          "dx": -28,
+          "dy": -6,
+          "color": "#fff0a0"
+        },
+        {
+          "dx": 28,
+          "dy": -24,
+          "color": "#fff0a0"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -20,
+          "rx": 34,
+          "ry": 16,
+          "count": 12,
+          "color": "#84f2a8"
+        }
+      ]
+    }
+  ]
+}

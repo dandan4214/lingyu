@@ -1,0 +1,58 @@
+{
+  "id": "sunken-galleon-treasure",
+  "name": "深海幽灵帆船",
+  "subtitle": "幽灵船首 → 双桅残舰 → 破帆幽灵船 → 沧海三桅幽灵巨帆船",
+  "theme": "water",
+  "medium": "water",
+  "category": "wonder",
+  "logicalWidth": 168,
+  "logicalHeight": 140,
+  "anchorX": 84,
+  "anchorY": 104,
+  "footprintRadius": 0.38,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "幽灵船首",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "双桅残舰",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "破帆鬼船",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_3.png"
+    },
+    {
+      "stage": 4,
+      "label": "三桅幽灵船",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/sunken-galleon-treasure/stage_4.png",
+      "glows": [
+        {
+          "dx": 28,
+          "dy": -18,
+          "color": "#84f2a8"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 6,
+          "rx": 42,
+          "ry": 14,
+          "count": 7,
+          "color": "#8ee8ff"
+        }
+      ]
+    }
+  ]
+}

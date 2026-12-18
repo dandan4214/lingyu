@@ -1,0 +1,93 @@
+{
+  "id": "monument-triad",
+  "name": "星轨拱门圣坛",
+  "subtitle": "孤立沙拱门 → 水镜双拱廊 → 错位星仪廊 → 实时旋转星轨圣殿",
+  "theme": "desert",
+  "medium": "sand",
+  "category": "wonder",
+  "logicalWidth": 104,
+  "logicalHeight": 104,
+  "anchorX": 52,
+  "anchorY": 76,
+  "footprintRadius": 0.24,
+  "groundShadow": "soft",
+  "sourceTag": "unified-4stage-animated",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "孤立沙拱门",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/desert/monument-triad/stage_1.png"
+    },
+    {
+      "stage": 2,
+      "label": "水镜双拱廊",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/desert/monument-triad/stage_2.png"
+    },
+    {
+      "stage": 3,
+      "label": "错位星仪廊",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/desert/monument-triad/stage_3.png",
+      "glows": [
+        {
+          "dx": -10,
+          "dy": 6,
+          "color": "#efc247"
+        },
+        {
+          "dx": 10,
+          "dy": 6,
+          "color": "#efc247"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "星轨圣殿",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/desert/monument-triad/stage_4.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -48,
+          "color": "#dcfdff"
+        },
+        {
+          "dx": -30,
+          "dy": -7,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 30,
+          "dy": -7,
+          "color": "#76ecff"
+        },
+        {
+          "dx": 0,
+          "dy": 1,
+          "color": "#76ecff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "armillary_orbit",
+          "dx": 0,
+          "dy": -26,
+          "rx": 14,
+          "ry": 7
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -22,
+          "rx": 24,
+          "ry": 14,
+          "count": 6,
+          "color": "#9ef4ff"
+        }
+      ]
+    }
+  ]
+}

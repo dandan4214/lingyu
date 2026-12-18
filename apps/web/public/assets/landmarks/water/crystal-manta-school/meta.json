@@ -1,0 +1,134 @@
+{
+  "id": "crystal-manta-school",
+  "name": "深海巨型水晶鳐鱼群",
+  "subtitle": "晶鳐幼体 → 游弋鳐影 → 晶鳐迁徙群 → 领航晶鳐天穹",
+  "theme": "water",
+  "medium": "water",
+  "category": "nature",
+  "logicalWidth": 188,
+  "logicalHeight": 152,
+  "anchorX": 94,
+  "anchorY": 96,
+  "footprintRadius": 0.28,
+  "groundShadow": "none",
+  "stages": [
+    {
+      "stage": 1,
+      "label": "晶鳐幼体",
+      "minRichness": 0.0,
+      "src": "/assets/landmarks/water/crystal-manta-school/stage_1.png",
+      "glows": [
+        {
+          "dx": 0,
+          "dy": -10,
+          "color": "#9cf2ff"
+        }
+      ]
+    },
+    {
+      "stage": 2,
+      "label": "游弋鳐影",
+      "minRichness": 0.28,
+      "src": "/assets/landmarks/water/crystal-manta-school/stage_2.png",
+      "glows": [
+        {
+          "dx": 4,
+          "dy": -16,
+          "color": "#b4f6ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 4,
+          "rx": 42,
+          "ry": 14,
+          "count": 5,
+          "color": "#a8ecff"
+        }
+      ]
+    },
+    {
+      "stage": 3,
+      "label": "晶鳐迁徙群",
+      "minRichness": 0.58,
+      "src": "/assets/landmarks/water/crystal-manta-school/stage_3.png",
+      "glows": [
+        {
+          "dx": 2,
+          "dy": -26,
+          "color": "#c8f8ff"
+        },
+        {
+          "dx": 38,
+          "dy": -8,
+          "color": "#a8f2ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 4,
+          "rx": 52,
+          "ry": 16,
+          "count": 7,
+          "color": "#bef4ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 0,
+          "dy": -18,
+          "rx": 46,
+          "ry": 22,
+          "count": 8,
+          "color": "#dffcff"
+        }
+      ]
+    },
+    {
+      "stage": 4,
+      "label": "领航晶鳐天穹",
+      "minRichness": 0.82,
+      "src": "/assets/landmarks/water/crystal-manta-school/stage_4.png",
+      "glows": [
+        {
+          "dx": 6,
+          "dy": -40,
+          "color": "#e6fdff"
+        },
+        {
+          "dx": -26,
+          "dy": -26,
+          "color": "#a8f2ff"
+        },
+        {
+          "dx": 44,
+          "dy": -24,
+          "color": "#a8f2ff"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "swimming_fish",
+          "dx": 0,
+          "dy": 4,
+          "rx": 58,
+          "ry": 18,
+          "count": 9,
+          "color": "#ccf6ff"
+        },
+        {
+          "type": "fireflies",
+          "dx": 4,
+          "dy": -22,
+          "rx": 56,
+          "ry": 28,
+          "count": 14,
+          "color": "#e8fdff"
+        }
+      ]
+    }
+  ]
+}
