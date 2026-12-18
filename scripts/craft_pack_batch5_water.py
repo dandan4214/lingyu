@@ -1296,11 +1296,11 @@ def craft_anemone_clownfish_city(pub: Path) -> dict:
     draw_real_anemone(s4, CX + 50, CY + 14, rx=14, h=17, pal5=ANEM_AMBER, seed=15)
     draw_real_anemone(s4, CX - 28, CY + 22, rx=13, h=15, pal5=ANEM_MINT, seed=16)
     draw_real_anemone(s4, CX + 12, CY + 18, rx=15, h=18, pal5=ANEM_AMBER, seed=17, nestled_fish=[(-2, -9, 1, 0.92)])
-    # 游弋穿梭于海葵上方的 2 条自由小丑鱼
-    draw_clownfish(s4, CX + 10, CY - 26, facing=-1, scale=1.02)
-    draw_clownfish(s4, CX - 42, CY - 12, facing=1, scale=0.88)
+    # 游弋穿梭于海葵下方与水中的 2 条小丑鱼（全部沉在海面下方，绝不在空中漂浮！）
+    draw_clownfish(s4, CX + 8, CY + 6, facing=-1, scale=1.0)
+    draw_clownfish(s4, CX - 36, CY + 12, facing=1, scale=0.88)
     # 细小珍珠气泡（紧贴海葵与小丑鱼高度，0 断层）
-    for bx, by in ((-24, -36), (18, -32), (-46, -16), (44, -14)):
+    for bx, by in ((-24, -18), (18, -14), (-44, 4), (40, 6)):
         put(s4, CX + bx, CY + by, PAL["snow"])
         put(s4, CX + bx + 1, CY + by + 1, PAL["tech_h"])
 
@@ -1336,8 +1336,8 @@ def craft_anemone_clownfish_city(pub: Path) -> dict:
                         {"dx": 12, "dy": 6, "color": "#ffe89a"},
                     ],
                     "animFx": [
-                        {"type": "swimming_fish", "dx": 0, "dy": -14, "rx": 54, "ry": 24, "count": 6, "color": "#ff8e42"},
-                        {"type": "fireflies", "dx": 0, "dy": -14, "rx": 54, "ry": 24, "count": 14, "color": "#dcfdff"},
+                        {"type": "swimming_fish", "dx": 0, "dy": 12, "rx": 46, "ry": 12, "count": 5, "color": "#ff8e42"},
+                        {"type": "fireflies", "dx": 0, "dy": 6, "rx": 46, "ry": 14, "count": 10, "color": "#dcfdff"},
                     ],
                 },
             ],

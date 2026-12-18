@@ -714,15 +714,6 @@
               "dx": 14,
               "dy": -21,
               "seed": 7
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 12,
-              "rx": 32,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
             }
           ]
         },
@@ -790,15 +781,6 @@
               "ry": 14,
               "count": 7,
               "color": "#ffdf80"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 12,
-              "rx": 32,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -1123,17 +1105,6 @@
               "dy": -8,
               "color": "#fff0a0"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 12,
-              "rx": 34,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
-            }
           ]
         },
         {
@@ -1167,15 +1138,6 @@
               "ry": 18,
               "count": 10,
               "color": "#ffdf80"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 12,
-              "rx": 34,
-              "ry": 8,
-              "count": 4,
-              "variant": "villager"
             }
           ]
         }
@@ -1383,16 +1345,7 @@
           "stage": 3,
           "label": "巨翼大风车",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/windcatcher-farm/stage_3.png",
-          "animFx": [
-            {
-              "type": "rotating_wheel",
-              "dx": -12,
-              "dy": -30,
-              "r": 12,
-              "variant": "windmill"
-            }
-          ]
+          "src": "/assets/landmarks/desert/windcatcher-farm/stage_3.png"
         },
         {
           "stage": 4,
@@ -1424,13 +1377,6 @@
               "dy": -48,
               "span": 44,
               "count": 3
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": -12,
-              "dy": -30,
-              "r": 12,
-              "variant": "windmill"
             }
           ]
         }
@@ -1581,18 +1527,7 @@
           "stage": 3,
           "label": "绵延巨骨场",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/desert/amber-leviathan/stage_3.png",
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 2,
-              "variant": "bug"
-            }
-          ]
+          "src": "/assets/landmarks/desert/amber-leviathan/stage_3.png"
         },
         {
           "stage": 4,
@@ -1608,13 +1543,13 @@
           ],
           "animFx": [
             {
-              "type": "wandering_critters",
+              "type": "fireflies",
               "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 4,
-              "variant": "bug"
+              "dy": -14,
+              "rx": 38,
+              "ry": 14,
+              "count": 8,
+              "color": "#ffe296"
             }
           ]
         }
@@ -1857,18 +1792,11 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -32,
+              "dy": -34,
               "rx": 48,
-              "ry": 14,
+              "ry": 12,
               "count": 2,
               "variant": "bird_fly"
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 12,
-              "dy": -6,
-              "r": 6,
-              "variant": "waterwheel"
             }
           ]
         },
@@ -1913,18 +1841,11 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -32,
+              "dy": -34,
               "rx": 48,
-              "ry": 14,
-              "count": 4,
+              "ry": 12,
+              "count": 3,
               "variant": "bird_fly"
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 12,
-              "dy": -6,
-              "r": 6,
-              "variant": "waterwheel"
             }
           ]
         }
@@ -2161,8 +2082,8 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 46,
-              "height": 32,
+              "rx": 44,
+              "height": 30,
               "count": 5
             }
           ]
@@ -2193,15 +2114,15 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 46,
-              "height": 32,
-              "count": 9
+              "rx": 44,
+              "height": 30,
+              "count": 8
             }
           ]
         }
       ],
       "waterLayer": "submerged",
-      "motion": "tree_sway",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -2279,9 +2200,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 38,
-              "height": 30,
-              "count": 5
+              "rx": 36,
+              "height": 28,
+              "count": 4
             }
           ]
         },
@@ -2316,9 +2237,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 38,
-              "height": 30,
-              "count": 8
+              "rx": 36,
+              "height": 28,
+              "count": 7
             }
           ]
         }
@@ -2425,13 +2346,12 @@
               "color": "#ffd87a"
             },
             {
-              "type": "wandering_critters",
+              "type": "water_bubbles",
               "dx": 0,
-              "dy": -4,
-              "rx": 30,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
+              "dy": 8,
+              "rx": 36,
+              "height": 20,
+              "count": 4
             }
           ]
         },
@@ -2488,19 +2408,18 @@
               "color": "#ffe48c"
             },
             {
-              "type": "wandering_critters",
+              "type": "water_bubbles",
               "dx": 0,
-              "dy": -4,
-              "rx": 30,
-              "ry": 8,
-              "count": 4,
-              "variant": "villager"
+              "dy": 8,
+              "rx": 36,
+              "height": 20,
+              "count": 6
             }
           ]
         }
       ],
       "waterLayer": "surface",
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -2536,13 +2455,6 @@
           "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_3.png",
           "animFx": [
             {
-              "type": "rotating_wheel",
-              "dx": -14,
-              "dy": -30,
-              "r": 12,
-              "variant": "windmill"
-            },
-            {
               "type": "drifting_petals",
               "dx": 0,
               "dy": -18,
@@ -2571,13 +2483,6 @@
               "dx": 28,
               "dy": -13,
               "seed": 2
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": -14,
-              "dy": -30,
-              "r": 12,
-              "variant": "windmill"
             },
             {
               "type": "drifting_petals",
@@ -2854,25 +2759,7 @@
           "stage": 3,
           "label": "广场钟楼",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/clocktower-town-square/stage_3.png",
-          "animFx": [
-            {
-              "type": "rotating_wheel",
-              "dx": 0,
-              "dy": -40,
-              "r": 5,
-              "variant": "clock"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 32,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
-            }
-          ]
+          "src": "/assets/landmarks/land/clocktower-town-square/stage_3.png"
         },
         {
           "stage": 4,
@@ -2893,22 +2780,6 @@
               "dy": 2,
               "height": 6,
               "width": 2
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 0,
-              "dy": -40,
-              "r": 5,
-              "variant": "clock"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 32,
-              "ry": 8,
-              "count": 4,
-              "variant": "villager"
             }
           ]
         }
@@ -2961,8 +2832,8 @@
               "type": "rolling_wave",
               "dx": 0,
               "dy": 12,
-              "rx": 40,
-              "count": 3
+              "rx": 38,
+              "count": 2
             }
           ]
         },
@@ -2978,15 +2849,15 @@
               "dy": -36,
               "rx": 46,
               "ry": 12,
-              "count": 4,
+              "count": 3,
               "variant": "bird_fly"
             },
             {
               "type": "rolling_wave",
               "dx": 0,
               "dy": 12,
-              "rx": 40,
-              "count": 5
+              "rx": 38,
+              "count": 4
             }
           ]
         }
@@ -3031,15 +2902,6 @@
               "dy": -42,
               "span": 68,
               "count": 2
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 2,
-              "rx": 28,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
             }
           ]
         },
@@ -3082,15 +2944,6 @@
               "dy": -42,
               "span": 68,
               "count": 2
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 2,
-              "rx": 28,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -3133,8 +2986,8 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 46,
-              "height": 36,
+              "rx": 44,
+              "height": 34,
               "count": 5
             }
           ]
@@ -3158,9 +3011,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 46,
-              "height": 36,
-              "count": 9
+              "rx": 44,
+              "height": 34,
+              "count": 8
             }
           ]
         }
@@ -3230,8 +3083,8 @@
               "type": "ambient_ghosts",
               "dx": 0,
               "dy": -16,
-              "rx": 36,
-              "height": 28,
+              "rx": 34,
+              "height": 26,
               "count": 2,
               "color": "#b8f6ff"
             }
@@ -3263,8 +3116,8 @@
               "type": "ambient_ghosts",
               "dx": 0,
               "dy": -16,
-              "rx": 36,
-              "height": 28,
+              "rx": 34,
+              "height": 26,
               "count": 3,
               "color": "#b8f6ff"
             }
@@ -3272,7 +3125,7 @@
         }
       ],
       "waterLayer": "surface",
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -3332,8 +3185,8 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 36,
-              "height": 34,
+              "rx": 34,
+              "height": 32,
               "count": 5,
               "color": "#ffd296"
             }
@@ -3389,9 +3242,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 36,
-              "height": 34,
-              "count": 9,
+              "rx": 34,
+              "height": 32,
+              "count": 8,
               "color": "#ffd296"
             }
           ]
@@ -3438,9 +3291,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 44,
-              "height": 34,
-              "count": 5,
+              "rx": 42,
+              "height": 32,
+              "count": 4,
               "color": "#d8c4ff"
             }
           ]
@@ -3476,16 +3329,16 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 44,
-              "height": 34,
-              "count": 8,
+              "rx": 42,
+              "height": 32,
+              "count": 7,
               "color": "#d8c4ff"
             }
           ]
         }
       ],
       "waterLayer": "half_submerged",
-      "motion": "water_bob",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -3754,8 +3607,8 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 40,
-              "height": 32,
+              "rx": 38,
+              "height": 30,
               "count": 5
             }
           ]
@@ -3800,9 +3653,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 40,
-              "height": 32,
-              "count": 9
+              "rx": 38,
+              "height": 30,
+              "count": 8
             }
           ]
         }
@@ -3902,9 +3755,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 44,
-              "height": 30,
-              "count": 5
+              "rx": 42,
+              "height": 28,
+              "count": 4
             }
           ]
         },
@@ -3953,15 +3806,15 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 6,
-              "rx": 44,
-              "height": 30,
-              "count": 8
+              "rx": 42,
+              "height": 28,
+              "count": 7
             }
           ]
         }
       ],
       "waterLayer": "submerged",
-      "motion": "water_bob",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -4196,15 +4049,6 @@
               "rx": 46,
               "ry": 16,
               "count": 9
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 3,
-              "variant": "beetle"
             }
           ]
         },
@@ -4264,15 +4108,6 @@
               "ry": 18,
               "count": 10,
               "color": "#ffaa38"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 5,
-              "variant": "beetle"
             }
           ]
         }
@@ -4363,15 +4198,6 @@
               "rx": 46,
               "ry": 18,
               "count": 9
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 6,
-              "rx": 34,
-              "ry": 10,
-              "count": 2,
-              "variant": "lizard"
             }
           ]
         },
@@ -4422,15 +4248,6 @@
               "ry": 24,
               "count": 12,
               "color": "#ffba42"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 6,
-              "rx": 34,
-              "ry": 10,
-              "count": 4,
-              "variant": "lizard"
             }
           ]
         }
@@ -4568,7 +4385,7 @@
           ]
         }
       ],
-      "motion": "breathe"
+      "motion": "none"
     },
     {
       "id": "sea-turtle-lagoon",
@@ -4625,7 +4442,7 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -30,
+              "dy": -32,
               "rx": 44,
               "ry": 12,
               "count": 2,
@@ -4672,7 +4489,7 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -30,
+              "dy": -32,
               "rx": 44,
               "ry": 12,
               "count": 3,
@@ -4681,7 +4498,7 @@
           ]
         }
       ],
-      "motion": "breathe"
+      "motion": "none"
     },
     {
       "id": "coastal-salt-pan-windmill",
@@ -4721,13 +4538,6 @@
               "dy": -34,
               "span": 52,
               "count": 2
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": -14,
-              "dy": -26,
-              "r": 11,
-              "variant": "windmill"
             }
           ]
         },
@@ -4764,13 +4574,6 @@
               "ry": 18,
               "count": 9,
               "color": "#fff2f8"
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": -14,
-              "dy": -26,
-              "r": 11,
-              "variant": "windmill"
             }
           ]
         }
@@ -4902,7 +4705,7 @@
           ]
         }
       ],
-      "motion": "tree_sway"
+      "motion": "none"
     },
     {
       "id": "cliffside-tidal-watermill",
@@ -4942,13 +4745,6 @@
               "dy": -18,
               "height": 18,
               "width": 3
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 14,
-              "dy": -14,
-              "r": 10,
-              "variant": "waterwheel"
             }
           ]
         },
@@ -4989,13 +4785,6 @@
               "dx": -24,
               "dy": -52,
               "seed": 31
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 14,
-              "dy": -14,
-              "r": 10,
-              "variant": "waterwheel"
             }
           ]
         }
@@ -5046,7 +4835,7 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -28,
+              "dy": -30,
               "rx": 44,
               "ry": 12,
               "count": 2,
@@ -5098,10 +4887,10 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -28,
+              "dy": -30,
               "rx": 44,
               "ry": 12,
-              "count": 4,
+              "count": 3,
               "variant": "bird_fly"
             }
           ]
@@ -5195,7 +4984,7 @@
           ]
         }
       ],
-      "motion": "breathe",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -5573,13 +5362,6 @@
               "dy": -20,
               "height": 18,
               "width": 3
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 14,
-              "dy": -16,
-              "r": 10,
-              "variant": "gear"
             }
           ]
         },
@@ -5621,13 +5403,6 @@
               "rx": 50,
               "ry": 18,
               "count": 10
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 14,
-              "dy": -16,
-              "r": 10,
-              "variant": "gear"
             }
           ]
         }
@@ -5871,7 +5646,7 @@
           ]
         }
       ],
-      "motion": "water_bob",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -6057,10 +5832,10 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 4,
-              "rx": 38,
-              "height": 32,
-              "count": 5,
+              "dy": 6,
+              "rx": 36,
+              "height": 28,
+              "count": 4,
               "color": "#9ceeff"
             }
           ]
@@ -6109,17 +5884,17 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 4,
-              "rx": 38,
-              "height": 32,
-              "count": 8,
+              "dy": 6,
+              "rx": 36,
+              "height": 28,
+              "count": 7,
               "color": "#9ceeff"
             }
           ]
         }
       ],
       "waterLayer": "submerged",
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05,
       "scatterProps": [
         {
@@ -6179,10 +5954,10 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 34,
-              "height": 22,
-              "count": 4
+              "dy": 8,
+              "rx": 32,
+              "height": 20,
+              "count": 3
             }
           ]
         },
@@ -6225,16 +6000,16 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 34,
-              "height": 22,
-              "count": 6
+              "dy": 8,
+              "rx": 32,
+              "height": 20,
+              "count": 5
             }
           ]
         }
       ],
       "waterLayer": "surface",
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6643,15 +6418,6 @@
               "ry": 18,
               "count": 6,
               "color": "#ff8c38"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 4,
-              "rx": 36,
-              "ry": 12,
-              "count": 3,
-              "variant": "bug"
             }
           ]
         },
@@ -6689,15 +6455,6 @@
               "ry": 26,
               "count": 12,
               "color": "#ff943a"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 4,
-              "rx": 36,
-              "ry": 12,
-              "count": 5,
-              "variant": "bug"
             }
           ]
         }
@@ -6787,7 +6544,7 @@
           ]
         }
       ],
-      "motion": "breathe",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -6950,17 +6707,6 @@
               "dy": -24,
               "color": "#d498f8"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 0,
-              "rx": 30,
-              "ry": 6,
-              "count": 2,
-              "variant": "villager"
-            }
           ]
         },
         {
@@ -7002,15 +6748,6 @@
               "ry": 20,
               "count": 10,
               "color": "#84f2a8"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 0,
-              "rx": 30,
-              "ry": 6,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -7062,17 +6799,6 @@
               "dy": 0,
               "color": "#efc247"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 34,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
-            }
           ]
         },
         {
@@ -7116,15 +6842,6 @@
               "dy": -20,
               "span": 64,
               "count": 12
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 34,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -7186,15 +6903,6 @@
               "dx": 28,
               "dy": -24,
               "seed": 5
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 34,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
             }
           ]
         },
@@ -7245,15 +6953,6 @@
               "dy": -22,
               "span": 66,
               "count": 12
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 34,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -7936,7 +7635,7 @@
           ]
         }
       ],
-      "motion": "breathe",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -8521,14 +8220,6 @@
           ],
           "animFx": [
             {
-              "type": "rotating_wheel",
-              "dx": 0,
-              "dy": -14,
-              "r": 9,
-              "variant": "clock",
-              "color": "#ffe896"
-            },
-            {
               "type": "crystal_glint",
               "dx": 0,
               "dy": -12,
@@ -8570,14 +8261,6 @@
               "ry": 22,
               "count": 14,
               "color": "#ffe89a"
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 0,
-              "dy": -14,
-              "r": 9,
-              "variant": "clock",
-              "color": "#ffe896"
             },
             {
               "type": "crystal_glint",
@@ -8909,7 +8592,7 @@
           ]
         }
       ],
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9332,7 +9015,7 @@
           ]
         }
       ],
-      "motion": "water_bob",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -9529,17 +9212,6 @@
               "dy": -20,
               "color": "#ffe28a"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 2,
-              "variant": "frog"
-            }
           ]
         },
         {
@@ -9580,20 +9252,11 @@
               "ry": 20,
               "count": 12,
               "color": "#84f2a8"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 3,
-              "variant": "frog"
             }
           ]
         }
       ],
-      "motion": "breathe",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9812,7 +9475,7 @@
               "dy": 8,
               "rx": 34,
               "height": 18,
-              "count": 7,
+              "count": 6,
               "color": "#a8f29e"
             }
           ]
@@ -9893,14 +9556,6 @@
               "dx": 0,
               "dy": -26,
               "seed": 55
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 16,
-              "dy": -18,
-              "r": 8,
-              "variant": "gear",
-              "color": "#a4f692"
             }
           ]
         },
@@ -9949,14 +9604,6 @@
               "ry": 20,
               "count": 9,
               "color": "#84f2a8"
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 16,
-              "dy": -18,
-              "r": 8,
-              "variant": "gear",
-              "color": "#a4f692"
             }
           ]
         }
@@ -10109,10 +9756,10 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 32,
-              "height": 20,
-              "count": 4
+              "dy": 8,
+              "rx": 30,
+              "height": 18,
+              "count": 3
             }
           ]
         },
@@ -10151,15 +9798,15 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 32,
-              "height": 20,
-              "count": 6
+              "dy": 8,
+              "rx": 30,
+              "height": 18,
+              "count": 5
             }
           ]
         }
       ],
-      "motion": "water_bob"
+      "motion": "none"
     },
     {
       "id": "tuscan-vineyard-winery",
@@ -10673,17 +10320,6 @@
               "dy": -6,
               "color": "#ffe28a"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 2,
-              "variant": "frog"
-            }
           ]
         },
         {
@@ -10726,15 +10362,6 @@
               "ry": 24,
               "count": 14,
               "color": "#84f2a8"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 34,
-              "ry": 10,
-              "count": 3,
-              "variant": "frog"
             }
           ]
         }
@@ -10772,18 +10399,7 @@
           "stage": 3,
           "label": "母子冰窟",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png",
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 32,
-              "ry": 8,
-              "count": 2,
-              "variant": "polar_bear"
-            }
-          ]
+          "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png"
         },
         {
           "stage": 4,
@@ -10816,15 +10432,6 @@
               "dy": -36,
               "span": 64,
               "count": 12
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 32,
-              "ry": 8,
-              "count": 2,
-              "variant": "polar_bear"
             }
           ]
         }
@@ -10876,17 +10483,6 @@
               "dy": 4,
               "color": "#ffe28a"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 14,
-              "rx": 36,
-              "ry": 6,
-              "count": 2,
-              "variant": "camel"
-            }
           ]
         },
         {
@@ -10915,15 +10511,6 @@
               "ry": 20,
               "count": 10,
               "color": "#ffe89a"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 14,
-              "rx": 36,
-              "ry": 6,
-              "count": 3,
-              "variant": "camel"
             }
           ]
         }
@@ -11198,7 +10785,7 @@
           ]
         }
       ],
-      "motion": "water_bob",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11545,7 +11132,7 @@
           ]
         }
       ],
-      "motion": "breathe",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11920,15 +11507,6 @@
           ],
           "animFx": [
             {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 4,
-              "rx": 26,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
-            },
-            {
               "type": "drifting_petals",
               "dx": 0,
               "dy": -18,
@@ -11977,15 +11555,6 @@
               "dy": -46,
               "span": 64,
               "count": 3
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 4,
-              "rx": 26,
-              "ry": 8,
-              "count": 4,
-              "variant": "villager"
             },
             {
               "type": "drifting_petals",
@@ -12052,9 +11621,9 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -34,
+              "dy": -36,
               "rx": 44,
-              "ry": 12,
+              "ry": 10,
               "count": 2,
               "variant": "bird_fly"
             }
@@ -12108,9 +11677,9 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": -34,
+              "dy": -36,
               "rx": 44,
-              "ry": 12,
+              "ry": 10,
               "count": 3,
               "variant": "bird_fly"
             }
@@ -12169,7 +11738,7 @@
               "type": "rolling_wave",
               "dx": 14,
               "dy": 4,
-              "rx": 36,
+              "rx": 34,
               "count": 4
             }
           ]
@@ -12214,8 +11783,8 @@
               "type": "rolling_wave",
               "dx": 14,
               "dy": 4,
-              "rx": 36,
-              "count": 7
+              "rx": 34,
+              "count": 6
             }
           ]
         }
@@ -12260,15 +11829,15 @@
               "dy": -34,
               "rx": 48,
               "ry": 14,
-              "count": 3,
+              "count": 2,
               "variant": "bird_fly"
             },
             {
               "type": "rolling_wave",
               "dx": 0,
               "dy": 12,
-              "rx": 40,
-              "count": 3
+              "rx": 38,
+              "count": 2
             }
           ]
         },
@@ -12309,15 +11878,15 @@
               "dy": -34,
               "rx": 48,
               "ry": 14,
-              "count": 5,
+              "count": 4,
               "variant": "bird_fly"
             },
             {
               "type": "rolling_wave",
               "dx": 0,
               "dy": 12,
-              "rx": 40,
-              "count": 5
+              "rx": 38,
+              "count": 4
             }
           ]
         }
@@ -12359,11 +11928,11 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": 10,
-              "rx": 36,
-              "ry": 6,
+              "dy": -36,
+              "rx": 46,
+              "ry": 10,
               "count": 2,
-              "variant": "bird_walk"
+              "variant": "bird_fly"
             }
           ]
         },
@@ -12408,11 +11977,11 @@
             {
               "type": "wandering_critters",
               "dx": 0,
-              "dy": 10,
-              "rx": 36,
-              "ry": 6,
-              "count": 4,
-              "variant": "bird_walk"
+              "dy": -36,
+              "rx": 46,
+              "ry": 10,
+              "count": 3,
+              "variant": "bird_fly"
             }
           ]
         }
@@ -12856,18 +12425,7 @@
           "stage": 3,
           "label": "河狸木屋",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/swamp/beaver-log-dam/stage_3.png",
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": -6,
-              "dy": 6,
-              "rx": 28,
-              "ry": 8,
-              "count": 2,
-              "variant": "beaver"
-            }
-          ]
+          "src": "/assets/landmarks/swamp/beaver-log-dam/stage_3.png"
         },
         {
           "stage": 4,
@@ -12909,15 +12467,6 @@
               "ry": 22,
               "count": 10,
               "color": "#ffe89a"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": -6,
-              "dy": 6,
-              "rx": 28,
-              "ry": 8,
-              "count": 3,
-              "variant": "beaver"
             }
           ]
         }
@@ -12955,18 +12504,7 @@
           "stage": 3,
           "label": "企鹅栖息群",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_3.png",
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "ry": 10,
-              "count": 3,
-              "variant": "penguin"
-            }
-          ]
+          "src": "/assets/landmarks/ice/emperor-penguin-colony/stage_3.png"
         },
         {
           "stage": 4,
@@ -12999,15 +12537,6 @@
               "dy": -52,
               "span": 60,
               "intensity": 1.0
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "ry": 10,
-              "count": 5,
-              "variant": "penguin"
             }
           ]
         }
@@ -13085,15 +12614,6 @@
           ],
           "animFx": [
             {
-              "type": "wandering_critters",
-              "dx": 10,
-              "dy": 10,
-              "rx": 24,
-              "ry": 6,
-              "count": 2,
-              "variant": "penguin"
-            },
-            {
               "type": "water_bubbles",
               "dx": 0,
               "dy": 10,
@@ -13139,15 +12659,6 @@
               "dy": -30,
               "span": 62,
               "count": 12
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 10,
-              "dy": 10,
-              "rx": 24,
-              "ry": 6,
-              "count": 2,
-              "variant": "penguin"
             },
             {
               "type": "water_bubbles",
@@ -13213,16 +12724,6 @@
               "dy": -18,
               "color": "#9cf4ff"
             }
-          ],
-          "animFx": [
-            {
-              "type": "rotating_wheel",
-              "dx": 16,
-              "dy": -32,
-              "r": 7,
-              "variant": "clock",
-              "color": "#9ceeff"
-            }
           ]
         },
         {
@@ -13261,14 +12762,6 @@
               "dy": -62,
               "span": 60,
               "intensity": 1.05
-            },
-            {
-              "type": "rotating_wheel",
-              "dx": 16,
-              "dy": -32,
-              "r": 7,
-              "variant": "clock",
-              "color": "#9ceeff"
             }
           ]
         }
@@ -13404,18 +12897,7 @@
           "stage": 3,
           "label": "雪人家族",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/ice/snowman-workshop/stage_3.png",
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 30,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
-            }
-          ]
+          "src": "/assets/landmarks/ice/snowman-workshop/stage_3.png"
         },
         {
           "stage": 4,
@@ -13456,15 +12938,6 @@
               "ry": 22,
               "count": 10,
               "color": "#ffe89a"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 30,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -13526,15 +12999,6 @@
               "ry": 16,
               "count": 5,
               "variant": "leaf"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 28,
-              "ry": 8,
-              "count": 2,
-              "variant": "villager"
             }
           ]
         },
@@ -13590,15 +13054,6 @@
               "ry": 16,
               "count": 9,
               "variant": "leaf"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 0,
-              "dy": 10,
-              "rx": 28,
-              "ry": 8,
-              "count": 3,
-              "variant": "villager"
             }
           ]
         }
@@ -13787,17 +13242,6 @@
               "dy": -4,
               "color": "#ffe28a"
             }
-          ],
-          "animFx": [
-            {
-              "type": "wandering_critters",
-              "dx": 4,
-              "dy": 10,
-              "rx": 36,
-              "ry": 10,
-              "count": 3,
-              "variant": "sheep"
-            }
           ]
         },
         {
@@ -13832,15 +13276,6 @@
               "ry": 22,
               "count": 12,
               "color": "#fff0a0"
-            },
-            {
-              "type": "wandering_critters",
-              "dx": 4,
-              "dy": 10,
-              "rx": 36,
-              "ry": 10,
-              "count": 5,
-              "variant": "sheep"
             }
           ]
         }
@@ -14082,7 +13517,7 @@
               "dy": -40,
               "rx": 46,
               "ry": 12,
-              "count": 4,
+              "count": 3,
               "variant": "bird_fly"
             }
           ]
@@ -14152,10 +13587,10 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 2,
-              "rx": 40,
-              "height": 36,
-              "count": 6
+              "dy": 4,
+              "rx": 38,
+              "height": 32,
+              "count": 5
             }
           ]
         },
@@ -14208,10 +13643,10 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 2,
-              "rx": 40,
-              "height": 36,
-              "count": 10
+              "dy": 4,
+              "rx": 38,
+              "height": 32,
+              "count": 9
             }
           ]
         }
@@ -14256,9 +13691,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 36,
-              "height": 24,
-              "count": 4
+              "rx": 34,
+              "height": 22,
+              "count": 3
             }
           ]
         },
@@ -14293,9 +13728,9 @@
               "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 36,
-              "height": 24,
-              "count": 6
+              "rx": 34,
+              "height": 22,
+              "count": 5
             }
           ]
         }
@@ -14346,9 +13781,9 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 42,
-              "height": 34,
+              "dy": 8,
+              "rx": 40,
+              "height": 30,
               "count": 5
             }
           ]
@@ -14397,16 +13832,16 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 6,
-              "rx": 42,
-              "height": 34,
-              "count": 9
+              "dy": 8,
+              "rx": 40,
+              "height": 30,
+              "count": 8
             }
           ]
         }
       ],
       "waterLayer": "submerged",
-      "motion": "water_bob",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -14622,9 +14057,9 @@
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 4,
-              "rx": 44,
-              "height": 34,
+              "dy": 10,
+              "rx": 42,
+              "height": 28,
               "count": 5
             }
           ]
@@ -14655,34 +14090,34 @@
             {
               "type": "swimming_fish",
               "dx": 0,
-              "dy": -14,
-              "rx": 54,
-              "ry": 24,
-              "count": 6,
+              "dy": 12,
+              "rx": 46,
+              "ry": 12,
+              "count": 5,
               "color": "#ff8e42"
             },
             {
               "type": "fireflies",
               "dx": 0,
-              "dy": -14,
-              "rx": 54,
-              "ry": 24,
-              "count": 14,
+              "dy": 6,
+              "rx": 46,
+              "ry": 14,
+              "count": 10,
               "color": "#dcfdff"
             },
             {
               "type": "water_bubbles",
               "dx": 0,
-              "dy": 4,
-              "rx": 44,
-              "height": 34,
-              "count": 9
+              "dy": 10,
+              "rx": 42,
+              "height": 28,
+              "count": 8
             }
           ]
         }
       ],
       "waterLayer": "submerged",
-      "motion": "tree_sway",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [

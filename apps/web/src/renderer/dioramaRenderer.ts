@@ -3119,7 +3119,7 @@ export class DioramaRenderer {
         lmId === 'magma-beetle-nest' ||
         lmId === 'volcanic-lizard-habitat'
       ) {
-        if (lmId === 'dragon-egg-hatchery' && best.jumpY >= -0.5) best.jumpVel = -1.4;
+        // 严禁把整个龙巢/冰川/房屋点击震飞，仅原地迸发炽热火焰火花！
         const fCols: RGB[] = [[255, 244, 152], [255, 148, 42], [244, 72, 34]];
         for (let i = 0; i < 12; i++) {
           spawn({
@@ -3220,7 +3220,7 @@ export class DioramaRenderer {
         return true;
       }
 
-      // 🐧🐢🐑🦦🐻 8) 萌宠与动物奇观：欢快轻跳 + 飘出像素爱心 ♥
+      // 🐧🐢🐑🦦🐻 8) 萌宠与动物奇观：稳固底座不把房子/冰川一起震飞，温柔飘出像素爱心 ♥
       if (
         lmId === 'emperor-penguin-colony' ||
         lmId === 'polar-bear-glacier-den' ||
@@ -3236,7 +3236,7 @@ export class DioramaRenderer {
         lmId === 'aurora-reindeer-sleigh-post' ||
         lmId === 'celestial-constellation-whale'
       ) {
-        if (best.jumpY >= -0.5) best.jumpVel = -1.5;
+        // 绝不对整张奇观大图施加 jumpVel，防止北极熊连着冰屋/企鹅连着冰川一起整块跳起！
         for (let i = 0; i < 3; i++) {
           spawn({
             x: cx + (i - 1) * 12,
@@ -3477,8 +3477,8 @@ export class DioramaRenderer {
       }
     }
 
-    // 1.7 《饥荒》风微缩地形奇遇（石阵篝火 / 荒漠白骨营火 / 荧光蘑菇环 / 月岛蓝晶阵 + 深夜安全暖光圈！）
-    if (this.setPiece) {
+    // 1.7 《饥荒》风微缩地形奇遇：仅在无主景奇观挂载时显示，避免在每个陆地左上角莫名出现一团碍眼小红火！
+    if (this.setPiece && !this.activeLandmark) {
       const sp = this.setPiece;
       const isNightNow = AMBIENCE_REGISTRY[st.ambience].isDark;
       const pulse = 0.72 + 0.28 * Math.sin(time * 7.5);
@@ -4001,18 +4001,28 @@ export class DioramaRenderer {
 
       const isCarnivorousPlant = o.species.startsWith('landmark:carnivorous-pitcher-grove');
       const lmMotion = o.species.startsWith('landmark:') ? (this.activeLandmark?.meta.motion ?? 'none') : 'none';
+      const isSwimmerProp =
+        o.species.startsWith('landmark_prop:') &&
+        (o.species.includes(':clown_pair:') ||
+          o.species.includes(':sh_gold:') ||
+          o.species.includes(':sh_coral:') ||
+          o.species.includes(':jelly_cyan:') ||
+          o.species.includes(':jelly_lilac:') ||
+          o.species.includes(':lantern_small:'));
       // 模仿《植物大战僵尸》大嘴花：明显且富有弹性的左右摇晃与微微点头呼吸！
       const plantSway = isCarnivorousPlant ? Math.sin(time * 3.4 + o.bx * 0.03) * 3.6 : 0;
       const plantBob = isCarnivorousPlant ? -Math.abs(Math.sin(time * 3.4 + o.bx * 0.03)) * 1.6 : 0;
-      // 随波漂浮起伏（船/漂流瓶/水母/鳐鱼/海马/海獭/灯笼鱼）：缓慢柔和整体滑移与起伏，绝不橡皮弯曲！
-      const waterBobX = lmMotion === 'water_bob' ? Math.sin(time * 0.85 + o.bx * 0.02) * 1.8 : 0;
-      const waterBobY = lmMotion === 'water_bob' ? Math.round(Math.sin(time * 1.45 + o.bx * 0.03) * 1.6) : 0;
-      // 漩涡真实旋转角度（2:1 等距投影内平滑旋转！）
-      const spinAng = lmMotion === 'vortex_spin' ? time * 0.55 : 0;
+      // 彻底取消整张奇观大图的整体上下浮动（不再让冰窟窿/海草/船/房屋整块晃晕人！）
+      // 仅对独立游动散件（单个小海马/小水母/小丑鱼/小灯笼鱼）按各自相位赋予轻柔随机独立游动！
+      const propPhase = (o.bx * 0.13 + o.by * 0.17) % 6.28;
+      const waterBobX = isSwimmerProp ? Math.sin(time * 0.65 + propPhase) * 2.4 : 0;
+      const waterBobY = isSwimmerProp ? Math.round(Math.sin(time * 0.85 + propPhase * 1.4) * 1.0) : 0;
+      // 漩涡极缓慢、克制的等距旋转（比之前慢 4 倍，清晰看到深渊涡底绝不头晕！）
+      const spinAng = lmMotion === 'vortex_spin' ? time * 0.14 : 0;
       const spinCos = spinAng ? Math.cos(spinAng) : 1;
       const spinSin = spinAng ? Math.sin(spinAng) : 0;
-      // 生物轻柔呼吸/颤动（龙翼/海龟/蟹腿/章鱼触须/南瓜王）
-      const breatheSway = lmMotion === 'breathe' ? Math.sin(time * 2.6 + o.bx * 0.04) * 1.1 : 0;
+      // 生物极轻微呼吸（仅限纯单体生物，不再剧烈晃动）
+      const breatheSway = lmMotion === 'breathe' ? Math.sin(time * 1.8 + o.bx * 0.04) * 0.55 : 0;
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + plantSway + o.shakePos;
       const holoKey = `${o.species}@${o.bx},${o.by}`;
       const scanStart = this.holoScans.get(holoKey);
@@ -4066,11 +4076,13 @@ export class DioramaRenderer {
         let pxi = o.px[i]!;
         let pyi = o.py[i]!;
         if (lmMotion === 'vortex_spin') {
-          // 在 2:1 等距椭圆面上平滑旋转漩涡像素
+          // 仅对圆形漩涡盆地内部缓慢旋转，外围水面保持平稳且清晰露出涡底，绝不眩晕
           const rx = pxi;
           const ry = pyi * 2;
-          pxi = Math.round(rx * spinCos - ry * spinSin);
-          pyi = Math.round((rx * spinSin + ry * spinCos) * 0.5);
+          if (rx * rx + ry * ry < 56 * 56) {
+            pxi = Math.round(rx * spinCos - ry * spinSin);
+            pyi = Math.round((rx * spinSin + ry * spinCos) * 0.5);
+          }
         }
         const x = o.bx + pxi + Math.round(dx);
         const y = o.by + pyi + jOff + dyPlant;

@@ -63,19 +63,19 @@
         {
           "type": "swimming_fish",
           "dx": 0,
-          "dy": -14,
-          "rx": 54,
-          "ry": 24,
-          "count": 6,
+          "dy": 12,
+          "rx": 46,
+          "ry": 12,
+          "count": 5,
           "color": "#ff8e42"
         },
         {
           "type": "fireflies",
           "dx": 0,
-          "dy": -14,
-          "rx": 54,
-          "ry": 24,
-          "count": 14,
+          "dy": 6,
+          "rx": 46,
+          "ry": 14,
+          "count": 10,
           "color": "#dcfdff"
         }
       ]
