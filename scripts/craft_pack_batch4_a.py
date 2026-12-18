@@ -179,24 +179,20 @@ def craft_conch_shell_concert_hall(pub: Path) -> dict:
                 put(img, mx + int(round(lx * scale)), my - int(round(7 * scale)), PAL["gold_h"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s1, CX, CY + 6, 22, 9, (132, 114, 82, 255))
     draw_conch_hall(s1, CX, CY + 4, 0.52, open_stage=False)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX, CY + 8, 32, 13, (132, 114, 82, 255))
     draw_iso_box(s2, CX - 10, CY + 6, 16, 8, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 11)
     draw_conch_hall(s2, CX + 4, CY + 4, 0.78, open_stage=True)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX, CY + 10, 44, 17, (132, 114, 82, 255))
     draw_iso_box(s3, CX - 12, CY + 10, 26, 12, 5, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 12)
     draw_conch_hall(s3, CX + 6, CY + 4, 1.05, open_stage=True)
     _draw_palm(s3, CX + 42, CY + 6, 20, 1)
     _draw_music_note(s3, CX - 26, CY - 18, PAL["gold_h"])
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX, CY + 12, 56, 22, (132, 114, 82, 255))
-    # 半圆形海滨木质观演露台与观众席长椅
+    # 半圆形海滨木质观演露台与观众席长椅（已彻底移除原先硬贴在底部的棕色大椭圆圆圈）
     draw_iso_box(s4, CX - 12, CY + 14, 34, 16, 6, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 13)
     for bx, by in ((-32, 18), (-20, 22), (-8, 25)):
         draw_line(s4, CX + bx, CY + by, CX + bx + 9, CY + by - 4, PAL["ivory_h"])

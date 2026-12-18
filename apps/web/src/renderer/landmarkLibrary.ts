@@ -192,6 +192,57 @@ export type LandmarkAnimFx =
       height: number;
       count: number;
       color?: string;
+    }
+  | {
+      type: 'rotating_wheel';
+      dx: number;
+      dy: number;
+      r: number;
+      variant: 'windmill' | 'waterwheel' | 'gear' | 'clock';
+      color?: string;
+    }
+  | {
+      type: 'wandering_critters';
+      dx: number;
+      dy: number;
+      rx: number;
+      ry: number;
+      count: number;
+      variant: 'villager' | 'sheep' | 'bird_walk' | 'bird_fly' | 'beetle' | 'lizard' | 'bug';
+    }
+  | {
+      type: 'pearl_shimmer';
+      dx: number;
+      dy: number;
+      r: number;
+    }
+  | {
+      type: 'harp_pluck';
+      dx: number;
+      dy: number;
+      width: number;
+      height: number;
+    }
+  | {
+      type: 'crystal_glint';
+      dx: number;
+      dy: number;
+      rx: number;
+      ry: number;
+      count: number;
+      color?: string;
+    }
+  | {
+      type: 'spooky_grin';
+      dx: number;
+      dy: number;
+    }
+  | {
+      type: 'rolling_wave';
+      dx: number;
+      dy: number;
+      rx: number;
+      count: number;
     };
 
 export interface LandmarkStageSpec {
@@ -206,6 +257,7 @@ export interface LandmarkStageSpec {
 }
 
 export type LandmarkWaterLayer = 'surface' | 'half_submerged' | 'submerged';
+export type LandmarkMotion = 'none' | 'tree_sway' | 'water_bob' | 'vortex_spin' | 'breathe';
 
 export interface LandmarkScatterPropSpec {
   id: string;
@@ -243,8 +295,10 @@ export interface LandmarkMeta {
   groundShadow?: 'diamond' | 'soft' | 'none';
   /** 地貌级程序化地形改造模式（如 rice_terraces 梯田水化、volcanic_fossil_bed 火山玄武岩化石台地） */
   terrainOverlay?: 'rice_terraces' | 'volcanic_fossil_bed';
-  /** 纯水域深度层级：submerged=整株沉入透明海水中折射；half_submerged=下半沉水上半露水；surface=浮于水面 */
+  /** 纯水域深度层级：submerged=底座柔和沉水主体清晰；half_submerged=下半轻融水面；surface=浮于水面 */
   waterLayer?: LandmarkWaterLayer;
+  /** 物理动态模式：none=稳如磐石(绝不乱抖)；tree_sway=植物随风摇曳；water_bob=随波漂浮起伏；vortex_spin=漩涡旋转；breathe=生物轻柔呼吸/颤动 */
+  motion?: LandmarkMotion;
   /** 按 tileSeed 决定的安全随机锚点偏移半径（UV 空间，0 表示锁定中心） */
   anchorJitter?: number;
   /** 是否允许按 tileSeed 做 50% 概率水平镜像翻转以丰富随机构图 */
@@ -431,41 +485,24 @@ export function buildLandmarkPixelSprite(
     kind: 'building',
     species: options?.speciesOverride ?? `landmark:${meta.id}:s${stage.stage}`,
     sheddable: false,
-    // 树林/花海/蒲公英/巨藻/藤蔓/触手类奇观赋予随风摇曳弹性（风暴天气下摆动更明显），船只轻晃，纯石构建筑稳固不动
+    // 严格按 meta.motion 决定物理弹性：只有明确为 tree_sway 的真树木/花草/巨藻/海葵才会随风弯曲，石头/悬崖/建筑绝不乱抖！
     flex:
       options?.flexOverride ??
-      (meta.id === 'giant-dandelion-meadow' ||
-      meta.id === 'kelp-forest-sanctuary' ||
-      meta.id === 'bald-cypress-knees' ||
-      meta.id === 'tentacle-bog-pit' ||
-      meta.id === 'abyssal-octopus-lair' ||
-      meta.id === 'anemone-clownfish-city' ||
-      meta.id === 'seahorse-seagrass-meadow' ||
-      meta.id === 'flame-fern-primeval-forest'
-        ? 0.56
-        : meta.category === 'nature' ||
-            meta.id === 'giant-banyan-treehouse' ||
-            meta.id === 'sakura-shrine-hill' ||
-            meta.id === 'crescent-moon-cradle' ||
-            meta.id === 'dragonblood-mesa' ||
-            meta.id === 'crescent-oasis' ||
-            meta.id === 'tuscan-vineyard-winery' ||
-            meta.id === 'bamboo-koi-courtyard' ||
-            meta.id === 'honeycomb-flower-estate' ||
-            meta.id === 'sunflower-windmill-farm' ||
-            meta.id === 'mangrove-stilt-houses' ||
-            meta.id === 'hobbit-hill-burrows' ||
-            meta.id === 'swamp-witch-cauldron-tree' ||
-            meta.id === 'glow-log-firefly-tunnel' ||
-            meta.id === 'snowy-pine-village' ||
-            meta.id === 'tropical-tiki-beach-bar'
-          ? 0.44
-          : meta.id === 'sunken-galleon-treasure' ||
-              meta.id === 'floating-raft-village' ||
-              meta.id === 'sea-otter-shell-raft-cove' ||
-              meta.id === 'polar-icebreaker-harbor'
-            ? 0.22
-            : 0.04),
+      (meta.motion === 'tree_sway'
+        ? 0.48
+        : meta.motion === 'none' || meta.motion === 'water_bob' || meta.motion === 'vortex_spin' || meta.motion === 'breathe'
+          ? 0
+          : meta.id === 'giant-banyan-treehouse' ||
+              meta.id === 'sakura-shrine-hill' ||
+              meta.id === 'crescent-moon-cradle' ||
+              meta.id === 'dragonblood-mesa' ||
+              meta.id === 'giant-dandelion-meadow' ||
+              meta.id === 'kelp-forest-sanctuary' ||
+              meta.id === 'bald-cypress-knees' ||
+              meta.id === 'ember-crimson-maple-grove' ||
+              meta.id === 'flame-fern-primeval-forest'
+            ? 0.46
+            : 0),
     shakePos: 0,
     shakeVel: 0,
     shakes: 0,

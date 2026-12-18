@@ -90,6 +90,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -210,6 +211,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -333,6 +335,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -519,6 +522,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -616,6 +620,7 @@
       "aliases": [
         "star-arch-sanctum"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -760,6 +765,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -848,6 +854,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -940,6 +947,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1016,6 +1024,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -1096,6 +1105,7 @@
       "aliases": [
         "desert-circus-tent"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1161,6 +1171,7 @@
       "aliases": [
         "golden-sphinx"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1225,6 +1236,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1296,6 +1308,7 @@
       "aliases": [
         "desert-windmill-barn"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1404,6 +1417,7 @@
       "aliases": [
         "dragonfly-lava-pool"
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -1467,6 +1481,7 @@
       "aliases": [
         "desert-bone-graveyard"
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -1539,6 +1554,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -1635,6 +1651,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -1675,6 +1692,22 @@
               "dx": 8,
               "dy": -18,
               "seed": 2
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -32,
+              "rx": 48,
+              "ry": 14,
+              "count": 2,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 12,
+              "dy": -6,
+              "r": 6,
+              "variant": "waterwheel"
             }
           ]
         },
@@ -1715,10 +1748,27 @@
               "ry": 18,
               "count": 12,
               "color": "#fff0a0"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -32,
+              "rx": 48,
+              "ry": 14,
+              "count": 4,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 12,
+              "dy": -6,
+              "r": 6,
+              "variant": "waterwheel"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "coral-lighthouse",
@@ -1758,6 +1808,15 @@
               "color": "#fff0a0",
               "isBeacon": true
             }
+          ],
+          "animFx": [
+            {
+              "type": "drifting_clouds",
+              "dx": 0,
+              "dy": -46,
+              "span": 64,
+              "count": 2
+            }
           ]
         },
         {
@@ -1788,7 +1847,8 @@
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "pirate-shipwreck-cove",
@@ -1823,11 +1883,11 @@
           "src": "/assets/landmarks/coast/pirate-shipwreck-cove/stage_3.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "drifting_clouds",
               "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 5
+              "dy": -44,
+              "span": 68,
+              "count": 2
             }
           ]
         },
@@ -1862,18 +1922,19 @@
               "seed": 5
             },
             {
-              "type": "ocean_spray",
+              "type": "drifting_clouds",
               "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 9
+              "dy": -44,
+              "span": 68,
+              "count": 2
             }
           ]
         }
       ],
       "aliases": [
         "stranded-turbine-steamer"
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "leviathan-coral-reef",
@@ -1941,7 +2002,7 @@
               "dy": 6,
               "rx": 46,
               "height": 32,
-              "count": 6
+              "count": 5
             }
           ]
         },
@@ -1973,12 +2034,13 @@
               "dy": 6,
               "rx": 46,
               "height": 32,
-              "count": 10
+              "count": 9
             }
           ]
         }
       ],
       "waterLayer": "submerged",
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -2059,13 +2121,6 @@
               "rx": 38,
               "height": 30,
               "count": 5
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 5
             }
           ]
         },
@@ -2103,13 +2158,6 @@
               "rx": 38,
               "height": 30,
               "count": 8
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 8
             }
           ]
         }
@@ -2118,6 +2166,7 @@
         "atlantis-poseidon-ruins"
       ],
       "waterLayer": "half_submerged",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -2213,6 +2262,15 @@
               "ry": 13,
               "count": 6,
               "color": "#ffd87a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -4,
+              "rx": 30,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
             }
           ]
         },
@@ -2267,11 +2325,21 @@
               "ry": 18,
               "count": 8,
               "color": "#ffe48c"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -4,
+              "rx": 30,
+              "ry": 8,
+              "count": 4,
+              "variant": "villager"
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "water_bob",
       "anchorJitter": 0.05
     },
     {
@@ -2307,12 +2375,19 @@
           "src": "/assets/landmarks/land/sunflower-windmill-farm/stage_3.png",
           "animFx": [
             {
+              "type": "rotating_wheel",
+              "dx": -14,
+              "dy": -30,
+              "r": 12,
+              "variant": "windmill"
+            },
+            {
               "type": "drifting_petals",
               "dx": 0,
               "dy": -18,
               "rx": 44,
               "ry": 16,
-              "count": 8,
+              "count": 7,
               "variant": "golden_pollen"
             }
           ]
@@ -2337,17 +2412,25 @@
               "seed": 2
             },
             {
+              "type": "rotating_wheel",
+              "dx": -14,
+              "dy": -30,
+              "r": 12,
+              "variant": "windmill"
+            },
+            {
               "type": "drifting_petals",
               "dx": 0,
               "dy": -18,
               "rx": 44,
               "ry": 16,
-              "count": 13,
+              "count": 12,
               "variant": "golden_pollen"
             }
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -2430,6 +2513,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -2519,6 +2603,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -2575,6 +2660,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -2607,7 +2693,25 @@
           "stage": 3,
           "label": "广场钟楼",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/clocktower-town-square/stage_3.png"
+          "src": "/assets/landmarks/land/clocktower-town-square/stage_3.png",
+          "animFx": [
+            {
+              "type": "rotating_wheel",
+              "dx": 0,
+              "dy": -40,
+              "r": 5,
+              "variant": "clock"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 32,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -2628,10 +2732,27 @@
               "dy": 2,
               "height": 6,
               "width": 2
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 0,
+              "dy": -40,
+              "r": 5,
+              "variant": "clock"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 32,
+              "ry": 8,
+              "count": 4,
+              "variant": "villager"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -2667,11 +2788,20 @@
           "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_3.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
+              "dy": -36,
+              "rx": 46,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rolling_wave",
+              "dx": 0,
+              "dy": 12,
               "rx": 40,
-              "count": 6
+              "count": 3
             }
           ]
         },
@@ -2682,15 +2812,25 @@
           "src": "/assets/landmarks/coast/sea-stack-natural-arch/stage_4.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
+              "dy": -36,
+              "rx": 46,
+              "ry": 12,
+              "count": 4,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rolling_wave",
+              "dx": 0,
+              "dy": 12,
               "rx": 40,
-              "count": 10
+              "count": 5
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "harbor-wooden-crane-pier",
@@ -2725,11 +2865,20 @@
           "src": "/assets/landmarks/coast/harbor-wooden-crane-pier/stage_3.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "drifting_clouds",
               "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 5
+              "dy": -42,
+              "span": 68,
+              "count": 2
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 2,
+              "rx": 28,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
             }
           ]
         },
@@ -2767,15 +2916,25 @@
               "color": "#8ee8ff"
             },
             {
-              "type": "ocean_spray",
+              "type": "drifting_clouds",
               "dx": 0,
-              "dy": 8,
-              "rx": 40,
-              "count": 9
+              "dy": -42,
+              "span": 68,
+              "count": 2
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 2,
+              "rx": 28,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "kelp-forest-sanctuary",
@@ -2815,7 +2974,7 @@
               "dy": 6,
               "rx": 46,
               "height": 36,
-              "count": 6
+              "count": 5
             }
           ]
         },
@@ -2840,12 +2999,13 @@
               "dy": 6,
               "rx": 46,
               "height": 36,
-              "count": 10
+              "count": 9
             }
           ]
         }
       ],
       "waterLayer": "half_submerged",
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -2913,13 +3073,6 @@
               "height": 28,
               "count": 2,
               "color": "#b8f6ff"
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 5
             }
           ]
         },
@@ -2953,18 +3106,12 @@
               "height": 28,
               "count": 3,
               "color": "#b8f6ff"
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 8
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "water_bob",
       "anchorJitter": 0.05
     },
     {
@@ -3018,6 +3165,17 @@
               "dy": -32,
               "color": "#ff8828"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 36,
+              "height": 34,
+              "count": 5,
+              "color": "#ffd296"
+            }
           ]
         },
         {
@@ -3065,11 +3223,21 @@
               "ry": 22,
               "count": 5,
               "color": "#fff2d0"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 4,
+              "rx": 36,
+              "height": 34,
+              "count": 9,
+              "color": "#ffd296"
             }
           ]
         }
       ],
       "waterLayer": "submerged",
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -3156,6 +3324,7 @@
         }
       ],
       "waterLayer": "half_submerged",
+      "motion": "water_bob",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -3271,11 +3440,10 @@
               "color": "#e0faff"
             },
             {
-              "type": "ocean_spray",
+              "type": "pearl_shimmer",
               "dx": 0,
-              "dy": 8,
-              "rx": 36,
-              "count": 5
+              "dy": -20,
+              "r": 16
             }
           ]
         },
@@ -3331,16 +3499,16 @@
               "color": "#e8fbff"
             },
             {
-              "type": "ocean_spray",
+              "type": "pearl_shimmer",
               "dx": 0,
-              "dy": 8,
-              "rx": 36,
-              "count": 8
+              "dy": -20,
+              "r": 16
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -3479,6 +3647,7 @@
         }
       ],
       "waterLayer": "half_submerged",
+      "motion": "breathe",
       "anchorJitter": 0.05
     },
     {
@@ -3631,6 +3800,7 @@
         }
       ],
       "waterLayer": "submerged",
+      "motion": "water_bob",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -3776,12 +3946,13 @@
               "dy": -20,
               "rx": 42,
               "ry": 16,
-              "count": 11,
+              "count": 12,
               "variant": "maple"
             }
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -3864,6 +4035,15 @@
               "rx": 46,
               "ry": 16,
               "count": 9
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 3,
+              "variant": "beetle"
             }
           ]
         },
@@ -3923,10 +4103,20 @@
               "ry": 18,
               "count": 10,
               "color": "#ffaa38"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "ry": 10,
+              "count": 5,
+              "variant": "beetle"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -4012,6 +4202,15 @@
               "rx": 46,
               "ry": 18,
               "count": 9
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 6,
+              "rx": 34,
+              "ry": 10,
+              "count": 2,
+              "variant": "lizard"
             }
           ]
         },
@@ -4062,10 +4261,20 @@
               "ry": 24,
               "count": 12,
               "color": "#ffba42"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 6,
+              "rx": 34,
+              "ry": 10,
+              "count": 4,
+              "variant": "lizard"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -4124,6 +4333,14 @@
               "dx": -8,
               "dy": -38,
               "seed": 15
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "height": 18,
+              "count": 3
             }
           ]
         },
@@ -4178,10 +4395,19 @@
               "ry": 18,
               "count": 8,
               "color": "#ffe48c"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 8,
+              "rx": 34,
+              "height": 18,
+              "count": 5
             }
           ]
         }
-      ]
+      ],
+      "motion": "breathe"
     },
     {
       "id": "sea-turtle-lagoon",
@@ -4236,11 +4462,13 @@
               "color": "#a8ecff"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 5
+              "dy": -30,
+              "rx": 44,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
             }
           ]
         },
@@ -4281,15 +4509,18 @@
               "color": "#d8f8ff"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 8
+              "dy": -30,
+              "rx": 44,
+              "ry": 12,
+              "count": 3,
+              "variant": "bird_fly"
             }
           ]
         }
-      ]
+      ],
+      "motion": "breathe"
     },
     {
       "id": "coastal-salt-pan-windmill",
@@ -4329,6 +4560,13 @@
               "dy": -34,
               "span": 52,
               "count": 2
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": -14,
+              "dy": -26,
+              "r": 11,
+              "variant": "windmill"
             }
           ]
         },
@@ -4365,10 +4603,18 @@
               "ry": 18,
               "count": 9,
               "color": "#fff2f8"
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": -14,
+              "dy": -26,
+              "r": 11,
+              "variant": "windmill"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "tropical-tiki-beach-bar",
@@ -4433,6 +4679,15 @@
               "dx": -4,
               "dy": 8,
               "seed": 21
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 34,
+              "ry": 14,
+              "count": 4,
+              "variant": "leaf"
             }
           ]
         },
@@ -4473,10 +4728,20 @@
               "ry": 20,
               "count": 12,
               "color": "#ffd87a"
+            },
+            {
+              "type": "drifting_petals",
+              "dx": 0,
+              "dy": -20,
+              "rx": 34,
+              "ry": 14,
+              "count": 7,
+              "variant": "leaf"
             }
           ]
         }
-      ]
+      ],
+      "motion": "tree_sway"
     },
     {
       "id": "cliffside-tidal-watermill",
@@ -4516,6 +4781,13 @@
               "dy": -18,
               "height": 18,
               "width": 3
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 14,
+              "dy": -14,
+              "r": 10,
+              "variant": "waterwheel"
             }
           ]
         },
@@ -4556,10 +4828,18 @@
               "dx": -24,
               "dy": -52,
               "seed": 31
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 14,
+              "dy": -14,
+              "r": 10,
+              "variant": "waterwheel"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "whale-fall-rib-cove",
@@ -4603,11 +4883,13 @@
               "color": "#a8ecff"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 5
+              "dy": -28,
+              "rx": 44,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
             }
           ]
         },
@@ -4653,15 +4935,18 @@
               "color": "#c6f6ff"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 8
+              "dy": -28,
+              "rx": 44,
+              "ry": 12,
+              "count": 4,
+              "variant": "bird_fly"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "giant-pumpkin-king-patch",
@@ -4693,7 +4978,14 @@
           "stage": 3,
           "label": "稻草南瓜田",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_3.png"
+          "src": "/assets/landmarks/land/giant-pumpkin-king-patch/stage_3.png",
+          "animFx": [
+            {
+              "type": "spooky_grin",
+              "dx": 0,
+              "dy": -16
+            }
+          ]
         },
         {
           "stage": 4,
@@ -4733,10 +5025,16 @@
               "dy": -24,
               "rx": 42,
               "ry": 14
+            },
+            {
+              "type": "spooky_grin",
+              "dx": 0,
+              "dy": -16
             }
           ]
         }
       ],
+      "motion": "breathe",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -4863,6 +5161,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -4963,6 +5262,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -5071,6 +5371,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -5111,6 +5412,13 @@
               "dy": -20,
               "height": 18,
               "width": 3
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 14,
+              "dy": -16,
+              "r": 10,
+              "variant": "gear"
             }
           ]
         },
@@ -5152,10 +5460,18 @@
               "rx": 50,
               "ry": 18,
               "count": 10
+            },
+            {
+              "type": "rotating_wheel",
+              "dx": 14,
+              "dy": -16,
+              "r": 10,
+              "variant": "gear"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -5214,6 +5530,17 @@
               "dy": -14,
               "color": "#d498f8"
             }
+          ],
+          "animFx": [
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 40,
+              "ry": 16,
+              "count": 4,
+              "color": "#ffbe96"
+            }
           ]
         },
         {
@@ -5255,10 +5582,20 @@
               "ry": 26,
               "count": 14,
               "color": "#ffba48"
+            },
+            {
+              "type": "crystal_glint",
+              "dx": 0,
+              "dy": -16,
+              "rx": 40,
+              "ry": 16,
+              "count": 6,
+              "color": "#ffbe96"
             }
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -5373,6 +5710,7 @@
           ]
         }
       ],
+      "motion": "water_bob",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -5479,6 +5817,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -5599,6 +5938,7 @@
         }
       ],
       "waterLayer": "submerged",
+      "motion": "water_bob",
       "anchorJitter": 0.05,
       "scatterProps": [
         {
@@ -5654,6 +5994,14 @@
               "ry": 13,
               "count": 5,
               "color": "#ffd88a"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 34,
+              "height": 22,
+              "count": 4
             }
           ]
         },
@@ -5692,11 +6040,20 @@
               "ry": 18,
               "count": 9,
               "color": "#ffe8a0"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 34,
+              "height": 22,
+              "count": 6
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "water_bob",
       "anchorJitter": 0.05
     },
     {
@@ -5806,6 +6163,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -5899,6 +6257,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6019,6 +6378,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6102,6 +6462,15 @@
               "ry": 18,
               "count": 6,
               "color": "#ff8c38"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 4,
+              "rx": 36,
+              "ry": 12,
+              "count": 3,
+              "variant": "bug"
             }
           ]
         },
@@ -6139,10 +6508,20 @@
               "ry": 26,
               "count": 12,
               "color": "#ff943a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 4,
+              "rx": 36,
+              "ry": 12,
+              "count": 5,
+              "variant": "bug"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "giant-glow-mushroom",
@@ -6207,6 +6586,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -6316,6 +6696,7 @@
           ]
         }
       ],
+      "motion": "breathe",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -6413,6 +6794,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6509,6 +6891,7 @@
       "aliases": [
         "aurora-igloo-village"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6616,6 +6999,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6733,6 +7117,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6806,6 +7191,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -6933,6 +7319,7 @@
       "aliases": [
         "starlight-glow-sacred-tree"
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -7031,6 +7418,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7129,6 +7517,7 @@
       "aliases": [
         "suspended-crystal-palace"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7187,6 +7576,7 @@
           ]
         }
       ],
+      "motion": "breathe",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -7251,6 +7641,7 @@
           ]
         }
       ],
+      "motion": "breathe",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -7319,6 +7710,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7396,6 +7788,7 @@
       "aliases": [
         "polar-ice-sculpture-palace"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7482,6 +7875,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -7540,6 +7934,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7630,6 +8025,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7686,6 +8082,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7769,6 +8166,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7836,6 +8234,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7900,6 +8299,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -7967,6 +8367,7 @@
       "aliases": [
         "starlight-ferris-wheel"
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -8020,13 +8421,6 @@
               "dx": 7,
               "dy": -28,
               "seed": 61
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 5
             }
           ]
         },
@@ -8066,17 +8460,11 @@
               "dy": -34,
               "span": 64,
               "count": 12
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 9
             }
           ]
         }
       ],
+      "motion": "water_bob",
       "anchorJitter": 0.05
     },
     {
@@ -8210,6 +8598,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -8289,6 +8678,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -8391,6 +8781,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -8431,13 +8822,6 @@
               "dy": -34,
               "span": 54,
               "count": 10
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 6
             }
           ]
         },
@@ -8481,17 +8865,11 @@
               "ry": 22,
               "count": 10,
               "color": "#e2fbff"
-            },
-            {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 10
             }
           ]
         }
       ],
+      "motion": "water_bob",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -8648,6 +9026,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -8731,6 +9110,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -8851,6 +9231,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -8939,6 +9320,7 @@
       "aliases": [
         "swamp-giant-gator-marsh"
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -9062,6 +9444,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9157,7 +9540,8 @@
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "coastal-drift-bottle-post",
@@ -9203,6 +9587,16 @@
               "dy": -10,
               "color": "#fff0a0"
             }
+          ],
+          "animFx": [
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 32,
+              "height": 20,
+              "count": 4
+            }
           ]
         },
         {
@@ -9236,10 +9630,19 @@
               "ry": 24,
               "count": 14,
               "color": "#ccf8ff"
+            },
+            {
+              "type": "water_bubbles",
+              "dx": 0,
+              "dy": 6,
+              "rx": 32,
+              "height": 20,
+              "count": 6
             }
           ]
         }
-      ]
+      ],
+      "motion": "water_bob"
     },
     {
       "id": "tuscan-vineyard-winery",
@@ -9330,6 +9733,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05,
       "scatterProps": [
         {
@@ -9460,6 +9864,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "anchorJitter": 0.05
     },
     {
@@ -9564,6 +9969,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -9693,6 +10099,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9785,6 +10192,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9854,6 +10262,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9932,6 +10341,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -9991,6 +10401,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10074,6 +10485,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10157,6 +10569,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10265,6 +10678,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10360,6 +10774,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10405,6 +10820,17 @@
               "dx": 0,
               "dy": -8,
               "color": "#ffe278"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "fireflies",
+              "dx": 0,
+              "dy": -24,
+              "rx": 34,
+              "ry": 16,
+              "count": 6,
+              "color": "#ffbc48"
             }
           ]
         },
@@ -10452,6 +10878,7 @@
           ]
         }
       ],
+      "motion": "breathe",
       "anchorJitter": 0.05
     },
     {
@@ -10554,6 +10981,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -10593,6 +11021,22 @@
               "dx": 14,
               "dy": 6,
               "color": "#ff8828"
+            }
+          ],
+          "animFx": [
+            {
+              "type": "lava_cascade",
+              "dx": -6,
+              "dy": -26,
+              "height": 28,
+              "width": 3
+            },
+            {
+              "type": "lava_cascade",
+              "dx": 10,
+              "dy": -20,
+              "height": 24,
+              "width": 3
             }
           ]
         },
@@ -10637,10 +11081,25 @@
               "ry": 26,
               "count": 14,
               "color": "#ffaa38"
+            },
+            {
+              "type": "lava_cascade",
+              "dx": -6,
+              "dy": -26,
+              "height": 28,
+              "width": 3
+            },
+            {
+              "type": "lava_cascade",
+              "dx": 10,
+              "dy": -20,
+              "height": 24,
+              "width": 3
             }
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -10744,6 +11203,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -10792,6 +11252,15 @@
             }
           ],
           "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 4,
+              "rx": 26,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
+            },
             {
               "type": "drifting_petals",
               "dx": 0,
@@ -10843,17 +11312,27 @@
               "count": 3
             },
             {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 4,
+              "rx": 26,
+              "ry": 8,
+              "count": 4,
+              "variant": "villager"
+            },
+            {
               "type": "drifting_petals",
               "dx": 0,
               "dy": -18,
               "rx": 36,
               "ry": 14,
-              "count": 9,
+              "count": 8,
               "variant": "sakura"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "mangrove-stilt-houses",
@@ -10904,11 +11383,13 @@
               "variant": "leaf"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 5
+              "dy": -34,
+              "rx": 44,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
             }
           ]
         },
@@ -10958,15 +11439,18 @@
               "variant": "leaf"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 8,
-              "rx": 38,
-              "count": 8
+              "dy": -34,
+              "rx": 44,
+              "ry": 12,
+              "count": 3,
+              "variant": "bird_fly"
             }
           ]
         }
-      ]
+      ],
+      "motion": "tree_sway"
     },
     {
       "id": "surf-shack-barrel-wave",
@@ -11015,11 +11499,11 @@
           ],
           "animFx": [
             {
-              "type": "ocean_spray",
-              "dx": 6,
-              "dy": 6,
-              "rx": 38,
-              "count": 7
+              "type": "rolling_wave",
+              "dx": 14,
+              "dy": 4,
+              "rx": 36,
+              "count": 4
             }
           ]
         },
@@ -11060,15 +11544,16 @@
               "color": "#e2f8ff"
             },
             {
-              "type": "ocean_spray",
-              "dx": 6,
-              "dy": 6,
-              "rx": 38,
-              "count": 12
+              "type": "rolling_wave",
+              "dx": 14,
+              "dy": 4,
+              "rx": 36,
+              "count": 7
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "puffin-sea-cliff",
@@ -11103,11 +11588,20 @@
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_3.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 10,
-              "rx": 42,
-              "count": 6
+              "dy": -34,
+              "rx": 48,
+              "ry": 14,
+              "count": 3,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rolling_wave",
+              "dx": 0,
+              "dy": 12,
+              "rx": 40,
+              "count": 3
             }
           ]
         },
@@ -11143,15 +11637,25 @@
               "color": "#e8faff"
             },
             {
-              "type": "ocean_spray",
+              "type": "wandering_critters",
               "dx": 0,
-              "dy": 10,
-              "rx": 42,
-              "count": 10
+              "dy": -34,
+              "rx": 48,
+              "ry": 14,
+              "count": 5,
+              "variant": "bird_fly"
+            },
+            {
+              "type": "rolling_wave",
+              "dx": 0,
+              "dy": 12,
+              "rx": 40,
+              "count": 5
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "moai-statue-coast",
@@ -11183,7 +11687,18 @@
           "stage": 3,
           "label": "海岸石像阵",
           "minRichness": 0.58,
-          "src": "/assets/landmarks/coast/moai-statue-coast/stage_3.png"
+          "src": "/assets/landmarks/coast/moai-statue-coast/stage_3.png",
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 36,
+              "ry": 6,
+              "count": 2,
+              "variant": "bird_walk"
+            }
+          ]
         },
         {
           "stage": 4,
@@ -11222,10 +11737,20 @@
               "ry": 24,
               "count": 12,
               "color": "#ffe28a"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 36,
+              "ry": 6,
+              "count": 4,
+              "variant": "bird_walk"
             }
           ]
         }
-      ]
+      ],
+      "motion": "none"
     },
     {
       "id": "bald-cypress-knees",
@@ -11317,6 +11842,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -11434,6 +11960,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11511,6 +12038,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11595,6 +12123,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -11674,6 +12203,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11743,6 +12273,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -11853,6 +12384,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -11946,6 +12478,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12042,6 +12575,7 @@
           ]
         }
       ],
+      "motion": "none",
       "allowFlip": true,
       "anchorJitter": 0.08
     },
@@ -12120,6 +12654,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12174,8 +12709,17 @@
               "dy": -22,
               "rx": 42,
               "ry": 16,
-              "count": 6,
+              "count": 5,
               "variant": "leaf"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 28,
+              "ry": 8,
+              "count": 2,
+              "variant": "villager"
             }
           ]
         },
@@ -12229,12 +12773,22 @@
               "dy": -22,
               "rx": 42,
               "ry": 16,
-              "count": 10,
+              "count": 9,
               "variant": "leaf"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": 10,
+              "rx": 28,
+              "ry": 8,
+              "count": 3,
+              "variant": "villager"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12307,6 +12861,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12377,6 +12932,7 @@
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12416,6 +12972,17 @@
               "dy": -4,
               "color": "#ffe28a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 4,
+              "dy": 10,
+              "rx": 36,
+              "ry": 10,
+              "count": 3,
+              "variant": "sheep"
+            }
           ]
         },
         {
@@ -12450,10 +13017,20 @@
               "ry": 22,
               "count": 12,
               "color": "#fff0a0"
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 4,
+              "dy": 10,
+              "rx": 36,
+              "ry": 10,
+              "count": 5,
+              "variant": "sheep"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05,
       "scatterProps": [
         {
@@ -12569,6 +13146,7 @@
           ]
         }
       ],
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -12631,6 +13209,17 @@
               "dy": -24,
               "color": "#ffe89a"
             }
+          ],
+          "animFx": [
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -40,
+              "rx": 46,
+              "ry": 12,
+              "count": 2,
+              "variant": "bird_fly"
+            }
           ]
         },
         {
@@ -12671,10 +13260,20 @@
               "dy": -68,
               "span": 64,
               "count": 3
+            },
+            {
+              "type": "wandering_critters",
+              "dx": 0,
+              "dy": -40,
+              "rx": 46,
+              "ry": 12,
+              "count": 4,
+              "variant": "bird_fly"
             }
           ]
         }
       ],
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12803,6 +13402,7 @@
         }
       ],
       "waterLayer": "submerged",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -12838,11 +13438,12 @@
           "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_3.png",
           "animFx": [
             {
-              "type": "ocean_spray",
+              "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 42,
-              "count": 7
+              "rx": 36,
+              "height": 24,
+              "count": 4
             }
           ]
         },
@@ -12874,16 +13475,18 @@
               "color": "#aef4ff"
             },
             {
-              "type": "ocean_spray",
+              "type": "water_bubbles",
               "dx": 0,
               "dy": 4,
-              "rx": 42,
-              "count": 12
+              "rx": 36,
+              "height": 24,
+              "count": 6
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "vortex_spin",
       "anchorJitter": 0.05
     },
     {
@@ -12988,6 +13591,7 @@
         }
       ],
       "waterLayer": "submerged",
+      "motion": "water_bob",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [
@@ -13098,11 +13702,11 @@
               "color": "#a8f2ff"
             },
             {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 36,
-              "count": 5
+              "type": "harp_pluck",
+              "dx": 4,
+              "dy": -14,
+              "width": 16,
+              "height": 24
             }
           ]
         },
@@ -13148,16 +13752,17 @@
               "color": "#fff4c0"
             },
             {
-              "type": "ocean_spray",
-              "dx": 0,
-              "dy": 8,
-              "rx": 36,
-              "count": 8
+              "type": "harp_pluck",
+              "dx": 4,
+              "dy": -14,
+              "width": 16,
+              "height": 24
             }
           ]
         }
       ],
       "waterLayer": "surface",
+      "motion": "none",
       "anchorJitter": 0.05
     },
     {
@@ -13262,6 +13867,7 @@
         }
       ],
       "waterLayer": "submerged",
+      "motion": "tree_sway",
       "allowFlip": true,
       "anchorJitter": 0.08,
       "scatterProps": [

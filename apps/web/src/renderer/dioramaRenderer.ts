@@ -2646,17 +2646,16 @@ export class DioramaRenderer {
           }
         }
       } else if (fx.type === 'ocean_spray') {
-        // 🌊 滨海/水域闲暇浪花飞沫与水面泡沫涟漪（随风速增强）
-        const windBoost = 1 + Math.min(1.2, Math.abs(wv) * 0.45);
+        // 🌊 柔和海浪涟漪（大幅放慢并采用平滑呼吸，绝不快速闪烁鬼畜！）
         for (let i = 0; i < fx.count; i++) {
           const ph = i * 2.17;
-          const life = (time * (0.48 * windBoost + (i % 3) * 0.09) + i / fx.count) % 1;
-          const sx = bx + fx.dx + Math.round(Math.sin(ph * 1.6) * fx.rx + life * wv * 4);
-          const arcY = -Math.sin(life * Math.PI) * (5 + (i % 3) * 2.5);
-          const sy = by + fx.dy + Math.round(Math.cos(ph * 1.1) * 7 + arcY);
-          const alpha = Math.sin(life * Math.PI) * 0.86;
-          plotBlend(sx, sy, [240, 252, 255], alpha);
-          plotBlend(sx + 1, sy, [176, 236, 255], alpha * 0.72);
+          const life = (time * 0.22 + i / fx.count) % 1;
+          const sx = bx + fx.dx + Math.round(Math.sin(ph * 1.6) * fx.rx + (life - 0.5) * 6);
+          const sy = by + fx.dy + Math.round(Math.cos(ph * 1.1) * 5 - Math.sin(life * Math.PI) * 2.2);
+          const alpha = Math.sin(life * Math.PI) * 0.62;
+          if (alpha < 0.1) continue;
+          plotBlend(sx, sy, [232, 250, 255], alpha);
+          plotBlend(sx + 1, sy, [176, 236, 255], alpha * 0.65);
         }
       } else if (fx.type === 'water_bubbles') {
         // 🫧 海底/温泉晶莹中空上升气泡 ○
@@ -2688,6 +2687,181 @@ export class DioramaRenderer {
           for (const [dx, dy] of pts) plotBlend(px + dx!, py + dy!, col, alpha);
           plotBlend(px - 1, py - 1, [30, 38, 56], alpha * 1.1);
           plotBlend(px + 1, py - 1, [30, 38, 56], alpha * 1.1);
+        }
+      } else if (fx.type === 'rotating_wheel') {
+        // ⚙️ 真·旋转机械（风车翼片 / 水车轮 / 黑曜齿轮 / 钟楼指针）
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        const col: RGB = fx.color ? hex(fx.color) : fx.variant === 'gear' ? [255, 168, 66] : fx.variant === 'clock' ? [255, 234, 132] : [242, 232, 206];
+        const darkCol: RGB = fx.variant === 'gear' ? [56, 46, 58] : [132, 92, 56];
+        if (fx.variant === 'clock') {
+          // 钟楼表盘指针（时针 + 分针旋转）
+          const mAng = time * 0.9;
+          const hAng = time * 0.15;
+          for (let s = 1; s <= fx.r; s++) {
+            plotBlend(cx + Math.round(Math.cos(mAng) * s), cy + Math.round(Math.sin(mAng) * s), col, 0.95);
+          }
+          for (let s = 1; s <= Math.max(2, Math.round(fx.r * 0.65)); s++) {
+            plotBlend(cx + Math.round(Math.cos(hAng) * s), cy + Math.round(Math.sin(hAng) * s), [255, 255, 255], 0.95);
+          }
+          plotBlend(cx, cy, [255, 255, 255], 1);
+        } else {
+          const speed = fx.variant === 'windmill' ? 0.95 + Math.abs(wv) * 0.35 : fx.variant === 'gear' ? 0.75 : 1.1;
+          const blades = fx.variant === 'gear' ? 8 : fx.variant === 'waterwheel' ? 6 : 4;
+          const baseAng = time * speed;
+          for (let k = 0; k < blades; k++) {
+            const ang = baseAng + (k / blades) * Math.PI * 2;
+            const ca = Math.cos(ang);
+            const sa = Math.sin(ang);
+            for (let s = 1; s <= fx.r; s++) {
+              const px = cx + Math.round(ca * s);
+              const py = cy + Math.round(sa * s * (fx.variant === 'waterwheel' ? 0.78 : 0.88));
+              plotBlend(px, py, s > fx.r * 0.45 ? col : darkCol, 0.92);
+              if (fx.variant === 'windmill' && s >= 3) {
+                // 宽风车帆面
+                plotBlend(px + Math.round(-sa * 2), py + Math.round(ca * 2), col, 0.82);
+              }
+            }
+          }
+          plotBlend(cx, cy, [255, 246, 206], 0.95);
+        }
+      } else if (fx.type === 'wandering_critters') {
+        // 🚶🐑🐦🪲🦎 鲜活往复移动小生态（小人/绵羊/走路候鸟/飞翔海鸟/甲虫/蜥蜴/远古小虫）
+        for (let i = 0; i < fx.count; i++) {
+          const ph = i * 2.13 + 0.4;
+          if (fx.variant === 'bird_fly') {
+            const ang = time * (0.48 + (i % 3) * 0.12) * (i % 2 === 0 ? 1 : -1) + ph;
+            const px = bx + fx.dx + Math.round(Math.cos(ang) * fx.rx);
+            const py = by + fx.dy + Math.round(Math.sin(ang) * fx.ry);
+            const flap = Math.sin(time * 9 + ph) > 0 ? -1 : 1;
+            plotBlend(px, py, [252, 254, 255], 0.95);
+            plotBlend(px - 1, py + flap, [224, 236, 248], 0.9);
+            plotBlend(px + 1, py + flap, [224, 236, 248], 0.9);
+            plotBlend(px - 2, py + flap, [200, 218, 236], 0.75);
+            plotBlend(px + 2, py + flap, [200, 218, 236], 0.75);
+          } else {
+            const walk = Math.sin(time * (0.42 + (i % 3) * 0.11) + ph);
+            const dirSign = Math.cos(time * (0.42 + (i % 3) * 0.11) + ph) >= 0 ? 1 : -1;
+            const hop = Math.abs(Math.sin(time * 5.2 + ph)) > 0.75 ? -1 : 0;
+            const px = bx + fx.dx + Math.round(walk * fx.rx);
+            const py = by + fx.dy + Math.round(Math.sin(ph * 1.7) * fx.ry) + hop;
+            if (fx.variant === 'villager') {
+              const shirt: RGB = i % 3 === 0 ? [226, 98, 86] : i % 3 === 1 ? [86, 168, 224] : [238, 192, 82];
+              plotBlend(px, py - 3, [255, 224, 190], 0.96); // 头
+              plotBlend(px, py - 2, shirt, 0.96);
+              plotBlend(px, py - 1, shirt, 0.96);
+              plotBlend(px - (hop ? 1 : 0), py, [56, 62, 78], 0.92); // 腿
+              plotBlend(px + (hop ? 1 : 0), py, [56, 62, 78], 0.92);
+            } else if (fx.variant === 'sheep') {
+              plotBlend(px - 1, py - 1, [252, 250, 244], 0.96);
+              plotBlend(px, py - 1, [255, 255, 252], 0.96);
+              plotBlend(px + 1, py - 1, [242, 238, 230], 0.96);
+              plotBlend(px, py - 2, [255, 255, 252], 0.96);
+              plotBlend(px + dirSign * 2, py - 1, [54, 48, 50], 0.95); // 黑脸
+              plotBlend(px - 1, py, [64, 56, 58], 0.9);
+              plotBlend(px + 1, py, [64, 56, 58], 0.9);
+            } else if (fx.variant === 'bird_walk') {
+              plotBlend(px, py - 1, [252, 254, 255], 0.95);
+              plotBlend(px + dirSign, py - 2, [252, 254, 255], 0.95);
+              plotBlend(px + dirSign * 2, py - 2, [248, 164, 56], 0.95); // 喙
+              plotBlend(px, py, [238, 142, 52], 0.9);
+            } else if (fx.variant === 'beetle') {
+              plotBlend(px, py - 1, [255, 162, 48], 0.96);
+              plotBlend(px - dirSign, py - 1, [74, 44, 48], 0.96);
+              plotBlend(px + dirSign, py - 1, [255, 224, 112], 0.95);
+              plotBlend(px, py, [54, 34, 38], 0.9);
+            } else if (fx.variant === 'lizard') {
+              plotBlend(px + dirSign * 2, py - 1, [255, 142, 44], 0.96);
+              plotBlend(px + dirSign, py - 1, [232, 74, 38], 0.96);
+              plotBlend(px, py - 1, [255, 186, 62], 0.96);
+              plotBlend(px - dirSign, py, [186, 52, 34], 0.92);
+              plotBlend(px - dirSign * 2, py, [152, 42, 30], 0.85);
+            } else {
+              // 远古小虫 bug
+              plotBlend(px, py, [224, 198, 146], 0.92);
+              plotBlend(px - dirSign, py, [164, 134, 96], 0.88);
+            }
+          }
+        }
+      } else if (fx.type === 'pearl_shimmer') {
+        // 🦪 珍珠宫专属：珍珠忽明忽暗呼吸发光 + 柔和珠光轮廓与星芒！
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        const pulse = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.2), 2);
+        // 柔和珠光外环（粉金/冰青交织）
+        for (let deg = 0; deg < 360; deg += 18) {
+          const rad = (deg * Math.PI) / 180 + time * 0.4;
+          const rx = Math.round(Math.cos(rad) * fx.r);
+          const ry = Math.round(Math.sin(rad) * fx.r);
+          const rimCol: RGB = deg % 36 === 0 ? [255, 226, 242] : [188, 246, 255];
+          plotBlend(cx + rx, cy + ry, rimCol, pulse * 0.68);
+        }
+        // 中心暖白呼吸高光与十字星芒
+        plotBlend(cx, cy, [255, 255, 255], pulse * 0.85);
+        for (let s = 1; s <= 5; s++) {
+          const a = pulse * (1 - s / 6) * 0.85;
+          plotBlend(cx + s, cy, [255, 250, 224], a);
+          plotBlend(cx - s, cy, [255, 250, 224], a);
+          plotBlend(cx, cy + s, [255, 250, 224], a);
+          plotBlend(cx, cy - s, [255, 250, 224], a);
+        }
+      } else if (fx.type === 'harp_pluck') {
+        // 🎻 塞壬竖琴弦自动波动泛光
+        const cx = bx + fx.dx;
+        const cy = by + fx.dy;
+        for (let s = 0; s < 5; s++) {
+          const sx = cx - Math.round(fx.width / 2) + Math.round((s / 4) * fx.width);
+          const vib = Math.sin(time * 5.2 + s * 1.15);
+          const glow = 0.25 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(time * 2.4 + s * 1.3), 2);
+          for (let dy = 0; dy < fx.height; dy += 2) {
+            const amp = Math.sin((dy / fx.height) * Math.PI) * vib * 1.2;
+            plotBlend(sx + Math.round(amp), cy - dy, [255, 244, 186], glow * 0.78);
+          }
+        }
+      } else if (fx.type === 'crystal_glint') {
+        // 💎 巨石晶簇定时闪一下微光
+        const col: RGB = fx.color ? hex(fx.color) : [255, 240, 196];
+        for (let i = 0; i < fx.count; i++) {
+          const cycle = (time * 0.55 + i * 0.37) % 1;
+          if (cycle > 0.22) continue;
+          const a = Math.sin((cycle / 0.22) * Math.PI);
+          const px = bx + fx.dx + Math.round(Math.sin(i * 2.7) * fx.rx);
+          const py = by + fx.dy + Math.round(Math.cos(i * 1.9) * fx.ry);
+          plotBlend(px, py, [255, 255, 255], a);
+          for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0], [0, -2], [0, 2]]) {
+            plotBlend(px + dx!, py + dy!, col, a * 0.65);
+          }
+        }
+      } else if (fx.type === 'spooky_grin') {
+        // 🎃 南瓜王周期性诡异亮眼咧嘴笑一下！
+        const cycle = (time * 0.35) % 1;
+        if (cycle < 0.35) {
+          const a = Math.sin((cycle / 0.35) * Math.PI);
+          const cx = bx + fx.dx;
+          const cy = by + fx.dy;
+          // 发光三角眼
+          for (const ex of [-4, 4]) {
+            plotBlend(cx + ex, cy - 3, [255, 248, 148], a);
+            plotBlend(cx + ex + (ex < 0 ? 1 : -1), cy - 2, [255, 192, 52], a * 0.9);
+          }
+          // 诡异锯齿发光笑嘴
+          for (let dx = -5; dx <= 5; dx++) {
+            const zy = cy + 2 + ((Math.abs(dx) & 1) ? -1 : 0);
+            plotBlend(cx + dx, zy, dx % 2 === 0 ? [255, 242, 136] : [255, 148, 36], a * 0.95);
+          }
+        }
+      } else if (fx.type === 'rolling_wave') {
+        // 🌊 冲浪小屋/海蚀礁石平滑动态卷动海浪波纹
+        for (let i = 0; i < fx.count; i++) {
+          const life = (time * 0.36 + i / fx.count) % 1;
+          const wy = by + fx.dy + Math.round((0.5 - life) * 14);
+          const wx = bx + fx.dx + Math.round((life - 0.5) * fx.rx * 0.65);
+          const alpha = Math.sin(life * Math.PI) * 0.78;
+          if (alpha < 0.1) continue;
+          for (let s = -4; s <= 4; s++) {
+            const arc = Math.round(Math.sin(((s + 4) / 8) * Math.PI) * -2);
+            plotBlend(wx + s, wy + arc, Math.abs(s) <= 2 ? [242, 254, 255] : [168, 232, 252], alpha);
+          }
         }
       }
     }
@@ -2880,7 +3054,6 @@ export class DioramaRenderer {
         lmId === 'desert-hotspring' ||
         lmId === 'basalt-giants-causeway' ||
         lmId === 'hydrothermal-black-smoker' ||
-        lmId === 'flame-fern-primeval-forest' ||
         lmId === 'fire-lotus-lava-springs' ||
         lmId === 'geothermal-obsidian-gearworks' ||
         lmId === 'crimson-obsidian-geode-forest' ||
@@ -2907,11 +3080,16 @@ export class DioramaRenderer {
         return true;
       }
 
-      // 🌼🌸🍁❄️ 6) 蒲公英 / 樱花 / 枫林 / 飘雪水晶球 / 雪人工坊：一吹全散绒毛/花瓣/漫天雪花 ✿
+      // 🌼🌸🍁🍃❄️ 6) 蒲公英 / 樱花 / 枫林 / 火焰巨蕨 / 各类森林 / 飘雪水晶球 / 雪人工坊：点击摇晃并飘落树叶/花瓣/绒毛/雪花 ✿
       if (
         lmId === 'giant-dandelion-meadow' ||
         lmId === 'sakura-shrine-hill' ||
         lmId === 'ember-crimson-maple-grove' ||
+        lmId === 'flame-fern-primeval-forest' ||
+        lmId === 'giant-banyan-treehouse' ||
+        lmId === 'mangrove-stilt-houses' ||
+        lmId === 'bald-cypress-knees' ||
+        lmId === 'tuscan-vineyard-winery' ||
         lmId === 'nordic-snowglobe-village' ||
         lmId === 'snowman-workshop' ||
         lmId === 'snowy-pine-village' ||
@@ -2921,11 +3099,13 @@ export class DioramaRenderer {
         const seedCols: RGB[] =
           lmId === 'sakura-shrine-hill'
             ? [[255, 198, 218], [255, 228, 238]]
-            : lmId === 'ember-crimson-maple-grove'
+            : lmId === 'ember-crimson-maple-grove' || lmId === 'flame-fern-primeval-forest'
               ? [[255, 118, 56], [246, 178, 64]]
-              : lmId === 'honeycomb-flower-estate'
-                ? [[255, 224, 96], [255, 248, 172]]
-                : [[255, 255, 255], [224, 246, 255]];
+              : lmId === 'giant-banyan-treehouse' || lmId === 'mangrove-stilt-houses' || lmId === 'bald-cypress-knees' || lmId === 'tuscan-vineyard-winery'
+                ? [[132, 208, 96], [92, 168, 76]]
+                : lmId === 'honeycomb-flower-estate'
+                  ? [[255, 224, 96], [255, 248, 172]]
+                  : [[255, 255, 255], [224, 246, 255]];
         for (let i = 0; i < 16; i++) {
           spawn({
             x: cx + (Math.random() - 0.5) * 34,
@@ -3761,9 +3941,19 @@ export class DioramaRenderer {
       }
 
       const isCarnivorousPlant = o.species.startsWith('landmark:carnivorous-pitcher-grove');
+      const lmMotion = o.species.startsWith('landmark:') ? (this.activeLandmark?.meta.motion ?? 'none') : 'none';
       // 模仿《植物大战僵尸》大嘴花：明显且富有弹性的左右摇晃与微微点头呼吸！
       const plantSway = isCarnivorousPlant ? Math.sin(time * 3.4 + o.bx * 0.03) * 3.6 : 0;
       const plantBob = isCarnivorousPlant ? -Math.abs(Math.sin(time * 3.4 + o.bx * 0.03)) * 1.6 : 0;
+      // 随波漂浮起伏（船/漂流瓶/水母/鳐鱼/海马/海獭/灯笼鱼）：缓慢柔和整体滑移与起伏，绝不橡皮弯曲！
+      const waterBobX = lmMotion === 'water_bob' ? Math.sin(time * 0.85 + o.bx * 0.02) * 1.8 : 0;
+      const waterBobY = lmMotion === 'water_bob' ? Math.round(Math.sin(time * 1.45 + o.bx * 0.03) * 1.6) : 0;
+      // 漩涡真实旋转角度（2:1 等距投影内平滑旋转！）
+      const spinAng = lmMotion === 'vortex_spin' ? time * 0.55 : 0;
+      const spinCos = spinAng ? Math.cos(spinAng) : 1;
+      const spinSin = spinAng ? Math.sin(spinAng) : 0;
+      // 生物轻柔呼吸/颤动（龙翼/海龟/蟹腿/章鱼触须/南瓜王）
+      const breatheSway = lmMotion === 'breathe' ? Math.sin(time * 2.6 + o.bx * 0.04) * 1.1 : 0;
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + plantSway + o.shakePos;
       const holoKey = `${o.species}@${o.bx},${o.by}`;
       const scanStart = this.holoScans.get(holoKey);
@@ -3809,13 +3999,22 @@ export class DioramaRenderer {
             continue;
           }
         }
-        let dx = sway * o.hf[i]!;
+        let dx = sway * o.hf[i]! + waterBobX + (lmMotion === 'breathe' ? breatheSway * o.hf[i]! : 0);
         if (o.edge[i]) {
           dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
         }
-        const dyPlant = isCarnivorousPlant ? Math.round(plantBob * o.hf[i]!) : 0;
-        const x = o.bx + o.px[i]! + Math.round(dx);
-        const y = o.by + o.py[i]! + jOff + dyPlant;
+        const dyPlant = (isCarnivorousPlant ? Math.round(plantBob * o.hf[i]!) : 0) + waterBobY;
+        let pxi = o.px[i]!;
+        let pyi = o.py[i]!;
+        if (lmMotion === 'vortex_spin') {
+          // 在 2:1 等距椭圆面上平滑旋转漩涡像素
+          const rx = pxi;
+          const ry = pyi * 2;
+          pxi = Math.round(rx * spinCos - ry * spinSin);
+          pyi = Math.round((rx * spinSin + ry * spinCos) * 0.5);
+        }
+        const x = o.bx + pxi + Math.round(dx);
+        const y = o.by + pyi + jOff + dyPlant;
         if (scanFrac < 1) {
           const hNorm = o.hf[i]!; // 0 脚底 -> 1 顶部
           if (Math.abs(hNorm - scanFrac) < 0.08) {
@@ -3829,9 +4028,12 @@ export class DioramaRenderer {
             this.setPx(x, y, o.col[i]!);
           }
         } else {
-          const halfWaterRatio =
-            activeWaterLayer === 'half_submerged' ? clamp((o.py[i]! + 5) / 8, 0, 1) : 0;
-          const isSubmergedPx = activeWaterLayer === 'submerged' || halfWaterRatio > 0;
+          // 底座轻沉水、主体全彩清晰：水下奇观仅底部底座 (o.py >= -8) 平滑渐变融进清澈海水，主体 100% 保持鲜明本色绝不被蓝膜糊住！
+          const baseSubRatio =
+            activeWaterLayer === 'submerged' || activeWaterLayer === 'half_submerged'
+              ? clamp((o.py[i]! + 8) / 14, 0, 1)
+              : 0;
+          const isSubmergedPx = baseSubRatio > 0;
           if (isSnowglobe && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
             const c32 = o.col[i]!;
             const r = c32 & 0xff;
@@ -3878,39 +4080,20 @@ export class DioramaRenderer {
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
-            // 水下折射透视 v2：更通透清澈的蔚蓝海水滤镜！
-            // 1. 高亮荧光自发光（诱饵/发光触手尖/舷窗/热泉岩浆缝）穿透水面保持澄澈亮光；
-            // 2. 暗色海底岩石（如黑烟囱底座、暗礁）抬升暗部色阶至深海蓝并降低不透明度，彻底消除“水下脏暗影块”；
-            // 3. half_submerged 在水面线 8px 区间做平滑渐变羽化，杜绝生硬横切水痕！
+            // 水下底座柔和过渡：仅底座边缘平滑融入蔚蓝海水，绝不把主体洗蓝、绝不留下脏暗影块！
             const maxC = Math.max(r, g, b);
             const minC = Math.min(r, g, b);
             const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
             const isGlowThru = maxC >= 232 && sat >= 0.34;
-            const isDarkBase = maxC < 86;
-            const subRatio = activeWaterLayer === 'half_submerged' ? halfWaterRatio : 1;
             if (isGlowThru) {
-              const glowTint: RGB = [
-                Math.round(r * 0.88 + 64 * 0.12),
-                Math.round(g * 0.92 + 186 * 0.08),
-                Math.round(b * 0.96 + 232 * 0.04),
-              ];
-              blendPixel(this.frameBuf, y * DIORAMA_W + x, glowTint, 0.86);
+              this.setPx(x, y, c32);
             } else {
-              const caustic = 0.5 + 0.5 * Math.sin(time * 2.4 + x * 0.18 + y * 0.22);
-              const baseAlpha = isDarkBase
-                ? clamp(0.42 - o.py[i]! * 0.004 + caustic * 0.04, 0.30, 0.48)
-                : clamp(0.56 - o.py[i]! * 0.004 + caustic * 0.05, 0.38, 0.64);
-              const finalAlpha = activeWaterLayer === 'half_submerged'
-                ? 1.0 * (1 - subRatio) + baseAlpha * subRatio
-                : baseAlpha;
-              const waterMix = (isDarkBase ? 0.52 : 0.42) * subRatio;
-              const liftR = isDarkBase ? 26 : 30;
-              const liftG = isDarkBase ? 108 : 124;
-              const liftB = isDarkBase ? 162 : 186;
+              const waterMix = 0.34 * baseSubRatio;
+              const finalAlpha = 1.0 - 0.38 * baseSubRatio;
               const refracted: RGB = [
-                Math.round(r * (1 - waterMix) + liftR * waterMix),
-                Math.round(g * (1 - waterMix * 0.85) + liftG * (waterMix * 0.85)),
-                Math.round(b * (1 - waterMix * 0.72) + liftB * (waterMix * 0.72)),
+                Math.round(r * (1 - waterMix) + 34 * waterMix),
+                Math.round(g * (1 - waterMix * 0.8) + 128 * (waterMix * 0.8)),
+                Math.round(b * (1 - waterMix * 0.65) + 188 * (waterMix * 0.65)),
               ];
               blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, finalAlpha);
             }
