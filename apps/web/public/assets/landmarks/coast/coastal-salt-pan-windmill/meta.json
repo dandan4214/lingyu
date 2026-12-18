@@ -44,6 +44,13 @@
       "label": "双风车彩盐栈",
       "minRichness": 0.82,
       "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4.png",
+      "frames": [
+        "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f0.png",
+        "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f1.png",
+        "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f2.png",
+        "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f3.png"
+      ],
+      "fps": 4,
       "glows": [
         {
           "dx": 28,

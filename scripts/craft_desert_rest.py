@@ -609,7 +609,7 @@ def craft_windcatcher_farm(pub: Path) -> dict:
     W, H = 152, 148
     CX, CY = 76, 114
 
-    def draw_big_windmill(img: Image.Image, mx: int, my: int, h: int, blade_r: int) -> None:
+    def draw_big_windmill(img: Image.Image, mx: int, my: int, h: int, blade_r: int, angle_offset: float = 0.0) -> None:
         # 宏伟锥形圆石塔身
         for dy in range(h):
             t = dy / max(1, h - 1)
@@ -625,10 +625,10 @@ def craft_windcatcher_farm(pub: Path) -> dict:
         put(img, mx, my - h // 2, PAL["gold_h"])
         put(img, mx, my - h // 2 - 1, PAL["snow"])
         draw_dome(img, mx, my - h, 10, 9, (PAL["cloth_d"], PAL["cloth_m"], PAL["cloth_h"], PAL["ivory_h"]), rim=PAL["wood_d"], finial=PAL["gold_h"])
-        # 超大清晰十字布帆风车翼
+        # 超大清晰十字布帆风车翼（原生旋转角）
         hx, hy = mx - 1, my - h + 4
         for ang in (35, 125, 215, 305):
-            rad = math.radians(ang)
+            rad = math.radians(ang + angle_offset)
             nx, ny = -math.sin(rad), math.cos(rad)
             for s in range(2, blade_r + 1):
                 px = hx + math.cos(rad) * s
@@ -661,18 +661,23 @@ def craft_windcatcher_farm(pub: Path) -> dict:
     draw_haystack(s3, CX + 31, CY + 8, 6)
     draw_pool(s3, CX - 28, CY + 9, 10, 5, WATER4, PAL["wood_l"], PAL["wood_d"])
 
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_big_windmill(s4, CX - 10, CY - 2, h=40, blade_r=28)
-    draw_iso_box(s4, CX + 24, CY - 6, 12, 6, 14, IVORY_TOP, IVORY_L, IVORY_R, PAL["sand_d"], 45)
-    draw_gable_roof(s4, CX + 24, CY - 20, 15, 7, 9, PAL["cloth_h"], PAL["cloth_m"], PAL["ivory_h"])
-    put(s4, CX + 22, CY - 12, PAL["gold_h"])
-    put(s4, CX + 26, CY - 12, PAL["gold_h"])
-    draw_haystack(s4, CX + 18, CY + 10, 8)
-    draw_haystack(s4, CX + 32, CY + 12, 7)
-    draw_haystack(s4, CX - 14, CY + 14, 7)
-    draw_pool(s4, CX - 32, CY + 9, 11, 5, WATER4, PAL["wood_l"], PAL["wood_d"])
-    draw_palm(s4, CX - 42, CY + 2, -1, 18)
-    draw_palm(s4, CX + 44, CY - 2, 1, 17)
+    def _build_windcatcher_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_big_windmill(im, CX - 10, CY - 2, h=40, blade_r=28, angle_offset=frame_idx * 22.5)
+        draw_iso_box(im, CX + 24, CY - 6, 12, 6, 14, IVORY_TOP, IVORY_L, IVORY_R, PAL["sand_d"], 45)
+        draw_gable_roof(im, CX + 24, CY - 20, 15, 7, 9, PAL["cloth_h"], PAL["cloth_m"], PAL["ivory_h"])
+        put(im, CX + 22, CY - 12, PAL["gold_h"])
+        put(im, CX + 26, CY - 12, PAL["gold_h"])
+        draw_haystack(im, CX + 18, CY + 10, 8)
+        draw_haystack(im, CX + 32, CY + 12, 7)
+        draw_haystack(im, CX - 14, CY + 14, 7)
+        draw_pool(im, CX - 32, CY + 9, 11, 5, WATER4, PAL["wood_l"], PAL["wood_d"])
+        draw_palm(im, CX - 42, CY + 2, -1, 18)
+        draw_palm(im, CX + 44, CY - 2, 1, 17)
+        return im
+
+    wc_frames = [_build_windcatcher_s4(i) for i in range(4)]
+    s4 = wc_frames[0]
 
     base_url = "/assets/landmarks/desert/windcatcher-farm"
     return save_landmark(
@@ -700,6 +705,8 @@ def craft_windcatcher_farm(pub: Path) -> dict:
                     "label": "丰收庄园",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
+                    "frames": [f"{base_url}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 4,
                     "glows": [{"dx": 19, "dy": -12, "color": "#fff0a0"}, {"dx": -4, "dy": -15, "color": "#fff0a0"}],
                     "animFx": [
                         {"type": "chimney_smoke", "dx": 20, "dy": -24, "seed": 2},
@@ -708,6 +715,7 @@ def craft_windcatcher_farm(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": wc_frames[i] for i in range(4)},
     )
 
 

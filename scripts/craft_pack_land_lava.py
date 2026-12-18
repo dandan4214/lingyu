@@ -614,16 +614,16 @@ def craft_geothermal_obsidian_gearworks(pub: Path) -> dict:
     W, H = 180, 144
     CX, CY = 90, 92
 
-    def draw_iron_gear(img: Image.Image, cx: int, cy: int, r: int) -> None:
+    def draw_iron_gear(img: Image.Image, cx: int, cy: int, r: int, angle_offset: float = 0.0) -> None:
         for deg in range(0, 360, 6):
             rad = math.radians(deg)
-            tooth = 2 if (deg % 45 < 18) else 0
+            tooth = 2 if (((deg - angle_offset) % 45.0) < 18.0) else 0
             x = cx + int(round(math.cos(rad) * (r + tooth) * 0.78))
             y = cy + int(round(math.sin(rad) * (r + tooth)))
             put(img, x, y, PAL["stone_h"] if deg < 180 else PAL["obs_h"])
             put(img, x + 1, y, PAL["obs_m"])
         for ang in range(0, 180, 45):
-            rad = math.radians(ang)
+            rad = math.radians(ang + angle_offset)
             dx = int(round(math.cos(rad) * r * 0.78))
             dy = int(round(math.sin(rad) * r))
             draw_line(img, cx - dx, cy - dy, cx + dx, cy + dy, PAL["obs_l"])
@@ -645,21 +645,26 @@ def craft_geothermal_obsidian_gearworks(pub: Path) -> dict:
     for dy in range(18):
         put(s3, CX + 12, CY - 22 + dy, PAL["lava_h"] if dy % 2 == 0 else PAL["lava_l"])
 
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s4, CX - 10, CY + 8, 34, 17, 20, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 55)
-    draw_iso_box(s4, CX - 16, CY - 12, 16, 8, 18, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 56)
-    # 炽热高炉窗口与铜铁巨烟囱
-    for wx in (-22, -16, -10):
-        put(s4, CX + wx, CY - 20, PAL["lava_h"])
-        put(s4, CX + wx, CY - 19, PAL["lava_l"])
-    draw_iso_box(s4, CX - 22, CY - 30, 5, 3, 16, (PAL["stone_h"], PAL["stone_m"]), OBS_L, OBS_R, PAL["obs_d"], 57)
-    # 三枚咬合的巨型黑铁熔岩动力齿轮 + 熔岩瀑布驱动流
-    draw_iron_gear(s4, CX + 20, CY - 2, 15)
-    draw_iron_gear(s4, CX + 4, CY - 18, 11)
-    draw_iron_gear(s4, CX + 34, CY + 8, 9)
-    for dy in range(24):
-        put(s4, CX + 14, CY - 26 + dy, PAL["lava_h"] if dy % 2 == 0 else PAL["lava_l"])
-        put(s4, CX + 15, CY - 26 + dy, PAL["lava_m"])
+    def _build_gearworks_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_iso_box(im, CX - 10, CY + 8, 34, 17, 20, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 55)
+        draw_iso_box(im, CX - 16, CY - 12, 16, 8, 18, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 56)
+        for wx in (-22, -16, -10):
+            put(im, CX + wx, CY - 20, PAL["lava_h"])
+            put(im, CX + wx, CY - 19, PAL["lava_l"])
+        draw_iso_box(im, CX - 22, CY - 30, 5, 3, 16, (PAL["stone_h"], PAL["stone_m"]), OBS_L, OBS_R, PAL["obs_d"], 57)
+        # 三枚物理啮合反向旋转的巨型黑铁熔岩动力齿轮 + 流动熔岩驱动流
+        ang = frame_idx * 11.25
+        draw_iron_gear(im, CX + 20, CY - 2, 15, angle_offset=ang)
+        draw_iron_gear(im, CX + 4, CY - 18, 11, angle_offset=-ang)
+        draw_iron_gear(im, CX + 34, CY + 8, 9, angle_offset=-ang)
+        for dy in range(24):
+            put(im, CX + 14, CY - 26 + dy, PAL["lava_h"] if (dy + frame_idx) % 2 == 0 else PAL["lava_l"])
+            put(im, CX + 15, CY - 26 + dy, PAL["lava_m"])
+        return im
+
+    gw_frames = [_build_gearworks_s4(i) for i in range(4)]
+    s4 = gw_frames[0]
 
     base = "/assets/landmarks/lava/geothermal-obsidian-gearworks"
     return save_landmark(
@@ -688,6 +693,8 @@ def craft_geothermal_obsidian_gearworks(pub: Path) -> dict:
                     "label": "黑曜齿轮巨厂",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 5,
                     "glows": [{"dx": -16, "dy": -20, "color": "#ffbe48"}, {"dx": 20, "dy": -2, "color": "#ff9e38"}],
                     "animFx": [
                         {"type": "lava_cascade", "dx": 14, "dy": -24, "height": 24, "width": 3},
@@ -697,6 +704,7 @@ def craft_geothermal_obsidian_gearworks(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": gw_frames[i] for i in range(4)},
     )
 
 

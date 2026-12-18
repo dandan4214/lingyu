@@ -579,7 +579,7 @@ def craft_coastal_salt_pan_windmill(pub: Path) -> dict:
                 c = PAL["snow"] if dx < -hw // 4 else (PAL["ivory_h"] if dx <= hw // 3 else PAL["ivory_m"])
                 put(img, cx + dx, by - dy, c)
 
-    def draw_coastal_windmill(img: Image.Image, cx: int, by: int, h: int, arm: int, blue_cap: bool = True, spout_dir: int = -1) -> None:
+    def draw_coastal_windmill(img: Image.Image, cx: int, by: int, h: int, arm: int, blue_cap: bool = True, spout_dir: int = -1, angle_deg: float = 45.0) -> None:
         # 接地暗影 + 石砌基座
         _ellipse(img, cx + 2, by + 2, 10, 5, lambda x, y, nx, ny: SAND_SHAD if (x + y) % 2 == 0 else None)
         for dz in range(h):
@@ -601,13 +601,16 @@ def craft_coastal_salt_pan_windmill(pub: Path) -> dict:
                 c = (PAL["water_h"] if dx < 0 else PAL["water_d"]) if blue_cap else (PAL["wood_l"] if dx < 0 else PAL["wood_d"])
                 put(img, cx + dx, by - h - dz, c)
         hub_x, hub_y = cx - 2, by - h + 2
-        for d in (-1, 1):
-            draw_line(img, hub_x - arm, hub_y - arm * d, hub_x + arm, hub_y + arm * d, PAL["wood_d"])
-            for t_i in range(3, arm + 1):
-                for s in (-1, 1):
-                    px, py = hub_x + s * t_i, hub_y + s * d * t_i
-                    put(img, px, py - d, PAL["ivory_h"])
-                    put(img, px, py - d * 2, PAL["sand_h"] if t_i % 3 != 0 else PAL["wood_l"])
+        for k in range(4):
+            rad = math.radians(angle_deg + k * 90.0)
+            ca, sa = math.cos(rad), math.sin(rad)
+            nx, ny = -sa, ca
+            for t_i in range(2, arm + 1):
+                px, py = hub_x + ca * t_i, hub_y + sa * t_i
+                put(img, int(round(px)), int(round(py)), PAL["wood_d"])
+                if t_i >= 3:
+                    put(img, int(round(px + nx)), int(round(py + ny)), PAL["ivory_h"])
+                    put(img, int(round(px + nx * 2)), int(round(py + ny * 2)), PAL["sand_h"] if t_i % 3 != 0 else PAL["wood_l"])
         put(img, hub_x, hub_y, PAL["wood_d"])
         sx = cx + spout_dir * 5
         sy = by - 5
@@ -648,31 +651,33 @@ def craft_coastal_salt_pan_windmill(pub: Path) -> dict:
     draw_salt_mound(s3, sx3 - 4, sy3, 5)
     draw_salt_mound(s3, sx3 + 5, sy3 + 1, 5)
 
-    # --- S4：严格零重合 6 格（3×2）粉白蓝阶梯盐田 + 双蓝顶白风车 + 蓝顶盐仓 + 三座雪白盐山 ---
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_salt_grid(s4, {
-        (-1, -1): (PAN_PINK, PAN_PINK_L),
-        (0, -1): (PAN_AQUA, PAN_AQUA_L),
-        (-1, 0): (PAN_PINK, PAN_PINK_L),
-        (0, 0): (PAN_CREAM, PAL["snow"]),
-        (-1, 1): (PAN_CREAM, PAL["snow"]),
-        (0, 1): (PAN_AQUA, PAN_AQUA_L),
-    })
-    # 右侧独立网格木台（零重合！）：(1, 0) 蓝顶木盐仓，(1, 1) 晒盐白盐山木台
-    draw_wood_deck_cell(s4, 1, 1)
-    shx, shy = cell_xy(1, 0)
-    draw_iso_box(s4, shx, shy + 2, 11, 6, 9, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 6)
-    draw_gable_roof(s4, shx, shy - 7, 13, 7, 6, PAL["water_l"], PAL["water_d"], PAL["water_p"])
-    # 双白墙蓝顶海岸风车（各自占独立后方网格位，绝不遮挡盐池！）
-    w1x, w1y = cell_xy(0, -2)
-    w2x, w2y = cell_xy(-2, -1)
-    draw_coastal_windmill(s4, w1x + 4, w1y + 4, 24, 14, blue_cap=True, spout_dir=-1)
-    draw_coastal_windmill(s4, w2x + 4, w2y + 4, 17, 10, blue_cap=True, spout_dir=1)
-    # 盐山木台上的三座雪白盐山
-    smx, smy = cell_xy(1, 1)
-    draw_salt_mound(s4, smx - 6, smy, 5)
-    draw_salt_mound(s4, smx + 1, smy + 2, 6)
-    draw_salt_mound(s4, smx + 7, smy - 1, 5)
+    # --- S4：严格零重合 6 格（3×2）粉白蓝阶梯盐田 + 双蓝顶白风车（原生 4 帧旋转）+ 蓝顶盐仓 + 三座雪白盐山 ---
+    def _build_salt_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_salt_grid(im, {
+            (-1, -1): (PAN_PINK, PAN_PINK_L),
+            (0, -1): (PAN_AQUA, PAN_AQUA_L),
+            (-1, 0): (PAN_PINK, PAN_PINK_L),
+            (0, 0): (PAN_CREAM, PAL["snow"]),
+            (-1, 1): (PAN_CREAM, PAL["snow"]),
+            (0, 1): (PAN_AQUA, PAN_AQUA_L),
+        })
+        draw_wood_deck_cell(im, 1, 1)
+        shx, shy = cell_xy(1, 0)
+        draw_iso_box(im, shx, shy + 2, 11, 6, 9, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 6)
+        draw_gable_roof(im, shx, shy - 7, 13, 7, 6, PAL["water_l"], PAL["water_d"], PAL["water_p"])
+        w1x, w1y = cell_xy(0, -2)
+        w2x, w2y = cell_xy(-2, -1)
+        draw_coastal_windmill(im, w1x + 4, w1y + 4, 24, 14, blue_cap=True, spout_dir=-1, angle_deg=45.0 + frame_idx * 22.5)
+        draw_coastal_windmill(im, w2x + 4, w2y + 4, 17, 10, blue_cap=True, spout_dir=1, angle_deg=20.0 + frame_idx * 22.5)
+        smx, smy = cell_xy(1, 1)
+        draw_salt_mound(im, smx - 6, smy, 5)
+        draw_salt_mound(im, smx + 1, smy + 2, 6)
+        draw_salt_mound(im, smx + 7, smy - 1, 5)
+        return im
+
+    s4_frames = [_build_salt_s4(i) for i in range(4)]
+    s4 = s4_frames[0]
 
     base = "/assets/landmarks/coast/coastal-salt-pan-windmill"
     return save_landmark(
@@ -701,6 +706,8 @@ def craft_coastal_salt_pan_windmill(pub: Path) -> dict:
                     "label": "双风车彩盐栈",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 4,
                     "glows": [{"dx": 28, "dy": -24, "color": "#fff2c6"}, {"dx": 15, "dy": 0, "color": "#ffe28a"}],
                     "animFx": [
                         {"type": "drifting_clouds", "dx": 0, "dy": -40, "span": 64, "count": 3},
@@ -709,6 +716,7 @@ def craft_coastal_salt_pan_windmill(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": s4_frames[i] for i in range(4)},
     )
 
 
@@ -839,7 +847,7 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
     SAND_SHAD = (132, 114, 82, 255)
     SAND_SHAD_D = (104, 88, 62, 255)
 
-    def draw_waterwheel(img: Image.Image, cx: int, cy: int, r: int) -> None:
+    def draw_waterwheel(img: Image.Image, cx: int, cy: int, r: int, angle_offset: float = 0.0) -> None:
         # 水轮下方真实海水投影与飞溅白浪花
         draw_water_shadow_and_foam(img, cx, cy + r - 1, max(6, r * 0.7), 3)
         for deg in range(0, 360, 6):
@@ -849,10 +857,13 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
             put(img, x, y, PAL["wood_h"] if deg < 180 else PAL["wood_d"])
             put(img, x + 1, y, PAL["wood_m"])
         for ang in range(0, 180, 30):
-            rad = math.radians(ang)
+            rad = math.radians(ang + angle_offset)
             dx = int(round(math.cos(rad) * r * 0.72))
             dy = int(round(math.sin(rad) * r))
             draw_line(img, cx - dx, cy - dy, cx + dx, cy + dy, PAL["wood_d"])
+            # 外圈木叶拨水板
+            put(img, cx + dx, cy + dy, PAL["wood_h"])
+            put(img, cx - dx, cy - dy, PAL["wood_h"])
         put(img, cx, cy, PAL["gold_l"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -877,21 +888,26 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
         put(s3, CX + 12, CY - 20 + dy, PAL["water_p"] if dy % 2 == 0 else PAL["water_h"])
         put(s3, CX + 13, CY - 20 + dy, PAL["water_h"])
 
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s4, CX - 14, CY + 9, 32, 16, SAND_SHAD_D, SAND_SHAD)
-    draw_iso_box(s4, CX - 14, CY + 6, 30, 15, 24, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 96)
-    draw_iso_box(s4, CX - 16, CY - 18, 18, 9, 15, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 97)
-    draw_gable_roof(s4, CX - 16, CY - 33, 21, 11, 9, PAL["water_l"], PAL["water_d"], PAL["water_p"])
-    draw_iso_box(s4, CX - 24, CY - 36, 9, 5, 11, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 98)
-    draw_gable_roof(s4, CX - 24, CY - 47, 11, 6, 6, PAL["cloth_h"], PAL["cloth_m"], PAL["gold_h"])
-    draw_waterwheel(s4, CX + 14, CY - 8, 12)
-    draw_waterwheel(s4, CX + 28, CY + 4, 13)
-    for dy in range(24):
-        put(s4, CX + 10, CY - 26 + dy, PAL["water_p"] if dy % 2 == 0 else PAL["water_h"])
-        put(s4, CX + 11, CY - 26 + dy, PAL["water_h"])
-    for dy in range(18):
-        put(s4, CX + 24, CY - 10 + dy, PAL["water_p"] if dy % 2 == 0 else PAL["water_h"])
-    draw_brazier(s4, CX - 42, CY + 12, lit=True)
+    def _build_watermill_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_ground_shadow(im, CX - 14, CY + 9, 32, 16, SAND_SHAD_D, SAND_SHAD)
+        draw_iso_box(im, CX - 14, CY + 6, 30, 15, 24, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 96)
+        draw_iso_box(im, CX - 16, CY - 18, 18, 9, 15, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 97)
+        draw_gable_roof(im, CX - 16, CY - 33, 21, 11, 9, PAL["water_l"], PAL["water_d"], PAL["water_p"])
+        draw_iso_box(im, CX - 24, CY - 36, 9, 5, 11, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 98)
+        draw_gable_roof(im, CX - 24, CY - 47, 11, 6, 6, PAL["cloth_h"], PAL["cloth_m"], PAL["gold_h"])
+        draw_waterwheel(im, CX + 14, CY - 8, 12, angle_offset=frame_idx * 7.5)
+        draw_waterwheel(im, CX + 28, CY + 4, 13, angle_offset=frame_idx * 7.5 + 3.5)
+        for dy in range(24):
+            put(im, CX + 10, CY - 26 + dy, PAL["water_p"] if (dy + frame_idx) % 2 == 0 else PAL["water_h"])
+            put(im, CX + 11, CY - 26 + dy, PAL["water_h"])
+        for dy in range(18):
+            put(im, CX + 24, CY - 10 + dy, PAL["water_p"] if (dy + frame_idx) % 2 == 0 else PAL["water_h"])
+        draw_brazier(im, CX - 42, CY + 12, lit=True)
+        return im
+
+    wm_frames = [_build_watermill_s4(i) for i in range(4)]
+    s4 = wm_frames[0]
 
     base = "/assets/landmarks/coast/cliffside-tidal-watermill"
     return save_landmark(
@@ -920,6 +936,8 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
                     "label": "双轮潮汐磨坊",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 5,
                     "glows": [{"dx": -24, "dy": -40, "color": "#fff0a0"}, {"dx": -16, "dy": -24, "color": "#ffe28a"}],
                     "animFx": [
                         {"type": "waterfall_spray", "dx": 10, "dy": -24, "height": 22, "width": 3},
@@ -929,6 +947,7 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": wm_frames[i] for i in range(4)},
     )
 
 

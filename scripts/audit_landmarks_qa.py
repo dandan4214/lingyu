@@ -145,6 +145,10 @@ def main() -> int:
             if not p.exists():
                 errors.append(f"[{medium}/{lid}] 缺少阶段图: {st['src']}")
             paths.append(p)
+            for fsrc in st.get("frames", []):
+                fp = PUB_ROOT / fsrc.lstrip("/")
+                if not fp.exists():
+                    errors.append(f"[{medium}/{lid} S{st['stage']}] 缺少原生多帧贴图: {fsrc}")
 
             # 2. 禁止非灯塔滥用 isBeacon 扫射光束
             for g in st.get("glows", []):

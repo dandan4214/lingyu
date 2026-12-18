@@ -265,6 +265,10 @@ export interface LandmarkStageSpec {
   minRichness: number;
   /** 相对于 /assets/landmarks/ 或绝对 /assets/... 路径 */
   src: string;
+  /** 原生像素多帧精灵动画路径（如风车帆翼/水车轮叶/齿轮/表针 4 帧原生旋转，零假贴片叠加！） */
+  frames?: string[];
+  /** 原生多帧动画播放帧率（默认 4 fps，保留经典像素步进韵律） */
+  fps?: number;
   glows?: LandmarkGlowPoint[];
   animFx?: LandmarkAnimFx[];
 }

@@ -1352,6 +1352,13 @@
           "label": "丰收庄园",
           "minRichness": 0.82,
           "src": "/assets/landmarks/desert/windcatcher-farm/stage_4.png",
+          "frames": [
+            "/assets/landmarks/desert/windcatcher-farm/stage_4_f0.png",
+            "/assets/landmarks/desert/windcatcher-farm/stage_4_f1.png",
+            "/assets/landmarks/desert/windcatcher-farm/stage_4_f2.png",
+            "/assets/landmarks/desert/windcatcher-farm/stage_4_f3.png"
+          ],
+          "fps": 4,
           "glows": [
             {
               "dx": 19,
@@ -2493,7 +2500,14 @@
               "count": 12,
               "variant": "golden_pollen"
             }
-          ]
+          ],
+          "frames": [
+            "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f0.png",
+            "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f1.png",
+            "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f2.png",
+            "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f3.png"
+          ],
+          "fps": 4
         }
       ],
       "motion": "none",
@@ -2781,7 +2795,14 @@
               "height": 6,
               "width": 2
             }
-          ]
+          ],
+          "frames": [
+            "/assets/landmarks/land/clocktower-town-square/stage_4_f0.png",
+            "/assets/landmarks/land/clocktower-town-square/stage_4_f1.png",
+            "/assets/landmarks/land/clocktower-town-square/stage_4_f2.png",
+            "/assets/landmarks/land/clocktower-town-square/stage_4_f3.png"
+          ],
+          "fps": 2
         }
       ],
       "motion": "none",
@@ -4546,6 +4567,13 @@
           "label": "双风车彩盐栈",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4.png",
+          "frames": [
+            "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f0.png",
+            "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f1.png",
+            "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f2.png",
+            "/assets/landmarks/coast/coastal-salt-pan-windmill/stage_4_f3.png"
+          ],
+          "fps": 4,
           "glows": [
             {
               "dx": 28,
@@ -4753,6 +4781,13 @@
           "label": "双轮潮汐磨坊",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4.png",
+          "frames": [
+            "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f0.png",
+            "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f1.png",
+            "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f2.png",
+            "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f3.png"
+          ],
+          "fps": 5,
           "glows": [
             {
               "dx": -24,
@@ -5370,6 +5405,13 @@
           "label": "黑曜齿轮巨厂",
           "minRichness": 0.82,
           "src": "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4.png",
+          "frames": [
+            "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4_f0.png",
+            "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4_f1.png",
+            "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4_f2.png",
+            "/assets/landmarks/lava/geothermal-obsidian-gearworks/stage_4_f3.png"
+          ],
+          "fps": 5,
           "glows": [
             {
               "dx": -16,

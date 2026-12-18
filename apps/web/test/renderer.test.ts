@@ -75,6 +75,10 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
     for (const st of lm.stages) {
       const diskPath = path.join(publicRoot, st.src.replace(/^\//, ''));
       assert.ok(fs.existsSync(diskPath), `缺失奇观阶段贴图: ${diskPath}`);
+      for (const fsrc of st.frames ?? []) {
+        const framePath = path.join(publicRoot, fsrc.replace(/^\//, ''));
+        assert.ok(fs.existsSync(framePath), `缺失奇观原生动画帧贴图: ${framePath}`);
+      }
     }
     for (const prop of lm.scatterProps ?? []) {
       const propPath = path.join(publicRoot, prop.src.replace(/^\//, ''));

@@ -493,10 +493,14 @@ def save_landmark(
     out_dir: Path,
     images: list[Image.Image],
     meta: dict,
+    extra_frames: dict[str, Image.Image] | None = None,
 ) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     for idx, im in enumerate(images, start=1):
         im.save(out_dir / f"stage_{idx}.png")
+    if extra_frames:
+        for fname, im in extra_frames.items():
+            im.save(out_dir / fname)
     (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return meta
 

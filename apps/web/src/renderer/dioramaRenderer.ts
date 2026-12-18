@@ -725,6 +725,9 @@ export class DioramaRenderer {
   private landmarkStageOverride: 1 | 2 | 3 | 4 | null = null;
   private persistedLandmarkId: string | null = null;
   private activeLandmark: { meta: LandmarkMeta; stage: LandmarkStageSpec; u: number; v: number; flipX: boolean } | null = null;
+  /** 原生多帧精灵动画缓冲（如风车/水车/齿轮/表针的 4 帧原生像素图，零假贴片！） */
+  private landmarkFrameSprites: PixelSprite[] = [];
+  private landmarkFrameFps = 4;
   private unsubLandmarks: (() => void) | null = null;
 
   constructor(options?: { enableLandmarks?: boolean }) {
@@ -928,6 +931,8 @@ export class DioramaRenderer {
     }
 
     const lmFlat = this.getLandmarkFlat();
+    this.landmarkFrameSprites = [];
+    this.landmarkFrameFps = 4;
     if (pendingMeta && pendingStage && pendingBitmap && this.activeLandmark) {
       const lu = this.activeLandmark.u;
       const lv = this.activeLandmark.v;
@@ -946,6 +951,23 @@ export class DioramaRenderer {
         ambTone,
         { flipX: this.activeLandmark.flipX },
       );
+      if (pendingStage.frames && pendingStage.frames.length > 1) {
+        this.landmarkFrameFps = pendingStage.fps ?? 4;
+        const builtFrames: PixelSprite[] = [];
+        for (const fSrc of pendingStage.frames) {
+          const fBmp = landmarkStore.getBitmap(fSrc, pendingMeta.anchorX, pendingMeta.anchorY);
+          if (fBmp) {
+            builtFrames.push(
+              buildLandmarkPixelSprite(pendingMeta, pendingStage, fBmp, bx, by, pos.depth, ambTone, {
+                flipX: this.activeLandmark.flipX,
+              }),
+            );
+          }
+        }
+        if (builtFrames.length === pendingStage.frames.length) {
+          this.landmarkFrameSprites = builtFrames;
+        }
+      }
       const curLandmarkKey = `${pendingMeta.id}:s${pendingStage.stage}`;
       if (sameTileTokenChanged && prevLandmarkKey !== curLandmarkKey) {
         this.holoScans.set(`${mountedLandmarkSprite.species}@${bx},${by}`, this.curTime);
@@ -4058,23 +4080,28 @@ export class DioramaRenderer {
       const isVolcanicFossil = o.species.startsWith('landmark:volcanic-fossil-bed');
       const isSnowglobe = o.species.startsWith('landmark:nordic-snowglobe-village');
       const isSpiderCave = o.species.startsWith('landmark:spider-silk-canopy-web');
-      for (let i = 0; i < o.n; i++) {
-        if (!o.alive[i]) {
+      // 原生多帧像素精灵动画：在完全相同的像素色板与等距投影下按 4~5 fps 切换原生像素帧
+      const drawSrc =
+        isMainLandmark && this.landmarkFrameSprites.length > 1
+          ? this.landmarkFrameSprites[Math.floor(time * this.landmarkFrameFps) % this.landmarkFrameSprites.length]!
+          : o;
+      for (let i = 0; i < drawSrc.n; i++) {
+        if (!drawSrc.alive[i]) {
           // 落叶 1.5~2.7 秒后自动复原回枝头
-          if (o.regrowAt[i]! > 0 && time >= o.regrowAt[i]!) {
-            o.alive[i] = 1;
-            o.regrowAt[i] = 0;
+          if (drawSrc.regrowAt[i]! > 0 && time >= drawSrc.regrowAt[i]!) {
+            drawSrc.alive[i] = 1;
+            drawSrc.regrowAt[i] = 0;
           } else {
             continue;
           }
         }
-        let dx = sway * o.hf[i]! + waterBobX + (lmMotion === 'breathe' ? breatheSway * o.hf[i]! : 0);
-        if (o.edge[i]) {
-          dx += Math.sin(time * 6 + o.px[i]! * 0.4 + o.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
+        let dx = sway * drawSrc.hf[i]! + waterBobX + (lmMotion === 'breathe' ? breatheSway * drawSrc.hf[i]! : 0);
+        if (drawSrc.edge[i]) {
+          dx += Math.sin(time * 6 + drawSrc.px[i]! * 0.4 + drawSrc.py[i]! * 0.3) * 0.45 * Math.min(1.4, Math.abs(wv) + Math.abs(o.shakePos) * 0.3);
         }
-        const dyPlant = (isCarnivorousPlant ? Math.round(plantBob * o.hf[i]!) : 0) + waterBobY;
-        let pxi = o.px[i]!;
-        let pyi = o.py[i]!;
+        const dyPlant = (isCarnivorousPlant ? Math.round(plantBob * drawSrc.hf[i]!) : 0) + waterBobY;
+        let pxi = drawSrc.px[i]!;
+        let pyi = drawSrc.py[i]!;
         if (lmMotion === 'vortex_spin') {
           // 仅对圆形漩涡盆地内部缓慢旋转，外围水面保持平稳且清晰露出涡底，绝不眩晕
           const rx = pxi;
@@ -4087,7 +4114,7 @@ export class DioramaRenderer {
         const x = o.bx + pxi + Math.round(dx);
         const y = o.by + pyi + jOff + dyPlant;
         if (scanFrac < 1) {
-          const hNorm = o.hf[i]!; // 0 脚底 -> 1 顶部
+          const hNorm = drawSrc.hf[i]!; // 0 脚底 -> 1 顶部
           if (Math.abs(hNorm - scanFrac) < 0.08) {
             this.setPx(x, y, pack([190, 252, 255])); // 亮青色激光扫描线
           } else if (hNorm > scanFrac) {
@@ -4096,17 +4123,17 @@ export class DioramaRenderer {
               blendPixel(this.frameBuf, y * DIORAMA_W + x, [90, 220, 255], 0.42);
             }
           } else {
-            this.setPx(x, y, o.col[i]!);
+            this.setPx(x, y, drawSrc.col[i]!);
           }
         } else {
-          // 底座轻沉水、主体全彩清晰：水下奇观仅底部底座 (o.py >= -8) 平滑渐变融进清澈海水，主体 100% 保持鲜明本色绝不被蓝膜糊住！
+          // 底座轻沉水、主体全彩清晰：水下奇观仅底部底座 (py >= -8) 平滑渐变融进清澈海水，主体 100% 保持鲜明本色绝不被蓝膜糊住！
           const baseSubRatio =
             activeWaterLayer === 'submerged' || activeWaterLayer === 'half_submerged'
-              ? clamp((o.py[i]! + 8) / 14, 0, 1)
+              ? clamp((drawSrc.py[i]! + 8) / 14, 0, 1)
               : 0;
           const isSubmergedPx = baseSubRatio > 0;
           if (isSnowglobe && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
-            const c32 = o.col[i]!;
+            const c32 = drawSrc.col[i]!;
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
@@ -4118,7 +4145,7 @@ export class DioramaRenderer {
               this.setPx(x, y, c32);
             }
           } else if (isSpiderCave && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
-            const c32 = o.col[i]!;
+            const c32 = drawSrc.col[i]!;
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
@@ -4133,13 +4160,13 @@ export class DioramaRenderer {
           } else if (isVolcanicFossil && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
             // 严格裁切在真实 3D 地皮顶面轮廓内（绝不悬出火山崖边！），并对暗玄武岩过渡像素做柔和地表融合
             if (!this.topSurfaceMask[y * DIORAMA_W + x]) continue;
-            const c32 = o.col[i]!;
+            const c32 = drawSrc.col[i]!;
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
             // 暗色玄武岩外圈像素半透明融进真实 3D 地表高度与斜率光照，亮象牙色化石骨骼保持 100% 锐利！
             const isDarkCrust = r < 76 && g < 64 && b < 78;
-            if (isDarkCrust && o.edge[i]) {
+            if (isDarkCrust && drawSrc.edge[i]) {
               blendPixel(this.frameBuf, y * DIORAMA_W + x, [r, g, b], 0.55);
             } else if (isDarkCrust) {
               blendPixel(this.frameBuf, y * DIORAMA_W + x, [r, g, b], 0.82);
@@ -4147,7 +4174,7 @@ export class DioramaRenderer {
               this.setPx(x, y, c32);
             }
           } else if (isSubmergedPx && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
-            const c32 = o.col[i]!;
+            const c32 = drawSrc.col[i]!;
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
@@ -4169,11 +4196,11 @@ export class DioramaRenderer {
               blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, finalAlpha);
             }
           } else {
-            this.setPx(x, y, o.col[i]!);
+            this.setPx(x, y, drawSrc.col[i]!);
           }
         }
-        if (o.sheddable && o.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + o.hf[i]!)) {
-          this.detachLeaf(o, i, x, y, 0);
+        if (o.sheddable && drawSrc.leaf[i] && stormDrop && Math.random() < stormDrop * (0.3 + drawSrc.hf[i]!)) {
+          this.detachLeaf(drawSrc, i, x, y, 0);
         }
       }
 

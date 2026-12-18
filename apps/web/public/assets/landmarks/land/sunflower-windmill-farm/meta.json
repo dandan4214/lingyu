@@ -49,7 +49,14 @@
           "dy": -13,
           "seed": 2
         }
-      ]
+      ],
+      "frames": [
+        "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f0.png",
+        "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f1.png",
+        "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f2.png",
+        "/assets/landmarks/land/sunflower-windmill-farm/stage_4_f3.png"
+      ],
+      "fps": 4
     }
   ]
 }

@@ -99,13 +99,22 @@ def draw_pumpkin(img: Image.Image, px: int, py: int, rx: int = 5, ry: int = 4) -
     put(img, px + 1, py - ry - 2, PAL["leaf_h"])
 
 
-def draw_windmill_blades(img: Image.Image, cx: int, cy: int, arm: int = 13) -> None:
-    for d in (-1, 1):
-        draw_line(img, cx - arm, cy - arm * d, cx + arm, cy + arm * d, PAL["wood_d"])
-        for t in range(3, arm):
-            for s in (-1, 1):
-                put(img, cx + s * t, cy + s * d * t - d, PAL["ivory_h"])
-                put(img, cx + s * t, cy + s * d * t - d * 2, PAL["ivory_m"])
+def draw_windmill_blades(img: Image.Image, cx: int, cy: int, arm: int = 13, angle_deg: float = 45.0) -> None:
+    """原生像素风车 4 翼（支持任意旋转角度，无静态残影！）"""
+    for k in range(4):
+        rad = math.radians(angle_deg + k * 90.0)
+        ca, sa = math.cos(rad), math.sin(rad)
+        nx, ny = -sa, ca
+        # 粗木主梁 + 帆布翼格
+        for s in range(2, arm + 1):
+            px = cx + ca * s
+            py = cy + sa * s
+            put(img, int(round(px)), int(round(py)), PAL["wood_d"])
+            if s >= 4:
+                sail_w = 4 if arm >= 18 else 3
+                for w_i in range(1, sail_w + 1):
+                    c = PAL["ivory_h"] if (s % 4 != 0 and w_i < sail_w) else PAL["ivory_m"]
+                    put(img, int(round(px + nx * w_i)), int(round(py + ny * w_i)), c)
     put(img, cx, cy, PAL["gold_h"])
 
 
@@ -135,6 +144,8 @@ def make_meta(
     stage_labels: list[str],
     s4_glows: list[dict] | None = None,
     s4_fx: list[dict] | None = None,
+    s4_frames: list[str] | None = None,
+    s4_fps: int | None = None,
 ) -> dict:
     base_url = f"/assets/landmarks/{medium}/{lid}"
     mins = [0.0, 0.28, 0.58, 0.82]
@@ -145,6 +156,9 @@ def make_meta(
             st["glows"] = s4_glows
         if idx == 3 and s4_fx:
             st["animFx"] = s4_fx
+        if idx == 3 and s4_frames:
+            st["frames"] = s4_frames
+            st["fps"] = s4_fps or 4
         stages.append(st)
     return {
         "id": lid,
@@ -196,36 +210,46 @@ def build_land_extra(pub: Path) -> list[dict]:
     for ox, oy, sh, hr in ((-36, 11, 12, 4), (-18, 18, 11, 3), (8, 16, 13, 4), (32, 12, 12, 4), (-4, 24, 10, 3)):
         draw_sunflower(s3, CX + ox, CY + oy, stem_h=sh, head_r=hr)
 
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 满山谷菱形散落向日葵（24 株自然错落，绝不排队！）
     back_s4 = [
         (-62, 4, 10, 3), (-48, -6, 12, 4), (-34, -15, 13, 4), (-14, -22, 11, 3), (12, -20, 13, 4),
         (34, -14, 12, 3), (52, -4, 11, 3), (64, 5, 10, 3), (-54, 12, 12, 3), (-24, -8, 15, 4),
         (20, -9, 13, 4), (44, 4, 12, 4),
     ]
-    for ox, oy, sh, hr in back_s4:
-        draw_sunflower(s4, CX + ox, CY + oy, stem_h=sh, head_r=hr)
-    # 乡村大风车 + 红谷仓（中心风车与扇叶大幅加大，更具视觉主角感！）
-    draw_iso_box(s4, CX - 6, CY - 2, 15, 7, 32, IVORY_TOP, IVORY_L, IVORY_R, PAL["stone_m"], 201)
-    draw_dome(s4, CX - 6, CY - 33, 13, 9, (PAL["cloth_d"], PAL["cloth_m"], PAL["cloth_h"], PAL["ivory_h"]), rim=PAL["wood_d"])
-    draw_windmill_blades(s4, CX - 6, CY - 26, 22)
-    draw_iso_box(s4, CX + 28, CY + 5, 11, 5, 12, RED_TOP, RED_L, RED_R, PAL["wood_d"], 202)
-    draw_gable_roof(s4, CX + 28, CY - 6, 13, 6, 8, PAL["wood_h"], PAL["wood_d"], PAL["ivory_h"])
-    put(s4, CX + 28, CY - 1, PAL["gold_h"])
-    # 左侧冠军向日葵王 + 前坡满谷菱形散落向日葵
-    draw_sunflower(s4, CX - 32, CY + 8, stem_h=27, head_r=7)
     front_s4 = [
         (-48, 17, 11, 3), (-26, 22, 12, 4), (-10, 15, 13, 4), (4, 24, 11, 4),
         (18, 20, 12, 3), (38, 16, 11, 3), (54, 12, 10, 3), (-16, 28, 10, 3), (10, 29, 10, 3),
     ]
-    for ox, oy, sh, hr in front_s4:
-        draw_sunflower(s4, CX + ox, CY + oy, stem_h=sh, head_r=hr)
-    out.append(save_landmark(pub / "land/sunflower-windmill-farm", [s1, s2, s3, s4], make_meta(
-        "sunflower-windmill-farm", "向日葵风车谷仓", "破土葵芽 → 散落葵丛 → 满谷葵海风车 → 向日葵王风车谷仓",
-        "land", "nature", W, H, CX, CY, 0.4, "none",
-        ["破土葵芽", "散落葵丛", "葵海风车", "向日葵谷仓"],
-        [{"dx": 24, "dy": -1, "color": "#fff0a0"}], [{"type": "chimney_smoke", "dx": 28, "dy": -13, "seed": 2}],
-    )))
+    def _build_sunflower_s4(blade_angle: float) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        for ox, oy, sh, hr in back_s4:
+            draw_sunflower(im, CX + ox, CY + oy, stem_h=sh, head_r=hr)
+        draw_iso_box(im, CX - 6, CY - 2, 15, 7, 32, IVORY_TOP, IVORY_L, IVORY_R, PAL["stone_m"], 201)
+        draw_dome(im, CX - 6, CY - 33, 13, 9, (PAL["cloth_d"], PAL["cloth_m"], PAL["cloth_h"], PAL["ivory_h"]), rim=PAL["wood_d"])
+        draw_windmill_blades(im, CX - 6, CY - 26, 22, angle_deg=blade_angle)
+        draw_iso_box(im, CX + 28, CY + 5, 11, 5, 12, RED_TOP, RED_L, RED_R, PAL["wood_d"], 202)
+        draw_gable_roof(im, CX + 28, CY - 6, 13, 6, 8, PAL["wood_h"], PAL["wood_d"], PAL["ivory_h"])
+        put(im, CX + 28, CY - 1, PAL["gold_h"])
+        draw_sunflower(im, CX - 32, CY + 8, stem_h=27, head_r=7)
+        for ox, oy, sh, hr in front_s4:
+            draw_sunflower(im, CX + ox, CY + oy, stem_h=sh, head_r=hr)
+        return im
+
+    s4_frames_imgs = [_build_sunflower_s4(45.0 + i * 22.5) for i in range(4)]
+    s4 = s4_frames_imgs[0]
+    swf_base = "/assets/landmarks/land/sunflower-windmill-farm"
+    out.append(save_landmark(
+        pub / "land/sunflower-windmill-farm",
+        [s1, s2, s3, s4],
+        make_meta(
+            "sunflower-windmill-farm", "向日葵风车谷仓", "破土葵芽 → 散落葵丛 → 满谷葵海风车 → 向日葵王风车谷仓",
+            "land", "nature", W, H, CX, CY, 0.4, "none",
+            ["破土葵芽", "散落葵丛", "葵海风车", "向日葵谷仓"],
+            [{"dx": 24, "dy": -1, "color": "#fff0a0"}], [{"type": "chimney_smoke", "dx": 28, "dy": -13, "seed": 2}],
+            s4_frames=[f"{swf_base}/stage_4_f{i}.png" for i in range(4)],
+            s4_fps=4,
+        ),
+        extra_frames={f"stage_4_f{i}.png": s4_frames_imgs[i] for i in range(4)},
+    ))
 
     # 06. 精细巨树屋（v3 大幅向外扩张：180×158 舒展庞大树冠 + 双层环树露台 + 绳索吊桥 + 丰富细节！）
     W, H, CX, CY = 180, 158, 90, 122
@@ -664,10 +688,9 @@ def build_land_extra(pub: Path) -> list[dict]:
         [{"dx": 0, "dy": -5, "color": "#efc247"}], [{"type": "chimney_smoke", "dx": 0, "dy": -6, "seed": 3}],
     )))
 
-    # 12. 欧式红砖钟楼喷泉广场（去掉像眼睛的白圆点，改为精致金边指针大钟表盘！）
+    # 12. 欧式红砖钟楼喷泉广场（原生 4 帧指针走动 + 屋顶彩旗微拂）
     W, H, CX, CY = 136, 134, 68, 106
-    imgs = []
-    for st in range(1, 5):
+    def _build_clocktower(st: int, hand_step: int = 0) -> Image.Image:
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         if st == 1:
             draw_pool(im, CX, CY, 13, 6, WATER4, PAL["stone_h"], PAL["stone_d"])
@@ -675,7 +698,6 @@ def build_land_extra(pub: Path) -> list[dict]:
             th = 18 + st * 10
             draw_iso_box(im, CX, CY, 11 + st, 6, th, RED_TOP, RED_L, RED_R, PAL["wood_d"], 261)
             draw_gable_roof(im, CX, CY - th + 2, 14 + st, 7, 11, PAL["pine_l"], PAL["pine_d"], PAL["gold_h"])
-            # 精致复古金框指针钟面（12点与3点指针，绝不再像眼球！）
             cy_clk = CY - th + 12
             for dy in range(-4, 5):
                 for dx in range(-4, 5):
@@ -684,22 +706,38 @@ def build_land_extra(pub: Path) -> list[dict]:
                         put(im, CX + dx, cy_clk + dy, PAL["gold_h"])
                     elif d2 < 12:
                         put(im, CX + dx, cy_clk + dy, PAL["ivory_h"])
-            for k in range(3):
-                put(im, CX, cy_clk - k, PAL["obs_d"])
-                put(im, CX + k, cy_clk, PAL["obs_d"])
+            # 静态短时针（3点方向）+ 4 帧循环长分针（12→3→6→9点）
+            put(im, CX, cy_clk, PAL["obs_d"])
+            put(im, CX + 1, cy_clk, PAL["obs_d"])
+            put(im, CX + 2, cy_clk, PAL["obs_d"])
+            minute_dirs = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+            mdx, mdy = minute_dirs[hand_step % 4]
+            for k in range(1, 4):
+                put(im, CX + mdx * k, cy_clk + mdy * k, PAL["obs_d"])
             if st >= 3:
                 draw_pool(im, CX + 22, CY + 8, 11, 5, WATER4, PAL["stone_h"], PAL["stone_d"])
             if st == 4:
                 draw_iso_box(im, CX - 22, CY + 5, 8, 4, 13, IVORY_TOP, IVORY_L, IVORY_R, PAL["stone_m"], 262)
                 draw_gable_roof(im, CX - 22, CY - 6, 10, 5, 6, PAL["cloth_h"], PAL["cloth_d"], PAL["ivory_h"])
-                draw_banner(im, CX + 10, CY - th - 5, 9, 4)
-        imgs.append(im)
-    out.append(save_landmark(pub / "land/clocktower-town-square", imgs, make_meta(
-        "clocktower-town-square", "红砖钟楼喷泉广场", "石砌喷泉 → 砖塔小钟 → 广场大钟楼 → 欧式钟楼小镇广场",
-        "land", "wonder", W, H, CX, CY, 0.3, "soft",
-        ["石砌喷泉", "砖塔小钟", "广场钟楼", "钟楼小镇"],
-        [{"dx": 0, "dy": -44, "color": "#fff0a0"}], [{"type": "waterfall_spray", "dx": 22, "dy": 2, "height": 6, "width": 2}],
-    )))
+                draw_banner(im, CX + 10, CY - th - 5 + (1 if hand_step % 2 == 1 else 0), 9, 4)
+        return im
+
+    imgs = [_build_clocktower(st, 0) for st in range(1, 5)]
+    clk_s4_frames = [_build_clocktower(4, i) for i in range(4)]
+    clk_base = "/assets/landmarks/land/clocktower-town-square"
+    out.append(save_landmark(
+        pub / "land/clocktower-town-square",
+        imgs,
+        make_meta(
+            "clocktower-town-square", "红砖钟楼喷泉广场", "石砌喷泉 → 砖塔小钟 → 广场大钟楼 → 欧式钟楼小镇广场",
+            "land", "wonder", W, H, CX, CY, 0.3, "soft",
+            ["石砌喷泉", "砖塔小钟", "广场钟楼", "钟楼小镇"],
+            [{"dx": 0, "dy": -44, "color": "#fff0a0"}], [{"type": "waterfall_spray", "dx": 22, "dy": 2, "height": 6, "width": 2}],
+            s4_frames=[f"{clk_base}/stage_4_f{i}.png" for i in range(4)],
+            s4_fps=2,
+        ),
+        extra_frames={f"stage_4_f{i}.png": clk_s4_frames[i] for i in range(4)},
+    ))
 
     # 13. 《饥荒》巨型南瓜王丰收瓜田（真实瓜藤作物 4 阶：绿苗 → 爬藤黄花 → 满地大南瓜 → 超巨型冠军南瓜王+红谷仓！）
     W, H, CX, CY = 156, 124, 78, 96

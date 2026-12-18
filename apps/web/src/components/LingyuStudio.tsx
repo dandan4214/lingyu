@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   buildTileBlueprint,
   createRng,
@@ -30,6 +31,8 @@ import { PixelLaneTransition } from '@/components/PixelLaneTransition';
 import { TimelineModal } from '@/components/TimelineModal';
 import { SealCeremonyModal } from '@/components/SealCeremonyModal';
 import { GalaxyView } from '@/components/GalaxyView';
+import { ShareCardModal } from '@/components/ShareCardModal';
+import { OnboardingModal } from '@/components/OnboardingModal';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
 
 function fmtTokens(v: number): string {
@@ -328,6 +331,31 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const [view, setView] = useState<'planet' | 'tile' | 'galaxy'>('planet');
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+
+  // 首次访问真实模式且尚无点亮记录时，自动弹出 3 步新手隐私引导（记录在 localStorage，只弹一次）
+  useEffect(() => {
+    if (publicDemo || !realSnapshot) return;
+    if (realSnapshot.litDays === 0 && typeof window !== 'undefined') {
+      try {
+        if (!window.localStorage.getItem('lingyu_onboarded_v1')) {
+          setOnboardingOpen(true);
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+  }, [publicDemo, realSnapshot]);
+
+  const closeOnboarding = () => {
+    setOnboardingOpen(false);
+    try {
+      window.localStorage.setItem('lingyu_onboarded_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
   const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
   const [themeOverride, setThemeOverride] = useState<'auto' | PlanetTheme>('auto');
@@ -1117,6 +1145,27 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
                 {dataMode === 'sandbox' ? '✨ 预览封存展柜' : '✨ 封存星球'}
               </button>
             )}
+            <Link
+              href="/companion"
+              title="切换至纯净桌宠悬浮陪伴态"
+              className="rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+            >
+              🫧 桌宠态
+            </Link>
+            <button
+              onClick={() => setShareOpen(true)}
+              title="生成高清像素星球名片与 GitHub 徽章"
+              className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+            >
+              📤 分享
+            </button>
+            <button
+              onClick={() => setOnboardingOpen(true)}
+              title="查看新手引导与本地采集说明"
+              className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-2.5 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+            >
+              ❔
+            </button>
             <button
               onClick={() => setTimelineOpen(true)}
               className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
@@ -1944,6 +1993,30 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         isSandboxPreview={dataMode !== 'real' || viewingArchive !== null}
         onClose={() => setSealOpen(false)}
         onConfirmSeal={() => void handleConfirmSeal()}
+      />
+
+      {/* v5：高清像素星球分享名片 + GitHub README 动态徽章弹窗 */}
+      <ShareCardModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        planetNumber={viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1)}
+        planetSeed={viewingArchive ? viewingArchive.planetSeed : planetSeed}
+        planetName={viewingArchive ? viewingArchive.planetName : planet.name}
+        litDays={resolvedAll.filter((r) => r.lit).length}
+        todayTokens={dataMode === 'real' ? (realSnapshot?.todayTokens ?? curEntry.st.tokens) : curEntry.st.tokens}
+        totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
+        tierLabel={`${curEntry.st.tier.code} ${curEntry.st.tier.backendName}`}
+        landmarkName={curEntry.st.title}
+        medium={curEntry.st.medium}
+        ambience={curEntry.st.ambience}
+        sourceCanvasRef={view === 'tile' ? tileCanvasRef : planetCanvasRef}
+      />
+
+      {/* v5：C 端新手隐私与采集引导弹窗 */}
+      <OnboardingModal
+        open={onboardingOpen}
+        onClose={closeOnboarding}
+        litDays={realSnapshot?.litDays ?? 0}
       />
     </main>
   );

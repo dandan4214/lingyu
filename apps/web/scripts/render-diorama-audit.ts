@@ -160,6 +160,12 @@ for (const lm of reg.landmarks) {
     const diskPath = path.join(publicRoot, st.src.replace(/^\//, ''));
     const bmp = buildDecodedBitmap(diskPath, st.src, lm.anchorX, lm.anchorY);
     landmarkStore.hydrateBitmap(st.src, lm.anchorX, lm.anchorY, bmp);
+    for (const fSrc of st.frames ?? []) {
+      const fPath = path.join(publicRoot, fSrc.replace(/^\//, ''));
+      if (fs.existsSync(fPath)) {
+        landmarkStore.hydrateBitmap(fSrc, lm.anchorX, lm.anchorY, buildDecodedBitmap(fPath, fSrc, lm.anchorX, lm.anchorY));
+      }
+    }
   }
   for (const prop of lm.scatterProps ?? []) {
     const diskPath = path.join(publicRoot, prop.src.replace(/^\//, ''));

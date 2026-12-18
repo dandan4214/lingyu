@@ -44,6 +44,13 @@
       "label": "双轮潮汐磨坊",
       "minRichness": 0.82,
       "src": "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4.png",
+      "frames": [
+        "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f0.png",
+        "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f1.png",
+        "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f2.png",
+        "/assets/landmarks/coast/cliffside-tidal-watermill/stage_4_f3.png"
+      ],
+      "fps": 5,
       "glows": [
         {
           "dx": -24,
