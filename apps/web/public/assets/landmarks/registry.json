@@ -3003,7 +3003,7 @@
           ]
         }
       ],
-      "waterLayer": "half_submerged",
+      "waterLayer": "surface",
       "anchorJitter": 0.05
     },
     {

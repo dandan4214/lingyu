@@ -96,7 +96,10 @@ interface FxParticle {
   maxLife: number;
   c: number;
   gravity: number;
-  shape?: 'px' | 'heart';
+  shape?: 'px' | 'heart' | 'note' | 'ghost' | 'bubble' | 'star' | 'flame' | 'seed' | 'spore';
+  /** 水平正弦摆动幅度（像素/帧），用于音符扭动、幽灵飘忽、绒毛随风摆荡 */
+  wobble?: number;
+  phase?: number;
 }
 
 interface SubBeast {
@@ -2619,8 +2622,9 @@ export class DioramaRenderer {
     let bd = 1e9;
     for (const o of this.sprites) {
       if (o.kind === 'tuft') continue;
+      const hitR = o.species.startsWith('landmark:') ? Math.max(46, Math.min(72, o.maxD * 0.92)) : 32;
       const d = Math.hypot(mx - (o.bx + o.cx), my - (o.by + o.cy));
-      if (d < 32 && d < bd) {
+      if (d < hitR && d < bd) {
         bd = d;
         best = o;
       }
@@ -2643,6 +2647,340 @@ export class DioramaRenderer {
 
     const dir = mx < best.bx + best.cx ? 1 : -1;
     const sp = best.species;
+
+    // 0. 全 8 大地貌奇观主景 & 独立散件专属点击微交互（按奇观题材定制！）
+    if (sp.startsWith('landmark:') || sp.startsWith('landmark_prop:')) {
+      const lmId = sp.split(':')[1] ?? '';
+      const cx = best.bx + best.cx;
+      const topY = best.by - Math.round(best.height * 0.72);
+      const midY = best.by - Math.round(best.height * 0.42);
+      const spawn = (p: FxParticle) => {
+        if (this.fxParticles.length < 240) this.fxParticles.push(p);
+      };
+
+      // 🎵 1) 音乐系奇观：塞壬竖琴礁 / 海螺音乐厅 / 星尘音乐盒 / 星弦竖琴光门 -> 涌出扭动上升的彩色像素音符 ♪
+      if (
+        lmId === 'siren-harp-reef' ||
+        lmId === 'conch-shell-concert-hall' ||
+        lmId === 'stardust-music-box-stage' ||
+        lmId === 'constellation-harp-arch'
+      ) {
+        const cols: RGB[] = [[255, 236, 138], [156, 242, 255], [255, 180, 224], [214, 200, 255]];
+        best.shakeVel += dir * 1.1;
+        for (let i = 0; i < 7; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 32,
+            y: midY - Math.random() * 14,
+            vx: (Math.random() - 0.5) * 0.25,
+            vy: -(0.38 + Math.random() * 0.32),
+            life: 0,
+            maxLife: 1.45 + Math.random() * 0.45,
+            c: pack(cols[i % cols.length]!),
+            gravity: -0.002,
+            shape: 'note',
+            wobble: 0.42 + Math.random() * 0.28,
+            phase: i * 1.15,
+          });
+        }
+        return true;
+      }
+
+      // 👻 2) 幽灵/暗黑奇幻系：深海幽灵帆船 / 搁浅轮船 / 幽灵南瓜稻草人 / 鬼火小径 / 女巫营地 -> 飘出半透明像素小幽灵 👻
+      if (
+        lmId === 'sunken-galleon-treasure' ||
+        lmId === 'pirate-shipwreck-cove' ||
+        lmId === 'ghost-pumpkin-scarecrow-bog' ||
+        lmId === 'wisp-lantern-boardwalk' ||
+        lmId === 'swamp-witch-cauldron-tree'
+      ) {
+        best.shakeVel += dir * 1.5;
+        const gCols: RGB[] = [[198, 252, 255], [214, 188, 255], [168, 255, 214]];
+        for (let i = 0; i < 4; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 28,
+            y: midY - Math.random() * 10,
+            vx: (Math.random() - 0.5) * 0.3,
+            vy: -(0.34 + Math.random() * 0.25),
+            life: 0,
+            maxLife: 1.6 + Math.random() * 0.5,
+            c: pack(gCols[i % gCols.length]!),
+            gravity: -0.003,
+            shape: 'ghost',
+            wobble: 0.48,
+            phase: i * 1.6,
+          });
+        }
+        return true;
+      }
+
+      // 🌊 3) 废墟 / 巨浪 / 漩涡 / 水坝 / 码头：激起澎湃弧形白浪水花 + 晶莹水泡
+      if (
+        lmId === 'salt-stack-whirlpool' ||
+        lmId === 'surf-shack-barrel-wave' ||
+        lmId === 'abyssal-maelstrom-vortex' ||
+        lmId === 'beaver-log-dam' ||
+        lmId === 'harbor-wooden-crane-pier' ||
+        lmId === 'sea-stack-natural-arch' ||
+        lmId === 'cliffside-tidal-watermill' ||
+        lmId === 'floating-raft-village'
+      ) {
+        for (let i = 0; i < 16; i++) {
+          spawn({
+            x: mx + (Math.random() - 0.5) * 18,
+            y: my + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 1.35,
+            vy: -(0.6 + Math.random() * 0.85),
+            life: 0,
+            maxLife: 0.65 + Math.random() * 0.35,
+            c: pack(i % 2 === 0 ? [232, 252, 255] : [132, 224, 252]),
+            gravity: 0.045,
+          });
+        }
+        for (let i = 0; i < 5; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 30,
+            y: midY,
+            vx: (Math.random() - 0.5) * 0.22,
+            vy: -(0.32 + Math.random() * 0.28),
+            life: 0,
+            maxLife: 1.15 + Math.random() * 0.35,
+            c: pack([212, 248, 255]),
+            gravity: -0.004,
+            shape: 'bubble',
+            wobble: 0.25,
+            phase: i * 1.3,
+          });
+        }
+        for (const f of this.fish) f.spd = Math.min(0.18, f.spd + 0.06);
+        return true;
+      }
+
+      // 🐠 4) 水下海洋生态（海葵小丑鱼 / 海马 / 水母 / 灯笼鱼 / 珊瑚 / 巨藻 / 水晶鳐 / 海底穹顶）：吐出一串上升气泡 + 摇曳惊鱼
+      if (
+        lmId === 'anemone-clownfish-city' ||
+        lmId === 'seahorse-seagrass-meadow' ||
+        lmId === 'crystal-jellyfish-bell' ||
+        lmId === 'abyssal-anglerfish-trench' ||
+        lmId === 'leviathan-coral-reef' ||
+        lmId === 'kelp-forest-sanctuary' ||
+        lmId === 'crystal-manta-school' ||
+        lmId === 'nautilus-subsea-dome'
+      ) {
+        best.shakeVel += dir * 2.0;
+        for (let i = 0; i < 9; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 38,
+            y: midY + (Math.random() - 0.5) * 14,
+            vx: (Math.random() - 0.5) * 0.2,
+            vy: -(0.35 + Math.random() * 0.35),
+            life: 0,
+            maxLife: 1.2 + Math.random() * 0.5,
+            c: pack(i % 3 === 0 ? [255, 250, 210] : [188, 244, 255]),
+            gravity: -0.005,
+            shape: 'bubble',
+            wobble: 0.32,
+            phase: i * 0.9,
+          });
+        }
+        for (const f of this.fish) f.spd = Math.min(0.18, f.spd + 0.06);
+        return true;
+      }
+
+      // 🐉🔥 5) 龙焰/火山/熔岩/烽火系：喷出炽热火焰火花 🔥 + 余烬
+      if (
+        lmId === 'dragon-egg-hatchery' ||
+        lmId === 'magma-phoenix-pyre-nest' ||
+        lmId === 'obsidian-forge' ||
+        lmId === 'volcano-caldera-shrine' ||
+        lmId === 'great-wall-beacon-tower' ||
+        lmId === 'lava-minecart-foundry' ||
+        lmId === 'magma-bridge-gate' ||
+        lmId === 'desert-hotspring' ||
+        lmId === 'basalt-giants-causeway' ||
+        lmId === 'hydrothermal-black-smoker' ||
+        lmId === 'flame-fern-primeval-forest' ||
+        lmId === 'fire-lotus-lava-springs' ||
+        lmId === 'geothermal-obsidian-gearworks' ||
+        lmId === 'crimson-obsidian-geode-forest' ||
+        lmId === 'magma-beetle-nest' ||
+        lmId === 'volcanic-lizard-habitat'
+      ) {
+        if (lmId === 'dragon-egg-hatchery') best.jumpVel = -1.4;
+        const fCols: RGB[] = [[255, 244, 152], [255, 148, 42], [244, 72, 34]];
+        for (let i = 0; i < 12; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 24,
+            y: topY + 6,
+            vx: (Math.random() - 0.5) * 1.05,
+            vy: -(0.65 + Math.random() * 0.85),
+            life: 0,
+            maxLife: 0.85 + Math.random() * 0.45,
+            c: pack(fCols[i % fCols.length]!),
+            gravity: 0.025,
+            shape: i % 2 === 0 ? 'flame' : 'px',
+            wobble: 0.18,
+            phase: i,
+          });
+        }
+        return true;
+      }
+
+      // 🌼🌸🍁❄️ 6) 蒲公英 / 樱花 / 枫林 / 飘雪水晶球 / 雪人工坊：一吹全散绒毛/花瓣/漫天雪花 ✿
+      if (
+        lmId === 'giant-dandelion-meadow' ||
+        lmId === 'sakura-shrine-hill' ||
+        lmId === 'ember-crimson-maple-grove' ||
+        lmId === 'nordic-snowglobe-village' ||
+        lmId === 'snowman-workshop' ||
+        lmId === 'snowy-pine-village' ||
+        lmId === 'honeycomb-flower-estate'
+      ) {
+        best.shakeVel += dir * 2.2;
+        const seedCols: RGB[] =
+          lmId === 'sakura-shrine-hill'
+            ? [[255, 198, 218], [255, 228, 238]]
+            : lmId === 'ember-crimson-maple-grove'
+              ? [[255, 118, 56], [246, 178, 64]]
+              : lmId === 'honeycomb-flower-estate'
+                ? [[255, 224, 96], [255, 248, 172]]
+                : [[255, 255, 255], [224, 246, 255]];
+        for (let i = 0; i < 16; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 34,
+            y: topY + (Math.random() - 0.5) * 18,
+            vx: dir * (0.35 + Math.random() * 0.55) + (Math.random() - 0.5) * 0.4,
+            vy: -(0.22 + Math.random() * 0.35),
+            life: 0,
+            maxLife: 1.5 + Math.random() * 0.6,
+            c: pack(seedCols[i % seedCols.length]!),
+            gravity: 0.008,
+            shape: 'seed',
+            wobble: 0.45,
+            phase: i * 0.85,
+          });
+        }
+        return true;
+      }
+
+      // 🍄🕷️🐙🧪 7) 毒沼生物与秘境 / 硫磺彩泉：惊颤扭动 + 喷出荧光紫绿孢子/酸泡
+      if (
+        lmId === 'tentacle-bog-pit' ||
+        lmId === 'abyssal-octopus-lair' ||
+        lmId === 'spider-silk-canopy-web' ||
+        lmId === 'carnivorous-pitcher-grove' ||
+        lmId === 'giant-glow-mushroom' ||
+        lmId === 'slime-mold-network' ||
+        lmId === 'venom-alchemy-distillery' ||
+        lmId === 'spore-lantern-bridge' ||
+        lmId === 'glow-log-firefly-tunnel' ||
+        lmId === 'bald-cypress-knees' ||
+        lmId === 'dallol-sulfur-springs'
+      ) {
+        best.shakeVel += dir * 2.4;
+        const spCols: RGB[] =
+          lmId === 'dallol-sulfur-springs'
+            ? [[238, 252, 88], [116, 246, 162]]
+            : [[212, 148, 255], [136, 252, 172], [255, 198, 248]];
+        for (let i = 0; i < 11; i++) {
+          spawn({
+            x: cx + (Math.random() - 0.5) * 34,
+            y: midY + (Math.random() - 0.5) * 12,
+            vx: (Math.random() - 0.5) * 0.42,
+            vy: -(0.3 + Math.random() * 0.4),
+            life: 0,
+            maxLife: 1.25 + Math.random() * 0.45,
+            c: pack(spCols[i % spCols.length]!),
+            gravity: -0.004,
+            shape: 'spore',
+            wobble: 0.34,
+            phase: i * 1.05,
+          });
+        }
+        return true;
+      }
+
+      // 🐧🐢🐑🦦🐻 8) 萌宠与动物奇观：欢快轻跳 + 飘出像素爱心 ♥
+      if (
+        lmId === 'emperor-penguin-colony' ||
+        lmId === 'polar-bear-glacier-den' ||
+        lmId === 'glacial-whale-breach' ||
+        lmId === 'sea-turtle-lagoon' ||
+        lmId === 'sea-otter-shell-raft-cove' ||
+        lmId === 'hermit-crab-shell-town' ||
+        lmId === 'puffin-sea-cliff' ||
+        lmId === 'red-barn-sheep-pasture' ||
+        lmId === 'bamboo-koi-courtyard' ||
+        lmId === 'giant-toad-lotus-throne' ||
+        lmId === 'sunken-gator-totem-altar' ||
+        lmId === 'aurora-reindeer-sleigh-post' ||
+        lmId === 'celestial-constellation-whale'
+      ) {
+        best.jumpVel = -1.6;
+        for (let i = 0; i < 3; i++) {
+          spawn({
+            x: cx + (i - 1) * 12,
+            y: topY - i * 4,
+            vx: (i - 1) * 0.14,
+            vy: -(0.34 + i * 0.06),
+            life: 0,
+            maxLife: 1.25 + i * 0.15,
+            c: pack(i === 1 ? [255, 118, 158] : [255, 168, 198]),
+            gravity: 0,
+            shape: 'heart',
+            wobble: 0.22,
+            phase: i * 1.4,
+          });
+        }
+        return true;
+      }
+
+      // 🏺🦴 9) 考古化石与兵马俑：扬起火山灰/黄土尘屑 + 发现闪耀金星 ✦
+      if (lmId === 'volcanic-fossil-bed' || lmId === 'terracotta-excavation-pit' || lmId === 'amber-leviathan' || lmId === 'frozen-mammoth-glacier') {
+        const dustC: RGB = lmId === 'volcanic-fossil-bed' ? [146, 128, 134] : lmId === 'frozen-mammoth-glacier' ? [216, 246, 255] : [214, 178, 126];
+        for (let i = 0; i < 12; i++) {
+          spawn({
+            x: mx + (Math.random() - 0.5) * 24,
+            y: my + (Math.random() - 0.5) * 8,
+            vx: (Math.random() - 0.5) * 0.85,
+            vy: -(0.35 + Math.random() * 0.55),
+            life: 0,
+            maxLife: 0.9 + Math.random() * 0.4,
+            c: pack(i % 4 === 0 ? [255, 232, 132] : dustC),
+            gravity: i % 4 === 0 ? -0.002 : 0.02,
+            shape: i % 4 === 0 ? 'star' : 'px',
+          });
+        }
+        return true;
+      }
+
+      // ✨🏛️ 10) 其余全部奇观（星光/珍珠宫/灯塔/古堡/村落/绿洲/金字塔/石像/裂谷等）：按地貌迸发专属星芒 ✦ 并切换暖灯！
+      if (best.glows.length > 0) best.lightOn = !best.lightOn;
+      const starCols: RGB[] =
+        this.state?.medium === 'starlight' || lmId === 'giant-pearl-clam-palace'
+          ? [[255, 250, 204], [166, 232, 255], [220, 192, 255]]
+          : this.state?.medium === 'ice'
+            ? [[232, 252, 255], [124, 236, 255]]
+            : this.state?.medium === 'sand'
+              ? [[255, 224, 124], [248, 188, 92]]
+              : [[255, 238, 152], [186, 242, 198]];
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        spawn({
+          x: cx + Math.cos(ang) * 14,
+          y: midY + Math.sin(ang) * 7,
+          vx: Math.cos(ang) * 0.42,
+          vy: -(0.32 + Math.random() * 0.35),
+          life: 0,
+          maxLife: 1.15 + Math.random() * 0.35,
+          c: pack(starCols[i % starCols.length]!),
+          gravity: -0.002,
+          shape: 'star',
+          wobble: 0.16,
+          phase: i * 0.9,
+        });
+      }
+      return true;
+    }
 
     // 1. 树木：弹性摇树 + 落叶（1.5~2.7秒自动复原）
     if (best.sheddable) {
@@ -3409,9 +3747,9 @@ export class DioramaRenderer {
             this.setPx(x, y, o.col[i]!);
           }
         } else {
-          const isSubmergedPx =
-            activeWaterLayer === 'submerged' ||
-            (activeWaterLayer === 'half_submerged' && o.py[i]! >= -2);
+          const halfWaterRatio =
+            activeWaterLayer === 'half_submerged' ? clamp((o.py[i]! + 5) / 8, 0, 1) : 0;
+          const isSubmergedPx = activeWaterLayer === 'submerged' || halfWaterRatio > 0;
           if (isSnowglobe && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
             const c32 = o.col[i]!;
             const r = c32 & 0xff;
@@ -3458,32 +3796,41 @@ export class DioramaRenderer {
             const r = c32 & 0xff;
             const g = (c32 >> 8) & 0xff;
             const b = (c32 >> 16) & 0xff;
-            // 水下折射透视：将海葵/小丑鱼/灯笼鱼/海马/海底穹顶/珊瑚/水母下体真正沉入清澈海水中！
-            // 高亮荧光自发光像素（诱饵/珍珠/发光触手尖/舷窗）保留穿透水面的澄澈亮光，其余色块按深度柔和折射进蔚蓝水体。
+            // 水下折射透视 v2：更通透清澈的蔚蓝海水滤镜！
+            // 1. 高亮荧光自发光（诱饵/发光触手尖/舷窗/热泉岩浆缝）穿透水面保持澄澈亮光；
+            // 2. 暗色海底岩石（如黑烟囱底座、暗礁）抬升暗部色阶至深海蓝并降低不透明度，彻底消除“水下脏暗影块”；
+            // 3. half_submerged 在水面线 8px 区间做平滑渐变羽化，杜绝生硬横切水痕！
             const maxC = Math.max(r, g, b);
             const minC = Math.min(r, g, b);
             const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
-            const isGlowThru = maxC >= 235 && sat >= 0.35;
+            const isGlowThru = maxC >= 232 && sat >= 0.34;
+            const isDarkBase = maxC < 86;
+            const subRatio = activeWaterLayer === 'half_submerged' ? halfWaterRatio : 1;
             if (isGlowThru) {
               const glowTint: RGB = [
-                Math.round(r * 0.9 + 56 * 0.1),
-                Math.round(g * 0.94 + 178 * 0.06),
-                Math.round(b * 0.96 + 225 * 0.04),
+                Math.round(r * 0.88 + 64 * 0.12),
+                Math.round(g * 0.92 + 186 * 0.08),
+                Math.round(b * 0.96 + 232 * 0.04),
               ];
-              blendPixel(this.frameBuf, y * DIORAMA_W + x, glowTint, 0.92);
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, glowTint, 0.86);
             } else {
-              // 顶部略浅、底部更深沉，叠加微弱水波焦散闪烁，营造“透过透明海水俯瞰海底”的真实质感
               const caustic = 0.5 + 0.5 * Math.sin(time * 2.4 + x * 0.18 + y * 0.22);
-              const depthFade =
-                activeWaterLayer === 'half_submerged'
-                  ? clamp(0.84 - o.py[i]! * 0.012, 0.44, 0.82)
-                  : clamp(0.76 - o.py[i]! * 0.005 + caustic * 0.06, 0.56, 0.84);
+              const baseAlpha = isDarkBase
+                ? clamp(0.42 - o.py[i]! * 0.004 + caustic * 0.04, 0.30, 0.48)
+                : clamp(0.56 - o.py[i]! * 0.004 + caustic * 0.05, 0.38, 0.64);
+              const finalAlpha = activeWaterLayer === 'half_submerged'
+                ? 1.0 * (1 - subRatio) + baseAlpha * subRatio
+                : baseAlpha;
+              const waterMix = (isDarkBase ? 0.52 : 0.42) * subRatio;
+              const liftR = isDarkBase ? 26 : 30;
+              const liftG = isDarkBase ? 108 : 124;
+              const liftB = isDarkBase ? 162 : 186;
               const refracted: RGB = [
-                Math.round(r * 0.64 + 26 * 0.36),
-                Math.round(g * 0.78 + 116 * 0.22),
-                Math.round(b * 0.90 + 176 * 0.10),
+                Math.round(r * (1 - waterMix) + liftR * waterMix),
+                Math.round(g * (1 - waterMix * 0.85) + liftG * (waterMix * 0.85)),
+                Math.round(b * (1 - waterMix * 0.72) + liftB * (waterMix * 0.72)),
               ];
-              blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, depthFade);
+              blendPixel(this.frameBuf, y * DIORAMA_W + x, refracted, finalAlpha);
             }
           } else {
             this.setPx(x, y, o.col[i]!);
@@ -3599,20 +3946,71 @@ export class DioramaRenderer {
         blendPixel(this.frameBuf, py * DIORAMA_W + px, [p.c & 255, (p.c >> 8) & 255, (p.c >> 16) & 255], fallFade);
       }
     }
-    // 4.5 互动特效粒子（火山喷火球 / 荧光毒泡 / 水花 / 像素爱心）
+    // 4.5 互动特效粒子（扭动音符 / 像素小幽灵 / 晶莹水泡 / 火焰火花 / 蒲公英绒毛 / 荧光孢子 / 星芒 / 像素爱心）
+    const stampFx = (x: number, y: number, rgb: RGB, alpha: number) => {
+      if (x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
+        blendPixel(this.frameBuf, y * DIORAMA_W + x, rgb, alpha);
+      }
+    };
     for (let i = this.fxParticles.length - 1; i >= 0; i--) {
       const p = this.fxParticles[i]!;
       p.life += dt / 60;
       if (p.life >= p.maxLife) { this.fxParticles.splice(i, 1); continue; }
       p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
+      const sway = p.wobble ? Math.sin(p.life * 7.5 + (p.phase ?? 0)) * p.wobble : 0;
+      p.x += (p.vx + sway) * dt;
       p.y += p.vy * dt;
       const px = Math.round(p.x), py = Math.round(p.y);
+      const frac = p.life / p.maxLife;
+      const fade = frac > 0.72 ? clamp((1 - frac) / 0.28, 0, 1) : 1;
+      const rgb: RGB = [p.c & 255, (p.c >> 8) & 255, (p.c >> 16) & 255];
+
       if (p.shape === 'heart') {
         const pts = [[-1, -1], [1, -1], [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0], [-1, 1], [0, 1], [1, 1], [0, 2]];
-        for (const [dx, dy] of pts) this.setPx(px + dx!, py + dy!, p.c);
+        for (const [dx, dy] of pts) stampFx(px + dx!, py + dy!, rgb, fade);
+      } else if (p.shape === 'note') {
+        // 扭动像素音符 ♪ (4x5px)
+        const tilt = Math.sin(p.life * 10 + (p.phase ?? 0)) > 0 ? 1 : 0;
+        const pts = [[0, 0], [1, 0], [1, -1], [1, -2], [1, -3], [2, -3], [3, -2 + tilt]];
+        for (const [dx, dy] of pts) stampFx(px + dx!, py + dy!, rgb, fade * 0.95);
+      } else if (p.shape === 'ghost') {
+        // 半透明发光像素小幽灵 👻 (5x6px) + 深色小眼睛 + 摆动幽灵裙摆
+        const wave = Math.sin(p.life * 9 + (p.phase ?? 0)) > 0 ? 1 : 0;
+        const body = [
+          [-1, -3], [0, -3], [1, -3],
+          [-2, -2], [-1, -2], [0, -2], [1, -2], [2, -2],
+          [-2, -1], [-1, -1], [0, -1], [1, -1], [2, -1],
+          [-2, 0], [-1, 0], [0, 0], [1, 0], [2, 0],
+          [-2, 1], [0, 1], [2, 1],
+          [-2 + wave, 2], [0, 2], [2 - wave, 2],
+        ];
+        for (const [dx, dy] of body) stampFx(px + dx!, py + dy!, rgb, fade * 0.72);
+        stampFx(px - 1, py - 1, [28, 34, 52], fade * 0.9);
+        stampFx(px + 1, py - 1, [28, 34, 52], fade * 0.9);
+      } else if (p.shape === 'bubble') {
+        // 晶莹中空水泡 ○ (3x3px) + 左上白高光
+        const ring = [[0, -1], [-1, 0], [1, 0], [0, 1]];
+        for (const [dx, dy] of ring) stampFx(px + dx!, py + dy!, rgb, fade * 0.75);
+        stampFx(px - 1, py - 1, [255, 255, 255], fade * 0.9);
+      } else if (p.shape === 'star') {
+        // 十字闪烁星芒 ✦
+        stampFx(px, py, [255, 255, 255], fade);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) stampFx(px + dx!, py + dy!, rgb, fade * 0.85);
+      } else if (p.shape === 'flame') {
+        // 跳动火焰火花 🔥
+        stampFx(px, py, [255, 252, 210], fade);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) stampFx(px + dx!, py + dy!, rgb, fade * 0.85);
+      } else if (p.shape === 'seed') {
+        // 蒲公英绒毛 / 樱瓣 / 雪花 ✿
+        stampFx(px, py, rgb, fade * 0.92);
+        stampFx(px - 1, py - 1, rgb, fade * 0.65);
+        stampFx(px + 1, py - 1, rgb, fade * 0.65);
+      } else if (p.shape === 'spore') {
+        // 荧光孢子环
+        stampFx(px, py, [255, 255, 240], fade * 0.9);
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) stampFx(px + dx!, py + dy!, rgb, fade * 0.62);
       } else {
-        this.setPx(px, py, p.c);
+        stampFx(px, py, rgb, fade);
       }
     }
 
