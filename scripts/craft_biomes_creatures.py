@@ -444,6 +444,36 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
     _draw_coral_tuft(s4, CX + 28, CY + 24, 6, CORAL_PURP, 24)
     _draw_coral_tuft(s4, CX - 6, CY + 30, 5, CORAL_PINK, 25)
 
+    # 珍珠原生 4 帧呼吸珠光闪烁叠加（忽明忽暗的虹彩轮廓与星芒高光！）
+    pearl_frames = []
+    for f_idx in range(4):
+        im = s4.copy()
+        px0, py0 = cx4 - 1, cy4 - 3
+        if f_idx in (1, 2):
+            rim_col = (255, 250, 232, 235) if f_idx == 2 else (216, 248, 255, 210)
+            for deg in range(0, 360, 12 if f_idx == 2 else 18):
+                rad = math.radians(deg + f_idx * 15)
+                rxp = int(round(px0 + math.cos(rad) * 16.5))
+                ryp = int(round(py0 + math.sin(rad) * 16.5))
+                put(im, rxp, ryp, rim_col)
+        # 四角星芒轮流闪烁
+        stars = [
+            (px0 - 11, py0 - 11),
+            (px0 + 12, py0 - 9),
+            (px0 - 13, py0 + 6),
+            (px0 + 13, py0 + 8),
+        ]
+        sx, sy = stars[f_idx]
+        put(im, sx, sy, (255, 255, 255, 255))
+        for d in (-1, 1):
+            put(im, sx + d, sy, (210, 248, 255, 240))
+            put(im, sx, sy + d, (255, 224, 244, 240))
+        if f_idx == 2:
+            for d in (-2, 2):
+                put(im, sx + d, sy, (255, 252, 235, 190))
+                put(im, sx, sy + d, (255, 252, 235, 190))
+        pearl_frames.append(im)
+
     base_url = "/assets/landmarks/water/giant-pearl-clam-palace"
     return save_landmark(
         pub / "water/giant-pearl-clam-palace",
@@ -496,6 +526,8 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
                     "label": "巨贝珍珠宫",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
+                    "frames": [f"{base_url}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 3,
                     "glows": [
                         {"dx": 5, "dy": -13, "color": "#ffffff"},
                         {"dx": 0, "dy": -17, "color": "#b4f6ff"},
@@ -510,6 +542,7 @@ def craft_giant_pearl_clam_palace(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": pearl_frames[i] for i in range(4)},
     )
 
 

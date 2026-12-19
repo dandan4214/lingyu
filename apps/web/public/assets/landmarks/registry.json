@@ -3487,6 +3487,13 @@
           "label": "巨贝珍珠宫",
           "minRichness": 0.82,
           "src": "/assets/landmarks/water/giant-pearl-clam-palace/stage_4.png",
+          "frames": [
+            "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f0.png",
+            "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f1.png",
+            "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f2.png",
+            "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f3.png"
+          ],
+          "fps": 3,
           "glows": [
             {
               "dx": 5,
@@ -9152,6 +9159,13 @@
           "label": "女巫炼金营地",
           "minRichness": 0.82,
           "src": "/assets/landmarks/swamp/swamp-witch-cauldron-tree/stage_4.png",
+          "frames": [
+            "/assets/landmarks/swamp/swamp-witch-cauldron-tree/stage_4_f0.png",
+            "/assets/landmarks/swamp/swamp-witch-cauldron-tree/stage_4_f1.png",
+            "/assets/landmarks/swamp/swamp-witch-cauldron-tree/stage_4_f2.png",
+            "/assets/landmarks/swamp/swamp-witch-cauldron-tree/stage_4_f3.png"
+          ],
+          "fps": 4,
           "glows": [
             {
               "dx": -22,
@@ -10897,6 +10911,13 @@
           "label": "水晶芭蕾八音盒",
           "minRichness": 0.82,
           "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_4.png",
+          "frames": [
+            "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f0.png",
+            "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f1.png",
+            "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f2.png",
+            "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f3.png"
+          ],
+          "fps": 3,
           "glows": [
             {
               "dx": 14,
@@ -13744,6 +13765,13 @@
           "label": "无底深渊漩涡",
           "minRichness": 0.82,
           "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4.png",
+          "frames": [
+            "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f0.png",
+            "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f1.png",
+            "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f2.png",
+            "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f3.png"
+          ],
+          "fps": 4,
           "glows": [
             {
               "dx": -14,

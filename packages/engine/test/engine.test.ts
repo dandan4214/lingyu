@@ -6,6 +6,7 @@ import {
   computeRichness,
   findNearestTile,
   generatePlanet,
+  generatePlanetEpilogue,
   getEraForDay,
   getSandOasisLayout,
   getTierForTokens,
@@ -179,4 +180,34 @@ test('流沙随机绿洲位置形态多样化、严格禁区避让与岩浆域�
 
   const w = warpedFbm2(1.5, 2.3, 42);
   assert.ok(Number.isFinite(w) && w >= 0 && w <= 1);
+});
+
+test('generatePlanetEpilogue：30 天封存结语与培育期结语确定性生成且包含关键统计', () => {
+  const sealed = generatePlanetEpilogue({
+    planetNumber: 2,
+    planetSeed: 'EPILOGUE-SEED-02',
+    planetName: '沧海星环 #2',
+    theme: 'archipelago',
+    dominantAmbience: 'night',
+    litDays: 30,
+    totalTokens: 12_500_000,
+    peakDayTokens: 980_000,
+    mediumCounts: { water: 12, coast: 10, land: 8 },
+  });
+  assert.ok(sealed.headline.includes('「'));
+  assert.ok(sealed.body.includes('30'));
+  assert.ok(sealed.body.includes('12.50M'));
+  assert.ok(sealed.signature.includes('30/30 DAYS SEALED'));
+
+  const growing = generatePlanetEpilogue({
+    planetNumber: 1,
+    planetSeed: 'EPILOGUE-SEED-01',
+    planetName: '生机翠陆 #1',
+    theme: 'terran',
+    dominantAmbience: 'morning',
+    litDays: 7,
+    totalTokens: 320_000,
+  });
+  assert.ok(growing.body.includes('7/30'));
+  assert.ok(growing.signature.includes('7/30 DAYS LIT'));
 });

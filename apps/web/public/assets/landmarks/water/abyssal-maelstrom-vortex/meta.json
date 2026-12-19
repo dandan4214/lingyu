@@ -35,6 +35,13 @@
       "label": "无底深渊漩涡",
       "minRichness": 0.82,
       "src": "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4.png",
+      "frames": [
+        "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f0.png",
+        "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f1.png",
+        "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f2.png",
+        "/assets/landmarks/water/abyssal-maelstrom-vortex/stage_4_f3.png"
+      ],
+      "fps": 4,
       "glows": [
         {
           "dx": -14,

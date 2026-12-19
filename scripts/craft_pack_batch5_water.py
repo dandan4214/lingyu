@@ -472,9 +472,9 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
     TEAL_SWIRL = (104, 214, 232, 255)
     FOAM_H = (232, 248, 255, 255)
 
-    def draw_vortex_funnel(img: Image.Image, cx: int, cy: int, rx: int, ry: int, depth: int, arms: int = 4, deep_abyss: bool = False) -> None:
+    def draw_vortex_funnel(img: Image.Image, cx: int, cy: int, rx: int, ry: int, depth: int, arms: int = 4, deep_abyss: bool = False, phase_rad: float = 0.0) -> None:
         """
-        真正向下螺旋吞噬的深海大漩涡漏斗：
+        真正向下螺旋吞噬的深海大漩涡漏斗（支持原生多帧缓慢旋转）：
         外圈碧青浪脊 -> 层叠靛蓝/深海蓝旋涡壁 -> 中心深邃漆黑无底深渊漏斗喉部（绝无突兀白柱或白点！）
         """
         rings = max(6, depth)
@@ -485,7 +485,7 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
             cy_k = cy + int(round((t ** 1.15) * depth))
 
             def ring_fn(x: int, y: int, nx: float, ny: float, t_val: float = t) -> RGBA:
-                ang = math.atan2(ny, nx)
+                ang = math.atan2(ny, nx) - phase_rad
                 swirl = math.sin(ang * arms + t_val * 11.5)
                 if t_val > 0.80:
                     return ABYSS_PIT
@@ -503,7 +503,7 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
 
         # 多条有力螺旋白浪/碧青泡沫涡臂，顺漏斗壁盘旋向下卷入深渊！
         for arm in range(arms):
-            base_ang = arm * (2.0 * math.pi / arms)
+            base_ang = arm * (2.0 * math.pi / arms) + phase_rad
             steps = 36 if deep_abyss else 28
             for s in range(steps):
                 u = s / max(1, steps - 1)  # 0=内喉边缘, 1=外圈海面
@@ -556,29 +556,34 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
     draw_flotsam_plank(s3, CX + 24, CY + 12, 13, -4)
     _ellipse(s3, CX - 18, CY + 18, 4.2, 3.0, lambda x, y, nx, ny: PAL["wood_h"] if ny < 0 else PAL["wood_d"])
 
-    # S4: 无底深渊漩涡（覆满海面的史诗巨型向下漏斗漩涡 + 6 条翻腾白浪螺旋臂 + 激荡浪峰与沉船断木！）
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_vortex_funnel(s4, CX, CY - 2, 72, 32, depth=21, arms=6, deep_abyss=True)
-    # 外圈平滑连续翻卷的弧形激荡浪峰与飞沫（step=1 连续平滑，沿旋涡切向微倾，绝无锯齿竖刺！）
-    for start_deg, end_deg in ((148, 208), (-32, 28), (62, 118), (242, 298)):
-        for deg in range(start_deg, end_deg + 1, 1):
-            rad = math.radians(deg)
-            u = (deg - start_deg) / max(1, end_deg - start_deg)
-            crest_h = int(round(math.sin(u * math.pi) * 5.2))
-            if crest_h <= 0:
-                continue
-            px = int(round(CX + math.cos(rad) * 70))
-            py = int(round(CY - 2 + math.sin(rad) * 31))
-            tang_x = -math.sin(rad)
-            for dz in range(crest_h + 1):
-                curl_x = int(round(tang_x * dz * 0.45))
-                col = FOAM_H if dz >= crest_h - 1 else (TEAL_SWIRL if dz >= crest_h - 2 else ABYSS_L)
-                put(s4, px + curl_x, py - dz, col)
-    draw_flotsam_plank(s4, CX - 52, CY + 6, 15, -6)
-    draw_flotsam_plank(s4, CX + 36, CY + 14, 15, -5)
-    draw_flotsam_plank(s4, CX + 28, CY - 22, 13, 4)
-    _ellipse(s4, CX - 26, CY + 24, 4.8, 3.3, lambda x, y, nx, ny: PAL["wood_h"] if ny < 0 else PAL["wood_d"])
-    _ellipse(s4, CX + 50, CY - 4, 4.0, 2.8, lambda x, y, nx, ny: PAL["wood_l"] if ny < 0 else PAL["wood_d"])
+    # S4: 无底深渊漩涡（原生 4 帧舒缓旋涡旋转：6 条白浪螺旋臂 60° 周期丝滑循环，清晰可见漆黑深渊喉底，绝不晕眩！）
+    def _build_vortex_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        phase_rad = math.radians(frame_idx * 15.0)
+        draw_vortex_funnel(im, CX, CY - 2, 72, 32, depth=21, arms=6, deep_abyss=True, phase_rad=phase_rad)
+        for start_deg, end_deg in ((148, 208), (-32, 28), (62, 118), (242, 298)):
+            for deg in range(start_deg, end_deg + 1, 1):
+                rad = math.radians(deg)
+                u = (deg - start_deg) / max(1, end_deg - start_deg)
+                crest_h = int(round(math.sin(u * math.pi) * (5.2 if (frame_idx % 2 == 0) else 4.6)))
+                if crest_h <= 0:
+                    continue
+                px = int(round(CX + math.cos(rad) * 70))
+                py = int(round(CY - 2 + math.sin(rad) * 31))
+                tang_x = -math.sin(rad)
+                for dz in range(crest_h + 1):
+                    curl_x = int(round(tang_x * dz * 0.45))
+                    col = FOAM_H if dz >= crest_h - 1 else (TEAL_SWIRL if dz >= crest_h - 2 else ABYSS_L)
+                    put(im, px + curl_x, py - dz, col)
+        draw_flotsam_plank(im, CX - 52, CY + 6, 15, -6)
+        draw_flotsam_plank(im, CX + 36, CY + 14, 15, -5)
+        draw_flotsam_plank(im, CX + 28, CY - 22, 13, 4)
+        _ellipse(im, CX - 26, CY + 24, 4.8, 3.3, lambda x, y, nx, ny: PAL["wood_h"] if ny < 0 else PAL["wood_d"])
+        _ellipse(im, CX + 50, CY - 4, 4.0, 2.8, lambda x, y, nx, ny: PAL["wood_l"] if ny < 0 else PAL["wood_d"])
+        return im
+
+    vortex_frames = [_build_vortex_s4(i) for i in range(4)]
+    s4 = vortex_frames[0]
 
     base = "/assets/landmarks/water/abyssal-maelstrom-vortex"
     return save_landmark(
@@ -606,6 +611,8 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
                     "label": "无底深渊漩涡",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 4,
                     "glows": [
                         {"dx": -14, "dy": 8, "color": "#48d4f0"},
                         {"dx": 16, "dy": 12, "color": "#76ecff"},
@@ -616,6 +623,7 @@ def craft_abyssal_maelstrom_vortex(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": vortex_frames[i] for i in range(4)},
     )
 
 

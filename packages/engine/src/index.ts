@@ -4,3 +4,4 @@ export * from './tiers.ts';
 export * from './planet.ts';
 export * from './blueprint.ts';
 export * from './mediumTaxonomy.ts';
+export * from './epilogue.ts';

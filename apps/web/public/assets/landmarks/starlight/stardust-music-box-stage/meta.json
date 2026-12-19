@@ -65,6 +65,13 @@
       "label": "水晶芭蕾八音盒",
       "minRichness": 0.82,
       "src": "/assets/landmarks/starlight/stardust-music-box-stage/stage_4.png",
+      "frames": [
+        "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f0.png",
+        "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f1.png",
+        "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f2.png",
+        "/assets/landmarks/starlight/stardust-music-box-stage/stage_4_f3.png"
+      ],
+      "fps": 3,
       "glows": [
         {
           "dx": 14,

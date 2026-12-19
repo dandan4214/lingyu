@@ -92,6 +92,13 @@
       "label": "巨贝珍珠宫",
       "minRichness": 0.82,
       "src": "/assets/landmarks/water/giant-pearl-clam-palace/stage_4.png",
+      "frames": [
+        "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f0.png",
+        "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f1.png",
+        "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f2.png",
+        "/assets/landmarks/water/giant-pearl-clam-palace/stage_4_f3.png"
+      ],
+      "fps": 3,
       "glows": [
         {
           "dx": 5,

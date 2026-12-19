@@ -49,3 +49,18 @@ canvas.pixel-canvas {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
 }
+
+/* 原生桌面桌宠透明悬浮模式（Electron 窗口零背景框） */
+html.lingyu-pet-transparent,
+html.lingyu-pet-transparent body {
+  background: transparent !important;
+  overflow: hidden !important;
+}
+
+.lingyu-drag-region {
+  -webkit-app-region: drag;
+}
+
+.lingyu-no-drag {
+  -webkit-app-region: no-drag;
+}

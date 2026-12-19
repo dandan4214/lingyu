@@ -6,6 +6,7 @@ import {
   buildTileBlueprint,
   createRng,
   generatePlanet,
+  generatePlanetEpilogue,
   hashString,
   MEDIUM_TAXONOMY,
   PLANET_THEME_LABELS,
@@ -368,7 +369,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const [regrowKey, setRegrowKey] = useState(0);
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(TILE_DEFAULT_ZOOM);
-  const [sidebarOpen, setSidebarOpen] = useState(!publicDemo);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showGrid, setShowGrid] = useState(true);
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
@@ -1995,6 +1996,82 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         onConfirmSeal={() => void handleConfirmSeal()}
       />
 
+        {/* 底部极简操作提示（仅当侧边栏打开时居中显示；侧边栏收起时由左下角 C 端陪伴卡片替代） */}
+        {!sidebarOpen && view !== 'galaxy' && (() => {
+          const litDaysNow = resolvedAll.filter((r) => r.lit).length;
+          const totalTokNow = resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0);
+          const peakTokNow = resolvedAll.reduce((mx, r) => (r.lit && r.st.tokens > mx ? r.st.tokens : mx), 0);
+          const ep = generatePlanetEpilogue({
+            planetNumber: viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1),
+            planetSeed: viewingArchive ? viewingArchive.planetSeed : planetSeed,
+            planetName: viewingArchive ? viewingArchive.planetName : planet.name,
+            theme: planet.theme,
+            dominantAmbience: curEntry.st.ambience,
+            litDays: litDaysNow,
+            totalTokens: totalTokNow,
+            peakDayTokens: peakTokNow,
+          });
+          return (
+            <div className="pointer-events-auto absolute bottom-5 left-5 z-20 flex w-[328px] max-w-[88vw] flex-col gap-2.5 rounded-2xl border border-[var(--line)]/75 bg-[var(--card)]/85 p-4 shadow-lg backdrop-blur-xl">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-amber-500">
+                      {curEntry.st.tier.code}
+                    </span>
+                    <h2 className="truncate text-sm font-bold text-[var(--fg)]">
+                      {viewingArchive ? viewingArchive.planetName : planet.name}
+                    </h2>
+                  </div>
+                  <p className="mt-0.5 truncate text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                    {ep.headline}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--pill)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--fg)]">
+                  {litDaysNow}/30 天
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between text-[11px] text-[var(--mute)]">
+                <span>
+                  今日 <strong className="font-mono text-[var(--fg)]">{fmtTokens(dataMode === 'real' ? (realSnapshot?.todayTokens ?? curEntry.st.tokens) : curEntry.st.tokens)}</strong> Token
+                </span>
+                <span className="font-mono text-[10px]">
+                  {dataMode === 'real' ? `距 04:00 定格 ${freezeCountdown}` : '沙盒预览模式'}
+                </span>
+              </div>
+
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--pill)]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-500"
+                  style={{ width: `${Math.min(100, Math.round((litDaysNow / 30) * 100))}%` }}
+                />
+              </div>
+
+              <div className="flex items-center gap-1.5 pt-0.5 text-[11px]">
+                <button
+                  onClick={() => (view === 'tile' ? backToPlanet() : openTile(selectedIdx))}
+                  className="flex-1 cursor-pointer rounded-xl bg-[var(--fg)] px-3 py-1.5 font-semibold text-[var(--bg)] shadow-sm transition hover:opacity-90"
+                >
+                  {view === 'tile' ? '🪐 返回星球总览' : '🧊 进入今日地皮'}
+                </button>
+                <button
+                  onClick={() => setShareOpen(true)}
+                  className="cursor-pointer rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 font-medium text-[var(--fg)] transition hover:bg-[var(--pill)]"
+                >
+                  📤 海报
+                </button>
+                <Link
+                  href="/companion"
+                  className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 font-medium text-[var(--fg)] transition hover:bg-[var(--pill)]"
+                >
+                  🫧 桌宠
+                </Link>
+              </div>
+            </div>
+          );
+        })()}
+
       {/* v5：高清像素星球分享名片 + GitHub README 动态徽章弹窗 */}
       <ShareCardModal
         open={shareOpen}
@@ -2002,13 +2079,23 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         planetNumber={viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1)}
         planetSeed={viewingArchive ? viewingArchive.planetSeed : planetSeed}
         planetName={viewingArchive ? viewingArchive.planetName : planet.name}
+        theme={planet.theme}
         litDays={resolvedAll.filter((r) => r.lit).length}
         todayTokens={dataMode === 'real' ? (realSnapshot?.todayTokens ?? curEntry.st.tokens) : curEntry.st.tokens}
         totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
+        peakDayTokens={resolvedAll.reduce((mx, r) => (r.lit && r.st.tokens > mx ? r.st.tokens : mx), 0)}
         tierLabel={`${curEntry.st.tier.code} ${curEntry.st.tier.backendName}`}
         landmarkName={curEntry.st.title}
         medium={curEntry.st.medium}
         ambience={curEntry.st.ambience}
+        litFlags={resolvedAll.map((r) => r.lit)}
+        mediumCounts={(() => {
+          const map: Partial<Record<MediumType, number>> = {};
+          for (const r of resolvedAll) {
+            if (r.lit) map[r.st.medium] = (map[r.st.medium] ?? 0) + 1;
+          }
+          return map;
+        })()}
         sourceCanvasRef={view === 'tile' ? tileCanvasRef : planetCanvasRef}
       />
 

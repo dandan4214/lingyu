@@ -9,6 +9,8 @@
     "test:engine": "pnpm --filter @lingyu/engine test",
     "build": "pnpm --filter @lingyu/web build",
     "dev:web": "pnpm --filter @lingyu/web dev",
+    "pet": "npm --prefix desktop start",
+    "dev:pet": "npm --prefix desktop run dev",
     "collect": "pnpm --filter @lingyu/collector start",
     "collector:sync": "pnpm --filter @lingyu/collector start",
     "bundle": "git archive --format=zip --prefix=lingyu/ -o ../lingyu-m5-bundle.zip HEAD"

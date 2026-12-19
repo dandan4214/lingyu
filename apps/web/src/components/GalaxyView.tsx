@@ -5,6 +5,7 @@ import {
   buildTileBlueprint,
   createRng,
   generatePlanet,
+  generatePlanetEpilogue,
   hashString,
   PLANET_THEME_LABELS,
   resolveTileState,
@@ -208,6 +209,19 @@ function MiniAcrylicPlanetCard({
             <span className="truncate text-sm font-bold">{record.planetName}</span>
             <span className="font-mono text-[10px] text-white/60">{record.planetSeed}</span>
           </div>
+          <p className="truncate text-[10.5px] font-medium" style={{ color: pal.accent }}>
+            {generatePlanetEpilogue({
+              planetNumber: record.planetNumber,
+              planetSeed: record.planetSeed,
+              planetName: record.planetName,
+              theme: record.theme,
+              dominantAmbience: record.dominantAmbience,
+              litDays: record.litDays,
+              totalTokens: record.totalTokens,
+              peakDayTokens: record.peakDayTokens,
+              mediumCounts: record.mediumCounts,
+            }).headline}
+          </p>
           <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/15">
             {entries.map(([m, c]) => (
               <div

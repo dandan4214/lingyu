@@ -39,9 +39,25 @@ function formatCountdown(iso?: string): string {
   return `${hrs}h ${String(mins).padStart(2, '0')}m 后定格`;
 }
 
+declare global {
+  interface Window {
+    lingyuDesktop?: {
+      isDesktop: boolean;
+      openStudio: () => void;
+      setAlwaysOnTop: (flag: boolean) => void;
+      hidePet: () => void;
+      quitApp: () => void;
+      setPetSize: (w: number, h: number) => void;
+      onSwitchMode: (cb: (mode: 'tile' | 'planet') => void) => () => void;
+    };
+  }
+}
+
 export function CompanionWidget() {
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
   const [pureMode, setPureMode] = useState(false);
+  const [isDesktopApp, setIsDesktopApp] = useState(false);
+  const [pinned, setPinned] = useState(true);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [syncing, setSyncing] = useState(false);
@@ -56,12 +72,24 @@ export function CompanionWidget() {
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
   const rotRef = useRef({ y: 0.4, x: 0.25, dragging: false, lastX: 0, lastY: 0, moved: false });
 
-  // 读取 URL 参数（支持 ?mode=planet&frameless=1 供桌面悬浮窗/Electron/OBS 嵌入）
+  // 读取 URL 参数与 Electron 原生桌宠桥接（支持 ?mode=planet&frameless=1&desktop=1）
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('mode') === 'planet') setMode('planet');
-    if (sp.get('frameless') === '1' || sp.get('pure') === '1') setPureMode(true);
+    const desktopFlag = sp.get('desktop') === '1' || Boolean(window.lingyuDesktop?.isDesktop);
+    if (sp.get('frameless') === '1' || sp.get('pure') === '1' || desktopFlag) {
+      setPureMode(true);
+    }
+    if (desktopFlag) {
+      setIsDesktopApp(true);
+      document.documentElement.classList.add('lingyu-pet-transparent');
+    }
+    const unsub = window.lingyuDesktop?.onSwitchMode((nextMode) => setMode(nextMode));
+    return () => {
+      document.documentElement.classList.remove('lingyu-pet-transparent');
+      unsub?.();
+    };
   }, []);
 
   // 初始化奇观注册表
@@ -304,13 +332,13 @@ export function CompanionWidget() {
             : 'border border-white/10 bg-zinc-900/65 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop-blur-xl'
         }`}
       >
-        {/* 顶部极简浮窗控制条（纯净模式下默认隐藏，鼠标悬停显现） */}
+        {/* 顶部极简浮窗控制条（纯净/桌宠模式下默认隐藏，鼠标悬停显现；空白区域可直接拖拽整个桌宠在屏幕上移动！） */}
         <div
-          className={`mb-2 flex w-full items-center justify-between gap-2 transition-opacity duration-200 ${
+          className={`lingyu-drag-region mb-2 flex w-full cursor-move items-center justify-between gap-2 transition-opacity duration-200 ${
             pureMode ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
           }`}
         >
-          <div className="inline-flex rounded-full border border-white/10 bg-black/40 p-0.5 text-[11px] font-medium backdrop-blur">
+          <div className="lingyu-no-drag inline-flex rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] font-medium backdrop-blur-md">
             <button
               onClick={() => setMode('tile')}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${
@@ -329,40 +357,68 @@ export function CompanionWidget() {
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPureMode((p) => !p)}
-              title={pureMode ? '退出纯净悬浮态' : '纯净无框悬浮态（适合桌宠/OBS 挂件）'}
-              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition ${
-                pureMode
-                  ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
-                  : 'border-white/10 bg-black/35 text-zinc-300 hover:bg-black/55 hover:text-white'
-              }`}
-            >
-              {pureMode ? '🪟 恢复边框' : '🫧 纯净悬浮'}
-            </button>
+          <div className="lingyu-no-drag flex items-center gap-1">
+            {isDesktopApp ? (
+              <button
+                onClick={() => {
+                  const next = !pinned;
+                  setPinned(next);
+                  window.lingyuDesktop?.setAlwaysOnTop(next);
+                }}
+                title={pinned ? '取消置顶' : '始终置顶于所有窗口之上'}
+                className={`cursor-pointer rounded-full border px-2 py-1 text-[11px] transition ${
+                  pinned
+                    ? 'border-amber-400/50 bg-amber-500/25 text-amber-200'
+                    : 'border-white/15 bg-black/50 text-zinc-300 hover:bg-black/70 hover:text-white'
+                }`}
+              >
+                📌
+              </button>
+            ) : (
+              <button
+                onClick={() => setPureMode((p) => !p)}
+                title={pureMode ? '退出纯净悬浮态' : '纯净无框悬浮态（适合桌宠/OBS 挂件）'}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition ${
+                  pureMode
+                    ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+                    : 'border-white/10 bg-black/35 text-zinc-300 hover:bg-black/55 hover:text-white'
+                }`}
+              >
+                {pureMode ? '🪟 恢复边框' : '🫧 纯净悬浮'}
+              </button>
+            )}
             <button
               onClick={() => void fetchSnapshot()}
               disabled={syncing}
               title="同步本地 Token 数据"
-              className="cursor-pointer rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-black/55 hover:text-white disabled:opacity-50"
+              className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white disabled:opacity-50"
             >
               {syncing ? '…' : '🔄'}
             </button>
             <button
               onClick={() => setShareOpen(true)}
               title="生成高清分享名片"
-              className="cursor-pointer rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-black/55 hover:text-white"
+              className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white"
             >
               📤
             </button>
-            <Link
-              href="/"
-              title="返回完整灵屿工作室"
-              className="rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-black/55 hover:text-white"
-            >
-              ↗
-            </Link>
+            {isDesktopApp ? (
+              <button
+                onClick={() => window.lingyuDesktop?.openStudio()}
+                title="打开灵屿完整客户端窗口"
+                className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white"
+              >
+                ↗
+              </button>
+            ) : (
+              <Link
+                href="/"
+                title="返回完整灵屿工作室"
+                className="rounded-full border border-white/10 bg-black/35 px-2.5 py-1 text-[11px] text-zinc-300 transition hover:bg-black/55 hover:text-white"
+              >
+                ↗
+              </Link>
+            )}
           </div>
         </div>
 
@@ -389,9 +445,9 @@ export function CompanionWidget() {
           )}
         </div>
 
-        {/* 底部极简状态胶囊（纯净模式下默认隐藏，鼠标悬停显现） */}
+        {/* 底部极简状态胶囊（纯净模式下默认隐藏，鼠标悬停显现；同样支持按住拖拽移动桌宠！） */}
         <div
-          className={`mt-1 flex w-full flex-col gap-1.5 rounded-2xl border border-white/10 bg-black/40 px-3.5 py-2.5 text-xs backdrop-blur transition-opacity duration-200 ${
+          className={`lingyu-drag-region mt-1 flex w-full cursor-move flex-col gap-1.5 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2.5 text-xs backdrop-blur-md transition-opacity duration-200 ${
             pureMode ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
           }`}
         >
@@ -426,6 +482,7 @@ export function CompanionWidget() {
         planetNumber={snapshot?.planetNumber ?? 1}
         planetSeed={planetSeed}
         planetName={planetName}
+        theme={planet.theme}
         litDays={litDays}
         todayTokens={todayTokens}
         totalTokens={totalTokens}
@@ -433,6 +490,7 @@ export function CompanionWidget() {
         landmarkName={landmarkLabel.split(' · ')[0] ?? ''}
         medium={activeState.medium}
         ambience={activeState.ambience}
+        litFlags={resolvedAll.map((s) => s.tokens >= 1000)}
         sourceCanvasRef={activeCanvasRef}
       />
     </main>

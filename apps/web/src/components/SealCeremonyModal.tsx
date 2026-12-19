@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  generatePlanetEpilogue,
   PLANET_THEME_LABELS,
   type AmbienceType,
   type MediumType,
@@ -406,6 +407,31 @@ export function SealCeremonyModal({
                 <div className="text-xs font-bold">{AMBIENCE_REGISTRY[dominantAmbience].label}</div>
               </div>
             </div>
+
+            {/* 星球专属诗意结语 */}
+            {(() => {
+              const epilogue = generatePlanetEpilogue({
+                planetNumber,
+                planetSeed: planet.seed,
+                planetName: planet.name,
+                theme: planet.theme,
+                dominantAmbience,
+                litDays,
+                totalTokens,
+                peakDayTokens,
+                mediumCounts,
+              });
+              return (
+                <div className="rounded-xl border border-white/12 bg-black/25 p-2.5">
+                  <div className="mb-1 text-[10px] font-semibold tracking-wide" style={{ color: pal.accent }}>
+                    ✦ 星球结语 · {epilogue.headline}
+                  </div>
+                  <p className="text-[10.5px] leading-relaxed text-white/80">
+                    {epilogue.body}
+                  </p>
+                </div>
+              );
+            })()}
 
             <div className="flex flex-col gap-1">
               <div className="text-[10px] text-white/65">生态地貌分布</div>

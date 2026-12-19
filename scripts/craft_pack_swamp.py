@@ -201,6 +201,29 @@ def craft_swamp_witch_cauldron_tree(pub: Path) -> dict:
     for mx, my, mr in ((-44, 14, 4), (44, 14, 5), (36, 22, 3)):
         _mini_shroom(s4, CX + mx, CY + my, mr)
 
+    # 原生 4 帧沸腾坩埚泡泡 + 跃动篝火 + 黑猫眨眼动画！
+    witch_frames = []
+    for f_idx in range(4):
+        im = s4.copy()
+        # 坩埚顶部沸腾荧光绿泡泡上升破裂
+        bubbles = [
+            (CX + 23, CY + 5 - f_idx),
+            (CX + 28, CY + 4 - ((f_idx + 2) % 4)),
+            (CX + 26, CY + 3 - ((f_idx + 1) % 3)),
+        ]
+        for bx, by in bubbles:
+            put(im, bx, by, PAL["snow"] if f_idx % 2 == 0 else PAL["neon_g"])
+            put(im, bx + 1, by, PAL["neon_g"])
+        # 坩埚底部火苗明暗跃动
+        for fx in (-5, -1, 3, 6):
+            c_fl = PAL["gold_h"] if ((fx + f_idx) % 2 == 0) else PAL["lava_h"]
+            put(im, CX + 26 + fx, CY + 17 - (1 if (fx + f_idx) % 3 == 0 else 0), c_fl)
+        # 黑猫在第 3 帧俏皮眨眼
+        if f_idx == 3:
+            put(im, CX - 23, CY + 13, PAL["obs_d"])
+            put(im, CX - 21, CY + 13, PAL["obs_d"])
+        witch_frames.append(im)
+
     base = "/assets/landmarks/swamp/swamp-witch-cauldron-tree"
     return save_landmark(
         pub / "swamp/swamp-witch-cauldron-tree",
@@ -228,6 +251,8 @@ def craft_swamp_witch_cauldron_tree(pub: Path) -> dict:
                     "label": "女巫炼金营地",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 4,
                     "glows": [{"dx": -22, "dy": -11, "color": "#ffe28a"}, {"dx": 26, "dy": 6, "color": "#84f2a8"}, {"dx": 2, "dy": -2, "color": "#d498f8"}],
                     "animFx": [
                         {"type": "chimney_smoke", "dx": -8, "dy": -29, "seed": 91},
@@ -237,6 +262,7 @@ def craft_swamp_witch_cauldron_tree(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": witch_frames[i] for i in range(4)},
     )
 
 

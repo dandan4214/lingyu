@@ -924,19 +924,27 @@ def craft_stardust_music_box_stage(pub: Path) -> dict:
     draw_mirrored_stage_and_ballerina(s3, CX + 11, CY - 4, with_dancer=False, scale=0.88)
     draw_windup_key(s3, CX + 35, CY + 4, scale=1.05)
 
-    # S4: 终极华丽星海复古机械八音盒（深蓝鎏金雕花盒 + 巨型蝴蝶发条 + 45°敞开星图镜面绒布盖 + 精密黄铜齿轮音梳 + 镜面璀璨水晶月光芭蕾舞者 + 漂浮金音符！）
-    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_filigree_box(s4, CX - 2, CY + 14, 44, 22, 17, hollow=True, ornate=True)
-    draw_open_starry_lid(s4, CX - 2, CY - 3, 44, 22, lid_h=34)
-    draw_comb_and_cylinder(s4, CX - 2, CY - 3, scale=1.12, with_gears=True)
-    draw_mirrored_stage_and_ballerina(s4, CX + 14, CY - 1, with_dancer=True, scale=1.12)
-    draw_windup_key(s4, CX + 41, CY + 7, scale=1.16)
-    # 围绕敞开八音盒与芭蕾舞者的精致星芒与音符
-    draw_sparkle(s4, CX + 14, CY - 34, PAL["snow"], BRASS_H)
-    draw_sparkle(s4, CX - 34, CY - 32, PAL["tech_h"], PAL["star_h"])
-    draw_note(s4, CX + 32, CY - 26, BRASS_H)
-    draw_note(s4, CX - 42, CY - 22, PAL["tech_h"])
-    draw_note(s4, CX + 24, CY - 42, PAL["sakura_h"])
+    # S4: 终极华丽星海复古机械八音盒（原生 4 帧水晶芭蕾舞者优雅旋转 + 飘浮音符轻舞 + 发条流光）
+    def _build_musicbox_s4(frame_idx: int) -> Image.Image:
+        im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_filigree_box(im, CX - 2, CY + 14, 44, 22, 17, hollow=True, ornate=True)
+        draw_open_starry_lid(im, CX - 2, CY - 3, 44, 22, lid_h=34)
+        draw_comb_and_cylinder(im, CX - 2, CY - 3, scale=1.12, with_gears=True)
+        # 舞者随帧轻微上下律动 & 旋转星尘光点
+        dy_bob = -1 if frame_idx in (1, 2) else 0
+        draw_mirrored_stage_and_ballerina(im, CX + 14, CY - 1 + dy_bob, with_dancer=True, scale=1.12)
+        draw_windup_key(im, CX + 41, CY + 7 + (1 if frame_idx % 2 == 1 else 0), scale=1.16)
+        # 音符与星芒随帧交替浮升闪烁
+        note_dy = [0, -2, -3, -1][frame_idx]
+        draw_sparkle(im, CX + 14 + (frame_idx - 1), CY - 34 + dy_bob, PAL["snow"], BRASS_H)
+        draw_sparkle(im, CX - 34, CY - 32 + (1 if frame_idx % 2 == 0 else -1), PAL["tech_h"], PAL["star_h"])
+        draw_note(im, CX + 32, CY - 26 + note_dy, BRASS_H)
+        draw_note(im, CX - 42, CY - 22 - note_dy // 2, PAL["tech_h"])
+        draw_note(im, CX + 24, CY - 42 + note_dy, PAL["sakura_h"])
+        return im
+
+    mb_frames = [_build_musicbox_s4(i) for i in range(4)]
+    s4 = mb_frames[0]
 
     base = "/assets/landmarks/starlight/stardust-music-box-stage"
     return save_landmark(
@@ -973,6 +981,8 @@ def craft_stardust_music_box_stage(pub: Path) -> dict:
                     "label": "水晶芭蕾八音盒",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
+                    "frames": [f"{base}/stage_4_f{i}.png" for i in range(4)],
+                    "fps": 3,
                     "glows": [
                         {"dx": 14, "dy": -20, "color": "#fff4d6"},
                         {"dx": -22, "dy": -28, "color": "#bfe8ff"},
@@ -985,6 +995,7 @@ def craft_stardust_music_box_stage(pub: Path) -> dict:
                 },
             ],
         },
+        extra_frames={f"stage_4_f{i}.png": mb_frames[i] for i in range(4)},
     )
 
 
