@@ -272,8 +272,13 @@ export class PlanetRenderer {
       rotatedLitTiles.push({ meta, rt, rx: x1, ry: y2, rz: z2 });
     }
 
+    const planetScaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
+
     /**
-     * 小王子式 3D 球面法线立起微缩奇观绘制器（逆向像素映射，零旋转空洞、边缘锐利、可探出星球轮廓！）
+     * 3D 球面立体微缩奇观绘制器：
+     * 锚点 100% 锁定在球面对应地皮 3D 坐标 (rx, ry, rz) 上随星球公转，
+     * 同时奇观自身保持端正直立（绝不随拖动自旋、绝不在下半球倒立、零像素旋转锯齿），
+     * 在星球上/左/右边缘自然探出球体轮廓进入星空！
      */
     const drawRadialMiniature = (
       mini: PlanetMiniatureSprite,
@@ -282,37 +287,19 @@ export class PlanetRenderer {
       rz: number,
       drawShadow: boolean,
     ) => {
-      // 底座略嵌入球面 2px，确保建筑稳固扎根在球面地表，绝不浮空
+      // 底座略嵌入球面 2px，并严格对齐扁球 scaleY，确保建筑严丝合缝扎根在对应地皮中心
       const baseR = R - 2.0;
-      const ax = cx + rx * baseR;
-      const ay = cy + ry * baseR;
+      const ax = Math.round(cx + rx * baseR);
+      const ay = Math.round(cy + ry * baseR * planetScaleY);
 
-      // 计算沿球面法线向外竖立的“上方向”单位向量 (ux, uy)：
-      // 边缘处完全垂直球面探出星空轮廓；正中央平滑过渡为朝屏幕上方直立，呈现真正 3D 立体感
-      const radialLen = Math.hypot(rx, ry);
-      const radialWeight = clamp(radialLen * 1.15, 0, 1);
-      let ux = rx * radialWeight;
-      let uy = ry * radialWeight + -1 * (1 - radialWeight);
-      const uLen = Math.hypot(ux, uy) || 1;
-      ux /= uLen;
-      uy /= uLen;
-      const rgtX = -uy;
-      const rgtY = ux;
-
-      // 保持小巧精致比例
-      const scale = rz < 0 ? 0.9 : 0.9 + 0.1 * clamp(rz, 0, 1);
-      const invScale = 1 / scale;
-
-      // 极轻柔的球面底部接触影（仅正面半球绘制）
+      // 柔和的球面底部接触影（仅正面半球绘制）
       if (drawShadow) {
-        const srx = Math.max(3, Math.round(mini.width * 0.3 * scale));
-        const sry = Math.max(2, Math.round(srx * 0.5));
+        const srx = Math.max(3, Math.round(mini.width * 0.3));
+        const sry = Math.max(2, Math.round(srx * 0.48));
         for (let dy = -sry; dy <= sry; dy++) {
           for (let dx = -srx; dx <= srx; dx++) {
             if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
-            const px = Math.round(ax + rgtX * dx - ux * dy * 0.45);
-            const py = Math.round(ay + rgtY * dx - uy * dy * 0.45);
-            this.blendPx(px, py, shadowTint, 0.36);
+            this.blendPx(ax + dx, ay + dy, shadowTint, 0.36);
           }
         }
       }
@@ -322,36 +309,16 @@ export class PlanetRenderer {
       const inShadow = ndotl < -0.06;
       const shade = clamp((ndotl + 0.48) / 1.48, 0.42, 1.14);
 
-      const hw = mini.width * 0.5 * scale + 2;
-      const hh = mini.height * scale + 2;
-      const corners = [
-        [ax - rgtX * hw - ux * 2, ay - rgtY * hw - uy * 2],
-        [ax + rgtX * hw - ux * 2, ay + rgtY * hw - uy * 2],
-        [ax - rgtX * hw + ux * hh, ay - rgtY * hw + uy * hh],
-        [ax + rgtX * hw + ux * hh, ay + rgtY * hw + uy * hh],
-      ];
-      let minPx = PLANET_W, maxPx = 0, minPy = PLANET_H, maxPy = 0;
-      for (const [qx, qy] of corners) {
-        if (qx! < minPx) minPx = Math.floor(qx!);
-        if (qx! > maxPx) maxPx = Math.ceil(qx!);
-        if (qy! < minPy) minPy = Math.floor(qy!);
-        if (qy! > maxPy) maxPy = Math.ceil(qy!);
-      }
-      minPx = Math.max(0, minPx);
-      maxPx = Math.min(PLANET_W - 1, maxPx);
-      minPy = Math.max(0, minPy);
-      maxPy = Math.min(PLANET_H - 1, maxPy);
-
-      for (let py = minPy; py <= maxPy; py++) {
-        for (let px = minPx; px <= maxPx; px++) {
-          const vx = px - ax;
-          const vy = py - ay;
-          const localRight = (vx * rgtX + vy * rgtY) * invScale;
-          const localUp = (vx * ux + vy * uy) * invScale;
-          const sx = Math.round(mini.anchorX + localRight);
-          const sy = Math.round(mini.anchorY - localUp);
-          if (sx < 0 || sx >= mini.width || sy < 0 || sy >= mini.height) continue;
-          const idx = sy * mini.width + sx;
+      const startX = ax - mini.anchorX;
+      const startY = ay - mini.anchorY;
+      for (let sy = 0; sy < mini.height; sy++) {
+        const py = startY + sy;
+        if (py < 0 || py >= PLANET_H) continue;
+        const rowOff = sy * mini.width;
+        for (let sx = 0; sx < mini.width; sx++) {
+          const px = startX + sx;
+          if (px < 0 || px >= PLANET_W) continue;
+          const idx = rowOff + sx;
           const packed = mini.color[idx]!;
           if (packed === 0) continue;
           const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
@@ -368,7 +335,7 @@ export class PlanetRenderer {
 
     // Pass 1（球体绘制前）：绘制刚转到地平线背侧的边缘奇观，让它们从星球边缘轮廓立体探入星空！
     const backRimTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.rz >= -0.28 && t.rz < 0.05)
+      .filter((t) => t.rt.miniature && t.rz >= -0.22 && t.rz < 0.05)
       .sort((a, b) => a.rz - b.rz);
     for (const t of backRimTiles) {
       drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
