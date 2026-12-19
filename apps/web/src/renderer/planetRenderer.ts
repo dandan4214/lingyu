@@ -45,10 +45,8 @@ export interface PlanetTileRuntime {
   phase: number;
   /** 48×48 实时地皮纯净像素地形贴图 + 高度图 */
   thumb: TileSurfaceThumb;
-  /** 小王子式沿球面法线立起的微缩立体奇观精灵（2D 兜底用） */
+  /** 小王子式沿球面法线立起的微缩立体奇观精灵（18–24px，可探出星球边缘轮廓！） */
   miniature?: PlanetMiniatureSprite | null;
-  /** 锁定的奇观 ID（供 Three.js 真 3D 像素体素星球精准匹配体素模型） */
-  landmarkId?: string | null;
   /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点（无奇观精灵时兜底） */
   landmarks: PlanetLandmarkAnchor[];
 }

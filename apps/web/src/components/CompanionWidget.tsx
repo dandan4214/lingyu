@@ -22,7 +22,6 @@ import {
   PlanetRenderer,
   type PlanetTileRuntime,
 } from '@/renderer/planetRenderer';
-import { Planet3DRenderer } from '@/renderer/planet3dRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import type { PlanetSnapshotResponse } from '@/server/store';
@@ -71,7 +70,6 @@ export function CompanionWidget() {
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dioramaRef = useRef<DioramaRenderer | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
-  const planet3dRef = useRef<{ renderer: Planet3DRenderer; canvas: HTMLCanvasElement } | null>(null);
   const rotRef = useRef({ y: 0.4, x: 0.25, dragging: false, lastX: 0, lastY: 0, moved: false });
 
   // 读取 URL 参数与 Electron 原生桌宠桥接（支持 ?mode=planet&frameless=1&desktop=1）
@@ -178,7 +176,7 @@ export function CompanionWidget() {
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
     return resolvedAll.map((st, idx) => {
       const persistedId = snapshot?.tiles[idx]?.landmarkId ?? null;
-      const { thumb, miniature, landmarkId: resolvedLmId, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
+      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
       return {
         index: idx,
         lit: st.tokens >= 1000,
@@ -187,7 +185,6 @@ export function CompanionWidget() {
         phase: (idx * 0.7) % 6.28,
         thumb,
         miniature,
-        landmarkId: resolvedLmId,
         landmarks: glowAnchors,
       };
     });
@@ -245,54 +242,32 @@ export function CompanionWidget() {
       } else {
         const cv = planetCanvasRef.current;
         if (cv) {
-          if (!rotRef.current.dragging) {
-            rotRef.current.y += dt * 0.16;
+          if (!planetRendererRef.current) {
+            planetRendererRef.current = new PlanetRenderer();
           }
-          if (planet3dRef.current && planet3dRef.current.canvas !== cv) {
-            planet3dRef.current.renderer.dispose();
-            planet3dRef.current = null;
+          if (cv.width !== PLANET_W || cv.height !== PLANET_H) {
+            cv.width = PLANET_W;
+            cv.height = PLANET_H;
           }
-          if (!planet3dRef.current && !planetRendererRef.current) {
-            try {
-              planet3dRef.current = { renderer: new Planet3DRenderer(cv), canvas: cv };
-            } catch {
-              planetRendererRef.current = new PlanetRenderer();
+          const ctx = cv.getContext('2d');
+          if (ctx) {
+            if (!rotRef.current.dragging) {
+              rotRef.current.y += dt * 0.16;
             }
-          }
-          if (planet3dRef.current) {
-            planet3dRef.current.renderer.renderFrame({
+            const imgData = ctx.createImageData(PLANET_W, PLANET_H);
+            planetRendererRef.current.renderFrame(
+              ctx,
+              imgData,
               planet,
               runtimeTiles,
-              rotY: rotRef.current.y,
-              rotX: rotRef.current.x,
-              hoverTile: -1,
-              selectedTile: selectedIdx,
-              darkBg: true,
+              rotRef.current.y,
+              rotRef.current.x,
+              -1,
+              selectedIdx,
+              true,
               time,
-              transparentBg: true,
-            });
-          } else if (planetRendererRef.current) {
-            if (cv.width !== PLANET_W || cv.height !== PLANET_H) {
-              cv.width = PLANET_W;
-              cv.height = PLANET_H;
-            }
-            const ctx = cv.getContext('2d');
-            if (ctx) {
-              const imgData = ctx.createImageData(PLANET_W, PLANET_H);
-              planetRendererRef.current.renderFrame(
-                ctx,
-                imgData,
-                planet,
-                runtimeTiles,
-                rotRef.current.y,
-                rotRef.current.x,
-                -1,
-                selectedIdx,
-                true,
-                time,
-                true,
-              );
-            }
+              true,
+            );
           }
         }
       }
@@ -340,13 +315,12 @@ export function CompanionWidget() {
     rotRef.current.dragging = false;
     if (wasMoved) return;
     const cv = planetCanvasRef.current;
-    if (!cv) return;
+    const pr = planetRendererRef.current;
+    if (!cv || !pr) return;
     const rect = cv.getBoundingClientRect();
     const px = Math.floor(((e.clientX - rect.left) / rect.width) * PLANET_W);
     const py = Math.floor(((e.clientY - rect.top) / rect.height) * PLANET_H);
-    const hit = planet3dRef.current
-      ? planet3dRef.current.renderer.hitTest(px, py)
-      : (planetRendererRef.current?.hitMap[py * PLANET_W + px] ?? -1);
+    const hit = pr.hitMap[py * PLANET_W + px] ?? -1;
     if (hit >= 0) {
       setSelectedIdx(hit);
       setMode('tile');

@@ -739,7 +739,6 @@ export function buildPlanetMiniatureSprite(
 export interface PlanetTileVisualResult {
   thumb: TileSurfaceThumb;
   miniature: PlanetMiniatureSprite | null;
-  landmarkId: string | null;
   glowAnchors: Array<{
     u: number;
     v: number;
@@ -764,11 +763,10 @@ export function resolvePlanetTileVisual(
 ): PlanetTileVisualResult {
   const thumb = renderTileSurfaceThumbnail(state);
   if (!state.isLit) {
-    return { thumb, miniature: null, landmarkId: null, glowAnchors: [] };
+    return { thumb, miniature: null, glowAnchors: [] };
   }
   const reg = landmarkStore.getRegistry();
   let miniature: PlanetMiniatureSprite | null = null;
-  let resolvedLandmarkId: string | null = options?.persistedLandmarkId ?? null;
   const glowAnchors: PlanetTileVisualResult['glowAnchors'] = [];
 
   if (reg) {
@@ -780,7 +778,6 @@ export function resolvePlanetTileVisual(
       { persistedId: options?.persistedLandmarkId ?? null },
     );
     if (picked) {
-      resolvedLandmarkId = picked.id;
       const stage = pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null);
       const bmp = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
       if (bmp) {
@@ -805,7 +802,7 @@ export function resolvePlanetTileVisual(
     }
   }
 
-  return { thumb, miniature, landmarkId: resolvedLandmarkId, glowAnchors };
+  return { thumb, miniature, glowAnchors };
 }
 
 /**

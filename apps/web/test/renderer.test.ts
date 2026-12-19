@@ -6,7 +6,6 @@ import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/e
 import { MEDIUM_REGISTRY, AMBIENCE_REGISTRY, mix, type RGB } from '../src/renderer/palettes.ts';
 import { buildSpriteFromSlot } from '../src/renderer/sprites.ts';
 import { buildPlanetMiniatureSprite } from '../src/renderer/dioramaRenderer.ts';
-import { getVoxelArchetype, selectVoxelArchetype } from '../src/renderer/planetVoxels.ts';
 import {
   buildLandmarkPixelSprite,
   findLandmarkByIdOrAlias,
@@ -177,14 +176,4 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
   assert.ok(mini && mini.width <= 26 && mini.height <= 26, '微缩立体奇观精灵尺寸应小巧克制');
   assert.equal(mini.anchorY, mini.height - 1, '微缩立体奇观精灵应锚定在底部贴合球面');
   assert.ok(mini.emissive.some((e) => e === 1), '微缩立体奇观应保留自发光像素');
-
-  // Three.js 真 3D 像素体素奇观库验收：全 8 地貌与语义映射均生成有效 3D 体素方块
-  for (const m of ['land', 'sand', 'coast', 'water', 'lava', 'ice', 'swamp', 'starlight'] as MediumType[]) {
-    const arch = selectVoxelArchetype(m, `VOXEL-TEST-${m}`);
-    const blocks = getVoxelArchetype(arch);
-    assert.ok(blocks.length >= 10, `地貌 ${m} 体素原型 ${arch} 应包含足够立体体素块`);
-  }
-  assert.equal(selectVoxelArchetype('sand', 'X', 'great-pyramid'), 'sand_pyramid');
-  assert.equal(selectVoxelArchetype('water', 'X', 'giant-pearl-clam-palace'), 'water_pearl');
-  assert.equal(selectVoxelArchetype('starlight', 'X', 'stardust-music-box-stage'), 'starlight_musicbox');
 });
