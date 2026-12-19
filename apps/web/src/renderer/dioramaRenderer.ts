@@ -20,6 +20,7 @@ import {
   landmarkStore,
   pickLandmarkStage,
   selectLandmarkForTile,
+  type DecodedLandmarkBitmap,
   type LandmarkAnimFx,
   type LandmarkMeta,
   type LandmarkStageSpec,
@@ -601,11 +602,20 @@ export interface TileSurfaceThumb {
   height: Uint8Array;
 }
 
+export interface ThumbnailLandmarkInput {
+  meta: LandmarkMeta;
+  stage: LandmarkStageSpec;
+  bitmap: DecodedLandmarkBitmap;
+}
+
 /**
  * 为指定地皮实时生成 48×48 高清俯视表面微缩贴图 + 高度图（Bump Map），
- * 直接映射到星球总览的对应 Voronoi 区块上，让球面呈现清晰锐利的像素地貌与立体凹凸光影！
+ * 直接映射到星球总览的对应 Voronoi 区块上，让球面呈现清晰锐利的像素地貌与真实奇观微缩贴图！
  */
-export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfaceThumb {
+export function renderTileSurfaceThumbnail(
+  state: ResolvedTileState,
+  landmark?: ThumbnailLandmarkInput | null,
+): TileSurfaceThumb {
   const color = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
   const height = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
   const m = MEDIUM_REGISTRY[state.medium];
@@ -644,7 +654,68 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
 
   if (!state.isLit) return { color, height };
 
-  // 把真实解锁的地表物件按 (u, v) 缩略色块与凸起高度印到 32×32 贴图与高度图上
+  // 优先将真实手绘 136 套像素奇观（stage_1..4.png）按最近邻像素投影印到 48×48 球面贴图 + 凹凸高度图上！
+  if (landmark && landmark.bitmap.pixels.length > 0) {
+    const bmp = landmark.bitmap;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of bmp.pixels) {
+      if (p.dx < minX) minX = p.dx;
+      if (p.dx > maxX) maxX = p.dx;
+      if (p.dy < minY) minY = p.dy;
+      if (p.dy > maxY) maxY = p.dy;
+    }
+    const spanX = Math.max(1, maxX - minX + 1);
+    const spanY = Math.max(1, maxY - minY + 1);
+    // 占 48×48 板块中央 ~72%（最大 34×34），在球面清晰可辨且绝不被 Voronoi 边缘裁切
+    const targetBox = Math.min(34, Math.max(16, Math.round(18 + state.richness * 16)));
+    const scale = Math.min(targetBox / spanX, targetBox / spanY, 0.55);
+    const dstW = Math.max(4, Math.round(spanX * scale));
+    const dstH = Math.max(4, Math.round(spanY * scale));
+    const ox = Math.floor((THUMB_SIZE - dstW) / 2);
+    const oy = Math.floor((THUMB_SIZE - dstH) / 2);
+
+    // 预分配每格最大亮度/最前景像素缓冲，保证缩放后像素色彩锐利不发糊
+    const cellBestY = new Int16Array(THUMB_SIZE * THUMB_SIZE).fill(-32768);
+    const cellCol = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
+    const cellH = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
+
+    for (const p of bmp.pixels) {
+      const tx = ox + Math.min(dstW - 1, Math.floor(((p.dx - minX) / spanX) * dstW));
+      const ty = oy + Math.min(dstH - 1, Math.floor(((p.dy - minY) / spanY) * dstH));
+      if (tx < 0 || tx >= THUMB_SIZE || ty < 0 || ty >= THUMB_SIZE) continue;
+      const idx = ty * THUMB_SIZE + tx;
+      // 前景（dy 更大）覆盖背景；自发光像素优先保留以突出灯火/晶体质感
+      if (p.dy >= cellBestY[idx]! || p.emissive) {
+        cellBestY[idx] = p.dy;
+        cellCol[idx] = pack(p.rgb);
+        const relElev = clamp((maxY - p.dy) / spanY, 0, 1);
+        cellH[idx] = clamp(Math.round(192 + relElev * 63), 192, 255);
+      }
+    }
+
+    // 1px 极轻柔底部接触压暗，让奇观轮廓在浅色地皮（雪地/沙原/白崖）上也一眼清晰立体
+    for (let y = 0; y < THUMB_SIZE; y++) {
+      for (let x = 0; x < THUMB_SIZE; x++) {
+        const idx = y * THUMB_SIZE + x;
+        if (cellH[idx]! > 0) {
+          const belowY = y + 1;
+          if (belowY < THUMB_SIZE) {
+            const bIdx = belowY * THUMB_SIZE + x;
+            if (cellH[bIdx]! === 0) {
+              const cur = color[bIdx]!;
+              const bgRgb: RGB = [cur & 255, (cur >> 8) & 255, (cur >> 16) & 255];
+              color[bIdx] = pack([bgRgb[0] * 0.78, bgRgb[1] * 0.78, bgRgb[2] * 0.8]);
+            }
+          }
+          color[idx] = cellCol[idx]!;
+          height[idx] = Math.max(height[idx]!, cellH[idx]!);
+        }
+      }
+    }
+    return { color, height };
+  }
+
+  // 兜底（奇观位图尚未异步加载完成前）：用真实解锁的地表物件按 (u, v) 缩略色块暂代
   const speciesStamp = (sp: string): [RGB, number, number] => {
     if (sp === 'sakura') return [PALETTES.sakura[3]!, 2, 185];
     if (sp === 'maple') return [PALETTES.maple[3]!, 2, 185];
@@ -684,6 +755,78 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
     }
   }
   return { color, height };
+}
+
+export interface PlanetTileVisualResult {
+  thumb: TileSurfaceThumb;
+  glowAnchors: Array<{
+    u: number;
+    v: number;
+    baseCol: RGB;
+    tipCol: RGB;
+    emissiveTip: boolean;
+    height: number;
+    radius: number;
+  }>;
+}
+
+/**
+ * 统一解析单块地皮在 3D 星球表面的真实奇观缩略贴图 + 球面微缩发光地标锚点
+ * （自动同步 136 套手绘像素奇观，供主星球、桌宠 3D 星球、封存展柜与个人星系展馆复用）
+ */
+export function resolvePlanetTileVisual(
+  state: ResolvedTileState,
+  options?: {
+    persistedLandmarkId?: string | null;
+    landmarkOverride?: string | null;
+    stageOverride?: 1 | 2 | 3 | 4 | null;
+  },
+): PlanetTileVisualResult {
+  if (!state.isLit) {
+    return { thumb: renderTileSurfaceThumbnail(state, null), glowAnchors: [] };
+  }
+  const reg = landmarkStore.getRegistry();
+  let lmInput: ThumbnailLandmarkInput | null = null;
+  const glowAnchors: PlanetTileVisualResult['glowAnchors'] = [];
+
+  if (reg) {
+    const picked = selectLandmarkForTile(
+      reg,
+      state.medium,
+      state.tileSeed,
+      options?.landmarkOverride ?? 'auto',
+      { persistedId: options?.persistedLandmarkId ?? null },
+    );
+    if (picked) {
+      const stage = pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null);
+      const bmp = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
+      if (bmp) {
+        lmInput = { meta: picked, stage, bitmap: bmp };
+      }
+      // 从奇观真实的 glows 发光点提取球面微缩灯火/尖塔锚点（克制取前 2 个，避免遮挡精雕贴图）
+      const glows = stage.glows ?? [];
+      for (let i = 0; i < Math.min(2, glows.length); i++) {
+        const g = glows[i]!;
+        const u = clamp(0.5 + g.dx / Math.max(80, picked.logicalWidth * 1.15), 0.22, 0.78);
+        const v = clamp(0.5 + g.dy / Math.max(80, picked.logicalHeight * 1.15), 0.22, 0.78);
+        const tipCol = hex(g.color);
+        glowAnchors.push({
+          u,
+          v,
+          baseCol: mix(tipCol, [40, 44, 58], 0.55),
+          tipCol,
+          emissiveTip: true,
+          height: 3 + (stage.stage >= 4 ? 1 : 0),
+          radius: 1,
+        });
+      }
+    }
+  }
+
+  return {
+    thumb: renderTileSurfaceThumbnail(state, lmInput),
+    glowAnchors,
+  };
 }
 
 /**

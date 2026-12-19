@@ -17,7 +17,7 @@ import {
   type ResolvedTileState,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
-import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, renderTileSurfaceThumbnail, type WindMode } from '@/renderer/dioramaRenderer';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, resolvePlanetTileVisual, type WindMode } from '@/renderer/dioramaRenderer';
 import { landmarkStore, type LandmarkMeta } from '@/renderer/landmarkLibrary';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
@@ -374,6 +374,24 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [landmarkOverride, setLandmarkOverride] = useState<string>('auto');
+  const [landmarkTick, setLandmarkTick] = useState(0);
+
+  // 订阅奇观贴图加载完成事件（防抖批处理），30 块地皮奇观 PNG 解码完毕即自动刷新 3D 星球实景缩略贴图！
+  useEffect(() => {
+    void landmarkStore.ensureRegistry();
+    let timer: number | null = null;
+    const unsub = landmarkStore.subscribe(() => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setLandmarkTick((n) => n + 1);
+      }, 80);
+    });
+    return () => {
+      unsub();
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, []);
   const [landmarkStageOverride, setLandmarkStageOverride] = useState<1 | 2 | 3 | 4 | null>(null);
   const [availableLandmarks, setAvailableLandmarks] = useState<LandmarkMeta[]>([]);
   const [robotForm, setRobotForm] = useState<RobotBiomeForm>('gardener');
@@ -658,16 +676,24 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
       return null;
     };
 
-    return resolvedAll.map(({ meta, st, lit }) => {
+    return resolvedAll.map(({ meta, st, lit, landmarkId }) => {
+      const { thumb, glowAnchors } = resolvePlanetTileVisual(st, {
+        persistedLandmarkId: landmarkId ?? null,
+        landmarkOverride: meta.index === selectedIdx ? landmarkOverride : 'auto',
+      });
       const landmarks: PlanetLandmarkAnchor[] = [];
       if (lit && st.isLit) {
-        const sorted = [...st.activeSlots]
-          .filter((s) => s.role !== 'tuft')
-          .sort((a, b) => (b.role === 'hero' ? 3 : b.role === 'landmark' ? 2 : 1) - (a.role === 'hero' ? 3 : a.role === 'landmark' ? 2 : 1));
-        for (const sl of sorted) {
-          const style = landmarkStyle(sl.species);
-          if (style) landmarks.push({ u: sl.u, v: sl.v, ...style });
-          if (landmarks.length >= 3) break;
+        if (glowAnchors.length > 0) {
+          landmarks.push(...glowAnchors);
+        } else {
+          const sorted = [...st.activeSlots]
+            .filter((s) => s.role !== 'tuft')
+            .sort((a, b) => (b.role === 'hero' ? 3 : b.role === 'landmark' ? 2 : 1) - (a.role === 'hero' ? 3 : a.role === 'landmark' ? 2 : 1));
+          for (const sl of sorted) {
+            const style = landmarkStyle(sl.species);
+            if (style) landmarks.push({ u: sl.u, v: sl.v, ...style });
+            if (landmarks.length >= 2) break;
+          }
         }
       }
       return {
@@ -676,11 +702,11 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         tokens: st.tokens,
         heroSpecies: st.heroSpecies,
         phase: (hashString(meta.seed) % 628) / 100,
-        thumb: renderTileSurfaceThumbnail(st),
+        thumb,
         landmarks,
       };
     });
-  }, [resolvedAll]);
+  }, [resolvedAll, selectedIdx, landmarkOverride, landmarkTick]);
 
   const syncedPlanet = useMemo(
     () => ({

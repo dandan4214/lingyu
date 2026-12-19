@@ -5,6 +5,7 @@ import path from 'node:path';
 import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
 import { MEDIUM_REGISTRY, AMBIENCE_REGISTRY, mix, type RGB } from '../src/renderer/palettes.ts';
 import { buildSpriteFromSlot } from '../src/renderer/sprites.ts';
+import { renderTileSurfaceThumbnail } from '../src/renderer/dioramaRenderer.ts';
 import {
   buildLandmarkPixelSprite,
   findLandmarkByIdOrAlias,
@@ -155,4 +156,32 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
   assert.equal(sprite.kind, 'building');
   assert.equal(sprite.n, 2);
   assert.equal(sprite.lightOn, true);
+
+  // 3D 星球表面 48×48 奇观实景缩略贴图投影验收：奇观像素色彩与凹凸高度应真实写入缩略图
+  const bpThumb = buildTileBlueprint('TILE-THUMB-TEST', 'sand');
+  const stThumb = resolveTileState(bpThumb, 5_000_000, 15, 'noon');
+  const thumbWithLm = renderTileSurfaceThumbnail(stThumb, {
+    meta: pickedSand!,
+    stage: pickedSand!.stages[3]!,
+    bitmap: {
+      src: pickedSand!.stages[3]!.src,
+      width: 60,
+      height: 60,
+      maxD: 30,
+      heightPx: 50,
+      pixels: [
+        { dx: -10, dy: -20, rgb: [255, 64, 180], emissive: true },
+        { dx: 0, dy: 0, rgb: [240, 200, 120], emissive: false },
+        { dx: 10, dy: 10, rgb: [180, 140, 90], emissive: false },
+      ],
+    },
+  });
+  let hasElevatedLandmark = false;
+  for (let i = 0; i < thumbWithLm.height.length; i++) {
+    if (thumbWithLm.height[i]! >= 192) {
+      hasElevatedLandmark = true;
+      break;
+    }
+  }
+  assert.equal(hasElevatedLandmark, true, '3D 星球缩略图应写入奇观真实凹凸高度');
 });

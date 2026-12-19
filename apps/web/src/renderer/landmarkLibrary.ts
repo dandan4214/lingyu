@@ -556,7 +556,7 @@ function isLuminousPixel(r: number, g: number, b: number): boolean {
  * 浏览器端异步奇观美术库加载器（带全局 LRU 内存淘汰上限 + 变更订阅）
  * 即使美术库扩充至数百上千套奇观，解码位图常驻内存也恒定控制在 <= 36 张（< 2MB）！
  */
-const MAX_CACHED_BITMAPS = 64;
+const MAX_CACHED_BITMAPS = 160;
 
 class LandmarkAssetStore {
   private registry: LandmarkRegistry | null = null;

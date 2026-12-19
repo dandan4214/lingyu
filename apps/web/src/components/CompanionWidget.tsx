@@ -14,7 +14,7 @@ import {
   DIORAMA_H,
   DIORAMA_W,
   DioramaRenderer,
-  renderTileSurfaceThumbnail,
+  resolvePlanetTileVisual,
 } from '@/renderer/dioramaRenderer';
 import {
   PLANET_H,
@@ -64,7 +64,7 @@ export function CompanionWidget() {
   const [shareOpen, setShareOpen] = useState(false);
   const [landmarkLabel, setLandmarkLabel] = useState<string>('');
   const [countdown, setCountdown] = useState<string>('04:00 定格');
-  const [registryReady, setRegistryReady] = useState(false);
+  const [registryReady, setRegistryReady] = useState(0);
 
   const dioramaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -92,9 +92,21 @@ export function CompanionWidget() {
     };
   }, []);
 
-  // 初始化奇观注册表
+  // 初始化奇观注册表并订阅解码完成事件（让桌宠 3D 星球同步呈现 136 套奇观实景贴图）
   useEffect(() => {
-    void landmarkStore.ensureRegistry().then(() => setRegistryReady(true));
+    void landmarkStore.ensureRegistry().then(() => setRegistryReady((n) => n + 1));
+    let timer: number | null = null;
+    const unsub = landmarkStore.subscribe(() => {
+      if (timer !== null) return;
+      timer = window.setTimeout(() => {
+        timer = null;
+        setRegistryReady((n) => n + 1);
+      }, 80);
+    });
+    return () => {
+      unsub();
+      if (timer !== null) window.clearTimeout(timer);
+    };
   }, []);
 
   // 拉取真实星球快照
@@ -162,16 +174,20 @@ export function CompanionWidget() {
   const persistedLandmarkId = activeRecord?.landmarkId ?? null;
 
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
-    return resolvedAll.map((st, idx) => ({
-      index: idx,
-      lit: st.tokens >= 1000,
-      tokens: st.tokens,
-      heroSpecies: st.activeSlots[0]?.species ?? 'tree',
-      phase: (idx * 0.7) % 6.28,
-      thumb: renderTileSurfaceThumbnail(st),
-      landmarks: [],
-    }));
-  }, [resolvedAll]);
+    return resolvedAll.map((st, idx) => {
+      const persistedId = snapshot?.tiles[idx]?.landmarkId ?? null;
+      const { thumb, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
+      return {
+        index: idx,
+        lit: st.tokens >= 1000,
+        tokens: st.tokens,
+        heroSpecies: st.activeSlots[0]?.species ?? 'tree',
+        phase: (idx * 0.7) % 6.28,
+        thumb,
+        landmarks: glowAnchors,
+      };
+    });
+  }, [resolvedAll, snapshot, registryReady]);
 
   // 同步 DioramaRenderer 状态
   useEffect(() => {

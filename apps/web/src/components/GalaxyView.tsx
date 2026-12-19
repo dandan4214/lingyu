@@ -14,7 +14,8 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
-import { renderTileSurfaceThumbnail } from '@/renderer/dioramaRenderer';
+import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
+import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import type { ArchivedPlanetRecord, HydratedTileRecord } from '@/server/store';
 
@@ -103,7 +104,24 @@ function MiniAcrylicPlanetCard({
 }) {
   const cvRef = useRef<HTMLCanvasElement | null>(null);
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, hover: false });
+  const [lmTick, setLmTick] = useState(0);
   const pal = MINI_THEME_BG[record.theme];
+
+  useEffect(() => {
+    void landmarkStore.ensureRegistry();
+    let t: number | null = null;
+    const unsub = landmarkStore.subscribe(() => {
+      if (t !== null) return;
+      t = window.setTimeout(() => {
+        t = null;
+        setLmTick((n) => n + 1);
+      }, 120);
+    });
+    return () => {
+      unsub();
+      if (t !== null) window.clearTimeout(t);
+    };
+  }, []);
 
   useEffect(() => {
     const cv = cvRef.current;
@@ -111,7 +129,7 @@ function MiniAcrylicPlanetCard({
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
-    const cacheKey = `${record.id}:${record.planetSeed}:${record.theme}`;
+    const cacheKey = `${record.id}:${record.planetSeed}:${record.theme}:${lmTick}`;
     const cached = MINI_PLANET_CACHE.get(cacheKey);
     if (cached) {
       ctx.putImageData(cached, 0, 0);
@@ -130,14 +148,15 @@ function MiniAcrylicPlanetCard({
         const st = resolveTileState(bp, lit ? (tRec?.tokens ?? 0) : 0, meta.revealOrder + 1, tRec?.ambience ?? 'noon', {
           forceEasterEgg: Boolean(tRec?.easterEggUnlocked),
         });
+        const { thumb, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: tRec?.landmarkId ?? null });
         return {
           index: meta.index,
           lit: lit && st.isLit,
           tokens: st.tokens,
           heroSpecies: st.heroSpecies,
           phase: (hashString(meta.seed) % 628) / 100,
-          thumb: renderTileSurfaceThumbnail(st),
-          landmarks: [],
+          thumb,
+          landmarks: glowAnchors,
         };
       });
       const img = ctx.createImageData(PLANET_W, PLANET_H);
@@ -151,7 +170,7 @@ function MiniAcrylicPlanetCard({
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [record]);
+  }, [record, lmTick]);
 
   const entries = (Object.entries(record.mediumCounts) as Array<[MediumType, number]>).sort((a, b) => b[1] - a[1]);
   const totalM = Math.max(1, entries.reduce((acc, [, n]) => acc + n, 0));
