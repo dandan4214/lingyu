@@ -275,10 +275,11 @@ export class PlanetRenderer {
     const planetScaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
 
     /**
-     * 3D 球面立体微缩奇观绘制器：
-     * 锚点 100% 锁定在球面对应地皮 3D 坐标 (rx, ry, rz) 上随星球公转，
-     * 同时奇观自身保持端正直立（绝不随拖动自旋、绝不在下半球倒立、零像素旋转锯齿），
-     * 在星球上/左/右边缘自然探出球体轮廓进入星空！
+     * 球面贴合微缩奇观绘制器（《动森》滚筒地平线式透视收窄 + 大气融出）：
+     * - 底座稳稳扎根在球面地皮内部（绝不悬空伸出侧边悬崖）；
+     * - 随地皮转往左右边缘时，水平宽度按真实球面余弦自然透视收窄，并柔和隐入大气层，
+     *   彻底消除侧面硬挂扁纸片/突兀变形；
+     * - 仅星球顶部地平线处（建筑法线朝上）自然探出塔尖与屋顶剪影。
      */
     const drawRadialMiniature = (
       mini: PlanetMiniatureSprite,
@@ -287,19 +288,35 @@ export class PlanetRenderer {
       rz: number,
       drawShadow: boolean,
     ) => {
-      // 底座略嵌入球面 2px，并严格对齐扁球 scaleY，确保建筑严丝合缝扎根在对应地皮中心
-      const baseR = R - 2.0;
+      // 柔和的边缘大气淡出（rz 在 0.06..0.24 间平滑隐现；顶部地平线允许在 rz >= -0.14 探出屋顶）
+      const isTopCrest = ry < -0.58;
+      const fadeAlpha = isTopCrest
+        ? clamp((rz + 0.14) / 0.24, 0, 1)
+        : clamp((rz - 0.06) / 0.2, 0, 1);
+      if (fadeAlpha <= 0.04) return;
+
+      // 底座严格内收在球面以内，绝不悬空漂在侧边缘外
+      const baseR = R - 3.5;
       const ax = Math.round(cx + rx * baseR);
       const ay = Math.round(cy + ry * baseR * planetScaleY);
 
-      // 柔和的球面底部接触影（仅正面半球绘制）
-      if (drawShadow) {
-        const srx = Math.max(3, Math.round(mini.width * 0.3));
-        const sry = Math.max(2, Math.round(srx * 0.48));
+      // 真实球面透视收窄：正面 100% 饱满，转往左右边缘时宽度自然随球面曲率收窄
+      const zVis = clamp(rz, 0, 1);
+      const scaleX = isTopCrest ? 0.88 + 0.12 * zVis : 0.45 + 0.55 * zVis;
+      const scaleY = 0.78 + 0.22 * zVis;
+      const dstW = Math.max(4, Math.round(mini.width * scaleX));
+      const dstH = Math.max(4, Math.round(mini.height * scaleY));
+      const dstAnchorX = Math.floor(dstW / 2);
+      const dstAnchorY = dstH - 1;
+
+      // 柔和的球面底部接触影（仅正面半球绘制，随宽度同步收窄）
+      if (drawShadow && rz >= 0.08) {
+        const srx = Math.max(2, Math.round(dstW * 0.34));
+        const sry = Math.max(1, Math.round(srx * 0.48));
         for (let dy = -sry; dy <= sry; dy++) {
           for (let dx = -srx; dx <= srx; dx++) {
             if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
-            this.blendPx(ax + dx, ay + dy, shadowTint, 0.36);
+            this.blendPx(ax + dx, ay + dy, shadowTint, 0.34 * fadeAlpha);
           }
         }
       }
@@ -309,15 +326,17 @@ export class PlanetRenderer {
       const inShadow = ndotl < -0.06;
       const shade = clamp((ndotl + 0.48) / 1.48, 0.42, 1.14);
 
-      const startX = ax - mini.anchorX;
-      const startY = ay - mini.anchorY;
-      for (let sy = 0; sy < mini.height; sy++) {
-        const py = startY + sy;
+      const startX = ax - dstAnchorX;
+      const startY = ay - dstAnchorY;
+      for (let dy = 0; dy < dstH; dy++) {
+        const py = startY + dy;
         if (py < 0 || py >= PLANET_H) continue;
+        const sy = Math.min(mini.height - 1, Math.floor((dy / dstH) * mini.height));
         const rowOff = sy * mini.width;
-        for (let sx = 0; sx < mini.width; sx++) {
-          const px = startX + sx;
+        for (let dx = 0; dx < dstW; dx++) {
+          const px = startX + dx;
           if (px < 0 || px >= PLANET_W) continue;
+          const sx = Math.min(mini.width - 1, Math.floor((dx / dstW) * mini.width));
           const idx = rowOff + sx;
           const packed = mini.color[idx]!;
           if (packed === 0) continue;
@@ -328,14 +347,18 @@ export class PlanetRenderer {
             : inShadow
               ? mix(raw, shadowTint, 0.5)
               : [raw[0] * shade, raw[1] * shade, raw[2] * shade];
-          this.setPx(px, py, col);
+          if (fadeAlpha >= 0.96) {
+            this.setPx(px, py, col);
+          } else {
+            this.blendPx(px, py, col, fadeAlpha);
+          }
         }
       }
     };
 
-    // Pass 1（球体绘制前）：绘制刚转到地平线背侧的边缘奇观，让它们从星球边缘轮廓立体探入星空！
+    // Pass 1（球体绘制前）：仅顶部地平线（建筑自然竖立方向与球面法线一致）允许屋顶/尖塔自然探出球体轮廓！
     const backRimTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.rz >= -0.22 && t.rz < 0.05)
+      .filter((t) => t.rt.miniature && t.ry < -0.58 && t.rz >= -0.14 && t.rz < 0.06)
       .sort((a, b) => a.rz - b.rz);
     for (const t of backRimTiles) {
       drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
@@ -616,9 +639,9 @@ export class PlanetRenderer {
       }
     }
 
-    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的小王子式立体微缩奇观（近边缘依然自然探出星球轮廓！）
+    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的球面贴合微缩奇观（近侧边缘自然收窄隐入大气，零悬空穿帮！）
     const frontTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.rz >= 0.05)
+      .filter((t) => t.rt.miniature && t.rz >= 0.06)
       .sort((a, b) => a.rz - b.rz);
     for (const t of frontTiles) {
       drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, true);
