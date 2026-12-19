@@ -24,15 +24,30 @@ export interface PlanetLandmarkAnchor {
   radius: number;
 }
 
+export interface PlanetMiniatureSprite {
+  width: number;
+  height: number;
+  /** 底部中心锚点 X（贴合球面落脚点） */
+  anchorX: number;
+  /** 底部锚点 Y（贴合球面落脚点） */
+  anchorY: number;
+  /** packed RGBA（0 = 透明） */
+  color: Uint32Array;
+  /** 1 = 自发光像素（暗面仍保持暖金/星辉微光） */
+  emissive: Uint8Array;
+}
+
 export interface PlanetTileRuntime {
   index: number;
   lit: boolean;
   tokens: number;
   heroSpecies: string;
   phase: number;
-  /** 48×48 实时地皮表面微缩贴图 + 高度图，直接贴合球面并驱动球面像素凹凸光影！ */
+  /** 48×48 实时地皮纯净像素地形贴图 + 高度图 */
   thumb: TileSurfaceThumb;
-  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点 */
+  /** 小王子式沿球面法线立起的微缩立体奇观精灵（18–24px，可探出星球边缘轮廓！） */
+  miniature?: PlanetMiniatureSprite | null;
+  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点（无奇观精灵时兜底） */
   landmarks: PlanetLandmarkAnchor[];
 }
 
@@ -237,6 +252,128 @@ export class PlanetRenderer {
     const lz = 0.59;
     const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
+    // 预计算全部已点亮地皮的旋转 3D 法线，供「背面边缘探出奇观」与「正面立体奇观」双阶段渲染复用
+    const rotatedLitTiles: Array<{
+      meta: PlanetConfig['tiles'][number];
+      rt: PlanetTileRuntime;
+      rx: number;
+      ry: number;
+      rz: number;
+    }> = [];
+    for (let i = 0; i < planet.tiles.length; i++) {
+      const rt = runtimeTiles[i];
+      if (!rt || !rt.lit) continue;
+      const meta = planet.tiles[i]!;
+      const p = meta.center;
+      const x1 = p.x * cosY + p.z * sinY;
+      const z1 = -p.x * sinY + p.z * cosY;
+      const y2 = p.y * cosX - z1 * sinX;
+      const z2 = p.y * sinX + z1 * cosX;
+      rotatedLitTiles.push({ meta, rt, rx: x1, ry: y2, rz: z2 });
+    }
+
+    /**
+     * 小王子式 3D 球面法线立起微缩奇观绘制器（逆向像素映射，零旋转空洞、边缘锐利、可探出星球轮廓！）
+     */
+    const drawRadialMiniature = (
+      mini: PlanetMiniatureSprite,
+      rx: number,
+      ry: number,
+      rz: number,
+      drawShadow: boolean,
+    ) => {
+      // 底座略嵌入球面 2px，确保建筑稳固扎根在球面地表，绝不浮空
+      const baseR = R - 2.0;
+      const ax = cx + rx * baseR;
+      const ay = cy + ry * baseR;
+
+      // 计算沿球面法线向外竖立的“上方向”单位向量 (ux, uy)：
+      // 边缘处完全垂直球面探出星空轮廓；正中央平滑过渡为朝屏幕上方直立，呈现真正 3D 立体感
+      const radialLen = Math.hypot(rx, ry);
+      const radialWeight = clamp(radialLen * 1.15, 0, 1);
+      let ux = rx * radialWeight;
+      let uy = ry * radialWeight + -1 * (1 - radialWeight);
+      const uLen = Math.hypot(ux, uy) || 1;
+      ux /= uLen;
+      uy /= uLen;
+      const rgtX = -uy;
+      const rgtY = ux;
+
+      // 保持小巧精致比例
+      const scale = rz < 0 ? 0.9 : 0.9 + 0.1 * clamp(rz, 0, 1);
+      const invScale = 1 / scale;
+
+      // 极轻柔的球面底部接触影（仅正面半球绘制）
+      if (drawShadow) {
+        const srx = Math.max(3, Math.round(mini.width * 0.3 * scale));
+        const sry = Math.max(2, Math.round(srx * 0.5));
+        for (let dy = -sry; dy <= sry; dy++) {
+          for (let dx = -srx; dx <= srx; dx++) {
+            if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
+            const px = Math.round(ax + rgtX * dx - ux * dy * 0.45);
+            const py = Math.round(ay + rgtY * dx - uy * dy * 0.45);
+            this.blendPx(px, py, shadowTint, 0.36);
+          }
+        }
+      }
+
+      // 受星球主光源 (lx, ly, lz) 驱动的真实昼夜立体受光
+      const ndotl = rx * lx + ry * ly + rz * lz;
+      const inShadow = ndotl < -0.06;
+      const shade = clamp((ndotl + 0.48) / 1.48, 0.42, 1.14);
+
+      const hw = mini.width * 0.5 * scale + 2;
+      const hh = mini.height * scale + 2;
+      const corners = [
+        [ax - rgtX * hw - ux * 2, ay - rgtY * hw - uy * 2],
+        [ax + rgtX * hw - ux * 2, ay + rgtY * hw - uy * 2],
+        [ax - rgtX * hw + ux * hh, ay - rgtY * hw + uy * hh],
+        [ax + rgtX * hw + ux * hh, ay + rgtY * hw + uy * hh],
+      ];
+      let minPx = PLANET_W, maxPx = 0, minPy = PLANET_H, maxPy = 0;
+      for (const [qx, qy] of corners) {
+        if (qx! < minPx) minPx = Math.floor(qx!);
+        if (qx! > maxPx) maxPx = Math.ceil(qx!);
+        if (qy! < minPy) minPy = Math.floor(qy!);
+        if (qy! > maxPy) maxPy = Math.ceil(qy!);
+      }
+      minPx = Math.max(0, minPx);
+      maxPx = Math.min(PLANET_W - 1, maxPx);
+      minPy = Math.max(0, minPy);
+      maxPy = Math.min(PLANET_H - 1, maxPy);
+
+      for (let py = minPy; py <= maxPy; py++) {
+        for (let px = minPx; px <= maxPx; px++) {
+          const vx = px - ax;
+          const vy = py - ay;
+          const localRight = (vx * rgtX + vy * rgtY) * invScale;
+          const localUp = (vx * ux + vy * uy) * invScale;
+          const sx = Math.round(mini.anchorX + localRight);
+          const sy = Math.round(mini.anchorY - localUp);
+          if (sx < 0 || sx >= mini.width || sy < 0 || sy >= mini.height) continue;
+          const idx = sy * mini.width + sx;
+          const packed = mini.color[idx]!;
+          if (packed === 0) continue;
+          const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
+          const isEmissive = mini.emissive[idx] === 1;
+          const col: RGB = isEmissive
+            ? raw
+            : inShadow
+              ? mix(raw, shadowTint, 0.5)
+              : [raw[0] * shade, raw[1] * shade, raw[2] * shade];
+          this.setPx(px, py, col);
+        }
+      }
+    };
+
+    // Pass 1（球体绘制前）：绘制刚转到地平线背侧的边缘奇观，让它们从星球边缘轮廓立体探入星空！
+    const backRimTiles = rotatedLitTiles
+      .filter((t) => t.rt.miniature && t.rz >= -0.28 && t.rz < 0.05)
+      .sort((a, b) => a.rz - b.rz);
+    for (const t of backRimTiles) {
+      drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
+    }
+
     for (let py = cy - R - 14; py <= cy + R + 14; py++) {
       if (py < 0 || py >= PLANET_H) continue;
       for (let px = cx - R - 14; px <= cx + R + 14; px++) {
@@ -325,7 +462,7 @@ export class PlanetRenderer {
           baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
         }
 
-        if (rt.lit && meta.medium === 'lava' && hC < 190) {
+        if (rt.lit && meta.medium === 'lava') {
           const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
           if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
           else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
@@ -385,6 +522,7 @@ export class PlanetRenderer {
       .sort((a, b) => a.rp.z - b.rp.z);
 
     for (const { meta, rt } of visibleAll) {
+      if (rt.miniature) continue;
       if (rt.landmarks.length === 0) continue;
       const c = meta.center;
       const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
@@ -509,6 +647,14 @@ export class PlanetRenderer {
         const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
         this.blendPx(px, py, pCol, (1 - life) * 0.85);
       }
+    }
+
+    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的小王子式立体微缩奇观（近边缘依然自然探出星球轮廓！）
+    const frontTiles = rotatedLitTiles
+      .filter((t) => t.rt.miniature && t.rz >= 0.05)
+      .sort((a, b) => a.rz - b.rz);
+    for (const t of frontTiles) {
+      drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, true);
     }
 
     // 戴森球风格：已点亮地皮之间往返飞行的「星际轨道物流小飞船」弧线
