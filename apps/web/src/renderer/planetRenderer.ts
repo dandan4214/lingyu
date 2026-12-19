@@ -24,19 +24,6 @@ export interface PlanetLandmarkAnchor {
   radius: number;
 }
 
-export interface PlanetMiniatureSprite {
-  width: number;
-  height: number;
-  /** 底部中心锚点 X（贴合球面落脚点） */
-  anchorX: number;
-  /** 底部锚点 Y（贴合球面落脚点） */
-  anchorY: number;
-  /** packed RGBA（0 = 透明） */
-  color: Uint32Array;
-  /** 1 = 自发光像素（暗面仍保持暖金/星辉微光） */
-  emissive: Uint8Array;
-}
-
 export interface PlanetTileRuntime {
   index: number;
   lit: boolean;
@@ -45,9 +32,7 @@ export interface PlanetTileRuntime {
   phase: number;
   /** 48×48 实时地皮纯净像素地形贴图 + 高度图 */
   thumb: TileSurfaceThumb;
-  /** 小王子式沿球面法线立起的微缩立体奇观精灵（18–24px，可探出星球边缘轮廓！） */
-  miniature?: PlanetMiniatureSprite | null;
-  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点（无奇观精灵时兜底） */
+  /** 戴森球卫星视角：沿球面法线垂直生长的克制微缩灯火/地标锚点（2–3px，绝不贴扁平纸片） */
   landmarks: PlanetLandmarkAnchor[];
 }
 
@@ -252,118 +237,6 @@ export class PlanetRenderer {
     const lz = 0.59;
     const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
-    // 预计算全部已点亮地皮的旋转 3D 法线，供「背面边缘探出奇观」与「正面立体奇观」双阶段渲染复用
-    const rotatedLitTiles: Array<{
-      meta: PlanetConfig['tiles'][number];
-      rt: PlanetTileRuntime;
-      rx: number;
-      ry: number;
-      rz: number;
-    }> = [];
-    for (let i = 0; i < planet.tiles.length; i++) {
-      const rt = runtimeTiles[i];
-      if (!rt || !rt.lit) continue;
-      const meta = planet.tiles[i]!;
-      const p = meta.center;
-      const x1 = p.x * cosY + p.z * sinY;
-      const z1 = -p.x * sinY + p.z * cosY;
-      const y2 = p.y * cosX - z1 * sinX;
-      const z2 = p.y * sinX + z1 * cosX;
-      rotatedLitTiles.push({ meta, rt, rx: x1, ry: y2, rz: z2 });
-    }
-
-    const planetScaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
-
-    /**
-     * 球面贴合微缩奇观绘制器（《动森》滚筒地平线式透视收窄 + 大气融出）：
-     * - 底座稳稳扎根在球面地皮内部（绝不悬空伸出侧边悬崖）；
-     * - 随地皮转往左右边缘时，水平宽度按真实球面余弦自然透视收窄，并柔和隐入大气层，
-     *   彻底消除侧面硬挂扁纸片/突兀变形；
-     * - 仅星球顶部地平线处（建筑法线朝上）自然探出塔尖与屋顶剪影。
-     */
-    const drawRadialMiniature = (
-      mini: PlanetMiniatureSprite,
-      rx: number,
-      ry: number,
-      rz: number,
-      drawShadow: boolean,
-    ) => {
-      // 柔和的边缘大气淡出（rz 在 0.06..0.24 间平滑隐现；顶部地平线允许在 rz >= -0.14 探出屋顶）
-      const isTopCrest = ry < -0.58;
-      const fadeAlpha = isTopCrest
-        ? clamp((rz + 0.14) / 0.24, 0, 1)
-        : clamp((rz - 0.06) / 0.2, 0, 1);
-      if (fadeAlpha <= 0.04) return;
-
-      // 底座严格内收在球面以内，绝不悬空漂在侧边缘外
-      const baseR = R - 3.5;
-      const ax = Math.round(cx + rx * baseR);
-      const ay = Math.round(cy + ry * baseR * planetScaleY);
-
-      // 真实球面透视收窄：正面 100% 饱满，转往左右边缘时宽度自然随球面曲率收窄
-      const zVis = clamp(rz, 0, 1);
-      const scaleX = isTopCrest ? 0.88 + 0.12 * zVis : 0.45 + 0.55 * zVis;
-      const scaleY = 0.78 + 0.22 * zVis;
-      const dstW = Math.max(4, Math.round(mini.width * scaleX));
-      const dstH = Math.max(4, Math.round(mini.height * scaleY));
-      const dstAnchorX = Math.floor(dstW / 2);
-      const dstAnchorY = dstH - 1;
-
-      // 柔和的球面底部接触影（仅正面半球绘制，随宽度同步收窄）
-      if (drawShadow && rz >= 0.08) {
-        const srx = Math.max(2, Math.round(dstW * 0.34));
-        const sry = Math.max(1, Math.round(srx * 0.48));
-        for (let dy = -sry; dy <= sry; dy++) {
-          for (let dx = -srx; dx <= srx; dx++) {
-            if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
-            this.blendPx(ax + dx, ay + dy, shadowTint, 0.34 * fadeAlpha);
-          }
-        }
-      }
-
-      // 受星球主光源 (lx, ly, lz) 驱动的真实昼夜立体受光
-      const ndotl = rx * lx + ry * ly + rz * lz;
-      const inShadow = ndotl < -0.06;
-      const shade = clamp((ndotl + 0.48) / 1.48, 0.42, 1.14);
-
-      const startX = ax - dstAnchorX;
-      const startY = ay - dstAnchorY;
-      for (let dy = 0; dy < dstH; dy++) {
-        const py = startY + dy;
-        if (py < 0 || py >= PLANET_H) continue;
-        const sy = Math.min(mini.height - 1, Math.floor((dy / dstH) * mini.height));
-        const rowOff = sy * mini.width;
-        for (let dx = 0; dx < dstW; dx++) {
-          const px = startX + dx;
-          if (px < 0 || px >= PLANET_W) continue;
-          const sx = Math.min(mini.width - 1, Math.floor((dx / dstW) * mini.width));
-          const idx = rowOff + sx;
-          const packed = mini.color[idx]!;
-          if (packed === 0) continue;
-          const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
-          const isEmissive = mini.emissive[idx] === 1;
-          const col: RGB = isEmissive
-            ? raw
-            : inShadow
-              ? mix(raw, shadowTint, 0.5)
-              : [raw[0] * shade, raw[1] * shade, raw[2] * shade];
-          if (fadeAlpha >= 0.96) {
-            this.setPx(px, py, col);
-          } else {
-            this.blendPx(px, py, col, fadeAlpha);
-          }
-        }
-      }
-    };
-
-    // Pass 1（球体绘制前）：仅顶部地平线（建筑自然竖立方向与球面法线一致）允许屋顶/尖塔自然探出球体轮廓！
-    const backRimTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.ry < -0.58 && t.rz >= -0.14 && t.rz < 0.06)
-      .sort((a, b) => a.rz - b.rz);
-    for (const t of backRimTiles) {
-      drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
-    }
-
     for (let py = cy - R - 14; py <= cy + R + 14; py++) {
       if (py < 0 || py >= PLANET_H) continue;
       for (let px = cx - R - 14; px <= cx + R + 14; px++) {
@@ -512,7 +385,6 @@ export class PlanetRenderer {
       .sort((a, b) => a.rp.z - b.rp.z);
 
     for (const { meta, rt } of visibleAll) {
-      if (rt.miniature) continue;
       if (rt.landmarks.length === 0) continue;
       const c = meta.center;
       const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
@@ -637,14 +509,6 @@ export class PlanetRenderer {
         const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
         this.blendPx(px, py, pCol, (1 - life) * 0.85);
       }
-    }
-
-    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的球面贴合微缩奇观（近侧边缘自然收窄隐入大气，零悬空穿帮！）
-    const frontTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.rz >= 0.06)
-      .sort((a, b) => a.rz - b.rz);
-    for (const t of frontTiles) {
-      drawRadialMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, true);
     }
 
     // 戴森球风格：已点亮地皮之间往返飞行的「星际轨道物流小飞船」弧线

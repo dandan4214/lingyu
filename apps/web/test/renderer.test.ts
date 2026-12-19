@@ -5,7 +5,7 @@ import path from 'node:path';
 import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
 import { MEDIUM_REGISTRY, AMBIENCE_REGISTRY, mix, type RGB } from '../src/renderer/palettes.ts';
 import { buildSpriteFromSlot } from '../src/renderer/sprites.ts';
-import { buildPlanetMiniatureSprite } from '../src/renderer/dioramaRenderer.ts';
+import { resolvePlanetTileVisual } from '../src/renderer/dioramaRenderer.ts';
 import {
   buildLandmarkPixelSprite,
   findLandmarkByIdOrAlias,
@@ -157,23 +157,10 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
   assert.equal(sprite.n, 2);
   assert.equal(sprite.lightOn, true);
 
-  // 3D 星球「小王子式」小巧立体奇观微缩精灵验收：尺寸克制（<=26px）、底部中心锚定、保留自发光像素
-  const mini = buildPlanetMiniatureSprite(
-    {
-      src: pickedSand!.stages[3]!.src,
-      width: 120,
-      height: 120,
-      maxD: 50,
-      heightPx: 90,
-      pixels: [
-        { dx: -20, dy: -40, rgb: [255, 220, 120], emissive: true },
-        { dx: 0, dy: -20, rgb: [240, 200, 120], emissive: false },
-        { dx: 20, dy: 0, rgb: [180, 140, 90], emissive: false },
-      ],
-    },
-    0.9,
-  );
-  assert.ok(mini && mini.width <= 26 && mini.height <= 26, '微缩立体奇观精灵尺寸应小巧克制');
-  assert.equal(mini.anchorY, mini.height - 1, '微缩立体奇观精灵应锚定在底部贴合球面');
-  assert.ok(mini.emissive.some((e) => e === 1), '微缩立体奇观应保留自发光像素');
+  // 3D 星球卫星视角纯净贴图与微缩发光锚点验收
+  const bpSat = buildTileBlueprint('TILE-SAT-TEST', 'sand');
+  const stSat = resolveTileState(bpSat, 5_000_000, 15, 'noon');
+  const satVisual = resolvePlanetTileVisual(stSat);
+  assert.equal(satVisual.thumb.color.length, 48 * 48);
+  assert.equal(satVisual.thumb.height.length, 48 * 48);
 });

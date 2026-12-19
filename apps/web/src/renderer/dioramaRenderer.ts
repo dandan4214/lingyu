@@ -15,7 +15,6 @@ import {
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes.ts';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
 import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
-import type { PlanetMiniatureSprite } from './planetRenderer.ts';
 import {
   buildLandmarkPixelSprite,
   landmarkStore,
@@ -688,57 +687,8 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
   return { color, height };
 }
 
-/**
- * 将奇观高清位图精确微缩为 18–24px 小巧立体精灵（底部中心锚定，供 PlanetRenderer 沿球面法线垂直立起并探出边缘！）
- */
-export function buildPlanetMiniatureSprite(
-  bitmap: DecodedLandmarkBitmap,
-  richness: number,
-): PlanetMiniatureSprite | null {
-  if (!bitmap.pixels.length) return null;
-  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of bitmap.pixels) {
-    if (p.dx < minX) minX = p.dx;
-    if (p.dx > maxX) maxX = p.dx;
-    if (p.dy < minY) minY = p.dy;
-    if (p.dy > maxY) maxY = p.dy;
-  }
-  const spanX = Math.max(1, maxX - minX + 1);
-  const spanY = Math.max(1, maxY - minY + 1);
-  // 小巧精致：成长阶段越高略微越高大（16px -> 24px），绝不臃肿抢戏
-  const targetMax = Math.round(16 + clamp(richness, 0, 1) * 8);
-  const scale = Math.min(targetMax / spanX, targetMax / spanY, 0.36);
-  const width = Math.max(6, Math.round(spanX * scale));
-  const height = Math.max(6, Math.round(spanY * scale));
-
-  const color = new Uint32Array(width * height);
-  const emissive = new Uint8Array(width * height);
-  const bestY = new Int16Array(width * height).fill(-32768);
-
-  for (const p of bitmap.pixels) {
-    const tx = Math.min(width - 1, Math.floor(((p.dx - minX) / spanX) * width));
-    const ty = Math.min(height - 1, Math.floor(((p.dy - minY) / spanY) * height));
-    const idx = ty * width + tx;
-    if (p.dy >= bestY[idx]! || p.emissive) {
-      bestY[idx] = p.dy;
-      color[idx] = pack(p.rgb);
-      emissive[idx] = p.emissive ? 1 : 0;
-    }
-  }
-
-  return {
-    width,
-    height,
-    anchorX: Math.floor(width / 2),
-    anchorY: height - 1,
-    color,
-    emissive,
-  };
-}
-
 export interface PlanetTileVisualResult {
   thumb: TileSurfaceThumb;
-  miniature: PlanetMiniatureSprite | null;
   glowAnchors: Array<{
     u: number;
     v: number;
@@ -751,7 +701,8 @@ export interface PlanetTileVisualResult {
 }
 
 /**
- * 统一解析单块地皮在 3D 星球表面的纯净地形贴图 + 小王子式球面法线立体微缩奇观精灵
+ * 统一解析单块地皮在 3D 星球卫星视角的纯净地形贴图 + 奇观真实发光微缩地标锚点
+ * （球面保持纯粹高级的像素卫星质感，不贴 2D 纸片建筑；点进地皮即可尽情观赏 136 套 2.5D 奇观！）
  */
 export function resolvePlanetTileVisual(
   state: ResolvedTileState,
@@ -763,10 +714,9 @@ export function resolvePlanetTileVisual(
 ): PlanetTileVisualResult {
   const thumb = renderTileSurfaceThumbnail(state);
   if (!state.isLit) {
-    return { thumb, miniature: null, glowAnchors: [] };
+    return { thumb, glowAnchors: [] };
   }
   const reg = landmarkStore.getRegistry();
-  let miniature: PlanetMiniatureSprite | null = null;
   const glowAnchors: PlanetTileVisualResult['glowAnchors'] = [];
 
   if (reg) {
@@ -779,10 +729,6 @@ export function resolvePlanetTileVisual(
     );
     if (picked) {
       const stage = pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null);
-      const bmp = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
-      if (bmp) {
-        miniature = buildPlanetMiniatureSprite(bmp, state.richness);
-      }
       const glows = stage.glows ?? [];
       for (let i = 0; i < Math.min(2, glows.length); i++) {
         const g = glows[i]!;
@@ -802,7 +748,7 @@ export function resolvePlanetTileVisual(
     }
   }
 
-  return { thumb, miniature, glowAnchors };
+  return { thumb, glowAnchors };
 }
 
 /**

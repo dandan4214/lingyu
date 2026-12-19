@@ -148,7 +148,7 @@ function MiniAcrylicPlanetCard({
         const st = resolveTileState(bp, lit ? (tRec?.tokens ?? 0) : 0, meta.revealOrder + 1, tRec?.ambience ?? 'noon', {
           forceEasterEgg: Boolean(tRec?.easterEggUnlocked),
         });
-        const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: tRec?.landmarkId ?? null });
+        const { thumb, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: tRec?.landmarkId ?? null });
         return {
           index: meta.index,
           lit: lit && st.isLit,
@@ -156,7 +156,6 @@ function MiniAcrylicPlanetCard({
           heroSpecies: st.heroSpecies,
           phase: (hashString(meta.seed) % 628) / 100,
           thumb,
-          miniature,
           landmarks: glowAnchors,
         };
       });

@@ -176,7 +176,7 @@ export function CompanionWidget() {
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
     return resolvedAll.map((st, idx) => {
       const persistedId = snapshot?.tiles[idx]?.landmarkId ?? null;
-      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
+      const { thumb, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
       return {
         index: idx,
         lit: st.tokens >= 1000,
@@ -184,7 +184,6 @@ export function CompanionWidget() {
         heroSpecies: st.activeSlots[0]?.species ?? 'tree',
         phase: (idx * 0.7) % 6.28,
         thumb,
-        miniature,
         landmarks: glowAnchors,
       };
     });
