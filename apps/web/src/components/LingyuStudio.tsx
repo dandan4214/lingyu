@@ -28,6 +28,7 @@ import {
   type PlanetLandmarkAnchor,
   type PlanetTileRuntime,
 } from '@/renderer/planetRenderer';
+import { Planet3DRenderer } from '@/renderer/planet3dRenderer';
 import { PixelLaneTransition } from '@/components/PixelLaneTransition';
 import { TimelineModal } from '@/components/TimelineModal';
 import { SealCeremonyModal } from '@/components/SealCeremonyModal';
@@ -677,7 +678,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
     };
 
     return resolvedAll.map(({ meta, st, lit, landmarkId }) => {
-      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, {
+      const { thumb, miniature, landmarkId: resolvedLmId, glowAnchors } = resolvePlanetTileVisual(st, {
         persistedLandmarkId: landmarkId ?? null,
         landmarkOverride: meta.index === selectedIdx ? landmarkOverride : 'auto',
       });
@@ -704,6 +705,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         phase: (hashString(meta.seed) % 628) / 100,
         thumb,
         miniature,
+        landmarkId: resolvedLmId,
         landmarks,
       };
     });
@@ -783,6 +785,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
+  const planet3dRef = useRef<{ renderer: Planet3DRenderer; canvas: HTMLCanvasElement } | null>(null);
   const dioramaRendererRef = useRef<DioramaRenderer | null>(null);
   const rotRef = useRef({
     y: 0.4,
@@ -847,21 +850,43 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
     dioramaRendererRef.current?.setShowGrid(showGrid);
   }, [showGrid, view]);
 
-  // 星球渲染循环
+  // 星球渲染循环（优先使用 Three.js 真 3D 像素体素星球渲染器，WebGL 不可用时自动降级 2D 软件渲染器）
   useEffect(() => {
     if (view !== 'planet') return;
     const cv = planetCanvasRef.current;
     if (!cv) return;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-    if (!planetRendererRef.current) planetRendererRef.current = new PlanetRenderer();
-    const imgData = ctx.createImageData(PLANET_W, PLANET_H);
+
+    let use3D = false;
+    if (planet3dRef.current && planet3dRef.current.canvas !== cv) {
+      planet3dRef.current.renderer.dispose();
+      planet3dRef.current = null;
+    }
+    if (!planet3dRef.current) {
+      try {
+        planet3dRef.current = { renderer: new Planet3DRenderer(cv), canvas: cv };
+        use3D = true;
+      } catch {
+        planet3dRef.current = null;
+        use3D = false;
+      }
+    } else {
+      use3D = true;
+    }
+
+    let ctx2d: CanvasRenderingContext2D | null = null;
+    let imgData: ImageData | null = null;
+    if (!use3D) {
+      ctx2d = cv.getContext('2d');
+      if (!ctx2d) return;
+      if (!planetRendererRef.current) planetRendererRef.current = new PlanetRenderer();
+      imgData = ctx2d.createImageData(PLANET_W, PLANET_H);
+    }
+
     let raf = 0, t = 0, last = performance.now();
     const tick = (now: number) => {
       const dt = Math.min(50, now - last) / 16.67; last = now; t += dt / 60;
       const r = rotRef.current;
       if (r.align) {
-        // 戴森球式正向转正插值：cubic-out 平滑将目标地皮转到镜头正中央 (0, 0, +1)
         const p = Math.min(1, (now - r.align.startMs) / r.align.durMs);
         const ease = 1 - Math.pow(1 - p, 3);
         r.y = r.align.startY + (r.align.targetY - r.align.startY) * ease;
@@ -872,7 +897,6 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
           cb();
         }
       } else if (!r.dragging) {
-        // 戴森球式惯性阻尼旋转 + 悬停轻微减速方便精准点选
         r.y += r.velY * dt;
         r.x = Math.max(-1.25, Math.min(1.25, r.x + r.velX * dt));
         const damp = Math.pow(0.91, dt);
@@ -883,15 +907,27 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         const autoSpeed = r.hover >= 0 ? 0.0012 : 0.0038;
         r.y += autoSpeed * dt;
       }
-      // 如果用户在生态箱里改了某块地的介质，星球总览也实时反映新介质
       const syncedPlanet = {
         ...planet,
         tiles: planet.tiles.map((m, i) => ({ ...m, medium: tileRecords[i]?.mediumOverride ?? m.medium })),
       };
-      planetRendererRef.current!.renderFrame(
-        ctx, imgData, syncedPlanet, runtimeTiles,
-        r.y, r.x, r.hover, selectedIdx, planetDark, t,
-      );
+      if (use3D && planet3dRef.current) {
+        planet3dRef.current.renderer.renderFrame({
+          planet: syncedPlanet,
+          runtimeTiles,
+          rotY: r.y,
+          rotX: r.x,
+          hoverTile: r.hover,
+          selectedTile: selectedIdx,
+          darkBg: planetDark,
+          time: t,
+        });
+      } else if (ctx2d && imgData && planetRendererRef.current) {
+        planetRendererRef.current.renderFrame(
+          ctx2d, imgData, syncedPlanet, runtimeTiles,
+          r.y, r.x, r.hover, selectedIdx, planetDark, t,
+        );
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -1102,8 +1138,12 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         active: true,
       });
     }
-    const hit = planetRendererRef.current && px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H
-      ? (planetRendererRef.current.hitMap[py * PLANET_W + px] ?? -1) : -1;
+    const hit =
+      px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H
+        ? planet3dRef.current
+          ? planet3dRef.current.renderer.hitTest(px, py)
+          : (planetRendererRef.current?.hitMap[py * PLANET_W + px] ?? -1)
+        : -1;
     rotRef.current.hover = hit;
     if (hit >= 0 && stageRef.current) {
       const stageRect = stageRef.current.getBoundingClientRect();
