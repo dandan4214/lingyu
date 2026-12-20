@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     IsoGrid21,
     PAL,
@@ -867,19 +868,21 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
         put(img, cx, cy, PAL["gold_l"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s1, CX - 4, CY + 4, 17, 9, SAND_SHAD_D, SAND_SHAD)
+    draw_biome_foundation_skirt(s1, "coast", CX - 4, CY + 6, rx=22, ry=11, thickness=4, seed=911, lava_fissures=False)
     draw_iso_box(s1, CX - 4, CY + 2, 15, 8, 12, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 91)
-    draw_water_shadow_and_foam(s1, CX + 10, CY + 8, 12, 4)
+    draw_water_shadow_and_foam(s1, CX + 10, CY + 8, 13, 4)
+    add_biome_bottom_underglow(s1, "coast", strength=0.30)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s2, CX - 6, CY + 5, 20, 10, SAND_SHAD_D, SAND_SHAD)
+    draw_biome_foundation_skirt(s2, "coast", CX - 6, CY + 7, rx=26, ry=13, thickness=4, seed=912, lava_fissures=False)
     draw_iso_box(s2, CX - 6, CY + 2, 18, 9, 16, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 92)
     draw_iso_box(s2, CX - 6, CY - 14, 10, 5, 9, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 93)
     draw_gable_roof(s2, CX - 6, CY - 23, 12, 6, 6, PAL["cloth_h"], PAL["cloth_m"], PAL["gold_h"])
     draw_waterwheel(s2, CX + 14, CY - 1, 9)
+    add_biome_bottom_underglow(s2, "coast", strength=0.30)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_ground_shadow(s3, CX - 10, CY + 7, 26, 13, SAND_SHAD_D, SAND_SHAD)
+    draw_biome_foundation_skirt(s3, "coast", CX - 10, CY + 9, rx=34, ry=16, thickness=5, seed=913, lava_fissures=False)
     draw_iso_box(s3, CX - 10, CY + 4, 24, 12, 20, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 94)
     draw_iso_box(s3, CX - 10, CY - 16, 15, 8, 13, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 95)
     draw_gable_roof(s3, CX - 10, CY - 29, 17, 9, 8, PAL["water_l"], PAL["water_d"], PAL["water_p"])
@@ -887,10 +890,12 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
     for dy in range(18):
         put(s3, CX + 12, CY - 20 + dy, PAL["water_p"] if dy % 2 == 0 else PAL["water_h"])
         put(s3, CX + 13, CY - 20 + dy, PAL["water_h"])
+    add_biome_bottom_underglow(s3, "coast", strength=0.32)
 
     def _build_watermill_s4(frame_idx: int) -> Image.Image:
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        draw_ground_shadow(im, CX - 14, CY + 9, 32, 16, SAND_SHAD_D, SAND_SHAD)
+        # 自然海蚀礁石护岸裙边替代生硬暗影方底，让方形石基有机扎根于海岸礁崖！
+        draw_biome_foundation_skirt(im, "coast", CX - 13, CY + 11, rx=41, ry=19, thickness=5, seed=914, lava_fissures=False)
         draw_iso_box(im, CX - 14, CY + 6, 30, 15, 24, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 96)
         draw_iso_box(im, CX - 16, CY - 18, 18, 9, 15, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 97)
         draw_gable_roof(im, CX - 16, CY - 33, 21, 11, 9, PAL["water_l"], PAL["water_d"], PAL["water_p"])
@@ -904,6 +909,10 @@ def craft_cliffside_tidal_watermill(pub: Path) -> dict:
         for dy in range(18):
             put(im, CX + 24, CY - 10 + dy, PAL["water_p"] if (dy + frame_idx) % 2 == 0 else PAL["water_h"])
         draw_brazier(im, CX - 42, CY + 12, lit=True)
+        # 临海侧激起白色潮汐拍岸浪花
+        for sx in range(-6, 34, 4):
+            put(im, CX + sx, CY + 18 - sx // 5, PAL["snow"] if (sx + frame_idx) % 2 == 0 else PAL["water_p"])
+        add_biome_bottom_underglow(im, "coast", strength=0.32)
         return im
 
     wm_frames = [_build_watermill_s4(i) for i in range(4)]

@@ -5,11 +5,11 @@
   "theme": "lava",
   "medium": "lava",
   "category": "wonder",
-  "logicalWidth": 114,
-  "logicalHeight": 118,
-  "anchorX": 57,
-  "anchorY": 90,
-  "footprintRadius": 0.27,
+  "logicalWidth": 150,
+  "logicalHeight": 136,
+  "anchorX": 75,
+  "anchorY": 94,
+  "footprintRadius": 0.3,
   "groundShadow": "none",
   "stages": [
     {

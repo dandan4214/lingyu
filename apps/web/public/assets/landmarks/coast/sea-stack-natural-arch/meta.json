@@ -5,12 +5,12 @@
   "theme": "coast",
   "medium": "coast",
   "category": "nature",
-  "logicalWidth": 156,
-  "logicalHeight": 130,
-  "anchorX": 78,
-  "anchorY": 98,
+  "logicalWidth": 166,
+  "logicalHeight": 138,
+  "anchorX": 83,
+  "anchorY": 102,
   "footprintRadius": 0.34,
-  "groundShadow": "soft",
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,

@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -694,42 +695,60 @@ def craft_venom_alchemy_distillery(pub: Path) -> dict:
     COPPER_H = (232, 162, 98, 255)
 
     def draw_glass_vat(img: Image.Image, cx: int, by: int, r: int, liquid_col: RGBA) -> None:
-        # 木底座 + 透明玻璃巨球内盛发光毒液！
+        # 木底座 + 立体球面受光玻璃巨球内盛发光毒液（告别 2D 扁圆贴片感！）
         draw_iso_box(img, cx, by, r, max(3, r // 2), 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], cx)
         cy_b = by - 4 - r
         for dy in range(-r, r + 1):
             for dx in range(-r, r + 1):
                 d = math.hypot(dx, dy)
                 if d <= r + 0.2:
+                    nx, ny = dx / max(1.0, r), dy / max(1.0, r)
+                    # 球面 3D 方向受光
+                    light = -nx * 0.55 - ny * 0.55
                     if d > r - 1.2:
-                        c = PAL["ice_h"] if dx <= 0 else PAL["ice_m"]
-                    elif dy > -r // 4:
-                        c = liquid_col if (dx + dy) % 3 != 0 else PAL["snow"]
+                        c = PAL["ice_h"] if light > 0.1 else PAL["ice_d"]
+                    elif dy > -r // 5:
+                        # 液面弧形高光 + 球体右下暗部体积
+                        if abs(dy + r // 5) <= 1 and d < r - 1.5:
+                            c = PAL["snow"] if dx < 0 else liquid_col
+                        elif light < -0.25:
+                            c = (max(0, liquid_col[0] - 48), max(0, liquid_col[1] - 48), max(0, liquid_col[2] - 40), 255)
+                        else:
+                            c = liquid_col if (dx + dy) % 4 != 0 else PAL["snow"]
                     else:
-                        c = PAL["ice_h"] if (dx < -r // 3 and dy < -r // 3) else PAL["ice_l"]
+                        c = PAL["snow"] if (nx < -0.25 and ny < -0.25 and d < r * 0.72) else (PAL["ice_h"] if light > 0.2 else PAL["ice_m"])
                     put(img, cx + dx, cy_b + dy, c)
-        # 铜盖顶帽
-        for dx in range(-r // 2, r // 2 + 1):
+        # 等距铜环底座箍与顶帽
+        for dx in range(-r // 2 - 1, r // 2 + 2):
             put(img, cx + dx, cy_b - r - 1, COPPER_H if dx <= 0 else COPPER_D)
+            put(img, cx + dx, cy_b - r, COPPER_M if dx <= 0 else COPPER_D)
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "swamp", CX, CY + 6, rx=20, ry=9, thickness=3, seed=501, lava_fissures=False)
     draw_glass_vat(s1, CX, CY + 2, 8, PAL["neon_g"])
+    add_biome_bottom_underglow(s1, "swamp", strength=0.32)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "swamp", CX, CY + 8, rx=30, ry=14, thickness=4, seed=502, lava_fissures=False)
     draw_glass_vat(s2, CX - 12, CY + 4, 9, PAL["neon_g"])
     draw_glass_vat(s2, CX + 14, CY + 2, 8, PAL["shroom_h"])
     draw_line(s2, CX - 12, CY - 15, CX + 14, CY - 15, COPPER_H)
     draw_line(s2, CX - 12, CY - 14, CX + 14, CY - 14, COPPER_D)
+    add_biome_bottom_underglow(s2, "swamp", strength=0.32)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s3, "swamp", CX, CY + 12, rx=42, ry=19, thickness=4, seed=503, lava_fissures=False)
     draw_iso_box(s3, CX, CY + 8, 30, 13, 3, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 51)
     draw_glass_vat(s3, CX - 18, CY + 5, 11, PAL["neon_g"])
     draw_glass_vat(s3, CX + 18, CY + 4, 10, PAL["shroom_h"])
     draw_iso_box(s3, CX, CY + 2, 8, 4, 24, (COPPER_H, COPPER_M), (COPPER_M, COPPER_D), (COPPER_D, PAL["obs_m"]), PAL["obs_m"], 52)
     draw_line(s3, CX - 18, CY - 22, CX, CY - 22, COPPER_H)
     draw_line(s3, CX, CY - 20, CX + 18, CY - 20, COPPER_H)
+    add_biome_bottom_underglow(s3, "swamp", strength=0.34)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    # 毒沼自然苔丘底座裙边包裹木质蒸馏台，彻底告别方木板硬压沼泽感！
+    draw_biome_foundation_skirt(s4, "swamp", CX, CY + 14, rx=55, ry=24, thickness=5, seed=504, lava_fissures=False)
     draw_iso_box(s4, CX, CY + 10, 42, 18, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 53)
     # 中央铜制主蒸馏高塔 + 穹顶
     draw_iso_box(s4, CX + 2, CY + 4, 11, 6, 30, (COPPER_H, COPPER_M), (COPPER_M, COPPER_D), (COPPER_D, PAL["obs_m"]), PAL["obs_m"], 54)
@@ -741,6 +760,7 @@ def craft_venom_alchemy_distillery(pub: Path) -> dict:
     draw_line(s4, CX - 28, CY - 25, CX - 6, CY - 25, COPPER_H)
     draw_line(s4, CX + 12, CY - 22, CX + 32, CY - 22, COPPER_H)
     draw_line(s4, CX - 28, CY - 24, CX - 6, CY - 24, COPPER_D)
+    add_biome_bottom_underglow(s4, "swamp", strength=0.35)
 
     base = "/assets/landmarks/swamp/venom-alchemy-distillery"
     return save_landmark(
@@ -758,7 +778,7 @@ def craft_venom_alchemy_distillery(pub: Path) -> dict:
             "anchorX": CX,
             "anchorY": CY,
             "footprintRadius": 0.36,
-            "groundShadow": "soft",
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "玻璃药瓶", "minRichness": 0.0, "src": f"{base}/stage_1.png", "glows": [{"dx": 0, "dy": -8, "color": "#84f2a8"}]},
                 {"stage": 2, "label": "铜管蒸馏架", "minRichness": 0.28, "src": f"{base}/stage_2.png", "glows": [{"dx": -12, "dy": -8, "color": "#84f2a8"}, {"dx": 14, "dy": -8, "color": "#d498f8"}]},

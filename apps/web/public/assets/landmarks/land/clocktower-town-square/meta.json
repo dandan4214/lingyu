@@ -5,12 +5,12 @@
   "theme": "land",
   "medium": "land",
   "category": "wonder",
-  "logicalWidth": 136,
-  "logicalHeight": 134,
-  "anchorX": 68,
-  "anchorY": 106,
-  "footprintRadius": 0.3,
-  "groundShadow": "soft",
+  "logicalWidth": 154,
+  "logicalHeight": 140,
+  "anchorX": 77,
+  "anchorY": 108,
+  "footprintRadius": 0.34,
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,

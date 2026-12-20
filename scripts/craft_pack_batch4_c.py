@@ -15,6 +15,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -1023,15 +1024,20 @@ def craft_constellation_glass_observatory(pub: Path) -> dict:
         _ellipse(img, lx, ly, max(2, 4.2 * scale), max(2, 3.6 * scale), lambda x, y, nx, ny: PAL["snow"] if (nx < 0 and ny < 0) else PAL["tech_h"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "starlight", CX, CY + 7, rx=24, ry=12, thickness=4, seed=711, lava_fissures=False)
     draw_iso_box(s1, CX, CY + 4, 16, 8, 6, MOON_TOP, MOON_L, MOON_R, PAL["star_d"], 71)
     draw_brass_telescope(s1, CX - 2, CY - 4, 0.55)
+    add_biome_bottom_underglow(s1, "starlight", strength=0.38)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "starlight", CX, CY + 10, rx=31, ry=15, thickness=4, seed=712, lava_fissures=False)
     draw_iso_box(s2, CX, CY + 6, 22, 11, 14, MOON_TOP, MOON_L, MOON_R, PAL["star_d"], 72)
     draw_dome(s2, CX, CY - 8, 17, 13, (PAL["star_m"], PAL["tech_m"], PAL["tech_h"], PAL["snow"]), rim=PAL["gold_h"])
     draw_brass_telescope(s2, CX, CY - 14, 0.72)
+    add_biome_bottom_underglow(s2, "starlight", strength=0.38)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s3, "starlight", CX, CY + 12, rx=41, ry=20, thickness=5, seed=713, lava_fissures=False)
     draw_iso_box(s3, CX, CY + 8, 30, 15, 10, MOON_TOP, MOON_L, MOON_R, PAL["star_d"], 73)
     draw_iso_box(s3, CX, CY - 2, 22, 11, 18, MOON_TOP, STAR_L, STAR_R, PAL["star_d"], 74)
     for wx in (-12, -4, 4, 12):
@@ -1039,8 +1045,11 @@ def craft_constellation_glass_observatory(pub: Path) -> dict:
             put(s3, CX + wx, CY - 4 - dy, PAL["gold_h"] if dy < 6 else PAL["snow"])
     draw_dome(s3, CX, CY - 20, 20, 15, (PAL["star_d"], PAL["tech_m"], PAL["tech_h"], PAL["snow"]), rim=PAL["gold_h"])
     draw_brass_telescope(s3, CX + 2, CY - 26, 0.96)
+    add_biome_bottom_underglow(s3, "starlight", strength=0.38)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    # 深蓝星晶有机岩礁基座承托月白观星露台，彻底消除亮白方座与深蓝星海硬切割感！
+    draw_biome_foundation_skirt(s4, "starlight", CX, CY + 14, rx=53, ry=25, thickness=5, seed=714, lava_fissures=False)
     # 浪漫八角月白星石露台 + 四周发光星花盆栽
     draw_iso_box(s4, CX, CY + 10, 40, 20, 9, MOON_TOP, MOON_L, MOON_R, PAL["star_d"], 75)
     for fx, fy, fc in ((-32, 6, PAL["tech_h"]), (-20, 14, PAL["shroom_h"]), (20, 14, PAL["gold_h"]), (32, 6, PAL["tech_h"])):
@@ -1071,6 +1080,7 @@ def craft_constellation_glass_observatory(pub: Path) -> dict:
     draw_sparkle(s4, CX + 38, CY - 56, PAL["snow"], PAL["gold_h"])
     draw_sparkle(s4, CX + 48, CY - 46, PAL["snow"], PAL["tech_h"])
     draw_line(s4, CX + 38, CY - 56, CX + 48, CY - 46, PAL["gold_m"])
+    add_biome_bottom_underglow(s4, "starlight", strength=0.40)
 
     base = "/assets/landmarks/starlight/constellation-glass-observatory"
     return save_landmark(

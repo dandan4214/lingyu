@@ -17,6 +17,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -720,9 +721,9 @@ def craft_windcatcher_farm(pub: Path) -> dict:
 
 
 def craft_desert_hotspring(pub: Path) -> dict:
-    """14. 龙蝇沸腾岩浆池（v4 深化：加入《饥荒》龙蝇 Boss 造型生物——池边栖息两只肥硕熔岩龙蝇 + 高空实时飞行龙蝇动效！）"""
-    W, H = 136, 126
-    CX, CY = 68, 92
+    """14. 龙蝇沸腾岩浆池（v5 冷却玄武岩火山口岛礁有机融合，告别扁圆池壁硬贴地皮！）"""
+    W, H = 160, 140
+    CX, CY = 80, 94
 
     def draw_skull(img: Image.Image, sx: int, sy: int, r: int = 5) -> None:
         draw_dome(img, sx, sy, r, r, (PAL["ivory_d"], PAL["ivory_m"], PAL["ivory_h"], PAL["snow"]))
@@ -774,26 +775,32 @@ def craft_desert_hotspring(pub: Path) -> dict:
                         put(img, bx + dx, by + dy, c)
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_soft_root(s1, CX, CY, 14, 7, PAL["obs_m"], PAL["rock_d"])
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 4, rx=22, ry=10, thickness=3, seed=711, lava_fissures=True)
     draw_line(s1, CX - 9, CY - 2, CX + 8, CY + 2, PAL["lava_l"])
     draw_line(s1, CX - 5, CY + 3, CX + 6, CY - 3, PAL["lava_h"])
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s2, CX, CY, 18, 8, LAVA4, PAL["obs_l"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 5, rx=30, ry=14, thickness=4, seed=712, lava_fissures=True)
+    draw_pool(s2, CX, CY, 18, 8, LAVA4, PAL["obs_m"], PAL["obs_d"])
     draw_lava_bubble(s2, CX + 2, CY - 1, r=2, popped=False)
     draw_skull(s2, CX - 17, CY + 4, 4)
+    add_biome_bottom_underglow(s2, "lava", strength=0.38)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 2, 26, 12, LAVA4, PAL["obs_h"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 7, rx=40, ry=18, thickness=5, seed=713, lava_fissures=True)
+    draw_pool(s3, CX, CY + 2, 26, 12, LAVA4, PAL["obs_m"], PAL["obs_d"])
     draw_crystal(s3, CX - 24, CY - 1, 12, 4, (PAL["obs_d"], PAL["obs_m"], PAL["obs_l"], PAL["lava_l"]))
     draw_crystal(s3, CX + 24, CY, 11, 4, (PAL["obs_d"], PAL["obs_m"], PAL["obs_l"], PAL["lava_l"]))
     draw_lava_bubble(s3, CX - 7, CY + 1, r=3, popped=False)
     draw_lava_bubble(s3, CX + 8, CY + 3, r=2, popped=True)
     draw_skull(s3, CX - 19, CY + 11, 5)
     draw_skull(s3, CX + 20, CY + 10, 4)
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s4, CX, CY + 3, 35, 16, LAVA4, PAL["obs_h"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s4, "lava", CX, CY + 9, rx=50, ry=23, thickness=5, seed=714, lava_fissures=True)
+    draw_pool(s4, CX, CY + 3, 34, 15, LAVA4, PAL["obs_m"], PAL["obs_d"])
     for rx, ry in ((-26, -3), (26, -3), (-18, -11), (18, -11)):
         draw_line(s4, CX + rx, CY + 3 + ry, CX + int(rx * 1.2), CY + 3 + int(ry * 1.2), PAL["lava_h"])
     draw_crystal(s4, CX - 32, CY + 1, 14, 4, (PAL["obs_d"], PAL["obs_m"], PAL["obs_l"], PAL["lava_l"]))
@@ -804,9 +811,9 @@ def craft_desert_hotspring(pub: Path) -> dict:
     draw_lava_bubble(s4, CX + 5, CY - 1, r=3, popped=True)
     draw_lava_bubble(s4, CX + 14, CY + 5, r=3, popped=False)
     draw_lava_bubble(s4, CX - 2, CY + 8, r=2, popped=True)
-    # 去掉池边多余静态两坨，仅保留高空 60fps 实时飞翔的《饥荒》龙蝇 + 池边白骨骷髅！
     draw_skull(s4, CX - 24, CY + 14, 5)
     draw_skull(s4, CX + 24, CY + 13, 4)
+    add_biome_bottom_underglow(s4, "lava", strength=0.40)
 
     base_url = "/assets/landmarks/desert/desert-hotspring"
     return save_landmark(

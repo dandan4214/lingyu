@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -688,10 +689,14 @@ def build_land_extra(pub: Path) -> list[dict]:
         [{"dx": 0, "dy": -5, "color": "#efc247"}], [{"type": "chimney_smoke", "dx": 0, "dy": -6, "seed": 3}],
     )))
 
-    # 12. 欧式红砖钟楼喷泉广场（原生 4 帧指针走动 + 屋顶彩旗微拂）
-    W, H, CX, CY = 136, 134, 68, 106
+    # 12. 欧式红砖钟楼喷泉广场（v2 补齐自然草坡绿篱广场裙边 + 原生 4 帧指针走动）
+    W, H, CX, CY = 154, 140, 77, 108
     def _build_clocktower(st: int, hand_step: int = 0) -> Image.Image:
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        # 自然草坡缓丘与石砌广场地基过渡，消除单塔孤立硬插草地感！
+        draw_biome_foundation_skirt(im, "land", CX, CY + 7, rx=22 + st * 9, ry=10 + st * 4, thickness=4, seed=260 + st, lava_fissures=False)
+        if st >= 2:
+            draw_iso_box(im, CX, CY + 5, 18 + st * 6, 9 + st * 3, 3, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 268)
         if st == 1:
             draw_pool(im, CX, CY, 13, 6, WATER4, PAL["stone_h"], PAL["stone_d"])
         else:
@@ -719,7 +724,10 @@ def build_land_extra(pub: Path) -> list[dict]:
             if st == 4:
                 draw_iso_box(im, CX - 22, CY + 5, 8, 4, 13, IVORY_TOP, IVORY_L, IVORY_R, PAL["stone_m"], 262)
                 draw_gable_roof(im, CX - 22, CY - 6, 10, 5, 6, PAL["cloth_h"], PAL["cloth_d"], PAL["ivory_h"])
+                draw_canopy(im, CX - 34, CY + 4, 7, 5, (PAL["leaf_d"], PAL["leaf_m"], PAL["leaf_l"], PAL["leaf_h"], PAL["leaf_p"]), seed=269)
+                draw_canopy(im, CX + 34, CY + 4, 6, 5, (PAL["leaf_d"], PAL["leaf_m"], PAL["leaf_l"], PAL["leaf_h"], PAL["leaf_p"]), seed=270)
                 draw_banner(im, CX + 10, CY - th - 5 + (1 if hand_step % 2 == 1 else 0), 9, 4)
+        add_biome_bottom_underglow(im, "land", strength=0.30)
         return im
 
     imgs = [_build_clocktower(st, 0) for st in range(1, 5)]
@@ -730,7 +738,7 @@ def build_land_extra(pub: Path) -> list[dict]:
         imgs,
         make_meta(
             "clocktower-town-square", "红砖钟楼喷泉广场", "石砌喷泉 → 砖塔小钟 → 广场大钟楼 → 欧式钟楼小镇广场",
-            "land", "wonder", W, H, CX, CY, 0.3, "soft",
+            "land", "wonder", W, H, CX, CY, 0.34, "none",
             ["石砌喷泉", "砖塔小钟", "广场钟楼", "钟楼小镇"],
             [{"dx": 0, "dy": -44, "color": "#fff0a0"}], [{"type": "waterfall_spray", "dx": 22, "dy": 2, "height": 6, "width": 2}],
             s4_frames=[f"{clk_base}/stage_4_f{i}.png" for i in range(4)],
@@ -932,13 +940,20 @@ def build_coast_extra(pub: Path) -> list[dict]:
         None, None,
     )))
 
-    # 08. 海蚀象鼻天然石拱（v2 重做：一端在岸一端在海的海崖边缘，不规则菱形岩石柱体天然拱门，拒绝死板长方形！）
-    W, H, CX, CY = 156, 130, 78, 98
+    # 08. 海蚀象鼻天然石拱（v3 补齐海岸礁石裙边与拍岸双层白浪泡沫，彻底告别灰柱硬插海面！）
+    W, H, CX, CY = 166, 138, 83, 102
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         span = 18 + st * 7
         ah = 18 + st * 7
+        # 1. 左右两脚先铺设自然过渡裙边：左脚(下左)入海为海礁+拍岸白浪，右脚(上右)在岸为草苔海岸岩礁！
+        lx_sea = CX - span + 2
+        ly_sea = CY + int(round(span * 0.42)) + 2
+        rx_land = CX + span - 5
+        ry_land = CY - int(round(span * 0.42)) + 3
+        draw_biome_foundation_skirt(im, "water", lx_sea, ly_sea + 1, rx=13 + st * 2, ry=6 + st, thickness=3, seed=330 + st, lava_fissures=False)
+        draw_biome_foundation_skirt(im, "land", rx_land, ry_land + 2, rx=12 + st * 2, ry=6 + st, thickness=3, seed=340 + st, lava_fissures=False)
         for d in range(10 + st, -1, -1):
             for s in range(-span, span + 1):
                 u = s / max(1, span)
@@ -952,7 +967,6 @@ def build_coast_extra(pub: Path) -> list[dict]:
                         hy = (y_off - math.sin(s * 0.25) * 2.0) / max(1, ah * 0.62)
                         if hs * hs + hy * hy < 1.0:
                             continue
-                    # 自然风化灰岩块面质感（彻底去掉丑陋斑马斜条纹！）
                     rock_n = ((s * 7 + y_off * 13 + d * 5) % 11)
                     if st >= 3 and y_off >= th - 2 and s < span * 0.35:
                         c = PAL["leaf_h"] if rock_n < 5 else PAL["leaf_m"]
@@ -961,18 +975,20 @@ def build_coast_extra(pub: Path) -> list[dict]:
                     else:
                         c = PAL["stone_m"] if d < 4 else PAL["stone_d"]
                     put(im, CX + s - d, CY - int(round(s * 0.42)) - d // 2 - y_off, c)
-        # 入海右柱脚激起细腻白色海浪泡沫环（去掉难绷的蓝色水柱！）
-        rx_sea = CX + span - 5
-        ry_sea = CY - int(round(span * 0.42)) + 3
-        for deg in range(0, 360, 18):
-            rad = math.radians(deg)
-            put(im, rx_sea + int(round(math.cos(rad) * 11)), ry_sea + int(round(math.sin(rad) * 4)), PAL["snow"] if deg % 36 == 0 else PAL["water_h"])
+        # 2. 入海左柱脚激起双层细腻白色拍岸浪花环 + 海礁底缘反光耦合
+        for ring_r, ring_ry, step_deg in ((13 + st, 5 + st // 2, 14), (17 + st, 7 + st // 2, 24)):
+            for deg in range(0, 360, step_deg):
+                rad = math.radians(deg)
+                fx = lx_sea + int(round(math.cos(rad) * ring_r))
+                fy = ly_sea + 2 + int(round(math.sin(rad) * ring_ry))
+                put(im, fx, fy, PAL["snow"] if deg % (step_deg * 2) == 0 else PAL["water_p"])
+        add_biome_bottom_underglow(im, "water", strength=0.28)
         if st == 4:
             draw_palm(im, CX - 14, CY - ah + 6, -1, 15)
         imgs.append(im)
     out.append(save_landmark(pub / "coast/sea-stack-natural-arch", imgs, make_meta(
         "sea-stack-natural-arch", "海蚀象鼻天然石拱", "海岸菱岩 → 穿洞海崖 → 绿苔象鼻拱 → 海崖不规则象鼻巨拱",
-        "coast", "nature", W, H, CX, CY, 0.34, "soft",
+        "coast", "nature", W, H, CX, CY, 0.34, "none",
         ["海岸菱岩", "穿洞海崖", "绿苔象鼻拱", "海崖象鼻拱"],
         None, None,
     )))

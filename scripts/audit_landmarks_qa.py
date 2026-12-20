@@ -21,6 +21,13 @@ PUB_ROOT = Path("/Users/zhl/.gemini/antigravity/scratch/lingyu/apps/web/public")
 REG_PATH = PUB_ROOT / "assets/landmarks/registry.json"
 
 ALLOWED_BEACON_IDS = {"coral-lighthouse", "dune-lighthouse"}
+TRANSLUCENT_OK_IDS = {
+    "botanical-glass-dome",
+    "hydrothermal-black-smoker",
+    "nordic-snowglobe-village",
+    "crescent-moon-cradle",
+    "giant-dandelion-meadow",
+}
 FLOATING_OK_IDS = {
     "sky-balloon-port",
     "desert-hotspring",
@@ -84,6 +91,25 @@ def stage_diff_ratio(p3: Path, p4: Path) -> float:
             if b3[i : i + 4] != b4[i : i + 4]:
                 diff_fg += 1
     return diff_fg / max(1, total_fg)
+
+
+def check_crisp_alpha_and_chroma(im: Image.Image) -> tuple[int, int]:
+    """
+    检查 AI 导入/像素化质量红线：
+    1. 半透明糊边像素数（16 < alpha < 220）：真正 Crisp Pixel Art 不应残留抗锯齿灰边/半透明毛边；
+    2. 色键残留像素数（极端纯绿幕 #00FF66 或纯品红幕 #FF00FF 漏网像素）。
+    """
+    raw = im.tobytes()
+    semi_cnt = 0
+    chroma_cnt = 0
+    for i in range(0, len(raw), 4):
+        r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
+        if 16 < a < 220:
+            semi_cnt += 1
+        if a >= 140:
+            if (g >= 210 and g - max(r, b) >= 110) or (r >= 210 and b >= 210 and min(r, b) - g >= 110):
+                chroma_cnt += 1
+    return semi_cnt, chroma_cnt
 
 
 def main() -> int:
@@ -163,6 +189,13 @@ def main() -> int:
         gaps = check_vertical_gap(im4)
         if len(gaps) >= 2 and lid not in FLOATING_OK_IDS:
             warnings.append(f"[{medium}/{lid} {name}] S4 检测到 {len(gaps)} 行纵向透明断层 (y={gaps[:5]})，请核查顶盖/多层建筑是否开缝")
+
+        # 3b. S4 像素锐度与色键残留检查（拦截 AI 抠图残留绿幕/品红幕或抗锯齿半透明糊边）
+        semi_cnt, chroma_cnt = check_crisp_alpha_and_chroma(im4)
+        if chroma_cnt > 0:
+            errors.append(f"[{medium}/{lid} {name}] S4 检测到 {chroma_cnt} 个色键背景残留像素（绿幕/品红幕未清净）")
+        if semi_cnt > 50 and lid not in TRANSLUCENT_OK_IDS:
+            warnings.append(f"[{medium}/{lid} {name}] S4 检测到 {semi_cnt} 个半透明糊边像素，请确认是否为抗锯齿毛边残留")
 
         # 4. S3 -> S4 差异度检测
         diff = stage_diff_ratio(paths[2], paths[3])

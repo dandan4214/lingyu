@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow
 from landmark_engine import (
     IsoGrid21,
     PAL,
@@ -798,8 +799,13 @@ def craft_sea_otter_shell_raft_cove(pub: Path) -> dict:
                      lambda x, y, nx, ny: OT_D if ny < 0 else OT_XD)
 
     def draw_drift_raft(img: Image.Image, cx: int, cy: int, rx: int, ry: int) -> None:
-        draw_water_shadow_and_foam(img, cx, cy + 2, rx + 2, ry + 1)
+        # 强化木筏吃水倒影与双层白色浮水涟漪浪花，告别原木板生硬浮贴感
+        draw_water_shadow_and_foam(img, cx, cy + 3, rx + 5, ry + 3)
         draw_iso_box(img, cx, cy, rx, ry, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], cx + cy)
+        # 吃水线前缘细腻白浪泡沫
+        for dx in range(-rx, rx + 1, 2):
+            v_bot = int(round(ry * (1 - abs(dx) / max(1, rx))))
+            put(img, cx + dx, cy + v_bot + 1, PAL["snow"] if (dx % 4 == 0) else PAL["water_p"])
 
     def draw_giant_scallop_hut(img: Image.Image, cx: int, cy: int, r: int, pink: bool = True) -> None:
         # 精致带肋纹的扇贝凉棚（不是平椭圆！）
@@ -857,6 +863,8 @@ def craft_sea_otter_shell_raft_cove(pub: Path) -> dict:
     draw_otter(s4, CX - 26, CY + 10, scale=1.42, holding_shell=True, facing=-1)
     draw_otter(s4, CX + 24, CY + 10, scale=1.34, holding_shell=True, facing=1)
     draw_otter(s4, CX - 2, CY + 24, scale=1.12, holding_shell=True, facing=-1)
+    for im_st in (s1, s2, s3, s4):
+        add_biome_bottom_underglow(im_st, "water", strength=0.28)
 
     base = "/assets/landmarks/water/sea-otter-shell-raft-cove"
     return save_landmark(

@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -83,28 +84,33 @@ def draw_mushroom(img: Image.Image, mx: int, by: int, stem_h: int, stem_w: int, 
 # 🌋 岩浆（lava）4 套旗舰
 # ============================================================================
 def craft_obsidian_forge(pub: Path) -> dict:
-    """岩浆 01：黑曜熔炉高塔：炽热石砧 → 黑曜铁匠炉 → 火山熔炉塔 → 星火巨炉天工殿"""
-    W, H = 112, 122
-    CX, CY = 56, 96
+    """岩浆 01：黑曜熔炉高塔：炽热石砧 → 黑曜铁匠炉 → 火山熔炉塔 → 星火巨炉天工殿（v2 冷却玄武岩火山岛礁有机融合）"""
+    W, H = 148, 138
+    CX, CY = 74, 98
 
     VOLC_TOP = (PAL["stone_h"], PAL["stone_l"])
     VOLC_L = (PAL["stone_l"], PAL["stone_m"])
     VOLC_R = (PAL["stone_m"], PAL["obs_l"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 5, rx=22, ry=10, thickness=4, seed=401, lava_fissures=True)
     draw_iso_box(s1, CX, CY, 11, 5, 7, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 401)
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
     draw_brazier(s1, CX, CY - 8, lit=True, flame_c=PAL["lava_h"])
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 6, rx=30, ry=14, thickness=4, seed=402, lava_fissures=True)
     draw_iso_box(s2, CX, CY, 16, 8, 13, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 401)
+    add_biome_bottom_underglow(s2, "lava", strength=0.38)
     for dy in range(6):
         for dx in range(-4, 5):
             put(s2, CX + dx, CY + 2 - dy, PAL["lava_h"] if abs(dx) <= 2 else PAL["lava_l"])
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 6, 30, 13, LAVA4, PAL["stone_m"], PAL["obs_d"])
-    # 贴合岩浆地皮的不规则黑曜礁石裙基
-    draw_dome(s3, CX, CY + 4, 24, 9, (PAL["obs_d"], PAL["obs_l"], PAL["stone_m"], PAL["stone_l"]))
+    # 先铺锯齿阶梯冷却玄武岩火山岛礁，再把熔岩槽嵌入岛礁内部，彻底告别圆形大饼硬压岩浆！
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 10, rx=46, ry=21, thickness=5, seed=403, lava_fissures=True)
+    draw_pool(s3, CX, CY + 5, 29, 12, LAVA4, PAL["obs_m"], PAL["obs_d"])
+    draw_dome(s3, CX, CY + 3, 24, 9, (PAL["obs_d"], PAL["obs_l"], PAL["stone_m"], PAL["stone_l"]))
     draw_iso_box(s3, CX, CY + 1, 20, 10, 15, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 401)
     draw_iso_box(s3, CX, CY - 12, 12, 6, 22, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 402)
     # 真正立体凹陷的 3D 拱形熔炉炉芯室（深黑拱壁+内凹炽白熔岩柱+立体吐舌铁水槽！）
@@ -126,6 +132,7 @@ def craft_obsidian_forge(pub: Path) -> dict:
         put(s3, CX + 1, CY + 5 + dy, PAL["lava_l"])
     put(s3, CX - 4, CY - 22, PAL["lava_h"])
     put(s3, CX + 4, CY - 22, PAL["lava_h"])
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
     s4 = s3.copy()
     draw_iso_box(s4, CX - 22, CY + 3, 7, 4, 16, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 403)
@@ -149,8 +156,8 @@ def craft_obsidian_forge(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.25,
-            "groundShadow": "soft",
+            "footprintRadius": 0.30,
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "炽热石砧", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
                 {"stage": 2, "label": "黑曜铁匠炉", "minRichness": 0.28, "src": f"{base_url}/stage_2.png", "glows": [{"dx": 0, "dy": 0, "color": "#f6862c"}]},
@@ -174,25 +181,30 @@ def craft_obsidian_forge(pub: Path) -> dict:
 
 
 def craft_volcano_caldera_shrine(pub: Path) -> dict:
-    """岩浆 02：赤炎火山神龛：岩浆石堆 → 黑曜火盆阵 → 火山阶梯神殿 → 日冕熔岩星环坛"""
-    W, H = 108, 114
-    CX, CY = 54, 86
+    """岩浆 02：赤炎火山神龛：岩浆石堆 → 黑曜火盆阵 → 火山阶梯神殿 → 日冕熔岩星环坛（v2 冷却玄武岩火山岛礁有机融合）"""
+    W, H = 152, 134
+    CX, CY = 76, 92
 
     VOLC_TOP = (PAL["stone_h"], PAL["stone_l"])
     VOLC_L = (PAL["stone_l"], PAL["stone_m"])
     VOLC_R = (PAL["stone_m"], PAL["obs_l"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s1, CX, CY, 14, 7, LAVA4, PAL["stone_l"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 4, rx=24, ry=11, thickness=4, seed=411, lava_fissures=True)
+    draw_pool(s1, CX, CY, 14, 7, LAVA4, PAL["obs_m"], PAL["obs_d"])
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 6, rx=34, ry=16, thickness=4, seed=412, lava_fissures=True)
     draw_iso_box(s2, CX, CY, 20, 10, 5, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 411)
     draw_pool(s2, CX, CY - 5, 11, 5, LAVA4)
+    add_biome_bottom_underglow(s2, "lava", strength=0.38)
     draw_brazier(s2, CX - 13, CY - 3, lit=True, flame_c=PAL["lava_h"])
     draw_brazier(s2, CX + 13, CY - 3, lit=True, flame_c=PAL["lava_h"])
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 5, 33, 15, LAVA4, PAL["stone_l"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 10, rx=50, ry=23, thickness=5, seed=413, lava_fissures=True)
+    draw_pool(s3, CX, CY + 4, 32, 14, LAVA4, PAL["obs_m"], PAL["obs_d"])
     draw_iso_box(s3, CX, CY + 1, 27, 13, 6, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 411)
     draw_iso_box(s3, CX, CY - 5, 19, 9, 7, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 412)
     draw_iso_box(s3, CX, CY - 12, 12, 6, 8, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 413)
@@ -203,6 +215,7 @@ def craft_volcano_caldera_shrine(pub: Path) -> dict:
             ox = sx + (dy // 5) * (-1 if sx < 0 else 1)
             put(s3, CX + ox, CY - 18 + dy, PAL["lava_h"] if dy % 2 == 0 else PAL["lava_l"])
             put(s3, CX + ox + (1 if sx > 0 else -1), CY - 18 + dy, PAL["lava_m"])
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
     s4 = s3.copy()
     # 4 阶大幅升级：四角高耸黑曜烈焰石柱 + 顶部熔岩神龛金冠拱门（彻底消除悬空闪星断层并拉开 S3→S4 差距！）
@@ -234,8 +247,8 @@ def craft_volcano_caldera_shrine(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.27,
-            "groundShadow": "soft",
+            "footprintRadius": 0.31,
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "岩浆石堆", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
                 {"stage": 2, "label": "黑曜火盆阵", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
@@ -322,9 +335,9 @@ def craft_crystal_magma_spire(pub: Path) -> dict:
 
 
 def craft_magma_bridge_gate(pub: Path) -> dict:
-    """岩浆 04：炽焰熔岩瀑布火山口（v3 重做：彻底告别暗黑糊成一团！高对比暖灰玄武岩拱桥+双侧奔涌亮橙熔岩瀑布+咕嘟冒泡大熔岩湖！）"""
-    W, H = 114, 118
-    CX, CY = 57, 90
+    """岩浆 04：炽焰熔岩瀑布火山口（v4 冷却玄武岩火山岛礁有机融合，彻底消除圆盘硬压岩浆感！）"""
+    W, H = 150, 136
+    CX, CY = 75, 94
 
     VOLC_TOP = (PAL["stone_h"], PAL["stone_l"])
     VOLC_L = (PAL["stone_l"], PAL["stone_m"])
@@ -341,21 +354,26 @@ def craft_magma_bridge_gate(pub: Path) -> dict:
 
     # ① 沸腾熔岩喷泉小口
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s1, CX, CY + 1, 15, 7, LAVA4, PAL["stone_m"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 5, rx=25, ry=12, thickness=4, seed=431, lava_fissures=True)
+    draw_pool(s1, CX, CY + 1, 15, 7, LAVA4, PAL["obs_m"], PAL["obs_d"])
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
     draw_brazier(s1, CX - 11, CY - 2, lit=True, flame_c=PAL["lava_h"])
     draw_brazier(s1, CX + 11, CY - 2, lit=True, flame_c=PAL["lava_h"])
 
     # ② 熔岩火柱石阶（亮灰火山岩双火柱+熔岩火槽）
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s2, CX, CY + 3, 22, 10, LAVA4, PAL["stone_l"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 7, rx=34, ry=16, thickness=4, seed=432, lava_fissures=True)
+    draw_pool(s2, CX, CY + 3, 22, 10, LAVA4, PAL["obs_m"], PAL["obs_d"])
     draw_iso_box(s2, CX - 16, CY + 1, 6, 3, 18, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 431)
     draw_iso_box(s2, CX + 16, CY + 1, 6, 3, 18, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 432)
+    add_biome_bottom_underglow(s2, "lava", strength=0.38)
     draw_brazier(s2, CX - 16, CY - 18, lit=True, flame_c=PAL["lava_h"])
     draw_brazier(s2, CX + 16, CY - 18, lit=True, flame_c=PAL["lava_h"])
 
     # ③ 炽焰熔岩拱桥（拱桥两端深嵌入左右火山石柱内部，严丝合缝一体衔接！）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 4, 30, 13, LAVA4, PAL["stone_l"], PAL["obs_d"])
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 10, rx=47, ry=21, thickness=5, seed=433, lava_fissures=True)
+    draw_pool(s3, CX, CY + 4, 29, 13, LAVA4, PAL["obs_m"], PAL["obs_d"])
     # 先画实心连贯拱桥体，再画左右巨柱从外侧严密包覆咬合桥端！
     for dx in range(-24, 25):
         u = dx / 24.0
@@ -375,6 +393,7 @@ def craft_magma_bridge_gate(pub: Path) -> dict:
     draw_iso_box(s3, CX + 22, CY + 3, 8, 4, 24, VOLC_TOP, VOLC_L, VOLC_R, PAL["obs_d"], 434)
     draw_brazier(s3, CX - 22, CY - 22, lit=True, flame_c=PAL["lava_h"])
     draw_brazier(s3, CX + 22, CY - 22, lit=True, flame_c=PAL["lava_h"])
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
     # ④ 熔岩飞瀑火山圣拱（双道熔岩瀑直接从桥顶方形熔岩槽内倾泻而出，连贯直达底部熔岩池！）
     s4 = s3.copy()
@@ -399,7 +418,7 @@ def craft_magma_bridge_gate(pub: Path) -> dict:
             "logicalHeight": H,
             "anchorX": CX,
             "anchorY": CY,
-            "footprintRadius": 0.27,
+            "footprintRadius": 0.30,
             "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "熔岩火口", "minRichness": 0.0, "src": f"{base_url}/stage_1.png", "animFx": [{"type": "lava_bubbles", "dx": 0, "dy": 1, "rx": 10, "ry": 4, "count": 3}]},

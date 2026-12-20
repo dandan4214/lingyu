@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -1124,11 +1125,12 @@ def build_ice_extra(pub: Path) -> list[dict]:
         None, [{"type": "snowfall", "dx": 0, "dy": -14, "span": 48, "count": 10}],
     )))
 
-    # 10. 圣诞暖光北欧尖顶教堂（v2 修复缝隙：一层/二层/三层严密向下嵌套连为一体零断层 + 圣诞树与雪松广域随机散布！）
+    # 10. 圣诞暖光北欧尖顶教堂（v3 补齐极地积雪坡裙与冷蓝底光融合，消除深棕直底硬压白雪！）
     W, H, CX, CY = 176, 146, 88, 114
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        draw_biome_foundation_skirt(im, "ice", CX - 4, CY + 6, rx=22 + st * 4, ry=10 + st * 2, thickness=4, seed=730 + st, lava_fissures=False)
         draw_iso_box(im, CX - 4, CY + 2, 15 + st * 2, 7 + st, 12 + st, WOOD_TOP, WOOD_L, WOOD_R, PAL["obs_d"], 731)
         draw_gable_roof(im, CX - 4, CY - 8 - st, 18 + st * 2, 9 + st, 9 + st, PAL["snow"], PAL["ice_l"], PAL["cloth_h"], upturn=True)
         for wx in (-10, -4, 2):
@@ -1165,10 +1167,11 @@ def build_ice_extra(pub: Path) -> list[dict]:
                 draw_snow_pine(im, CX + px, CY + py, ph)
             draw_brazier(im, CX - 16, CY + 10, lit=True)
             draw_brazier(im, CX + 10, CY + 10, lit=True)
+        add_biome_bottom_underglow(im, "ice", strength=0.35)
         imgs.append(im)
     out.append(save_landmark(pub / "ice/nordic-stave-chapel", imgs, make_meta(
         "nordic-stave-chapel", "圣诞暖光北欧教堂", "木礼拜堂 → 暖灯雪堂 → 圣诞松教堂 → 圣诞暖光北欧圣堂",
-        "ice", "wonder", W, H, CX, CY, 0.4, "soft",
+        "ice", "wonder", W, H, CX, CY, 0.4, "none",
         ["木礼拜堂", "暖灯雪堂", "圣诞松堂", "圣诞北欧堂"],
         [{"dx": -4, "dy": -4, "color": "#ffdc76"}, {"dx": 34, "dy": -14, "color": "#fff0a0"}, {"dx": -16, "dy": 6, "color": "#efc247"}],
         [{"type": "snowfall", "dx": 0, "dy": -26, "span": 58, "count": 14}],
@@ -1226,8 +1229,9 @@ def build_ice_extra(pub: Path) -> list[dict]:
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        # 底部炫彩发光冰砖广场基台
+        # 底部极地碎冰雪坡裙边 + 炫彩发光冰砖广场基台（消除方底硬压冰原感！）
         prx, pry = 18 + st * 9, 8 + st * 4
+        draw_biome_foundation_skirt(im, "ice", CX, CY + 10, rx=prx + 11, ry=pry + 5, thickness=4, seed=740 + st, lava_fissures=False)
         draw_iso_box(im, CX, CY + 6, prx, pry, 4, HB_TOP, HB_L, HB_R, GL_XD, 740 + st)
         if st == 1:
             # S1：冰雕凯旋拱门小牌楼
@@ -1286,6 +1290,7 @@ def build_ice_extra(pub: Path) -> list[dict]:
                     put(im, CX + lx + 1, CY + ly - dz, GL_L if dz > 9 else GL_D)
                 put(im, CX + lx, CY + ly - 12, lc)
                 put(im, CX + lx + 1, CY + ly - 12, GL_HI)
+        add_biome_bottom_underglow(im, "ice", strength=0.34)
         imgs.append(im)
     out.append(save_landmark(pub / "ice/ice-sculpture-carousel", imgs, make_meta(
         "ice-sculpture-carousel", "极地冰雪大世界冰雕宫", "冰雕拱门 → 双塔冰门 → 三塔冰宫 → 哈尔滨冰雪大世界冰雕城堡",
@@ -1776,19 +1781,20 @@ def build_starlight_extra(pub: Path) -> list[dict]:
         [{"dx": 0, "dy": -4, "color": "#d498f8"}], None,
     )))
 
-    # 14. 星光阶梯大水池涌泉（v2 重做：特别大的满水发光星海巨池底座，池内注满盈盈星水，中央托起四重星光阶梯涌泉！）
-    W, H, CX, CY = 180, 136, 90, 98
+    # 14. 星光阶梯大水池涌泉（v3 补齐深蓝星晶岩礁裙边，彻底消除亮白圆盘硬盖深蓝星海的扁盘感！）
+    W, H, CX, CY = 184, 142, 92, 100
     imgs = []
     for st in range(1, 5):
         im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        # 超大蓄满星水的宏伟水池底座（S4 宽达 132px！）
-        pool_rx = 26 + st * 10
-        pool_ry = 11 + st * 4
+        pool_rx = 24 + st * 9
+        pool_ry = 10 + st * 4
+        # 先铺深蓝星晶有机岩礁裙边，再把发光星水大池嵌入岩台内部！
+        draw_biome_foundation_skirt(im, "starlight", CX, CY + 9, rx=pool_rx + 12, ry=pool_ry + 5, thickness=4, seed=850 + st, lava_fissures=False)
         # 立体池壁围边
         for dy in range(5):
             draw_pool(im, CX, CY + 6 - dy, pool_rx + 2, pool_ry + 1, (PAL["star_d"], PAL["star_m"], PAL["star_l"], PAL["star_h"]))
         # 池内满满一池波光粼粼的液态星光水！
-        draw_pool(im, CX, CY + 1, pool_rx - 2, pool_ry - 2, (PAL["star_m"], PAL["water_l"], PAL["tech_h"], PAL["snow"]), PAL["star_p"], PAL["star_d"])
+        draw_pool(im, CX, CY + 1, pool_rx - 2, pool_ry - 2, (PAL["star_m"], PAL["water_l"], PAL["tech_h"], PAL["snow"]), PAL["star_l"], PAL["star_d"])
         # 水池中央优雅阶梯涌泉塔 + 晶莹星水弧线自顶层层层倾泻入大池！
         for tier in range(st):
             rx = 18 - tier * 4
@@ -1806,6 +1812,7 @@ def build_starlight_extra(pub: Path) -> list[dict]:
                 px = CX + int(round(math.cos(rad) * pool_rx))
                 py = CY + 2 + int(round(math.sin(rad) * pool_ry))
                 draw_crystal(im, px, py, 9, 2, (PAL["star_h"], PAL["tech_h"], PAL["snow"], PAL["snow"]))
+        add_biome_bottom_underglow(im, "starlight", strength=0.38)
         imgs.append(im)
     out.append(save_landmark(pub / "starlight/starlight-mirror-fountain", imgs, make_meta(
         "starlight-mirror-fountain", "星海巨池阶梯涌泉", "单层星池 → 双阶银池 → 三阶光池 → 超大星海满水涌泉池",

@@ -16,6 +16,11 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import (
+    add_biome_bottom_underglow,
+    draw_biome_foundation_skirt,
+    process_voxel_subject,
+)
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -372,21 +377,28 @@ def craft_honeycomb_flower_estate(pub: Path) -> dict:
                         put(img, cx + dx, cy + dy, PAL["leaf_m"])
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "land", CX, CY + 6, rx=24, ry=11, thickness=3, seed=311, lava_fissures=False)
     draw_flower_bed(s1, CX, CY + 4, 20, 9, 31)
     draw_hive_tower(s1, CX, CY + 2, 7, 10)
+    add_biome_bottom_underglow(s1, "land", strength=0.30)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "land", CX, CY + 7, rx=38, ry=16, thickness=4, seed=312, lava_fissures=False)
     draw_flower_bed(s2, CX, CY + 4, 34, 14, 32)
     draw_hive_tower(s2, CX - 6, CY + 2, 10, 16)
     draw_hive_tower(s2, CX + 14, CY + 4, 7, 11)
+    add_biome_bottom_underglow(s2, "land", strength=0.30)
 
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s3, "land", CX, CY + 9, rx=50, ry=20, thickness=4, seed=313, lava_fissures=False)
     draw_flower_bed(s3, CX, CY + 6, 46, 18, 33)
     draw_hive_tower(s3, CX + 4, CY + 2, 14, 24)
     draw_hive_tower(s3, CX - 22, CY + 6, 10, 16)
     draw_hive_tower(s3, CX + 28, CY + 8, 9, 14)
+    add_biome_bottom_underglow(s3, "land", strength=0.30)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s4, "land", CX, CY + 11, rx=62, ry=25, thickness=4, seed=314, lava_fissures=False)
     draw_flower_bed(s4, CX, CY + 8, 58, 23, 34)
     # 偏后右的主巨型六角蜂巢皇塔 + 错落副蜂塔与养蜂小屋
     draw_hive_tower(s4, CX + 6, CY, 18, 36)
@@ -396,6 +408,7 @@ def craft_honeycomb_flower_estate(pub: Path) -> dict:
     draw_iso_box(s4, CX - 8, CY + 16, 10, 5, 8, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 35)
     draw_gable_roof(s4, CX - 8, CY + 8, 12, 6, 6, HON_L, HON_D, HON_H)
     put(s4, CX - 8, CY + 12, HON_H)
+    add_biome_bottom_underglow(s4, "land", strength=0.30)
 
     base = "/assets/landmarks/land/honeycomb-flower-estate"
     return save_landmark(
@@ -436,21 +449,32 @@ def craft_honeycomb_flower_estate(pub: Path) -> dict:
 
 
 # =============================================================================
-# LAVA 1. 熔岩凤凰黄金雕塑祭坛（改为庄严黑曜石鎏金凤凰巨像雕塑祭坛！）
+# LAVA 1. 熔岩凤凰黄金雕塑祭坛（v3 混合 2.5D 体素 + 冷却玄武岩火山岛礁有机融合！）
 # =============================================================================
 def craft_magma_phoenix_pyre_nest(pub: Path) -> dict:
-    """岩浆 08：熔岩凤凰雕塑祭坛（v2 庄严巨像雕塑：黑曜石雕琢+鎏金羽纹+烈焰日轮光环+四座火盆阶梯祭坛！）"""
+    """
+    岩浆 08：熔岩凤凰雕塑祭坛（v3 标杆混合作业流示范）：
+    - 底座：冷却玄武岩有机岛礁裙边（锯齿碎岩 + 岩缝熔岩裂隙 + 底缘熔岩暖光反光）+ 严格 2:1 无描边黑曜石阶梯祭坛；
+    - 主体：S1 圣火石座 → S2 金羽黑曜石碑 → S3 沉睡收翼黑曜石体素凤凰像 → S4 展翅涅槃体素火凤巨像；
+    - 景深：后排火盆柱 → 火山岛礁与阶梯祭坛 → 台面落脚接触阴影 → 锁 26 色无描边体素凤凰 → 前排火盆柱真实遮挡。
+    """
     W, H = 184, 148
     CX, CY = 92, 98
 
-    ST_XD = (36, 30, 42, 255)
-    ST_D = (58, 50, 68, 255)
-    ST_M = (90, 80, 102, 255)
-    ST_L = (132, 122, 146, 255)
+    # 严格对齐岩浆地皮原生玄武岩色温的无描边三面色阶（无死黑描边）
+    ALT_TOP = ((78, 68, 88, 255), (62, 54, 72, 255))
+    ALT_L = ((54, 46, 64, 255), (42, 36, 50, 255))
+    ALT_R = ((36, 30, 44, 255), (26, 22, 32, 255))
+    ALT_EDGE = (44, 37, 52, 255)
+
+    ST_M = (82, 72, 94, 255)
     GLD_D = (176, 114, 22, 255)
     GLD_M = (232, 168, 40, 255)
     GLD_H = (255, 234, 124, 255)
-    ST5 = (ST_XD, ST_D, ST_M, ST_L, GLD_H)
+
+    voxel_dir = Path(__file__).resolve().parent / "assets/voxel_subjects"
+    s3_voxel_path = voxel_dir / "magma_phoenix_s3.png"
+    s4_voxel_path = voxel_dir / "magma_phoenix_s4.png"
 
     def draw_fire_bowl(img: Image.Image, fx: int, fy: int) -> None:
         _ellipse(img, fx, fy, 4, 2, lambda x, y, nx, ny: GLD_D if ny > 0 else ST_M)
@@ -459,112 +483,108 @@ def craft_magma_phoenix_pyre_nest(pub: Path) -> dict:
             for dx in range(-hw, hw + 1):
                 put(img, fx + dx, fy - 1 - dy, GLD_H if dy >= 3 else (PAL["lava_l"] if dy >= 1 else PAL["lava_m"]))
 
-    def draw_phoenix_statue(img: Image.Image, cx: int, by: int, scale: float) -> None:
-        """宏伟威严的涅槃凤凰雕塑：更宽展宏伟的多层大飞羽双翼 + 华丽七彩孔雀翎尾翼 + S形凤颈三冠 + 黄金日轮光环！"""
-        hr = int(round(20 * scale))
-        hy = by - int(round(30 * scale))
-        for deg in range(0, 360, 5):
-            rad = math.radians(deg)
-            rx = cx + int(round(math.cos(rad) * hr))
-            ry = hy + int(round(math.sin(rad) * hr))
-            put(img, rx, ry, GLD_H if deg % 15 == 0 else GLD_M)
-            if scale >= 0.9:
-                put(img, rx, ry + 1, GLD_D)
+    def draw_stele_s2(img: Image.Image, cx: int, by: int) -> None:
+        """S2 镌刻熔岩金羽符文的无描边黑曜石圣火方碑"""
+        draw_iso_box(img, cx, by, 8, 4, 24, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 421)
+        # 顶部尖棱金焰冠
+        draw_iso_box(img, cx, by - 24, 5, 3, 6, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 422)
+        for dy in range(4):
+            put(img, cx, by - 31 - dy, GLD_H if dy >= 2 else PAL["lava_l"])
+        # 左右立面发光金羽纹
+        for sy in range(4, 20, 4):
+            put(img, cx - 3, by - sy, PAL["lava_l"])
+            put(img, cx - 4, by - sy - 1, GLD_H)
+            put(img, cx + 3, by - sy, PAL["lava_m"])
+            put(img, cx + 4, by - sy - 1, GLD_M)
+        # 中心炽金圣火核心
+        for dy in range(-2, 3):
+            for dx in range(-1, 2):
+                if abs(dx) + abs(dy) <= 2:
+                    put(img, cx + dx, by - 13 + dy, GLD_H if (dx == 0 and dy == 0) else PAL["lava_l"])
 
-        # 1. 华丽飘逸的七彩凤凰尾翼（5 股多彩孔雀翎长尾：绯红/烈橙/耀金/翡翠青/靛蓝，末端带发光金眼！）
-        TAIL_COLS = [
-            ((224, 52, 52, 255), (255, 168, 96, 255)),
-            ((246, 134, 34, 255), (255, 232, 118, 255)),
-            ((54, 198, 178, 255), (168, 252, 238, 255)),
-            ((96, 128, 236, 255), (192, 214, 255, 255)),
-            ((196, 76, 198, 255), (248, 178, 252, 255)),
-        ]
-        for ti, (ox_end, ln) in enumerate([(-18, 22), (-9, 27), (0, 31), (10, 27), (19, 22)]):
-            c_m, c_h = TAIL_COLS[ti]
-            steps_t = max(10, int(round(ln * scale)))
-            lx, ly = cx, by - int(round(8 * scale))
-            for s in range(steps_t):
-                u = s / max(1, steps_t - 1)
-                tx = cx + int(round((ox_end * u + math.sin(u * 3.8 + ti) * 3.2) * scale))
-                ty = by - int(round(10 * scale)) + int(round(s * 0.85 * scale))
-                lx, ly = tx, ty
-                put(img, tx, ty, c_h if u > 0.72 else c_m)
-                put(img, tx + 1, ty, GLD_M if u > 0.8 else ST_D)
-            # 彩色尾翎末端发光羽毛眼
-            _ellipse(img, lx, ly, max(1.5, 2.4 * scale), max(1.5, 2.4 * scale),
-                     lambda x, y, nx, ny, cm=c_m, ch=c_h: GLD_H if (nx * nx + ny * ny) < 0.35 else ch)
-
-        # 2. 更宏伟宽展的多层飞羽凤凰大翅膀（翼展扩大 35%，分层羽毛锯齿极其飘逸！）
-        for side in (-1, 1):
-            ww = int(round(46 * scale))
-            for i in range(ww):
-                u = i / max(1, ww - 1)
-                wx = cx + side * int(round((3 + i * 0.98) * scale))
-                arch = math.sin(u * math.pi * 0.82) * 28 * scale - (u ** 1.5) * 6 * scale
-                wy = by - int(round(15 * scale + arch))
-                feather_tip = (i % 4 == 0)
-                thick = max(3, int(round((1.0 - u * 0.48) * 14 * scale))) + (3 if feather_tip else 0)
-                for dy in range(thick):
-                    frac = dy / max(1, thick - 1)
-                    if dy <= 1:
-                        c = GLD_H if u < 0.75 else PAL["lava_h"]
-                    elif frac > 0.80:
-                        c = GLD_H if (i % 4 == 0) else PAL["lava_m"]
-                    elif frac > 0.56:
-                        c = GLD_M if (i % 4 == 0) else ST_D
-                    elif (i % 5 == 0) and frac < 0.65:
-                        c = GLD_D
-                    else:
-                        c = ST_L if (side < 0 and frac < 0.42) else (ST_M if frac < 0.62 else ST_D)
-                    put(img, wx, wy + dy, c)
-
-        # 3. 优雅 S 形弯曲凤凰长颈与挺拔胸躯
-        draw_3d_tapered_tube(
-            img,
-            [
-                (cx, by - 5 * scale, 5.8 * scale),
-                (cx, by - 15 * scale, 6.4 * scale),
-                (cx - 1 * scale, by - 25 * scale, 3.6 * scale),
-                (cx - 4 * scale, by - 34 * scale, 2.8 * scale),
-                (cx - 6 * scale, by - 38 * scale, 3.4 * scale),
-            ],
-            ST5,
-        )
-        hx = int(round(cx - 6 * scale))
-        hy_h = int(round(by - 38 * scale))
-        # 锋利金钩凤喙 + 炽亮凤目 + 三道飘扬七彩金冠翎！
-        draw_line(img, hx - 2, hy_h, hx - int(round(7 * scale)), hy_h + int(round(2 * scale)), GLD_H)
-        draw_line(img, hx - 2, hy_h + 1, hx - int(round(5 * scale)), hy_h + int(round(2 * scale)), GLD_M)
-        put(img, hx - 1, hy_h - 1, PAL["lava_h"])
-        for ci, (dcx, dcy, cc) in enumerate(((10, -10, GLD_H), (14, -5, (54, 198, 178, 255)), (12, 0, (246, 134, 34, 255)))):
-            draw_line(img, hx + 1, hy_h - 2, hx + int(round(dcx * scale)), hy_h + int(round(dcy * scale)), cc)
-
+    # ---- Stage 1：圣火石座（初凝火山岩礁 + 迷你黑曜石火坛） ----
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s1, CX, CY + 4, 18, 9, 8, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 41)
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 8, rx=28, ry=14, thickness=4, seed=101, lava_fissures=True)
+    draw_iso_box(s1, CX, CY + 4, 17, 9, 7, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 41)
+    draw_line(s1, CX - 8, CY - 3, CX, CY + 1, PAL["lava_m"])
+    draw_line(s1, CX + 8, CY - 3, CX, CY + 1, PAL["lava_m"])
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
     draw_fire_bowl(s1, CX, CY - 4)
 
+    # ---- Stage 2：金羽石碑（扩展玄武岩岛礁 + 双层阶梯坛 + 两侧火盆 + 圣火金羽碑） ----
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s2, CX, CY + 8, 28, 14, 8, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 42)
-    draw_iso_box(s2, CX, CY, 16, 8, 7, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 43)
-    draw_phoenix_statue(s2, CX, CY - 6, 0.56)
-    draw_fire_bowl(s2, CX - 20, CY + 2)
-    draw_fire_bowl(s2, CX + 20, CY + 2)
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 11, rx=40, ry=20, thickness=5, seed=102, lava_fissures=True)
+    draw_iso_box(s2, CX, CY + 8, 28, 14, 7, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 42)
+    draw_iso_box(s2, CX, CY + 1, 16, 8, 7, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 43)
+    add_biome_bottom_underglow(s2, "lava", strength=0.38)
+    draw_stele_s2(s2, CX, CY - 6)
+    draw_fire_bowl(s2, CX - 20, CY + 1)
+    draw_fire_bowl(s2, CX + 20, CY + 1)
 
+    # ---- Stage 3：凤凰石像坛（宽展火山岩岛 + 双层 2:1 祭坛 + 沉睡收翼黑曜石体素凤凰像） ----
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s3, CX, CY + 10, 38, 19, 8, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 44)
-    draw_iso_box(s3, CX, CY + 2, 24, 12, 8, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 45)
-    draw_phoenix_statue(s3, CX, CY - 5, 0.85)
-    for bx, by in ((-30, 2), (30, 2), (-18, 14), (18, 14)):
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 13, rx=50, ry=25, thickness=5, seed=103, lava_fissures=True)
+    draw_iso_box(s3, CX, CY + 9, 36, 18, 8, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 44)
+    draw_line(s3, CX - 22, CY + 7, CX, CY + 18, PAL["lava_m"])
+    draw_line(s3, CX + 22, CY + 7, CX, CY + 18, PAL["lava_m"])
+    draw_iso_box(s3, CX, CY + 1, 22, 11, 8, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 45)
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
+    # 顶台落脚接触阴影
+    _ellipse(
+        s3,
+        CX - 1,
+        CY - 6,
+        12,
+        6,
+        lambda x, y, nx, ny: (22, 18, 24, 255) if (nx * nx + ny * ny) < 0.65 else (34, 28, 38, 255),
+    )
+    phx_s3 = process_voxel_subject(s3_voxel_path, medium="lava", target_h=78, chroma="green")
+    # S3 沉睡凤凰双爪位于约 86% 高度处，稳踏顶台面 (CX, CY-6)
+    ox3 = CX - phx_s3.width // 2
+    oy3 = max(4, (CY - 5) - int(round(phx_s3.height * 0.86)))
+    s3.alpha_composite(phx_s3, (ox3, oy3))
+    for bx, by in ((-28, 1), (28, 1), (-17, 13), (17, 13)):
         draw_fire_bowl(s3, CX + bx, CY + by)
 
+    # ---- Stage 4：涅槃凤凰鎏金圣殿（完整锯齿火山岩礁 + 后中前 2.5D 分层 + 展翅涅槃体素巨像） ----
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_iso_box(s4, CX, CY + 12, 46, 23, 9, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 46)
-    draw_line(s4, CX - 28, CY + 10, CX, CY + 24, PAL["lava_l"])
-    draw_line(s4, CX + 28, CY + 10, CX, CY + 24, PAL["lava_l"])
-    draw_iso_box(s4, CX, CY + 3, 28, 14, 10, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 47)
-    draw_phoenix_statue(s4, CX, CY - 6, 1.18)
-    for bx, by in ((-38, 0), (38, 0), (-24, 14), (24, 14)):
-        draw_iso_box(s4, CX + bx, CY + by + 4, 6, 3, 8, OBS_TOP, OBS_L, OBS_R, PAL["obs_d"], 50 + bx)
+    # 1. 最底层：宏伟锯齿冷却玄武岩火山岛礁（带外围伴生碎岩与渗入岩缝的发光熔岩裂隙！）
+    draw_biome_foundation_skirt(s4, "lava", CX, CY + 15, rx=58, ry=29, thickness=6, seed=104, lava_fissures=True)
+    # 2. 后排两座火盆柱（被凤凰双翼遮挡）
+    for bx, by in ((-36, -2), (36, -2)):
+        draw_iso_box(s4, CX + bx, CY + by + 5, 6, 3, 9, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 50 + bx)
+        draw_fire_bowl(s4, CX + bx, CY + by - 4)
+    # 3. 严格 2:1 双层无描边黑曜石祭坛（边线与 2.5D 地块 100% 平行）
+    draw_iso_box(s4, CX, CY + 11, 44, 22, 8, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 46)
+    for dx0, dy0, dx1, dy1, col in (
+        (-26, 8, 0, 21, PAL["lava_l"]),
+        (26, 8, 0, 21, PAL["lava_l"]),
+        (-26, 9, 0, 22, PAL["lava_m"]),
+        (26, 9, 0, 22, PAL["lava_m"]),
+    ):
+        draw_line(s4, CX + dx0, CY + dy0, CX + dx1, CY + dy1, col)
+    draw_iso_box(s4, CX, CY + 2, 26, 13, 9, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 47)
+    draw_line(s4, CX - 13, CY - 4, CX, CY + 2, PAL["lava_m"])
+    draw_line(s4, CX + 13, CY - 4, CX, CY + 2, PAL["lava_m"])
+    # 4. 底座外缘岩浆环境暖橙底光耦合
+    add_biome_bottom_underglow(s4, "lava", strength=0.42)
+    # 5. 上层祭坛顶面凤凰落脚接触阴影
+    _ellipse(
+        s4,
+        CX - 3,
+        CY - 6,
+        15,
+        7,
+        lambda x, y, nx, ny: (22, 18, 24, 255) if (nx * nx + ny * ny) < 0.65 else (34, 28, 38, 255),
+    )
+    # 6. 锁 26 色无描边 MagicaVoxel 体素涅槃凤凰本体（爪踏顶台、金焰长尾自然垂挂过前阶）
+    phx_s4 = process_voxel_subject(s4_voxel_path, medium="lava", target_h=108, chroma="green")
+    ox4 = CX - phx_s4.width // 2 + 2
+    oy4 = max(2, (CY - 6) - int(round(phx_s4.height * 0.74)))
+    s4.alpha_composite(phx_s4, (ox4, oy4))
+    # 7. 前排两座火盆柱（画在最前景，真实景深遮挡前阶）
+    for bx, by in ((-25, 12), (25, 12)):
+        draw_iso_box(s4, CX + bx, CY + by + 4, 6, 3, 8, ALT_TOP, ALT_L, ALT_R, ALT_EDGE, 60 + bx)
         draw_fire_bowl(s4, CX + bx, CY + by - 4)
 
     base = "/assets/landmarks/lava/magma-phoenix-pyre-nest"

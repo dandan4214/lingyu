@@ -10,7 +10,7 @@
   "anchorX": 88,
   "anchorY": 114,
   "footprintRadius": 0.4,
-  "groundShadow": "soft",
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,

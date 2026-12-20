@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     PAL,
     draw_brazier,
@@ -1354,21 +1355,26 @@ def craft_moai_statue_coast(pub: Path) -> dict:
 
     # S1: 倒伏巨石
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "coast", CX + 4, CY + 9, rx=31, ry=14, thickness=4, seed=501, lava_fissures=False)
     draw_ahu_platform(s1, CX + 4, CY + 6, 24, 11, 6, 501)
     # 半埋倒伏的火山岩巨石胚
     draw_iso_box(s1, CX - 6, CY + 2, 14, 6, 6, AHU_TOP, AHU_L, AHU_R, TUF_XD, 502)
     draw_grass_tuft(s1, CX - 22, CY + 8)
     draw_grass_tuft(s1, CX + 22, CY + 10)
+    add_biome_bottom_underglow(s1, "coast", strength=0.30)
 
     # S2: 孤立石像
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "coast", CX, CY + 11, rx=38, ry=17, thickness=4, seed=503, lava_fissures=False)
     draw_ahu_platform(s2, CX, CY + 8, 30, 13, 8, 503)
     draw_moai(s2, CX - 2, CY + 2, scale=1.08, has_pukao=False, coral_eyes=False)
     for gx, gy in ((-28, 10), (-18, 14), (24, 10), (30, 6)):
         draw_grass_tuft(s2, CX + gx, CY + gy)
+    add_biome_bottom_underglow(s2, "coast", strength=0.30)
 
     # S3: 海岸石像阵
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s3, "coast", CX, CY + 13, rx=52, ry=23, thickness=5, seed=504, lava_fissures=False)
     draw_ahu_platform(s3, CX, CY + 10, 42, 18, 9, 504)
     # 3 尊高低错落的石像沿阿胡石台列阵
     draw_moai(s3, CX - 22, CY - 2, scale=0.88, has_pukao=False, coral_eyes=False)
@@ -1377,13 +1383,15 @@ def craft_moai_statue_coast(pub: Path) -> dict:
     _draw_palm(s3, CX - 42, CY + 8, 22, -1)
     for gx, gy in ((-32, 16), (-10, 18), (16, 18), (36, 12)):
         draw_grass_tuft(s3, CX + gx, CY + gy)
+    add_biome_bottom_underglow(s3, "coast", strength=0.32)
 
-    # S4: 红帽摩艾圣坛
+    # S4: 红帽摩艾圣坛（补齐海岸礁岩与草坡裙边，彻底打破整块灰石阶直压海滩的生硬感！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s4, "coast", CX, CY + 15, rx=61, ry=26, thickness=5, seed=505, lava_fissures=False)
     # 两侧摇曳海岸棕榈
     _draw_palm(s4, CX - 52, CY + 6, 25, -1)
     _draw_palm(s4, CX + 54, CY + 8, 22, 1)
-    # 双层宏伟阿胡巨石祭坛平台（自然扎根滨海草土，零圆形投影！）
+    # 双层宏伟阿胡巨石祭坛平台（扎根在海岸礁石草丘上！）
     draw_ahu_platform(s4, CX, CY + 12, 50, 21, 9, 505)
     draw_iso_box(s4, CX + 2, CY + 4, 42, 16, 6, AHU_TOP, AHU_L, AHU_R, TUF_XD, 506)
     # 4 尊戴着标志性红岩发髻石帽 (Pukao) 与白珊瑚眼的摩艾巨像！
@@ -1397,6 +1405,7 @@ def craft_moai_statue_coast(pub: Path) -> dict:
     draw_brazier(s4, CX + 28, CY + 22, lit=True)
     for gx, gy in ((-44, 14), (-22, 20), (12, 24), (44, 16)):
         draw_grass_tuft(s4, CX + gx, CY + gy)
+    add_biome_bottom_underglow(s4, "coast", strength=0.32)
 
     base = "/assets/landmarks/coast/moai-statue-coast"
     return save_landmark(
