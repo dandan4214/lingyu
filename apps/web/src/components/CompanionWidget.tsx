@@ -306,7 +306,8 @@ export function CompanionWidget() {
     rotRef.current.lastX = e.clientX;
     rotRef.current.lastY = e.clientY;
     rotRef.current.y += dx * 0.01;
-    rotRef.current.x = Math.max(-1.1, Math.min(1.1, rotRef.current.x + dy * 0.01));
+    // 与主页面星球一致：上滑 (dy < 0) 增大 rotX 使下方转上来，下滑 (dy > 0) 减小 rotX 使上方转下来
+    rotRef.current.x = Math.max(-1.1, Math.min(1.1, rotRef.current.x - dy * 0.01));
   };
 
   const handlePlanetPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {

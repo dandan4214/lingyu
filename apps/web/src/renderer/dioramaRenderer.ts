@@ -663,8 +663,8 @@ export function renderTileSurfaceThumbnail(
     }
     const spanX = Math.max(1, maxX - minX + 1);
     const spanY = Math.max(1, maxY - minY + 1);
-    const targetBox = Math.round(15 + clamp(state.richness, 0, 1) * 7); // 15..22px：精致小巧，不铺满板块！
-    const scale = Math.min(targetBox / spanX, targetBox / spanY, 0.34);
+    const targetBox = Math.round(17 + clamp(state.richness, 0, 1) * 7); // 17..24px：精致小巧，留出舒展地貌
+    const scale = Math.min(targetBox / spanX, targetBox / spanY, 0.36);
     const dstW = Math.max(5, Math.round(spanX * scale));
     const dstH = Math.max(5, Math.round(spanY * scale));
     const ox = Math.floor((THUMB_SIZE - dstW) / 2);
@@ -683,27 +683,32 @@ export function renderTileSurfaceThumbnail(
         cellBestY[idx] = p.dy;
         cellCol[idx] = pack(p.rgb);
         const relElev = clamp((maxY - p.dy) / spanY, 0, 1);
-        cellH[idx] = clamp(Math.round(188 + relElev * 67), 188, 255);
+        cellH[idx] = clamp(Math.round(202 + relElev * 53), 202, 255);
       }
     }
 
-    // 柔和 1px 接地暗边融合，使奇观微缩浮雕与周围地表自然融为一体，不生硬割裂
+    // 1. 先在地表右下方 (+2, +2) 投下柔和悬空投影，立刻营造「微微浮于星球表面」的立体纵深感！
     for (let y = 0; y < THUMB_SIZE; y++) {
       for (let x = 0; x < THUMB_SIZE; x++) {
-        const idx = y * THUMB_SIZE + x;
-        if (cellH[idx]! > 0) {
-          const belowY = y + 1;
-          if (belowY < THUMB_SIZE) {
-            const bIdx = belowY * THUMB_SIZE + x;
-            if (cellH[bIdx]! === 0) {
-              const cur = color[bIdx]!;
-              const bgRgb: RGB = [cur & 255, (cur >> 8) & 255, (cur >> 16) & 255];
-              color[bIdx] = pack([bgRgb[0] * 0.74, bgRgb[1] * 0.74, bgRgb[2] * 0.78]);
-            }
+        if (cellH[y * THUMB_SIZE + x]! === 0) continue;
+        const sx = x + 2;
+        const sy = y + 2;
+        if (sx < THUMB_SIZE && sy < THUMB_SIZE) {
+          const sIdx = sy * THUMB_SIZE + sx;
+          if (cellH[sIdx]! === 0) {
+            const cur = color[sIdx]!;
+            const bgRgb: RGB = [cur & 255, (cur >> 8) & 255, (cur >> 16) & 255];
+            color[sIdx] = pack([bgRgb[0] * 0.62, bgRgb[1] * 0.62, bgRgb[2] * 0.68]);
           }
-          color[idx] = cellCol[idx]!;
-          height[idx] = Math.max(height[idx]!, cellH[idx]!);
         }
+      }
+    }
+
+    // 2. 写入立体奇观色彩与真实浮雕高度（height >= 202 驱动 PlanetRenderer 视差微浮起与强凹凸光影）
+    for (let i = 0; i < THUMB_SIZE * THUMB_SIZE; i++) {
+      if (cellH[i]! > 0) {
+        color[i] = cellCol[i]!;
+        height[i] = Math.max(height[i]!, cellH[i]!);
       }
     }
     return { color, height };

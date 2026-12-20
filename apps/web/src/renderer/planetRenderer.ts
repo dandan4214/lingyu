@@ -285,12 +285,31 @@ export class PlanetRenderer {
         const rx = sx - c.x, ry = sy - c.y, rz = sz - c.z;
         const lu = clamp(0.5 + (rx * t1x + ry * t1y + rz * t1z) * 1.45, 0, 0.999);
         const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
-        const tx = Math.floor(lu * THUMB_SIZE);
-        const ty = Math.floor(lv * THUMB_SIZE);
+        let tx = Math.floor(lu * THUMB_SIZE);
+        let ty = Math.floor(lv * THUMB_SIZE);
 
-        // 根据该处真实地皮高度计算星球边缘起伏半径：高山/火山/大沙丘向外凸出，深海/平地内收！
-        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
-        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.2 : 0.8);
+        // 真 3D 视差微浮雕采样（Parallax Relief）：奇观区域 (h >= 202) 按视角切线轻微偏移，
+        // 转动星球时奇观会相对下方投影产生真实的 3D 立体微浮起视差，且绝不脱出球面！
+        let hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+        if (rt.lit) {
+          // 将镜头朝向 (0, 0, +1) 反变换到球面局部坐标并投影到地皮切平面 (t1, t2)
+          const camX = -sinY * cosX;
+          const camY = sinX;
+          const camZ = cosY * cosX;
+          const vU = camX * t1x + camY * t1y + camZ * t1z;
+          const vV = camX * t2x + camY * t2y + camZ * t2z;
+          const pTx = clamp(Math.floor((lu - vU * 0.055) * THUMB_SIZE), 0, THUMB_SIZE - 1);
+          const pTy = clamp(Math.floor((lv - vV * 0.055) * THUMB_SIZE), 0, THUMB_SIZE - 1);
+          const hPar = rt.thumb.height[pTy * THUMB_SIZE + pTx] ?? 0;
+          if (hPar >= 202) {
+            tx = pTx;
+            ty = pTy;
+            hC = hPar;
+          }
+        }
+
+        // 根据该处真实地皮高度计算星球边缘起伏半径：奇观与高山/火山自然微微凸出球面轮廓！
+        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.6 : 0.8);
         if (dist > effR) {
           const distOut = dist - effR;
           const stepA = distOut < 3.6 ? 0.36 : distOut < 7.2 ? 0.2 : 0.1;
@@ -303,10 +322,10 @@ export class PlanetRenderer {
         let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
         let selfLit = false;
 
-        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗，让星球表面肉眼可见凹凸不平！
+        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗，让奇观浮雕立体突出！
         const hR = rt.thumb.height[ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tx + 1)] ?? hC;
         const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, ty + 1) * THUMB_SIZE + tx] ?? hC;
-        const bumpScale = rt.lit ? 0.024 : 0.005;
+        const bumpScale = rt.lit ? (hC >= 202 ? 0.036 : 0.024) : 0.005;
         const dhU = (hC - hR) * bumpScale;
         const dhV = (hC - hD) * bumpScale;
         const ox = sx + t1x * dhU + t2x * dhV;
