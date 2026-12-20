@@ -677,7 +677,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
     };
 
     return resolvedAll.map(({ meta, st, lit, landmarkId }) => {
-      const { thumb, glowAnchors } = resolvePlanetTileVisual(st, {
+      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, {
         persistedLandmarkId: landmarkId ?? null,
         landmarkOverride: meta.index === selectedIdx ? landmarkOverride : 'auto',
       });
@@ -703,6 +703,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         heroSpecies: st.heroSpecies,
         phase: (hashString(meta.seed) % 628) / 100,
         thumb,
+        miniature,
         landmarks,
       };
     });

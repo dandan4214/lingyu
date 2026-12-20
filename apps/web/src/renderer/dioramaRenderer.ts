@@ -15,6 +15,7 @@ import {
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes.ts';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
 import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
+import type { PlanetMiniatureSprite } from './planetRenderer.ts';
 import {
   buildLandmarkPixelSprite,
   landmarkStore,
@@ -603,16 +604,9 @@ export interface TileSurfaceThumb {
 }
 
 /**
- * 为指定地皮实时生成 48×48 高清固定表面贴图 + 3D 凹凸高度图（Bump Map）：
- * - 先绘制纯净丰富的 8 大地貌地表纹理（彻底移除早期无关的随机小圆点）；
- * - 若该地皮已解码对应奇观位图，则将奇观以小巧克制的 16–22px 比例自然融入板块中央，
- *   配合 1px 柔和接地融合与真实凹凸高度（height[]），让 3D 星球旋转时奇观 100% 锁死在球面上、
- *   既一眼可辨对应地皮奇观，又绝无悬空穿帮、绝不自旋、丝滑 60fps！
+ * 为指定地皮实时生成 48×48 纯净像素地形贴图 + 高度图（Bump Map）
  */
-export function renderTileSurfaceThumbnail(
-  state: ResolvedTileState,
-  landmarkBitmap?: DecodedLandmarkBitmap | null,
-): TileSurfaceThumb {
+export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfaceThumb {
   const color = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
   const height = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
   const m = MEDIUM_REGISTRY[state.medium];
@@ -649,77 +643,60 @@ export function renderTileSurfaceThumbnail(
     }
   }
 
-  if (!state.isLit) return { color, height };
+  return { color, height };
+}
 
-  // 若该地皮已加载真实奇观像素图：以小巧克制（16–22px，约占板块 40%）的微缩浮雕自然嵌入地皮中央，
-  // 留出 60% 舒展地貌底色，并写入真实凹凸高度，让星球转动时完全锁死在固定表面且自带立体受光！
-  if (landmarkBitmap && landmarkBitmap.pixels.length > 0) {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const p of landmarkBitmap.pixels) {
-      if (p.dx < minX) minX = p.dx;
-      if (p.dx > maxX) maxX = p.dx;
-      if (p.dy < minY) minY = p.dy;
-      if (p.dy > maxY) maxY = p.dy;
+/**
+ * 将奇观高清位图微缩为精致小巧的 12–18px 独立立体精灵（底座嵌入球面，绝不庞大抢戏）
+ */
+export function buildPlanetMiniatureSprite(
+  bitmap: DecodedLandmarkBitmap,
+  richness: number,
+): PlanetMiniatureSprite | null {
+  if (!bitmap.pixels.length) return null;
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const p of bitmap.pixels) {
+    if (p.dx < minX) minX = p.dx;
+    if (p.dx > maxX) maxX = p.dx;
+    if (p.dy < minY) minY = p.dy;
+    if (p.dy > maxY) maxY = p.dy;
+  }
+  const spanX = Math.max(1, maxX - minX + 1);
+  const spanY = Math.max(1, maxY - minY + 1);
+  // 微微缩小至 12..18px，精致克制，视觉和谐且极难穿帮
+  const targetMax = Math.round(12 + clamp(richness, 0, 1) * 6);
+  const scale = Math.min(targetMax / spanX, targetMax / spanY, 0.28);
+  const width = Math.max(5, Math.round(spanX * scale));
+  const height = Math.max(5, Math.round(spanY * scale));
+
+  const color = new Uint32Array(width * height);
+  const emissive = new Uint8Array(width * height);
+  const bestY = new Int16Array(width * height).fill(-32768);
+
+  for (const p of bitmap.pixels) {
+    const tx = Math.min(width - 1, Math.floor(((p.dx - minX) / spanX) * width));
+    const ty = Math.min(height - 1, Math.floor(((p.dy - minY) / spanY) * height));
+    const idx = ty * width + tx;
+    if (p.dy >= bestY[idx]! || p.emissive) {
+      bestY[idx] = p.dy;
+      color[idx] = pack(p.rgb);
+      emissive[idx] = p.emissive ? 1 : 0;
     }
-    const spanX = Math.max(1, maxX - minX + 1);
-    const spanY = Math.max(1, maxY - minY + 1);
-    const targetBox = Math.round(17 + clamp(state.richness, 0, 1) * 7); // 17..24px：精致小巧，留出舒展地貌
-    const scale = Math.min(targetBox / spanX, targetBox / spanY, 0.36);
-    const dstW = Math.max(5, Math.round(spanX * scale));
-    const dstH = Math.max(5, Math.round(spanY * scale));
-    const ox = Math.floor((THUMB_SIZE - dstW) / 2);
-    const oy = Math.floor((THUMB_SIZE - dstH) / 2);
-
-    const cellBestY = new Int16Array(THUMB_SIZE * THUMB_SIZE).fill(-32768);
-    const cellCol = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
-    const cellH = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
-
-    for (const p of landmarkBitmap.pixels) {
-      const tx = ox + Math.min(dstW - 1, Math.floor(((p.dx - minX) / spanX) * dstW));
-      const ty = oy + Math.min(dstH - 1, Math.floor(((p.dy - minY) / spanY) * dstH));
-      if (tx < 0 || tx >= THUMB_SIZE || ty < 0 || ty >= THUMB_SIZE) continue;
-      const idx = ty * THUMB_SIZE + tx;
-      if (p.dy >= cellBestY[idx]! || p.emissive) {
-        cellBestY[idx] = p.dy;
-        cellCol[idx] = pack(p.rgb);
-        const relElev = clamp((maxY - p.dy) / spanY, 0, 1);
-        cellH[idx] = clamp(Math.round(202 + relElev * 53), 202, 255);
-      }
-    }
-
-    // 1. 先在地表右下方 (+2, +2) 投下柔和悬空投影，立刻营造「微微浮于星球表面」的立体纵深感！
-    for (let y = 0; y < THUMB_SIZE; y++) {
-      for (let x = 0; x < THUMB_SIZE; x++) {
-        if (cellH[y * THUMB_SIZE + x]! === 0) continue;
-        const sx = x + 2;
-        const sy = y + 2;
-        if (sx < THUMB_SIZE && sy < THUMB_SIZE) {
-          const sIdx = sy * THUMB_SIZE + sx;
-          if (cellH[sIdx]! === 0) {
-            const cur = color[sIdx]!;
-            const bgRgb: RGB = [cur & 255, (cur >> 8) & 255, (cur >> 16) & 255];
-            color[sIdx] = pack([bgRgb[0] * 0.62, bgRgb[1] * 0.62, bgRgb[2] * 0.68]);
-          }
-        }
-      }
-    }
-
-    // 2. 写入立体奇观色彩与真实浮雕高度（height >= 202 驱动 PlanetRenderer 视差微浮起与强凹凸光影）
-    for (let i = 0; i < THUMB_SIZE * THUMB_SIZE; i++) {
-      if (cellH[i]! > 0) {
-        color[i] = cellCol[i]!;
-        height[i] = Math.max(height[i]!, cellH[i]!);
-      }
-    }
-    return { color, height };
   }
 
-  // 奇观位图加载前，保持纯净地貌表面（不再往球面上印无关的早期随机小圆点）
-  return { color, height };
+  return {
+    width,
+    height,
+    anchorX: Math.floor(width / 2),
+    anchorY: height - 1,
+    color,
+    emissive,
+  };
 }
 
 export interface PlanetTileVisualResult {
   thumb: TileSurfaceThumb;
+  miniature: PlanetMiniatureSprite | null;
   glowAnchors: Array<{
     u: number;
     v: number;
@@ -731,10 +708,6 @@ export interface PlanetTileVisualResult {
   }>;
 }
 
-/**
- * 统一解析单块地皮在 3D 星球卫星视角的纯净地形贴图 + 奇观真实发光微缩地标锚点
- * （球面保持纯粹高级的像素卫星质感，不贴 2D 纸片建筑；点进地皮即可尽情观赏 136 套 2.5D 奇观！）
- */
 export function resolvePlanetTileVisual(
   state: ResolvedTileState,
   options?: {
@@ -743,11 +716,12 @@ export function resolvePlanetTileVisual(
     stageOverride?: 1 | 2 | 3 | 4 | null;
   },
 ): PlanetTileVisualResult {
+  const thumb = renderTileSurfaceThumbnail(state);
   if (!state.isLit) {
-    return { thumb: renderTileSurfaceThumbnail(state, null), glowAnchors: [] };
+    return { thumb, miniature: null, glowAnchors: [] };
   }
   const reg = landmarkStore.getRegistry();
-  let lmBitmap: DecodedLandmarkBitmap | null = null;
+  let miniature: PlanetMiniatureSprite | null = null;
   const glowAnchors: PlanetTileVisualResult['glowAnchors'] = [];
 
   if (reg) {
@@ -760,7 +734,10 @@ export function resolvePlanetTileVisual(
     );
     if (picked) {
       const stage = pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null);
-      lmBitmap = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
+      const bmp = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
+      if (bmp) {
+        miniature = buildPlanetMiniatureSprite(bmp, state.richness);
+      }
       const glows = stage.glows ?? [];
       for (let i = 0; i < Math.min(2, glows.length); i++) {
         const g = glows[i]!;
@@ -780,7 +757,7 @@ export function resolvePlanetTileVisual(
     }
   }
 
-  return { thumb: renderTileSurfaceThumbnail(state, lmBitmap), glowAnchors };
+  return { thumb, miniature, glowAnchors };
 }
 
 /**

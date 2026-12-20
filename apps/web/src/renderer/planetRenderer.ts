@@ -24,6 +24,15 @@ export interface PlanetLandmarkAnchor {
   radius: number;
 }
 
+export interface PlanetMiniatureSprite {
+  width: number;
+  height: number;
+  anchorX: number;
+  anchorY: number;
+  color: Uint32Array;
+  emissive: Uint8Array;
+}
+
 export interface PlanetTileRuntime {
   index: number;
   lit: boolean;
@@ -32,7 +41,9 @@ export interface PlanetTileRuntime {
   phase: number;
   /** 48×48 实时地皮纯净像素地形贴图 + 高度图 */
   thumb: TileSurfaceThumb;
-  /** 戴森球卫星视角：沿球面法线垂直生长的克制微缩灯火/地标锚点（2–3px，绝不贴扁平纸片） */
+  /** 精致小巧（12–18px）的微缩立体奇观精灵，底座微嵌入球面、边缘透视收窄淡出 */
+  miniature?: PlanetMiniatureSprite | null;
+  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点（无奇观精灵时兜底） */
   landmarks: PlanetLandmarkAnchor[];
 }
 
@@ -237,6 +248,113 @@ export class PlanetRenderer {
     const lz = 0.59;
     const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
 
+    // 预计算全部已点亮地皮的旋转 3D 法线，供微缩奇观双阶段渲染复用
+    const rotatedLitTiles: Array<{
+      meta: PlanetConfig['tiles'][number];
+      rt: PlanetTileRuntime;
+      rx: number;
+      ry: number;
+      rz: number;
+    }> = [];
+    for (let i = 0; i < planet.tiles.length; i++) {
+      const rt = runtimeTiles[i];
+      if (!rt || !rt.lit) continue;
+      const meta = planet.tiles[i]!;
+      const p = meta.center;
+      const x1 = p.x * cosY + p.z * sinY;
+      const z1 = -p.x * sinY + p.z * cosY;
+      const y2 = p.y * cosX - z1 * sinX;
+      const z2 = p.y * sinX + z1 * cosX;
+      rotatedLitTiles.push({ meta, rt, rx: x1, ry: y2, rz: z2 });
+    }
+
+    const planetScaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
+
+    /**
+     * 精致小巧版（12–18px）球面微缩奇观绘制器：
+     * - 底座微微嵌入球面（R - 4.0），严丝合缝坐落在地皮表面；
+     * - 尺寸更克制精致，转往左右边缘时自然透视收窄并柔和隐入大气层，极大幅降低边缘穿帮概率；
+     * - 仅顶部地平线处允许屋顶/塔尖自然探出一点轮廓。
+     */
+    const drawCompactMiniature = (
+      mini: PlanetMiniatureSprite,
+      rx: number,
+      ry: number,
+      rz: number,
+      drawShadow: boolean,
+    ) => {
+      const isTopCrest = ry < -0.6;
+      const fadeAlpha = isTopCrest
+        ? clamp((rz + 0.12) / 0.24, 0, 1)
+        : clamp((rz - 0.1) / 0.22, 0, 1);
+      if (fadeAlpha <= 0.04) return;
+
+      // 底座微微低于/嵌入球面 4px，坐实于对应地皮中央
+      const baseR = R - 4.0;
+      const ax = Math.round(cx + rx * baseR);
+      const ay = Math.round(cy + ry * baseR * planetScaleY);
+
+      const zVis = clamp(rz, 0, 1);
+      const scaleX = isTopCrest ? 0.88 + 0.12 * zVis : 0.48 + 0.52 * zVis;
+      const scaleY = 0.8 + 0.2 * zVis;
+      const dstW = Math.max(4, Math.round(mini.width * scaleX));
+      const dstH = Math.max(4, Math.round(mini.height * scaleY));
+      const dstAnchorX = Math.floor(dstW / 2);
+      const dstAnchorY = dstH - 1;
+
+      if (drawShadow && rz >= 0.1) {
+        const srx = Math.max(2, Math.round(dstW * 0.36));
+        const sry = Math.max(1, Math.round(srx * 0.48));
+        for (let dy = -sry; dy <= sry; dy++) {
+          for (let dx = -srx; dx <= srx; dx++) {
+            if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
+            this.blendPx(ax + dx, ay + dy, shadowTint, 0.34 * fadeAlpha);
+          }
+        }
+      }
+
+      const ndotl = rx * lx + ry * ly + rz * lz;
+      const inShadow = ndotl < -0.06;
+      const shade = clamp((ndotl + 0.48) / 1.48, 0.44, 1.14);
+
+      const startX = ax - dstAnchorX;
+      const startY = ay - dstAnchorY;
+      for (let dy = 0; dy < dstH; dy++) {
+        const py = startY + dy;
+        if (py < 0 || py >= PLANET_H) continue;
+        const sy = Math.min(mini.height - 1, Math.floor((dy / dstH) * mini.height));
+        const rowOff = sy * mini.width;
+        for (let dx = 0; dx < dstW; dx++) {
+          const px = startX + dx;
+          if (px < 0 || px >= PLANET_W) continue;
+          const sx = Math.min(mini.width - 1, Math.floor((dx / dstW) * mini.width));
+          const idx = rowOff + sx;
+          const packed = mini.color[idx]!;
+          if (packed === 0) continue;
+          const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
+          const isEmissive = mini.emissive[idx] === 1;
+          const col: RGB = isEmissive
+            ? raw
+            : inShadow
+              ? mix(raw, shadowTint, 0.5)
+              : [raw[0] * shade, raw[1] * shade, raw[2] * shade];
+          if (fadeAlpha >= 0.96) {
+            this.setPx(px, py, col);
+          } else {
+            this.blendPx(px, py, col, fadeAlpha);
+          }
+        }
+      }
+    };
+
+    // Pass 1：仅顶部地平线允许屋顶/尖塔自然探出球体边缘
+    const backRimTiles = rotatedLitTiles
+      .filter((t) => t.rt.miniature && t.ry < -0.6 && t.rz >= -0.12 && t.rz < 0.08)
+      .sort((a, b) => a.rz - b.rz);
+    for (const t of backRimTiles) {
+      drawCompactMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
+    }
+
     for (let py = cy - R - 14; py <= cy + R + 14; py++) {
       if (py < 0 || py >= PLANET_H) continue;
       for (let px = cx - R - 14; px <= cx + R + 14; px++) {
@@ -285,31 +403,12 @@ export class PlanetRenderer {
         const rx = sx - c.x, ry = sy - c.y, rz = sz - c.z;
         const lu = clamp(0.5 + (rx * t1x + ry * t1y + rz * t1z) * 1.45, 0, 0.999);
         const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
-        let tx = Math.floor(lu * THUMB_SIZE);
-        let ty = Math.floor(lv * THUMB_SIZE);
+        const tx = Math.floor(lu * THUMB_SIZE);
+        const ty = Math.floor(lv * THUMB_SIZE);
 
-        // 真 3D 视差微浮雕采样（Parallax Relief）：奇观区域 (h >= 202) 按视角切线轻微偏移，
-        // 转动星球时奇观会相对下方投影产生真实的 3D 立体微浮起视差，且绝不脱出球面！
-        let hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
-        if (rt.lit) {
-          // 将镜头朝向 (0, 0, +1) 反变换到球面局部坐标并投影到地皮切平面 (t1, t2)
-          const camX = -sinY * cosX;
-          const camY = sinX;
-          const camZ = cosY * cosX;
-          const vU = camX * t1x + camY * t1y + camZ * t1z;
-          const vV = camX * t2x + camY * t2y + camZ * t2z;
-          const pTx = clamp(Math.floor((lu - vU * 0.055) * THUMB_SIZE), 0, THUMB_SIZE - 1);
-          const pTy = clamp(Math.floor((lv - vV * 0.055) * THUMB_SIZE), 0, THUMB_SIZE - 1);
-          const hPar = rt.thumb.height[pTy * THUMB_SIZE + pTx] ?? 0;
-          if (hPar >= 202) {
-            tx = pTx;
-            ty = pTy;
-            hC = hPar;
-          }
-        }
-
-        // 根据该处真实地皮高度计算星球边缘起伏半径：奇观与高山/火山自然微微凸出球面轮廓！
-        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.6 : 0.8);
+        // 根据该处真实地皮高度计算星球边缘起伏半径：高山/火山/大沙丘向外凸出，深海/平地内收！
+        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.2 : 0.8);
         if (dist > effR) {
           const distOut = dist - effR;
           const stepA = distOut < 3.6 ? 0.36 : distOut < 7.2 ? 0.2 : 0.1;
@@ -322,10 +421,10 @@ export class PlanetRenderer {
         let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
         let selfLit = false;
 
-        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗，让奇观浮雕立体突出！
+        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗
         const hR = rt.thumb.height[ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tx + 1)] ?? hC;
         const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, ty + 1) * THUMB_SIZE + tx] ?? hC;
-        const bumpScale = rt.lit ? (hC >= 202 ? 0.036 : 0.024) : 0.005;
+        const bumpScale = rt.lit ? 0.024 : 0.005;
         const dhU = (hC - hR) * bumpScale;
         const dhV = (hC - hD) * bumpScale;
         const ox = sx + t1x * dhU + t2x * dhV;
@@ -344,7 +443,7 @@ export class PlanetRenderer {
           baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
         }
 
-        if (rt.lit && meta.medium === 'lava' && hC < 188) {
+        if (rt.lit && meta.medium === 'lava') {
           const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
           if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
           else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
@@ -404,6 +503,7 @@ export class PlanetRenderer {
       .sort((a, b) => a.rp.z - b.rp.z);
 
     for (const { meta, rt } of visibleAll) {
+      if (rt.miniature) continue;
       if (rt.landmarks.length === 0) continue;
       const c = meta.center;
       const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
@@ -528,6 +628,14 @@ export class PlanetRenderer {
         const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
         this.blendPx(px, py, pCol, (1 - life) * 0.85);
       }
+    }
+
+    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的小巧微缩奇观（12–18px，坐实于地皮）
+    const frontTiles = rotatedLitTiles
+      .filter((t) => t.rt.miniature && t.rz >= 0.08)
+      .sort((a, b) => a.rz - b.rz);
+    for (const t of frontTiles) {
+      drawCompactMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, true);
     }
 
     // 戴森球风格：已点亮地皮之间往返飞行的「星际轨道物流小飞船」弧线
