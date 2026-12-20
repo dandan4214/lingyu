@@ -325,7 +325,7 @@ export class PlanetRenderer {
           baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
         }
 
-        if (rt.lit && meta.medium === 'lava') {
+        if (rt.lit && meta.medium === 'lava' && hC < 188) {
           const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
           if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
           else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
