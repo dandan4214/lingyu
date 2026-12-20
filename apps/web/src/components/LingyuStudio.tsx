@@ -334,6 +334,25 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
   const [sealOpen, setSealOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [isDesktopApp, setIsDesktopApp] = useState(false);
+
+  // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const desk = window.lingyuDesktop;
+    if (desk?.isDesktop) {
+      setIsDesktopApp(true);
+      const unsub = desk.onSyncDone?.(() => {
+        void fetch('/api/planet', { cache: 'no-store' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data) setRealSnapshot(data as PlanetSnapshotResponse);
+          })
+          .catch(() => {});
+      });
+      return () => unsub?.();
+    }
+  }, []);
 
   // 首次访问真实模式且尚无点亮记录时，自动弹出 3 步新手隐私引导（记录在 localStorage，只弹一次）
   useEffect(() => {
@@ -1137,13 +1156,13 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
         ref={stageRef}
         className="relative flex h-full min-w-0 flex-1 touch-none flex-col items-center justify-center overflow-hidden"
       >
-        {/* 顶部悬浮极简视图切换栏 */}
-        <header className="pointer-events-none absolute top-4 right-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2">
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3.5 py-1.5 text-xs font-semibold shadow-sm backdrop-blur">
+        {/* 顶部悬浮极简视图切换栏（桌面客户端模式下自动避让 macOS 红绿灯并支持拖拽移动窗口） */}
+        <header className={`pointer-events-none absolute top-4 right-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2 ${isDesktopApp ? 'lingyu-drag-region pl-16' : ''}`}>
+          <div className="lingyu-no-drag pointer-events-auto flex items-center gap-2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3.5 py-1.5 text-xs font-semibold shadow-sm backdrop-blur">
             <span>灵屿 · Token 星球</span>
           </div>
 
-          <div className="pointer-events-auto inline-flex rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 p-1 text-xs font-medium shadow-sm backdrop-blur">
+          <div className="lingyu-no-drag pointer-events-auto inline-flex rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 p-1 text-xs font-medium shadow-sm backdrop-blur">
             <button
               onClick={() => (view === 'tile' ? backToPlanet() : setView('planet'))}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'planet' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
@@ -1164,7 +1183,7 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
             </button>
           </div>
 
-          <div className="pointer-events-auto flex items-center gap-1.5">
+          <div className="lingyu-no-drag pointer-events-auto flex items-center gap-1.5">
             {(dataMode === 'sandbox' || resolvedAll.filter((r) => r.lit).length >= 30) && !viewingArchive && (
               <button
                 onClick={() => setSealOpen(true)}
@@ -1173,13 +1192,23 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
                 {dataMode === 'sandbox' ? '✨ 预览封存展柜' : '✨ 封存星球'}
               </button>
             )}
-            <Link
-              href="/companion"
-              title="切换至纯净桌宠悬浮陪伴态"
-              className="rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
-            >
-              🫧 桌宠态
-            </Link>
+            {isDesktopApp ? (
+              <button
+                onClick={() => window.lingyuDesktop?.togglePet?.()}
+                title="唤出或隐藏独立透明悬浮桌宠窗口"
+                className="cursor-pointer rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+              >
+                🫧 悬浮桌宠
+              </button>
+            ) : (
+              <Link
+                href="/companion"
+                title="切换至纯净桌宠悬浮陪伴态"
+                className="rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
+              >
+                🫧 桌宠态
+              </Link>
+            )}
             <button
               onClick={() => setShareOpen(true)}
               title="生成高清像素星球名片与 GitHub 徽章"
@@ -2088,12 +2117,21 @@ export default function LingyuStudio({ publicDemo = false }: { publicDemo?: bool
                 >
                   📤 海报
                 </button>
-                <Link
-                  href="/companion"
-                  className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 font-medium text-[var(--fg)] transition hover:bg-[var(--pill)]"
-                >
-                  🫧 桌宠
-                </Link>
+                {isDesktopApp ? (
+                  <button
+                    onClick={() => window.lingyuDesktop?.togglePet?.()}
+                    className="cursor-pointer rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 font-medium text-[var(--fg)] transition hover:bg-[var(--pill)]"
+                  >
+                    🫧 悬浮宠
+                  </button>
+                ) : (
+                  <Link
+                    href="/companion"
+                    className="rounded-xl border border-[var(--line)] bg-[var(--card)] px-3 py-1.5 font-medium text-[var(--fg)] transition hover:bg-[var(--pill)]"
+                  >
+                    🫧 桌宠
+                  </Link>
+                )}
               </div>
             </div>
           );

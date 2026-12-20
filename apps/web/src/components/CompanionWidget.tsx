@@ -43,12 +43,17 @@ declare global {
   interface Window {
     lingyuDesktop?: {
       isDesktop: boolean;
+      platform?: string;
       openStudio: () => void;
-      setAlwaysOnTop: (flag: boolean) => void;
+      showPet?: () => void;
       hidePet: () => void;
+      togglePet?: () => void;
+      setAlwaysOnTop: (flag: boolean) => void;
+      syncNow?: () => Promise<{ ok: boolean; at?: string; summary?: string }>;
       quitApp: () => void;
       setPetSize: (w: number, h: number) => void;
       onSwitchMode: (cb: (mode: 'tile' | 'planet') => void) => () => void;
+      onSyncDone?: (cb: (info: { ok: boolean; at?: string; summary?: string }) => void) => () => void;
     };
   }
 }
@@ -133,7 +138,11 @@ export function CompanionWidget() {
   useEffect(() => {
     void fetchSnapshot();
     const timer = setInterval(() => void fetchSnapshot(), 60_000);
-    return () => clearInterval(timer);
+    const unsubSync = window.lingyuDesktop?.onSyncDone?.(() => void fetchSnapshot());
+    return () => {
+      clearInterval(timer);
+      unsubSync?.();
+    };
   }, [fetchSnapshot]);
 
   // 倒计时刷新
@@ -406,9 +415,19 @@ export function CompanionWidget() {
               </button>
             )}
             <button
-              onClick={() => void fetchSnapshot()}
+              onClick={async () => {
+                setSyncing(true);
+                try {
+                  if (window.lingyuDesktop?.syncNow) {
+                    await window.lingyuDesktop.syncNow();
+                  }
+                  await fetchSnapshot();
+                } finally {
+                  setSyncing(false);
+                }
+              }}
               disabled={syncing}
-              title="同步本地 Token 数据"
+              title="立即采集并同步本机 AI Token 数据"
               className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white disabled:opacity-50"
             >
               {syncing ? '…' : '🔄'}

@@ -2,10 +2,11 @@
   "name": "@lingyu/desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "灵屿 · 原生 macOS/Windows 透明悬浮桌面桌宠客户端",
+  "description": "灵屿 · 一体化原生桌面客户端（主窗口 + 透明悬浮桌宠 + 内置静默采集）",
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "start:pet": "electron . --pet-only",
     "dev": "electron ."
   },
   "devDependencies": {
