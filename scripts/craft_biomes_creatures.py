@@ -16,6 +16,11 @@ from pathlib import Path
 from PIL import Image
 
 from landmark_engine import PAL, draw_line, draw_sparkle, hash2, put, save_landmark
+from import_ai_landmark import (
+    add_biome_bottom_underglow,
+    draw_biome_foundation_skirt,
+    process_voxel_subject,
+)
 
 RGBA = tuple[int, int, int, int]
 
@@ -1626,21 +1631,19 @@ def craft_magma_beetle_nest(pub: Path) -> dict:
 
 
 # =============================================================================
-# 06. 火山巨型蜥蜴栖息地（lava）
+# 06. 火山巨型蜥蜴栖息地（lava · v2 混合 2.5D 体素 + 冷却玄武岩火山岛礁融合）
 # =============================================================================
 def craft_volcanic_lizard_habitat(pub: Path) -> dict:
     """岩浆 07：火山巨型蜥蜴栖息地：岩边小蜥 → 红晶幼蜥 → 盘岩晶脊蜥 → 火山晶脊巨蜥"""
     W, H = 188, 144
     CX, CY = 94, 88
 
-    SK_XD = (36, 32, 42, 255)
-    SK_D = (56, 52, 64, 255)
-    SK_M = (80, 74, 88, 255)
-    SK_L = (108, 102, 118, 255)
-    SK_H = (138, 132, 148, 255)
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    s3_voxel_path = voxel_dir / "volcanic-lizard-habitat_s3.png"
+    s4_voxel_path = voxel_dir / "volcanic-lizard-habitat_s4.png"
 
     def draw_crystal_spike(img: Image.Image, bx: int, by: int, w: int, h: int, hot: bool = True) -> None:
-        """背部棱柱状火山晶脊（熔岩橙红到炽黄尖端，或 S1 暗黑曜石晶刺）"""
+        """棱柱状火山晶刺（用于岩礁周边点缀与环境呼应）"""
         for dz in range(h):
             t = dz / max(1, h - 1)
             hw = max(0, int(round(w * (1.0 - t * 0.85))))
@@ -1656,170 +1659,8 @@ def craft_volcanic_lizard_habitat(pub: Path) -> dict:
                     c = BAS_H if (dx <= 0 and t > 0.5) else (BAS_M if dx <= 0 else BAS_XD)
                 put(img, bx + dx, by - dz, c)
 
-    def draw_volcanic_lizard(
-        img: Image.Image,
-        cx: int,
-        cy: int,
-        scale: float = 1.0,
-        crystal_stage: int = 4,
-    ) -> None:
-        """
-        3/4 斜侧卧姿远古熔岩巨蜥：
-        - 龙头朝向前左，壮硕身躯斜向后右延伸，粗长尾巴沿地块右前缘自然盘绕！
-        - 四肢稳稳踏在玄武岩台上（绝不悬空），腹侧透出灼热熔岩鳞缝，背部耸立不规则火山晶脊山脉！
-        """
-        # 1. 盘绕至地块右前缘的长尾（先画远端再连回躯干）
-        tail_pts = [
-            (cx + 16 * scale, cy - 2 * scale),
-            (cx + 30 * scale, cy + 4 * scale),
-            (cx + 38 * scale, cy + 12 * scale),
-            (cx + 32 * scale, cy + 20 * scale),
-            (cx + 16 * scale, cy + 25 * scale),
-            (cx - 2 * scale, cy + 26 * scale),
-        ]
-        if crystal_stage <= 2:
-            tail_pts = tail_pts[:4]
-        dense_t: list[tuple[float, float]] = []
-        for i in range(len(tail_pts) - 1):
-            x0, y0 = tail_pts[i]
-            x1, y1 = tail_pts[i + 1]
-            st = max(4, int(math.hypot(x1 - x0, y1 - y0) * 1.5))
-            for s in range(st):
-                u = s / st
-                dense_t.append((x0 + (x1 - x0) * u, y0 + (y1 - y0) * u))
-        dense_t.append(tail_pts[-1])
-        for idx, (tx, ty) in enumerate(dense_t):
-            u = idx / max(1, len(dense_t) - 1)
-            r = (6.8 * (1.0 - u) + 1.4 * u) * scale
-            ir = int(math.ceil(r))
-            for dy in range(-ir, ir + 1):
-                for dx in range(-ir, ir + 1):
-                    if dx * dx + dy * dy <= r * r + 0.2:
-                        if dy > r * 0.45 and u < 0.72:
-                            c = MAG_M if idx % 3 == 0 else SK_XD
-                        elif dy < -r * 0.35:
-                            c = SK_L if dx <= 0 else SK_M
-                        else:
-                            c = SK_M if dy < 0 else SK_D
-                        put(img, int(round(tx)) + dx, int(round(ty)) + dy, c)
-            if crystal_stage >= 3 and idx % 7 == 2 and u < 0.72:
-                draw_crystal_spike(img, int(round(tx)), int(round(ty - r * 0.8)), max(1, int(round(1.6 * scale))), max(2, int(round((4.5 - u * 3.0) * scale))), hot=True)
-
-        # 2. 后侧两肢（支撑于后方岩台）
-        for lx, ly in ((cx + 12 * scale, cy + 5 * scale), (cx - 12 * scale, cy + 2 * scale)):
-            ix, iy = int(round(lx)), int(round(ly))
-            w_leg = max(2, int(round(3.2 * scale)))
-            h_leg = max(4, int(round(8.5 * scale)))
-            for dz in range(h_leg):
-                for dx in range(-w_leg, w_leg + 1):
-                    put(img, ix + dx, iy + dz, SK_M if dx < 0 else SK_XD)
-            # 爪趾紧抓岩石
-            for claw in (-w_leg, 0, w_leg):
-                put(img, ix + claw - 1, iy + h_leg, SK_H)
-
-        # 3. 强健躯干（略带斜向弧度，腹侧透出灼热岩浆纹）
-        body_segs = [
-            (cx - 14 * scale, cy - 2 * scale, 7.2 * scale),
-            (cx - 6 * scale, cy - 4 * scale, 9.4 * scale),
-            (cx + 4 * scale, cy - 4 * scale, 9.8 * scale),
-            (cx + 14 * scale, cy - 2 * scale, 8.2 * scale),
-        ]
-        for seg_i, (bx, by, br) in enumerate(body_segs):
-            ir = int(math.ceil(br))
-            for dy in range(-ir, ir + 1):
-                for dx in range(-ir, ir + 1):
-                    if (dx / br) ** 2 + (dy / (br * 0.82)) ** 2 <= 1.0:
-                        px, py = int(round(bx)) + dx, int(round(by)) + dy
-                        belly_crack = (dy > br * 0.32) and ((px + py) % 4 == 0)
-                        scale_dot = hash2(px // 2, py // 2, 161) > 0.8
-                        if belly_crack and crystal_stage >= 2:
-                            c = MAG_L if (px % 2 == 0) else MAG_M
-                        elif dy > br * 0.42:
-                            c = MAG_M if crystal_stage >= 2 else SK_XD
-                        elif dy < -br * 0.25:
-                            c = SK_H if scale_dot else SK_L
-                        elif dy < br * 0.15:
-                            c = SK_L if scale_dot else SK_M
-                        else:
-                            c = SK_D
-                        put(img, px, py, c)
-
-        # 4. 前侧两只强壮屈肘爬行肢（外展肘膝 + 宽掌锐爪紧抓岩石，告别直筒柱感！）
-        for leg_i, (lx, ly) in enumerate(((cx - 11 * scale, cy + 2 * scale), (cx + 9 * scale, cy + 3 * scale))):
-            ix, iy = int(round(lx)), int(round(ly))
-            w_leg = max(2, int(round(3.4 * scale)))
-            h_leg = max(5, int(round(9.0 * scale)))
-            bend = -1 if leg_i == 0 else 1
-            for dz in range(h_leg):
-                t = dz / max(1, h_leg - 1)
-                ox_bend = int(round(math.sin(t * math.pi) * bend * 2.6 * scale + t * bend * 1.4 * scale))
-                for dx in range(-w_leg, w_leg + 1):
-                    c = SK_L if dx < -w_leg // 3 else (SK_M if dx <= w_leg // 3 else SK_D)
-                    put(img, ix + dx + ox_bend, iy + dz, c)
-            # 宽大爬行爪掌紧贴岩石
-            fx = ix + int(round(bend * 1.6 * scale))
-            fy = iy + h_leg
-            for claw in (-w_leg - 1, -1, w_leg):
-                put(img, fx + claw, fy, SK_H)
-                put(img, fx + claw + bend, fy + 1, SK_L)
-
-        # 5. 威严龙头（朝向前左，厚重吻部 + 突出眉骨 + 发光琥珀龙目 + 鼻息火星）
-        hx = int(round(cx - 22 * scale))
-        hy = int(round(cy - 2 * scale))
-        hrx = max(5, int(round(10.0 * scale)))
-        hry = max(3, int(round(6.4 * scale)))
-        for dy in range(-hry, hry + 1):
-            for dx in range(-hrx, hrx + 1):
-                nx = dx / max(1, hrx)
-                ny = dy / max(1, hry * (0.76 if nx < -0.2 else 1.0))
-                if nx * nx + ny * ny <= 1.0:
-                    c = SK_H if (ny < -0.35 and nx > -0.4) else (SK_L if ny < 0 else (SK_M if ny < 0.45 else SK_D))
-                    put(img, hx + dx, hy + dy, c)
-        # 嘴缝与发光龙目
-        draw_line(img, hx - hrx + 1, hy + hry // 2, hx - 1, hy + hry // 2, SK_XD)
-        ex, ey = hx - int(round(2.5 * scale)), hy - int(round(1.5 * scale))
-        put(img, ex, ey, MAG_H)
-        put(img, ex - 1, ey, MAG_L)
-        put(img, ex, ey + 1, MAG_M)
-        put(img, hx - hrx + 2, hy, MAG_L)
-
-        # 6. 背部厚重棱柱火山晶脊山脉（宽阔宝石切面，非细针！）
-        spike_defs = [
-            (-16, -6, 3.0, 6.8),
-            (-10, -9, 3.8, 10.2),
-            (-4, -11, 4.4, 13.0),
-            (3, -11, 4.5, 13.8),
-            (10, -10, 4.0, 11.4),
-            (16, -8, 3.2, 8.2),
-            (21, -5, 2.4, 5.8),
-        ]
-        if crystal_stage == 1:
-            for sx, sy, sw, sh in spike_defs[1:5]:
-                draw_crystal_spike(img, int(round(cx + sx * scale)), int(round(cy + sy * scale)), max(1, int(round(sw * 0.6 * scale))), max(2, int(round(sh * 0.4 * scale))), hot=False)
-        else:
-            h_mult = 0.62 if crystal_stage == 2 else (0.85 if crystal_stage == 3 else 1.15)
-            for idx, (sx, sy, sw, sh) in enumerate(spike_defs):
-                draw_crystal_spike(
-                    img,
-                    int(round(cx + sx * scale)),
-                    int(round(cy + sy * scale)),
-                    max(1, int(round(sw * scale))),
-                    max(3, int(round(sh * h_mult * scale))),
-                    hot=True,
-                )
-                # S4 增绘侧排辅晶脊，形成立体火山山脉群峰！
-                if crystal_stage == 4 and 1 <= idx <= 4:
-                    draw_crystal_spike(
-                        img,
-                        int(round(cx + (sx - 2) * scale)),
-                        int(round(cy + (sy + 2.5) * scale)),
-                        max(1, int(round(sw * 0.72 * scale))),
-                        max(3, int(round(sh * 0.68 * scale))),
-                        hot=True,
-                    )
-
     def draw_magma_egg(img: Image.Image, ex: int, ey: int, r: int = 5, cracked: bool = False) -> None:
-        # 炽热裂纹火山蜥蜴蛋（S1/S2 标志性孵化演化！）
+        """炽热裂纹火山蜥蜴蛋（S1/S2 孵化阶段标志性生态叙事）"""
         for dy in range(-r - 1, r + 1):
             for dx in range(-r, r + 1):
                 ny = dy / max(1.0, r + 0.5)
@@ -1835,50 +1676,107 @@ def craft_volcanic_lizard_habitat(pub: Path) -> dict:
                         c = BAS_D
                     put(img, ex + dx, ey + dy, c)
 
-    # --- S1 萌芽：火山巢窝 + 3 颗发光裂纹熔岩蜥蜴蛋 + 1 只刚破壳的迷你小火蜥！ ---
+    def draw_basalt_shelf(img: Image.Image, cx: int, cy: int, rx: int, ry: int, h_wall: int, seed: int) -> None:
+        """程序化 2:1 玄武岩台面（承托巨蜥四爪，避免悬空）"""
+        for dz in range(h_wall):
+            _fill_ellipse(
+                img,
+                cx,
+                cy - dz,
+                rx,
+                ry,
+                lambda x, y, nx, ny: BAS_D if nx < 0 else BAS_XD,
+            )
+        _fill_ellipse(
+            img,
+            cx,
+            cy - h_wall,
+            rx,
+            ry,
+            lambda x, y, nx, ny: (
+                BAS_L
+                if (nx < -0.15 and ny < 0 and hash2(x // 2, y // 2, seed) > 0.45)
+                else (BAS_M if hash2(x // 2, y // 2, seed + 7) > 0.32 else BAS_D)
+            ),
+        )
+
+    def draw_contact_shadow(img: Image.Image, cx: int, cy: int, rx: int, ry: int) -> None:
+        """柔和玄武岩接触阴影（贴合脚掌与腹底，保留台面岩石肌理，绝不变成黑坑）"""
+        _fill_ellipse(
+            img,
+            cx,
+            cy,
+            rx,
+            ry,
+            lambda x, y, nx, ny: (28, 22, 33, 255) if (nx * nx + ny * ny) < 0.48 else (38, 31, 44, 255),
+        )
+
+    # --- S1 萌芽：冷却玄武岩火山小岛 + 发光熔岩裂隙 + 3 枚裂纹龙蜥蛋 + 破壳小岩蜥 ---
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s1, [(CX - 22, CY + 12), (CX + 2, CY + 6), (CX + 24, CY + 10)], hot=True)
-    _draw_basalt_crag(s1, CX - 4, CY + 6, 18, 8, 151)
-    draw_magma_egg(s1, CX - 10, CY - 2, 5, cracked=True)
-    draw_magma_egg(s1, CX + 2, CY - 4, 6, cracked=True)
-    draw_magma_egg(s1, CX + 11, CY, 4, cracked=False)
-    draw_volcanic_lizard(s1, CX - 16, CY + 6, scale=0.42, crystal_stage=1)
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 7, rx=30, ry=15, thickness=4, seed=211, lava_fissures=True)
+    draw_basalt_shelf(s1, CX, CY + 4, rx=20, ry=10, h_wall=3, seed=211)
+    _draw_basalt_crag(s1, CX + 17, CY - 3, 7, 8, 211)
+    draw_contact_shadow(s1, CX - 10, CY + 4, 11, 4)
+    liz_s1 = process_voxel_subject(s3_voxel_path, medium="lava", target_h=24, max_w=38, chroma="green")
+    s1.alpha_composite(liz_s1, (CX - 11 - liz_s1.width // 2, (CY + 7) - liz_s1.height))
+    # 发光裂纹龙蜥蛋放在右前巢窝，不被幼蜥遮挡，清晰呈现破壳生态！
+    draw_magma_egg(s1, CX + 8, CY + 1, 5, cracked=True)
+    draw_magma_egg(s1, CX + 16, CY + 4, 4, cracked=True)
+    draw_magma_egg(s1, CX + 2, CY + 5, 4, cracked=False)
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
 
-    # --- S2 成长：幼蜥破巢而出（初生红晶背刺）+ 残留破蛋壳 + 双岩柱护巢 ---
+    # --- S2 成长：扩展玄武岩岩礁 + 双侧玄武岩峰 + 残留破蛋壳 + 初长晶脊的红晶幼蜥 ---
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s2, [(CX - 36, CY + 12), (CX - 6, CY + 8), (CX + 24, CY + 16), (CX + 40, CY + 8)], hot=True)
-    _draw_basalt_crag(s2, CX - 32, CY + 2, 11, 13, 161)
-    _draw_basalt_crag(s2, CX + 28, CY - 8, 12, 15, 162)
-    _draw_basalt_crag(s2, CX, CY + 6, 22, 8, 163)
-    draw_magma_egg(s2, CX - 26, CY + 12, 4, cracked=True)
-    draw_volcanic_lizard(s2, CX + 4, CY - 2, scale=0.78, crystal_stage=2)
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 9, rx=42, ry=21, thickness=5, seed=212, lava_fissures=True)
+    _draw_basalt_crag(s2, CX - 35, CY - 4, 9, 13, 161)
+    _draw_basalt_crag(s2, CX + 30, CY - 8, 11, 16, 162)
+    draw_basalt_shelf(s2, CX, CY + 6, rx=28, ry=13, h_wall=4, seed=212)
+    draw_contact_shadow(s2, CX + 2, CY + 6, 19, 7)
+    liz_s2 = process_voxel_subject(s3_voxel_path, medium="lava", target_h=42, max_w=68, chroma="green")
+    s2.alpha_composite(liz_s2, (CX - liz_s2.width // 2 + 3, (CY + 12) - liz_s2.height))
+    draw_magma_egg(s2, CX - 24, CY + 11, 4, cracked=True)
+    draw_crystal_spike(s2, CX + 26, CY + 10, 2, 6, hot=True)
+    add_biome_bottom_underglow(s2, "lava", strength=0.40)
 
-    # --- S3 成型：成年熔岩巨蜥盘踞高岩台 + 双熔岩沟 + 鲜明锯齿火晶山脊 ---
+    # --- S3 成型：宽展阶梯玄武岩栖息岛 + 熔岩裂隙 + 后排火山岩峰 + 盘岩晶脊体素蜥 ---
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s3, [(CX - 48, CY + 14), (CX - 14, CY + 10), (CX + 18, CY + 20), (CX + 48, CY + 10)], hot=True)
-    _draw_lava_crack(s3, [(CX - 18, CY + 20), (CX + 10, CY + 28), (CX + 38, CY + 18)], hot=True)
-    _draw_basalt_crag(s3, CX - 42, CY - 2, 13, 18, 171)
-    _draw_basalt_crag(s3, CX + 38, CY - 12, 14, 21, 172)
-    _draw_basalt_crag(s3, CX - 2, CY + 8, 28, 9, 173)
-    draw_volcanic_lizard(s3, CX + 2, CY - 3, scale=1.12, crystal_stage=3)
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 11, rx=54, ry=26, thickness=5, seed=213, lava_fissures=True)
+    _draw_basalt_crag(s3, CX - 44, CY - 5, 11, 18, 171)
+    _draw_basalt_crag(s3, CX + 38, CY - 12, 13, 22, 172)
+    draw_basalt_shelf(s3, CX, CY + 7, rx=36, ry=16, h_wall=4, seed=213)
+    draw_contact_shadow(s3, CX + 1, CY + 7, 26, 9)
+    liz_s3 = process_voxel_subject(s3_voxel_path, medium="lava", target_h=58, max_w=94, chroma="green")
+    s3.alpha_composite(liz_s3, (CX - liz_s3.width // 2 + 2, (CY + 16) - liz_s3.height))
+    # 前景小岩礁与熔岩晶刺制造前后景深遮挡
+    _draw_basalt_crag(s3, CX - 38, CY + 17, 7, 7, 174)
+    draw_crystal_spike(s3, CX - 39, CY + 11, 2, 6, hot=True)
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
-    # --- S4 奇观：远古火山霸主巨蜥！双排喷涌火星的活火山晶脊山脉 + 熔岩皇冠头角 + 四周喷发岩浆柱！ ---
+    # --- S4 奇观：宏伟锯齿冷却玄武岩火山岛礁 + 后中前 2.5D 分层 + 远古火山晶脊巨蜥体素霸主 ---
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s4, [(CX - 58, CY + 14), (CX - 20, CY + 10), (CX + 14, CY + 22), (CX + 56, CY + 10)], hot=True)
-    _draw_lava_crack(s4, [(CX - 28, CY + 22), (CX + 4, CY + 30), (CX + 44, CY + 20)], hot=True)
-    _draw_lava_crack(s4, [(CX - 44, CY + 2), (CX - 18, CY - 8)], hot=True)
-    _draw_basalt_crag(s4, CX - 50, CY - 2, 14, 24, 181)
-    _draw_basalt_crag(s4, CX + 44, CY - 14, 15, 28, 182)
-    _draw_basalt_crag(s4, CX + 14, CY - 18, 12, 20, 183)
-    _draw_basalt_crag(s4, CX - 2, CY + 10, 34, 10, 184)
-    draw_volcanic_lizard(s4, CX + 4, CY - 4, scale=1.42, crystal_stage=4)
-    # S4 专属：霸主头顶烈焰熔岩皇冠双角 + 背脊活火山口喷涌金红火花！
-    draw_crystal_spike(s4, CX - 28, CY - 20, 2, 8, hot=True)
-    draw_crystal_spike(s4, CX - 22, CY - 22, 2, 9, hot=True)
-    for sx, sy in ((-6, -38), (6, -42), (16, -34), (-34, -28)):
+    # 1. 最底层：有机阶梯冷却玄武岩火山岛礁（带外围伴生碎岩与发光熔岩裂隙）
+    draw_biome_foundation_skirt(s4, "lava", CX, CY + 12, rx=62, ry=30, thickness=6, seed=214, lava_fissures=True)
+    # 2. 后排高耸火山玄武岩尖峰（形成远古巢穴环抱景深，被巨蜥身体自然遮挡）
+    _draw_basalt_crag(s4, CX - 48, CY - 5, 12, 23, 181)
+    _draw_basalt_crag(s4, CX + 43, CY - 13, 14, 28, 182)
+    _draw_basalt_crag(s4, CX + 14, CY - 18, 11, 20, 183)
+    draw_crystal_spike(s4, CX + 43, CY - 36, 2, 7, hot=True)
+    # 3. 中央宽阔玄武岩台面与柔和接触阴影
+    draw_basalt_shelf(s4, CX, CY + 8, rx=43, ry=19, h_wall=5, seed=214)
+    draw_contact_shadow(s4, CX - 1, CY + 8, 30, 11)
+    # 4. 锁 26 色无描边 MagicaVoxel 火山晶脊巨蜥本体（四爪与盘尾稳踏岩台）
+    liz_s4 = process_voxel_subject(s4_voxel_path, medium="lava", target_h=88, max_w=114, chroma="green")
+    ox4 = CX - liz_s4.width // 2 - 1
+    oy4 = max(4, (CY + 20) - liz_s4.height)
+    s4.alpha_composite(liz_s4, (ox4, oy4))
+    # 5. 前景低矮火山岩礁与熔岩晶簇（压住前缘形成真实 2.5D 景深）
+    _draw_basalt_crag(s4, CX - 45, CY + 19, 9, 9, 185)
+    draw_crystal_spike(s4, CX - 46, CY + 11, 2, 8, hot=True)
+    draw_crystal_spike(s4, CX + 44, CY + 13, 2, 7, hot=True)
+    for sx, sy in ((-6, -42), (8, -46), (20, -36), (-36, -30)):
         draw_sparkle(s4, CX + sx, CY + sy, MAG_H, MAG_L)
-    _draw_basalt_crag(s4, CX - 42, CY + 16, 9, 9, 185)
-    draw_crystal_spike(s4, CX - 44, CY + 8, 2, 7, hot=True)
+    # 6. 底座外缘岩浆环境暖橙底光耦合
+    add_biome_bottom_underglow(s4, "lava", strength=0.42)
 
     base_url = "/assets/landmarks/lava/volcanic-lizard-habitat"
     return save_landmark(
