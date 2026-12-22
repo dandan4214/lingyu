@@ -1,7 +1,7 @@
 {
   "id": "crystal-manta-school",
   "name": "深海巨型水晶鳐鱼群",
-  "subtitle": "晶鳐幼体 → 游弋鳐影 → 晶鳐迁徙群 → 领航晶鳐天穹",
+  "subtitle": "晶鳐幼体 → 游弋鳐影 → 成年晶鳐 → 领航晶鳐天穹",
   "theme": "water",
   "medium": "water",
   "category": "nature",
@@ -51,7 +51,7 @@
     },
     {
       "stage": 3,
-      "label": "晶鳐迁徙群",
+      "label": "成年晶鳐",
       "minRichness": 0.58,
       "src": "/assets/landmarks/water/crystal-manta-school/stage_3.png",
       "glows": [
@@ -59,11 +59,6 @@
           "dx": 2,
           "dy": -26,
           "color": "#c8f8ff"
-        },
-        {
-          "dx": 38,
-          "dy": -8,
-          "color": "#a8f2ff"
         }
       ],
       "animFx": [

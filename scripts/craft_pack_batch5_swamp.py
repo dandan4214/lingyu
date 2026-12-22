@@ -13,6 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -630,15 +631,18 @@ def craft_moss_stone_golem(pub: Path) -> dict:
 
     # S1: 覆苔巨丘
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "swamp", CX, CY + 8, 30, 13, 3, 510)
     draw_mossy_boulder(s1, CX - 10, CY + 2, 16, 11, seed=1)
     draw_mossy_boulder(s1, CX + 12, CY + 4, 14, 10, seed=2)
     draw_mossy_boulder(s1, CX, CY - 2, 20, 13, seed=3)
     # 隐约古符文裂缝
     for dx, dy in ((-4, 0), (-3, 1), (-2, 2), (4, -1), (5, 0), (6, 1)):
         put(s1, CX + dx, CY + dy, RUNE_C if (dx + dy) % 2 == 0 else ST_XD)
+    add_biome_bottom_underglow(s1, "swamp", strength=0.25)
 
     # S2: 巨臂破土
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "swamp", CX, CY + 8, 42, 18, 3, 510)
     # 后方破土苔石丘
     draw_mossy_boulder(s2, CX + 10, CY - 2, 24, 15, seed=10)
     # 粗壮破土石臂与扒地巨拳
@@ -652,67 +656,34 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     # 臂上微光符文
     for dx, dy in ((-16, -12), (-17, -9), (-18, -6)):
         put(s2, CX + dx, CY + dy, RUNE_C)
+    add_biome_bottom_underglow(s2, "swamp", strength=0.27)
 
-    # S3: 沉睡半身
+    # S3：巨人半身伏在苔丘，刻纹尚暗。
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 沉睡半身躯干（偏后稍倾，宽厚双肩）
-    draw_mossy_boulder(s3, CX, CY - 14, 28, 22, seed=21, moss_top=True)
-    draw_mossy_boulder(s3, CX - 24, CY - 20, 16, 13, seed=22, moss_top=True)
-    draw_mossy_boulder(s3, CX + 24, CY - 16, 15, 12, seed=23, moss_top=True)
-    # 支撑沼泽泥地的双巨臂
-    draw_thick_seg(s3, CX - 26, CY - 16, CX - 36, CY + 8, 9.0, 8.0, (ST_D, ST_M, ST_L, ST_H))
-    draw_thick_seg(s3, CX + 26, CY - 12, CX + 34, CY + 10, 8.5, 7.5, (ST_XD, ST_D, ST_M, ST_L))
-    for fx, fy in ((-42, 12), (-36, 14), (-30, 12), (28, 14), (34, 15), (40, 12)):
-        draw_mossy_boulder(s3, CX + fx, CY + fy, 4.2, 3.2, seed=25, moss_top=False)
-    # 低垂沉睡石首（闭眼）
-    draw_mossy_boulder(s3, CX - 2, CY - 34, 14, 12, seed=26, moss_top=True)
-    for ex in (-7, 3):
-        draw_line(s3, CX + ex, CY - 33, CX + ex + 3, CY - 33, ST_XD)
-    # 垂藤
-    draw_willow(s3, CX - 22, CY - 18, 12, 5, 14, MOSS_M, MOSS_L, MOSS_H, 28)
-    draw_willow(s3, CX + 22, CY - 14, 10, 4, 12, MOSS_M, MOSS_L, MOSS_H, 29)
+    draw_biome_foundation_skirt(s3, "swamp", CX, CY + 10, 48, 21, 4, 510)
+    draw_iso_box(s3, CX, CY + 7, 34, 17, 3, (MOSS_M, MOSS_D), (ST_M, ST_D), (ST_D, ST_XD), ST_XD, 510)
+    draw_ground_shadow(s3, CX, CY + 8, 25, 7, MOSS_D)
+    sleeper = process_voxel_subject(voxel_dir / "moss-stone-golem_s3.png", "swamp", target_h=55, max_w=82, chroma="magenta")
+    s3.alpha_composite(sleeper, (CX - sleeper.width // 2, CY + 14 - sleeper.height))
+    draw_mossy_boulder(s3, CX - 29, CY + 13, 6, 4, 35)
+    draw_glow_shroom(s3, CX + 29, CY + 14, 3)
+    add_biome_bottom_underglow(s3, "swamp", strength=0.29)
 
-    # S4: 唤醒睁眼巨人
+    # S4：苔藓石巨人半跪醒来，拳和膝落在湿地石台上。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s4, CX, CY + 14, 58, 22, SWAMP_POOL, MOSS_D, SWAMP_MIRE_D)
-    # 周围伴生发光符文石碑
-    for rx_m, ry_m, rh_m in ((-50, 8, 18), (50, 4, 20)):
-        draw_iso_box(s4, CX + rx_m, CY + ry_m, 5, 3, rh_m, (ST_H, ST_L), (ST_L, ST_M), (ST_M, ST_D), ST_XD, 71)
-        put(s4, CX + rx_m, CY + ry_m - rh_m // 2, RUNE_H)
-        put(s4, CX + rx_m, CY + ry_m - rh_m // 2 + 2, RUNE_C)
-    # 雄伟石巨人躯干与耸立宽肩
-    draw_mossy_boulder(s4, CX, CY - 20, 32, 26, seed=31, moss_top=True)
-    draw_mossy_boulder(s4, CX - 28, CY - 30, 18, 15, seed=32, moss_top=True)
-    draw_mossy_boulder(s4, CX + 28, CY - 26, 17, 14, seed=33, moss_top=True)
-    # 撑地双巨臂（左臂前撑、右臂微抬蓄力，打破对称！）
-    draw_thick_seg(s4, CX - 30, CY - 24, CX - 42, CY + 10, 10.5, 9.0, (ST_D, ST_M, ST_L, ST_H))
-    draw_thick_seg(s4, CX + 28, CY - 20, CX + 40, CY + 4, 10.0, 8.5, (ST_XD, ST_D, ST_M, ST_L))
-    draw_thick_seg(s4, CX + 40, CY + 4, CX + 34, CY + 14, 8.5, 7.5, (ST_XD, ST_D, ST_M, ST_L))
-    for fx, fy in ((-48, 14), (-42, 16), (-35, 14), (28, 17), (35, 18), (41, 15)):
-        draw_mossy_boulder(s4, CX + fx, CY + fy, 4.8, 3.6, seed=35, moss_top=False)
-    # 昂首苏醒的石首 + 重眉 + 炽亮翡翠青符文双眼！
-    draw_mossy_boulder(s4, CX - 2, CY - 48, 16, 14, seed=36, moss_top=True)
-    # 粗石眉棱
-    for dx in range(-11, 9):
-        put(s4, CX + dx, CY - 51, ST_XD)
-        put(s4, CX + dx, CY - 52, ST_L)
-    # 发光双眼
-    for ex in (-8, 2):
-        for dx in range(4):
-            put(s4, CX + ex + dx, CY - 49, RUNE_H if dx in (1, 2) else RUNE_C)
-            put(s4, CX + ex + dx, CY - 48, RUNE_C)
-    # 胸口发光翡翠青符文核心！
-    _ellipse(s4, CX - 2, CY - 20, 9, 8, lambda x, y, nx, ny: RUNE_H if (nx * nx + ny * ny) < 0.25 else (RUNE_C if (nx * nx + ny * ny) < 0.65 else ST_XD))
-    # 胸前如瀑布般垂落的浅绿苔藓长须！
-    draw_willow(s4, CX - 2, CY - 36, 12, 9, 18, MOSS_L, SPANISH_MOSS_M, SPANISH_MOSS_B, 44)
-    # 双肩垂藤与迷你发光蘑菇簇！
-    draw_willow(s4, CX - 28, CY - 24, 12, 5, 16, MOSS_M, MOSS_L, MOSS_H, 45)
-    draw_willow(s4, CX + 28, CY - 20, 12, 5, 15, MOSS_M, MOSS_L, MOSS_H, 46)
-    draw_glow_shroom(s4, CX - 32, CY - 44, 4)
-    draw_glow_shroom(s4, CX - 24, CY - 43, 3)
-    draw_glow_shroom(s4, CX + 26, CY - 39, 4)
-    draw_glow_shroom(s4, CX + 34, CY - 37, 3)
-    draw_sparkle(s4, CX - 2, CY - 20, RUNE_H, RUNE_C)
+    draw_biome_foundation_skirt(s4, "swamp", CX, CY + 10, 60, 26, 4, 510)
+    for dx, dy, height in ((-43, 1, 16), (43, -1, 19)):
+        draw_iso_box(s4, CX + dx, CY + dy, 6, 3, height, (ST_H, ST_L), (ST_L, ST_M), (ST_M, ST_D), ST_XD, 71)
+        put(s4, CX + dx, CY + dy - height // 2, RUNE_C)
+    draw_iso_box(s4, CX, CY + 7, 43, 21, 4, (MOSS_M, MOSS_D), (ST_M, ST_D), (ST_D, ST_XD), ST_XD, 510)
+    draw_ground_shadow(s4, CX, CY + 9, 32, 9, MOSS_D)
+    golem = process_voxel_subject(voxel_dir / "moss-stone-golem_s4.png", "swamp", target_h=84, max_w=102, chroma="magenta")
+    s4.alpha_composite(golem, (CX - golem.width // 2, CY + 17 - golem.height))
+    for dx, dy, seed in ((-40, 16, 35), (37, 18, 37)):
+        draw_mossy_boulder(s4, CX + dx, CY + dy, 7, 4, seed)
+        draw_glow_shroom(s4, CX + dx + 2, CY + dy, 3)
+    add_biome_bottom_underglow(s4, "swamp", strength=0.30)
 
     base = "/assets/landmarks/swamp/moss-stone-golem"
     return save_landmark(
@@ -730,7 +701,7 @@ def craft_moss_stone_golem(pub: Path) -> dict:
             "anchorX": CX,
             "anchorY": CY,
             "footprintRadius": 0.36,
-            "groundShadow": "soft",
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "覆苔巨丘", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "巨臂破土", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
@@ -741,9 +712,7 @@ def craft_moss_stone_golem(pub: Path) -> dict:
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [
-                        {"dx": -2, "dy": -48, "color": "#80face"},
-                        {"dx": -2, "dy": -20, "color": "#80face"},
-                        {"dx": -30, "dy": -46, "color": "#d498f8"},
+                        {"dx": -4, "dy": -24, "color": "#80face"},
                     ],
                     "animFx": [
                         {"type": "purple_spores", "dx": 0, "dy": -26, "rx": 52, "ry": 26, "count": 12},

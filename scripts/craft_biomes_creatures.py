@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from landmark_engine import PAL, draw_line, draw_sparkle, hash2, put, save_landmark
+from landmark_engine import PAL, draw_iso_box, draw_line, draw_sparkle, hash2, put, save_landmark
 from import_ai_landmark import (
     add_biome_bottom_underglow,
     draw_biome_foundation_skirt,
@@ -776,51 +776,38 @@ def craft_abyssal_octopus_lair(pub: Path) -> dict:
     draw_tentacle_bezier(s2, (CX + 4, CY + 4), (CX + 10, CY + 16), (CX + 18, CY + 22), (CX + 24, CY + 16), 4.2, 1.4, curl_dir=-1, sucker_side=1)
     _draw_kelp_strand(s2, CX - 42, CY + 10, 14, 2, teal=True)
 
-    # --- S3 成型：章鱼主体现身礁洞 + 6 条卷曲触腕盘踞岩石与海沟 ---
+    # S3：珊瑚章鱼收拢触腕，从暗礁洞中现身。
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    coral_palette = ["#722651", "#a33569", "#d84b86", "#f78aab", "#ffc5aa"]
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_reef_arch(s3, CX - 44, CY - 2, 13, 24, seed=71)
-    draw_reef_arch(s3, CX + 48, CY - 4, 12, 22, seed=72)
-    draw_reef_arch(s3, CX + 10, CY - 6, 28, 30, seed=73)
-    draw_octopus_head(s3, CX + 10, CY - 16, 19, 18)
-    draw_tentacle_bezier(s3, (CX - 4, CY - 4), (CX - 22, CY - 10), (CX - 36, CY + 2), (CX - 48, CY - 8), 5.6, 1.6, curl_dir=1, sucker_side=-1)
-    draw_tentacle_bezier(s3, (CX - 4, CY + 2), (CX - 20, CY + 8), (CX - 32, CY + 20), (CX - 46, CY + 12), 5.4, 1.5, curl_dir=1, sucker_side=-1)
-    draw_tentacle_bezier(s3, (CX + 2, CY + 4), (CX - 6, CY + 18), (CX - 20, CY + 22), (CX - 24, CY + 30), 5.2, 1.5, curl_dir=-1, sucker_side=-1)
-    draw_tentacle_bezier(s3, (CX + 12, CY + 4), (CX + 14, CY + 18), (CX + 4, CY + 26), (CX + 10, CY + 32), 5.0, 1.5, curl_dir=1, sucker_side=1)
-    draw_tentacle_bezier(s3, (CX + 22, CY + 2), (CX + 36, CY + 12), (CX + 48, CY + 8), (CX + 54, CY - 4), 5.4, 1.6, curl_dir=-1, sucker_side=1)
-    draw_tentacle_bezier(s3, (CX + 24, CY - 4), (CX + 38, CY - 14), (CX + 50, CY - 8), (CX + 56, CY - 18), 4.8, 1.5, curl_dir=-1, sucker_side=1)
-    _draw_coral_tuft(s3, CX - 34, CY + 20, 6, ((96, 62, 148, 255), (146, 102, 206, 255), (204, 168, 246, 255)), 9)
+    draw_biome_foundation_skirt(s3, "water", CX, CY + 9, 51, 21, 3, 680)
+    draw_reef_arch(s3, CX - 38, CY - 4, 13, 23, seed=71)
+    draw_reef_arch(s3, CX + 39, CY - 6, 12, 21, seed=72)
+    draw_reef_arch(s3, CX + 4, CY - 6, 23, 25, seed=73)
+    _fill_ellipse(s3, CX, CY + 11, 29, 8, lambda x, y, nx, ny: CAVE_M)
+    creature = process_voxel_subject(
+        voxel_dir / "abyssal-octopus-lair_s3.png", "water", target_h=53, max_w=84,
+        extra_palette_hex=coral_palette,
+    )
+    s3.alpha_composite(creature, (CX + 2 - creature.width // 2, CY + 16 - creature.height))
+    _draw_kelp_strand(s3, CX + 39, CY + 13, 11, 2, teal=True)
+    add_biome_bottom_underglow(s3, "water", strength=0.28)
 
-    # --- S4 奇观：巨型紫粉章鱼盘踞深海礁岩巢穴，8 条动态 S 形卷翘触腕缠岩穿沟、探出前缘！ ---
+    # S4：珊瑚色章鱼盘踞在海蚀礁洞外。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 1. 有机礁岩拱洞群 + 幽暗海沟裂缝
-    draw_reef_arch(s4, CX - 50, CY - 2, 15, 28, seed=81)
-    draw_reef_arch(s4, CX + 52, CY - 4, 14, 24, seed=82)
-    draw_reef_arch(s4, CX + 12, CY - 6, 32, 32, seed=84)
-    draw_line(s4, CX - 34, CY + 16, CX + 14, CY + 28, CAVE_XD)
-    draw_line(s4, CX - 32, CY + 17, CX + 16, CY + 29, CAVE_M)
-
-    # 2. 后排 2 条高举卷翘触腕（在主头后方先画，构建立体景深）
-    draw_tentacle_bezier(s4, (CX - 4, CY - 10), (CX - 26, CY - 22), (CX - 46, CY - 6), (CX - 58, CY - 18), 5.6, 1.6, curl_dir=1, sucker_side=-1, shadow=False)
-    draw_tentacle_bezier(s4, (CX + 26, CY - 10), (CX + 42, CY - 20), (CX + 54, CY - 4), (CX + 64, CY - 14), 5.4, 1.6, curl_dir=-1, sucker_side=1, shadow=False)
-
-    # 3. 巨型有机梨形章鱼主头（偏后右，气势恢宏）
-    draw_octopus_head(s4, CX + 10, CY - 20, 23, 22)
-
-    # 4. 前侧与左右 6 条强壮波浪卷曲活体迷宫触腕（缠绕礁石 + 探出前缘！）
-    draw_tentacle_bezier(s4, (CX - 6, CY - 2), (CX - 26, CY + 2), (CX - 46, CY + 14), (CX - 62, CY + 2), 6.4, 1.7, curl_dir=1, sucker_side=-1)
-    draw_tentacle_bezier(s4, (CX - 2, CY + 2), (CX - 18, CY + 12), (CX - 34, CY + 24), (CX - 48, CY + 18), 6.0, 1.7, curl_dir=1, sucker_side=-1)
-    # 跨越地块前左缘的主触腕（S 形盘绕卷尖）
-    draw_tentacle_bezier(s4, (CX + 4, CY + 4), (CX - 4, CY + 18), (CX - 22, CY + 24), (CX - 12, CY + 38), 6.4, 1.8, curl_dir=-1, sucker_side=-1)
-    # 跨越地块前右缘的主触腕（反向 S 形卷尖）
-    draw_tentacle_bezier(s4, (CX + 16, CY + 4), (CX + 10, CY + 20), (CX + 28, CY + 26), (CX + 22, CY + 38), 6.2, 1.8, curl_dir=1, sucker_side=1)
-    draw_tentacle_bezier(s4, (CX + 24, CY + 2), (CX + 38, CY + 14), (CX + 52, CY + 20), (CX + 62, CY + 10), 5.8, 1.7, curl_dir=-1, sucker_side=1)
-    draw_tentacle_bezier(s4, (CX + 24, CY - 2), (CX + 40, CY + 4), (CX + 52, CY + 6), (CX + 60, CY - 2), 5.0, 1.5, curl_dir=-1, sucker_side=1)
-
-    # 5. 前景丰富海底珊瑚与飘曳海草（与触腕交错遮挡）
-    for kx, ky, kh, sd in [(-58, 14, 16, 1), (58, 14, 16, 2), (-32, 26, 12, 3), (40, 26, 13, 4)]:
-        _draw_kelp_strand(s4, CX + kx, CY + ky, kh, sd, teal=(sd % 2 == 0))
-    _draw_coral_tuft(s4, CX - 48, CY + 20, 6, ((168, 66, 116, 255), (226, 108, 162, 255), (252, 178, 212, 255)), 15)
-    _draw_coral_tuft(s4, CX + 48, CY + 20, 6, ((44, 126, 132, 255), (76, 182, 184, 255), (146, 232, 228, 255)), 16)
+    draw_biome_foundation_skirt(s4, "water", CX, CY + 9, 62, 25, 4, 680)
+    draw_reef_arch(s4, CX - 45, CY - 4, 16, 28, seed=71)
+    draw_reef_arch(s4, CX + 46, CY - 7, 16, 24, seed=72)
+    draw_reef_arch(s4, CX + 4, CY - 6, 29, 27, seed=73)
+    _fill_ellipse(s4, CX, CY + 12, 37, 9, lambda x, y, nx, ny: CAVE_M)
+    creature = process_voxel_subject(
+        voxel_dir / "abyssal-octopus-lair_s4.png", "water", target_h=77, max_w=119,
+        extra_palette_hex=coral_palette,
+    )
+    s4.alpha_composite(creature, (CX + 2 - creature.width // 2, CY + 21 - creature.height))
+    _draw_kelp_strand(s4, CX + 47, CY + 17, 15, 2, teal=True)
+    _draw_coral_tuft(s4, CX - 45, CY + 20, 6, ((168, 66, 116, 255), (226, 108, 162, 255), (252, 178, 212, 255)), 15)
+    add_biome_bottom_underglow(s4, "water", strength=0.30)
 
     base_url = "/assets/landmarks/water/abyssal-octopus-lair"
     return save_landmark(
@@ -1043,33 +1030,20 @@ def craft_crystal_manta_school(pub: Path) -> dict:
     draw_manta(s2, CX + 2, CY - 2, scale=1.02, facing=1, bank=0.25, crystal_level=2, draw_shadow_below=14)
     draw_manta(s2, CX + 32, CY - 10, scale=0.76, facing=1, bank=0.1, crystal_level=2, draw_shadow_below=12)
 
-    # --- S3 成型：4 只在水面下方分层巡游的迁徙晶鳐群 ---
+    # S3：成年晶鳐张开宽翼，独自在深水区侧掠。
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_sparse_seabed(s3, 3)
-    draw_manta(s3, CX - 40, CY + 4, scale=0.78, facing=1, bank=-0.25, crystal_level=2, draw_shadow_below=12)
-    draw_manta(s3, CX - 10, CY + 14, scale=0.68, facing=1, bank=0.15, crystal_level=2, draw_shadow_below=9)
-    draw_manta(s3, CX + 2, CY - 8, scale=1.18, facing=1, bank=0.3, crystal_level=3, draw_shadow_below=16)
-    draw_manta(s3, CX + 38, CY + 4, scale=0.84, facing=1, bank=-0.15, crystal_level=3, draw_shadow_below=12)
+    _fill_ellipse(s3, CX, CY + 20, 27, 6, lambda x, y, nx, ny: (36, 85, 112, 255))
+    ray = process_voxel_subject(voxel_dir / "crystal-manta-school_s3.png", "water", target_h=54, max_w=99)
+    s3.alpha_composite(ray, (CX - ray.width // 2, CY + 11 - ray.height))
 
-    # --- S4 奇观：巨型领航晶鳐紧贴水面浅潜破浪 + 4 只水下中下层伴游晶鳐，叠加水波折射微光！ ---
+    # S4：一大两小的水晶鳐鱼编队在海床上方游弋。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_sparse_seabed(s4, 4)
-    # 下层深水巡游晶鳐（带清晰海床投影）
-    draw_manta(s4, CX - 42, CY + 12, scale=0.76, facing=1, bank=-0.25, crystal_level=2, draw_shadow_below=10)
-    draw_manta(s4, CX + 34, CY + 14, scale=0.78, facing=1, bank=0.2, crystal_level=2, draw_shadow_below=10)
-    # 中层侧翼伴游晶鳐
-    draw_manta(s4, CX - 26, CY - 6, scale=0.92, facing=1, bank=0.35, crystal_level=3, draw_shadow_below=14)
-    draw_manta(s4, CX + 44, CY - 6, scale=0.82, facing=1, bank=-0.2, crystal_level=3, draw_shadow_below=12)
-    # 绝对主角：贴近水面浅潜、背脊水晶微破水面的巨型领航水晶鳐！
-    draw_manta(s4, CX + 4, CY - 12, scale=1.46, facing=1, bank=0.22, crystal_level=4, draw_shadow_below=18)
-    # 浅水折射波纹与领航鳐破水白沫弧（营造沉浸在水面下的清澈质感！）
-    for rx_w, ry_w, rw in ((-36, 10, 12), (28, 14, 14), (-16, -8, 16), (18, -14, 18), (-4, -18, 14)):
-        for dx in range(-rw, rw + 1):
-            if abs(dx) % 2 == 0:
-                wy = CY + ry_w + int(round(math.sin(dx * 0.25) * 1.2))
-                put(s4, CX + rx_w + dx, wy, (226, 248, 255, 255) if abs(dx) < rw // 2 else (142, 224, 248, 255))
-    for sx, sy in ((-8, -22), (20, -18), (-34, -2), (38, 2)):
-        draw_sparkle(s4, CX + sx, CY + sy, CRYS_H, CRYS_M)
+    _fill_ellipse(s4, CX - 4, CY + 23, 34, 8, lambda x, y, nx, ny: (36, 85, 112, 255))
+    school = process_voxel_subject(voxel_dir / "crystal-manta-school_s4.png", "water", target_h=72, max_w=142)
+    s4.alpha_composite(school, (CX - school.width // 2, CY + 14 - school.height))
 
     base_url = "/assets/landmarks/water/crystal-manta-school"
     return save_landmark(
@@ -1078,7 +1052,7 @@ def craft_crystal_manta_school(pub: Path) -> dict:
         {
             "id": "crystal-manta-school",
             "name": "深海巨型水晶鳐鱼群",
-            "subtitle": "晶鳐幼体 → 游弋鳐影 → 晶鳐迁徙群 → 领航晶鳐天穹",
+            "subtitle": "晶鳐幼体 → 游弋鳐影 → 成年晶鳐 → 领航晶鳐天穹",
             "theme": "water",
             "medium": "water",
             "category": "nature",
@@ -1106,10 +1080,10 @@ def craft_crystal_manta_school(pub: Path) -> dict:
                 },
                 {
                     "stage": 3,
-                    "label": "晶鳐迁徙群",
+                    "label": "成年晶鳐",
                     "minRichness": 0.58,
                     "src": f"{base_url}/stage_3.png",
-                    "glows": [{"dx": 2, "dy": -26, "color": "#c8f8ff"}, {"dx": 38, "dy": -8, "color": "#a8f2ff"}],
+                    "glows": [{"dx": 2, "dy": -26, "color": "#c8f8ff"}],
                     "animFx": [
                         {"type": "swimming_fish", "dx": 0, "dy": 4, "rx": 52, "ry": 16, "count": 7, "color": "#bef4ff"},
                         {"type": "fireflies", "dx": 0, "dy": -18, "rx": 46, "ry": 22, "count": 8, "color": "#dffcff"},
@@ -1425,13 +1399,10 @@ def craft_flame_fern_primeval_forest(pub: Path) -> dict:
 # 05. 熔岩甲虫巢穴（lava）
 # =============================================================================
 def craft_magma_beetle_nest(pub: Path) -> dict:
-    """岩浆 06：熔岩甲虫巢穴：岩缝虫洞 → 搬矿蚁丘 → 连环黑曜巢 → 熔岩甲虫母巢"""
+    """岩浆 06：熔岩甲虫巢穴：岩缝虫洞 → 熔矿虫丘 → 连环黑曜巢 → 熔岩甲虫母巢"""
     W, H = 186, 142
     CX, CY = 93, 90
-
-    SH_D = (34, 28, 40, 255)
-    SH_M = (58, 48, 66, 255)
-    SH_H = (92, 80, 104, 255)
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
 
     def draw_obsidian_hive(
         img: Image.Image,
@@ -1461,107 +1432,45 @@ def craft_magma_beetle_nest(pub: Path) -> dict:
                         c = MAG_H if d < 0.35 else (MAG_L if d < 0.65 else (MAG_M if d < 0.85 else MAG_D))
                         put(img, ox + dx, oy + dy, c)
 
-    def draw_magma_beetle(
-        img: Image.Image,
-        cx: int,
-        cy: int,
-        scale: float = 1.0,
-        facing: int = -1,
-        carrying_ore: bool = False,
-    ) -> None:
-        """
-        具象熔岩甲虫（非抽象色块！）：
-        - 椭圆形黑曜硬壳 + 3~4 道鲜明炽橙横纹腹甲 + 头部双颚触角 + 6 条弯曲节肢足
-        """
-        rx = max(4, int(round(9 * scale)))
-        ry = max(3, int(round(5.5 * scale)))
-        # 6 条弯曲黑曜节肢足（稳稳抓地）
-        for lx_t in (-0.55, 0.0, 0.55):
-            lx = cx + int(round(lx_t * rx * 1.1))
-            # 前侧 3 条腿
-            draw_line(img, lx, cy + ry // 2, lx + int(round(lx_t * 3)), cy + ry + max(2, int(round(3 * scale))), SH_D)
-            # 后侧 3 条腿
-            draw_line(img, lx, cy - ry // 2, lx + int(round(lx_t * 2)), cy - ry - max(1, int(round(2 * scale))), SH_D)
-        # 饱满硬壳身躯（圆弧形甲节横纹 + 光滑深色前胸盾甲，拒绝生硬竖条！）
-        for dy in range(-ry, ry + 1):
-            for dx in range(-rx, rx + 1):
-                nx = dx / max(1, rx)
-                ny = dy / max(1, ry)
-                if nx * nx + ny * ny <= 1.0:
-                    # 顺应甲壳弧度弯曲的腹甲坐标（前 32% 为光滑深黑胸甲，后 68% 为 3 道弧形熔岩节纹）
-                    arc_u = (dx * facing) / max(1.0, rx) - (ny * ny) * 0.28
-                    in_pronotum = arc_u > 0.32
-                    in_stripe = (not in_pronotum) and (arc_u > -0.78) and (int((arc_u + 1.0) * 5.2) % 2 == 0)
-                    if in_stripe:
-                        c = MAG_H if ny < -0.25 else (MAG_L if ny < 0.3 else MAG_M)
-                    else:
-                        c = SH_H if (ny < -0.38 and in_pronotum) else (SH_M if ny < 0.3 else SH_D)
-                    put(img, cx + dx, cy + dy, c)
-        # 头部、双螯与细长弯曲触角
-        hx = cx + facing * int(round(rx * 0.92))
-        hy = cy + int(round(ry * 0.25))
-        hr = max(2, int(round(3.2 * scale)))
-        _fill_ellipse(img, hx, hy, hr, hr, lambda x, y, nx, ny: SH_H if ny < -0.2 else SH_D)
-        put(img, hx + facing * max(1, hr // 2), hy - 1, MAG_H)  # 复眼微光
-        # 触角
-        draw_line(img, hx, hy - hr // 2, hx + facing * int(round(6 * scale)), hy - int(round(5 * scale)), SH_M)
-        draw_line(img, hx, hy, hx + facing * int(round(7 * scale)), hy - int(round(2 * scale)), SH_D)
-        # 可选：双颚搬运的发光熔岩矿石！
-        if carrying_ore:
-            ox = hx + facing * int(round(4 * scale))
-            oy = hy + 1
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    put(img, ox + dx, oy + dy, MAG_H if (dx == 0 and dy == 0) else MAG_L)
-
-    # --- S1 萌芽：岩石裂缝 + 单个虫洞入口 + 1 只小型熔岩甲虫 ---
+    # --- S1 萌芽：冷却熔岩岩缝里形成第一个虫洞 ---
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s1, [(CX - 18, CY + 8), (CX + 2, CY + 2), (CX + 18, CY + 6)], hot=True)
-    draw_obsidian_hive(s1, CX - 6, CY + 2, 11, 10, seed=101, openings=1)
-    draw_magma_beetle(s1, CX + 10, CY + 6, scale=0.72, facing=-1, carrying_ore=False)
+    draw_biome_foundation_skirt(s1, "lava", CX, CY + 12, 26, 13, 3, 101, lava_fissures=True)
+    draw_obsidian_hive(s1, CX - 6, CY + 2, 11, 10, seed=101)
+    add_biome_bottom_underglow(s1, "lava", strength=0.38)
 
-    # --- S2 成长：多个不规则虫丘与虫洞 + 搬运矿石的甲虫 ---
+    # --- S2 成长：虫洞扩展为矿巢，巢口堆积带熔光的矿石 ---
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s2, [(CX - 34, CY + 10), (CX - 8, CY + 4), (CX + 16, CY + 12), (CX + 34, CY + 4)], hot=True)
-    draw_obsidian_hive(s2, CX + 4, CY - 4, 15, 16, seed=111, openings=1)
-    draw_obsidian_hive(s2, CX - 26, CY + 4, 10, 11, seed=112, openings=1)
-    draw_obsidian_hive(s2, CX + 30, CY + 8, 9, 9, seed=113, openings=1)
-    draw_magma_beetle(s2, CX - 8, CY + 10, scale=0.88, facing=1, carrying_ore=True)
-    draw_magma_beetle(s2, CX + 18, CY + 14, scale=0.68, facing=-1, carrying_ore=False)
+    draw_biome_foundation_skirt(s2, "lava", CX, CY + 12, 38, 19, 4, 111, lava_fissures=True)
+    draw_obsidian_hive(s2, CX - 6, CY + 2, 16, 17, seed=101)
+    draw_obsidian_hive(s2, CX + 24, CY + 5, 10, 12, seed=112)
+    for dx, dy in ((-15, 11), (1, 14), (17, 12)):
+        draw_iso_box(s2, CX + dx, CY + dy, 4, 2, 3, (MAG_L, MAG_M), (MAG_M, MAG_D), (MAG_D, BAS_D), BAS_D, seed=111)
+    add_biome_bottom_underglow(s2, "lava", strength=0.39)
 
-    # --- S3 成型：相连黑曜石巢丘群 + 地下熔岩裂隙 + 不同体型甲虫 ---
+    # --- S3 成型：闭壳工甲虫出现，连环巢口向外延伸 ---
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    _draw_lava_crack(s3, [(CX - 46, CY + 10), (CX - 14, CY + 4), (CX + 12, CY + 16), (CX + 46, CY + 8)], hot=True)
-    _draw_lava_crack(s3, [(CX - 12, CY + 16), (CX + 6, CY + 24), (CX + 32, CY + 14)], hot=True)
-    draw_obsidian_hive(s3, CX + 6, CY - 10, 21, 25, seed=121, openings=2)
-    draw_obsidian_hive(s3, CX - 32, CY - 4, 14, 16, seed=122, openings=1)
-    draw_obsidian_hive(s3, CX + 38, CY + 2, 12, 14, seed=123, openings=1)
-    draw_obsidian_hive(s3, CX - 42, CY + 14, 9, 10, seed=124, openings=1)
-    draw_magma_beetle(s3, CX + 4, CY + 4, scale=1.28, facing=-1, carrying_ore=False)
-    draw_magma_beetle(s3, CX - 22, CY + 16, scale=0.82, facing=1, carrying_ore=True)
-    draw_magma_beetle(s3, CX + 28, CY + 18, scale=0.72, facing=-1, carrying_ore=True)
+    draw_biome_foundation_skirt(s3, "lava", CX, CY + 12, 51, 25, 5, 121, lava_fissures=True)
+    draw_obsidian_hive(s3, CX - 33, CY - 4, 12, 16, seed=131)
+    draw_obsidian_hive(s3, CX + 34, CY - 5, 13, 20, seed=133)
+    draw_iso_box(s3, CX, CY + 9, 36, 18, 4, (BAS_M, BAS_D), (BAS_D, BAS_XD), (BAS_D, BAS_XD), BAS_XD, seed=132)
+    _fill_ellipse(s3, CX, CY + 8, 24, 7, lambda x, y, nx, ny: BAS_XD)
+    worker = process_voxel_subject(voxel_dir / "magma-beetle-nest_s3.png", "lava", target_h=45, max_w=62)
+    s3.alpha_composite(worker, (CX - worker.width // 2, CY + 16 - worker.height))
+    draw_obsidian_hive(s3, CX - 32, CY + 16, 8, 8, seed=134)
+    add_biome_bottom_underglow(s3, "lava", strength=0.40)
 
-    # --- S4 奇观：巨型不规则黑曜石甲虫母巢 + 边缘入口群 + 母虫坐镇 + 工虫搬矿 ---
+    # --- S4 奇观：金角甲虫守在冷却玄武岩母巢上 ---
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 围绕巢丘蜿蜒（但不淹没巢穴）的炽热熔岩裂隙
-    _draw_lava_crack(s4, [(CX - 56, CY + 10), (CX - 22, CY + 2), (CX + 8, CY + 18), (CX + 54, CY + 6)], hot=True)
-    _draw_lava_crack(s4, [(CX - 28, CY + 20), (CX + 2, CY + 28), (CX + 38, CY + 18)], hot=True)
-    _draw_lava_crack(s4, [(CX - 4, CY + 8), (CX - 34, CY + 16)], hot=False)
-    # 后方高耸不规则黑曜石主巢丘（偏后中微右，带多层炽热洞口）
-    draw_obsidian_hive(s4, CX - 26, CY - 14, 16, 22, seed=131, openings=1)
-    draw_obsidian_hive(s4, CX + 4, CY - 14, 26, 34, seed=132, openings=2)
-    draw_obsidian_hive(s4, CX + 38, CY - 8, 15, 20, seed=133, openings=1)
-    # 沿地块左右及前缘不规则分布的次级虫丘与入口
-    draw_obsidian_hive(s4, CX - 52, CY + 8, 12, 13, seed=134, openings=1)
-    draw_obsidian_hive(s4, CX + 52, CY + 8, 12, 14, seed=135, openings=1)
-    draw_obsidian_hive(s4, CX - 18, CY + 26, 10, 9, seed=136, openings=1)
-    draw_obsidian_hive(s4, CX + 24, CY + 24, 11, 10, seed=137, openings=1)
-    # 主巢前方威武的巨型熔岩母甲虫（高对比横纹背甲 + 弯曲节肢）
-    draw_magma_beetle(s4, CX + 6, CY + 2, scale=1.75, facing=-1, carrying_ore=False)
-    # 周围不同位置忙碌搬运发光矿石的工虫
-    draw_magma_beetle(s4, CX - 30, CY + 12, scale=0.92, facing=1, carrying_ore=True)
-    draw_magma_beetle(s4, CX + 36, CY + 14, scale=0.88, facing=-1, carrying_ore=True)
-    draw_magma_beetle(s4, CX - 4, CY + 22, scale=0.76, facing=1, carrying_ore=True)
+    draw_biome_foundation_skirt(s4, "lava", CX, CY + 12, 64, 32, 5, 131, lava_fissures=True)
+    draw_obsidian_hive(s4, CX - 43, CY - 4, 13, 19, seed=131)
+    draw_obsidian_hive(s4, CX + 42, CY - 9, 16, 25, seed=133, openings=2)
+    draw_iso_box(s4, CX, CY + 9, 52, 26, 5, (BAS_M, BAS_D), (BAS_D, BAS_XD), (BAS_D, BAS_XD), BAS_XD, seed=132)
+    _fill_ellipse(s4, CX, CY + 8, 34, 11, lambda x, y, nx, ny: BAS_XD)
+    queen = process_voxel_subject(voxel_dir / "magma-beetle-nest_s4.png", "lava", target_h=76, max_w=110)
+    s4.alpha_composite(queen, (CX - queen.width // 2, CY + 19 - queen.height))
+    draw_obsidian_hive(s4, CX - 40, CY + 19, 9, 9, seed=134)
+    draw_obsidian_hive(s4, CX + 32, CY + 21, 10, 9, seed=135)
+    add_biome_bottom_underglow(s4, "lava", strength=0.42)
 
     base_url = "/assets/landmarks/lava/magma-beetle-nest"
     return save_landmark(
@@ -1570,7 +1479,7 @@ def craft_magma_beetle_nest(pub: Path) -> dict:
         {
             "id": "magma-beetle-nest",
             "name": "熔岩甲虫巢穴",
-            "subtitle": "岩缝虫洞 → 搬矿蚁丘 → 连环黑曜巢 → 熔岩甲虫母巢",
+            "subtitle": "岩缝虫洞 → 熔矿虫丘 → 连环黑曜巢 → 熔岩甲虫母巢",
             "theme": "lava",
             "medium": "lava",
             "category": "sanctuary",
@@ -1590,20 +1499,20 @@ def craft_magma_beetle_nest(pub: Path) -> dict:
                 },
                 {
                     "stage": 2,
-                    "label": "搬矿蚁丘",
+                    "label": "熔矿虫丘",
                     "minRichness": 0.28,
                     "src": f"{base_url}/stage_2.png",
-                    "glows": [{"dx": 4, "dy": -6, "color": "#ffaa3c"}],
-                    "animFx": [{"type": "chimney_smoke", "dx": 4, "dy": -20, "seed": 41}],
+                    "glows": [{"dx": -6, "dy": 0, "color": "#ffaa3c"}],
+                    "animFx": [{"type": "chimney_smoke", "dx": -6, "dy": -14, "seed": 41}],
                 },
                 {
                     "stage": 3,
                     "label": "连环黑曜巢",
                     "minRichness": 0.58,
                     "src": f"{base_url}/stage_3.png",
-                    "glows": [{"dx": 6, "dy": -14, "color": "#ffbe48"}, {"dx": -32, "dy": -6, "color": "#ff8828"}],
+                    "glows": [{"dx": 34, "dy": -7, "color": "#ffbe48"}, {"dx": -32, "dy": -6, "color": "#ff8828"}],
                     "animFx": [
-                        {"type": "chimney_smoke", "dx": 6, "dy": -34, "seed": 43},
+                        {"type": "chimney_smoke", "dx": 34, "dy": -24, "seed": 43},
                         {"type": "volcanic_ash_dust", "dx": 0, "dy": -6, "rx": 46, "ry": 16, "count": 9},
                     ],
                 },
@@ -1613,14 +1522,14 @@ def craft_magma_beetle_nest(pub: Path) -> dict:
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
                     "glows": [
-                        {"dx": 4, "dy": -18, "color": "#ffd25a"},
-                        {"dx": -26, "dy": -16, "color": "#ff942e"},
-                        {"dx": 38, "dy": -10, "color": "#ff942e"},
-                        {"dx": 6, "dy": 2, "color": "#ffb43e"},
+                        {"dx": 17, "dy": -21, "color": "#ffd25a"},
+                        {"dx": -40, "dy": 17, "color": "#ff942e"},
+                        {"dx": 42, "dy": -11, "color": "#ff942e"},
+                        {"dx": 32, "dy": 19, "color": "#ffb43e"},
                     ],
                     "animFx": [
-                        {"type": "chimney_smoke", "dx": 4, "dy": -46, "seed": 47},
-                        {"type": "chimney_smoke", "dx": -26, "dy": -34, "seed": 53},
+                        {"type": "chimney_smoke", "dx": 42, "dy": -33, "seed": 47},
+                        {"type": "chimney_smoke", "dx": -43, "dy": -22, "seed": 53},
                         {"type": "volcanic_ash_dust", "dx": 0, "dy": -8, "rx": 56, "ry": 20, "count": 12},
                         {"type": "fireflies", "dx": 2, "dy": -12, "rx": 48, "ry": 18, "count": 10, "color": "#ffaa38"},
                     ],

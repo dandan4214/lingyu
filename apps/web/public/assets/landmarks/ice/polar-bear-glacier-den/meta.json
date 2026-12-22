@@ -1,7 +1,7 @@
 {
   "id": "polar-bear-glacier-den",
   "name": "北极熊冰川浮冰之家",
-  "subtitle": "雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家",
+  "subtitle": "雪洞冰块 → 探头幼熊 → 成年熊巡游 → 北极熊冰川浮冰温馨之家",
   "theme": "ice",
   "medium": "ice",
   "category": "sanctuary",
@@ -26,7 +26,7 @@
     },
     {
       "stage": 3,
-      "label": "母子冰窟",
+      "label": "成年熊巡游",
       "minRichness": 0.58,
       "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png"
     },

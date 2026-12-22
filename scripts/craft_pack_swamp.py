@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -271,7 +271,7 @@ def craft_swamp_witch_cauldron_tree(pub: Path) -> dict:
 # 2. 远古巨蛙荷叶王座
 # =============================================================================
 def craft_giant_toad_lotus_throne(pub: Path) -> dict:
-    """毒沼 07：远古巨蛙荷叶王座：泥洼小莲 → 幼蛙蹲踞 → 巨莲蛙群 → 远古苔冠巨蛙王座"""
+    """毒沼 07：远古巨蛙荷叶王座：泥洼小莲 → 幼蛙蹲踞 → 巨莲石蛙 → 远古苔冠巨蛙王座"""
     W, H = 182, 138
     CX, CY = 91, 90
 
@@ -337,40 +337,51 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
 
     # S1：泥洼小荷叶与幼荷
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "swamp", CX, CY + 8, 23, 11, 3, 470)
     draw_pool(s1, CX, CY + 4, 18, 8, SWAMP_W4)
     draw_lilypad(s1, CX, CY + 2, 12, 6)
     draw_lotus_lantern(s1, CX - 6, CY + 2)
+    add_biome_bottom_underglow(s1, "swamp", strength=0.26)
 
     # S2：幼蛙蹲踞荷叶 + 双莲灯
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "swamp", CX, CY + 8, 36, 15, 3, 470)
     draw_pool(s2, CX, CY + 4, 30, 13, SWAMP_W4)
     draw_lilypad(s2, CX, CY + 2, 18, 9)
     draw_toad(s2, CX, CY - 2, 0.72, crown=False)
     draw_lotus_lantern(s2, CX - 22, CY + 8)
     draw_lotus_lantern(s2, CX + 22, CY + 6)
+    add_biome_bottom_underglow(s2, "swamp", strength=0.28)
 
-    # S3：巨型王莲池 + 蛙王与伴生小蛙群
+    # S3：巨莲上浮现低伏的覆苔蛙石像。
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s3, "swamp", CX, CY + 8, 51, 22, 4, 470)
     draw_pool(s3, CX, CY + 6, 44, 17, SWAMP_W4)
-    draw_lilypad(s3, CX, CY + 4, 26, 12)
-    draw_lilypad(s3, CX - 34, CY + 10, 12, 6)
-    draw_lilypad(s3, CX + 34, CY + 8, 12, 6)
-    draw_toad(s3, CX + 2, CY - 4, 1.1, crown=True)
-    draw_toad(s3, CX - 34, CY + 7, 0.48, crown=False)
-    draw_lotus_lantern(s3, CX + 34, CY + 6)
+    draw_lilypad(s3, CX + 2, CY + 5, 32, 15)
+    draw_lilypad(s3, CX - 34, CY + 10, 11, 5)
+    draw_lilypad(s3, CX + 34, CY + 8, 11, 5)
+    draw_ground_shadow(s3, CX + 2, CY + 7, 21, 6, PAL["leaf_m"])
+    sleeper = process_voxel_subject(voxel_dir / "giant-toad-lotus-throne_s3.png", "swamp", target_h=45, max_w=61, chroma="magenta")
+    s3.alpha_composite(sleeper, (CX + 2 - sleeper.width // 2, CY + 11 - sleeper.height))
+    draw_lotus_lantern(s3, CX - 34, CY + 10)
+    draw_lotus_lantern(s3, CX + 34, CY + 8)
+    add_biome_bottom_underglow(s3, "swamp", strength=0.30)
 
-    # S4：远古苔冠巨蛙王座（双层巨型王莲+戴冠巨蛙王+双侍卫幼蛙+环绕发光莲灯水境）
+    # S4：王莲承托戴冠巨蛙，莲灯环绕池边。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s4, CX, CY + 6, 56, 22, SWAMP_W4)
-    draw_lilypad(s4, CX + 2, CY + 6, 36, 16)
-    draw_lilypad(s4, CX + 2, CY - 2, 26, 12)
-    draw_lilypad(s4, CX - 44, CY + 12, 14, 7)
-    draw_lilypad(s4, CX + 44, CY + 10, 14, 7)
-    draw_toad(s4, CX + 2, CY - 10, 1.5, crown=True)
-    draw_toad(s4, CX - 44, CY + 8, 0.58, crown=False)
-    draw_toad(s4, CX + 44, CY + 6, 0.55, crown=False)
-    for lx, ly in ((-28, 20), (0, 24), (28, 20), (-32, -8), (34, -8)):
+    draw_biome_foundation_skirt(s4, "swamp", CX, CY + 8, 63, 28, 4, 470)
+    draw_pool(s4, CX, CY + 6, 55, 22, SWAMP_W4)
+    draw_lilypad(s4, CX + 2, CY + 8, 42, 20)
+    draw_lilypad(s4, CX + 2, CY + 3, 38, 18)
+    draw_lilypad(s4, CX - 44, CY + 12, 13, 6)
+    draw_lilypad(s4, CX + 44, CY + 10, 13, 6)
+    draw_ground_shadow(s4, CX + 2, CY + 7, 28, 8, PAL["leaf_m"])
+    king = process_voxel_subject(voxel_dir / "giant-toad-lotus-throne_s4.png", "swamp", target_h=69, max_w=79, chroma="magenta")
+    s4.alpha_composite(king, (CX + 2 - king.width // 2, CY + 13 - king.height))
+    for lx, ly in ((-28, 20), (0, 24), (28, 20), (-44, 12), (44, 10)):
         draw_lotus_lantern(s4, CX + lx, CY + ly)
+    add_biome_bottom_underglow(s4, "swamp", strength=0.32)
 
     base = "/assets/landmarks/swamp/giant-toad-lotus-throne"
     return save_landmark(
@@ -379,7 +390,7 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
         {
             "id": "giant-toad-lotus-throne",
             "name": "远古巨蛙荷叶王座",
-            "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲蛙群 → 远古苔冠巨蛙王座",
+            "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲石蛙 → 远古苔冠巨蛙王座",
             "theme": "swamp",
             "medium": "swamp",
             "category": "wonder",
@@ -392,7 +403,7 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
             "stages": [
                 {"stage": 1, "label": "泥洼小莲", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "幼蛙蹲踞", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "巨莲蛙群", "minRichness": 0.58, "src": f"{base}/stage_3.png", "glows": [{"dx": 2, "dy": -20, "color": "#ffe28a"}]},
+                {"stage": 3, "label": "巨莲石蛙", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
                     "label": "巨蛙荷叶王座",
@@ -519,7 +530,7 @@ def craft_glow_log_firefly_tunnel(pub: Path) -> dict:
 # 4. 毒沼巨鳄湿地（改为生动的「鳄鱼沼泽」！告别石像古坛，画出真实潜伏与晒背的活体巨鳄生态！）
 # =============================================================================
 def craft_sunken_gator_totem_altar(pub: Path) -> dict:
-    """毒沼 09：毒沼巨鳄湿地：潜鳄露目 → 泥岸幼鳄 → 双鳄沼泽 → 巨鳄盘踞大沼泽"""
+    """毒沼 09：毒沼巨鳄湿地：潜鳄露目 → 泥岸幼鳄 → 巨鳄潜伏 → 巨鳄盘踞大沼泽"""
     W, H = 184, 142
     CX, CY = 92, 92
 
@@ -605,44 +616,52 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
 
     # S1：碧绿沼泽池中半潜露眼的鳄鱼 + 芦苇
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "swamp", CX, CY + 8, 32, 14, 3, 490)
     draw_pool(s1, CX, CY + 4, 26, 11, SWAMP_W4)
     draw_live_alligator(s1, CX, CY + 4, 0.72, facing=-1, submerged=True)
     draw_cattail_reed(s1, CX - 22, CY + 2, 13)
+    add_biome_bottom_underglow(s1, "swamp", strength=0.26)
 
     # S2：泥岸枯木 + 一条爬上岸晒太阳的绿鳞鳄鱼 + 香蒲芦苇
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "swamp", CX, CY + 8, 43, 18, 3, 490)
     draw_pool(s2, CX + 4, CY + 6, 36, 15, SWAMP_W4)
     _ellipse(s2, CX - 10, CY + 4, 20, 9, lambda x, y, nx, ny: BARK_M if ny < 0 else BARK_D)
     draw_live_alligator(s2, CX - 6, CY + 1, 0.92, facing=-1, submerged=False)
     for rx, ry, rh in ((-34, 4, 16), (-28, 8, 13), (34, 2, 15)):
         draw_cattail_reed(s2, CX + rx, CY + ry, rh)
+    add_biome_bottom_underglow(s2, "swamp", strength=0.28)
 
-    # S3：宽阔鳄鱼沼泽（岸上巨鳄 + 水中潜伏鳄鱼 + 苔藓倒木 + 浮萍）
+    # S3：半潜巨鳄只露眼、长吻和锯齿背脊。
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s3, CX, CY + 6, 46, 19, SWAMP_W4)
-    _ellipse(s3, CX - 14, CY - 2, 24, 10, lambda x, y, nx, ny: PAL["leaf_m"] if (x + y) % 3 == 0 else BARK_M)
-    draw_live_alligator(s3, CX - 10, CY - 4, 1.08, facing=-1, submerged=False)
-    draw_live_alligator(s3, CX + 14, CY + 14, 0.78, facing=1, submerged=True)
-    for rx, ry, rh in ((-44, 2, 18), (-38, 10, 14), (42, 0, 17), (36, 12, 13)):
-        draw_cattail_reed(s3, CX + rx, CY + ry, rh)
+    draw_biome_foundation_skirt(s3, "swamp", CX, CY + 8, 55, 23, 4, 490)
+    draw_pool(s3, CX, CY + 6, 47, 19, SWAMP_W4)
+    for dx, dy, height in ((-41, 2, 17), (40, 2, 17)):
+        draw_cattail_reed(s3, CX + dx, CY + dy, height)
+    gator = process_voxel_subject(voxel_dir / "sunken-gator-totem-altar_s3.png", "swamp", target_h=32, max_w=83, chroma="magenta")
+    s3.alpha_composite(gator, (CX - gator.width // 2, CY + 11 - gator.height))
+    for dx in range(-32, 34, 4):
+        dy = 10 + round(6 * (1 - abs(dx) / 34))
+        put(s3, CX + dx, CY + dy, PAL["leaf_h"])
+    draw_cattail_reed(s3, CX + 35, CY + 13, 13)
+    add_biome_bottom_underglow(s3, "swamp", strength=0.31)
 
-    # S4：生机勃勃的「巨鳄沼泽湿地」（中央苔藓浅滩晒背巨鳄王 + 水中潜行鳄鱼 + 幼鳄 + 苍翠枯木桩、香蒲芦苇与浮萍！）
+    # S4：巨鳄卧伏在浅泽，香蒲与前景浮萍遮住泥岸。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_pool(s4, CX, CY + 8, 58, 24, SWAMP_W4)
-    # 后方苔藓沼泽泥滩与苍劲枯树桩
-    _ellipse(s4, CX - 10, CY - 4, 34, 13, lambda x, y, nx, ny: PAL["leaf_m"] if (x + y) % 4 == 0 else (BARK_L if ny < 0 else BARK_M))
-    draw_thick_seg(s4, CX + 36, CY - 4, CX + 40, CY - 22, 4.0, 2.2, (PAL["obs_d"], BARK_D, BARK_M, BARK_L))
-    draw_thick_seg(s4, CX + 40, CY - 22, CX + 50, CY - 30, 1.8, 0.9, (PAL["obs_d"], BARK_D, BARK_M, BARK_L))
-    # 浅滩巨鳄王（庞大清晰、鳞甲分明！）
-    draw_live_alligator(s4, CX - 8, CY - 6, 1.28, facing=-1, submerged=False)
-    # 沼泽水潭中半潜巡游的第二条大鳄鱼 + 幼鳄
-    draw_live_alligator(s4, CX + 16, CY + 16, 0.92, facing=1, submerged=True)
-    draw_live_alligator(s4, CX - 34, CY + 14, 0.62, facing=1, submerged=True)
-    # 沼泽边环绕的香蒲芦苇丛与浮萍莲叶
-    for rx, ry, rh in ((-52, 4, 20), (-46, 12, 16), (-36, -10, 15), (48, 2, 19), (52, 12, 15), (26, -12, 16)):
+    draw_biome_foundation_skirt(s4, "swamp", CX, CY + 9, 67, 28, 4, 490)
+    draw_pool(s4, CX, CY + 8, 59, 23, SWAMP_W4)
+    _ellipse(s4, CX + 1, CY + 3, 43, 16, lambda x, y, nx, ny: PAL["leaf_m"] if (x + y) % 4 == 0 else (BARK_L if ny < 0 else BARK_M))
+    draw_ground_shadow(s4, CX, CY + 7, 40, 9, PAL["pine_d"])
+    for rx, ry, rh in ((-50, 1, 19), (43, -5, 21), (51, -2, 16)):
         draw_cattail_reed(s4, CX + rx, CY + ry, rh)
-    for lx, ly in ((-16, 16), (-6, 22), (34, 8), (6, 4)):
+    gator = process_voxel_subject(voxel_dir / "sunken-gator-totem-altar_s4.png", "swamp", target_h=57, max_w=113, chroma="magenta")
+    s4.alpha_composite(gator, (CX - gator.width // 2, CY + 15 - gator.height))
+    for rx, ry, rh in ((-47, 13, 14), (41, 18, 13), (48, 15, 15)):
+        draw_cattail_reed(s4, CX + rx, CY + ry, rh)
+    for lx, ly in ((-16, 17), (-6, 23), (23, 19)):
         _ellipse(s4, CX + lx, CY + ly, 5, 2, lambda x, y, nx, ny: PAL["leaf_h"] if ny < 0 else PAL["leaf_m"])
+    add_biome_bottom_underglow(s4, "swamp", strength=0.32)
 
     base = "/assets/landmarks/swamp/sunken-gator-totem-altar"
     return save_landmark(
@@ -651,7 +670,7 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
         {
             "id": "sunken-gator-totem-altar",
             "name": "毒沼巨鳄湿地",
-            "subtitle": "潜鳄露目 → 泥岸幼鳄 → 双鳄沼泽 → 巨鳄盘踞大沼泽",
+            "subtitle": "潜鳄露目 → 泥岸幼鳄 → 巨鳄潜伏 → 巨鳄盘踞大沼泽",
             "theme": "swamp",
             "medium": "swamp",
             "category": "nature",
@@ -664,14 +683,14 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
             "stages": [
                 {"stage": 1, "label": "潜鳄露目", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "泥岸幼鳄", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "双鳄沼泽", "minRichness": 0.58, "src": f"{base}/stage_3.png",
+                {"stage": 3, "label": "巨鳄潜伏", "minRichness": 0.58, "src": f"{base}/stage_3.png",
                  "animFx": [{"type": "fireflies", "dx": 0, "dy": -6, "rx": 38, "ry": 14, "count": 7, "color": "#84f2a8"}]},
                 {
                     "stage": 4,
                     "label": "巨鳄大沼泽",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
-                    "glows": [{"dx": -26, "dy": -10, "color": "#ffe270"}, {"dx": 30, "dy": 12, "color": "#ffe270"}],
+                    "glows": [{"dx": -26, "dy": -10, "color": "#ffe270"}],
                     "animFx": [
                         {"type": "swimming_fish", "dx": 0, "dy": 12, "rx": 48, "ry": 16, "count": 6, "color": "#96e896"},
                         {"type": "fireflies", "dx": 0, "dy": -6, "rx": 54, "ry": 20, "count": 12, "color": "#c6ff9c"},

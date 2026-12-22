@@ -10,7 +10,7 @@
   "anchorX": 68,
   "anchorY": 88,
   "footprintRadius": 0.28,
-  "groundShadow": "soft",
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
@@ -37,13 +37,13 @@
       "src": "/assets/landmarks/desert/starlight-saltflat/stage_4.png",
       "glows": [
         {
-          "dx": 26,
-          "dy": 9,
+          "dx": -33,
+          "dy": 11,
           "color": "#efc247"
         },
         {
-          "dx": 15,
-          "dy": 16,
+          "dx": 25,
+          "dy": 15,
           "color": "#efc247"
         }
       ],

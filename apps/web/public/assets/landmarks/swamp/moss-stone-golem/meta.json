@@ -10,7 +10,7 @@
   "anchorX": 81,
   "anchorY": 98,
   "footprintRadius": 0.36,
-  "groundShadow": "soft",
+  "groundShadow": "none",
   "stages": [
     {
       "stage": 1,
@@ -37,19 +37,9 @@
       "src": "/assets/landmarks/swamp/moss-stone-golem/stage_4.png",
       "glows": [
         {
-          "dx": -2,
-          "dy": -48,
+          "dx": -4,
+          "dy": -24,
           "color": "#80face"
-        },
-        {
-          "dx": -2,
-          "dy": -20,
-          "color": "#80face"
-        },
-        {
-          "dx": -30,
-          "dy": -46,
-          "color": "#d498f8"
         }
       ],
       "animFx": [

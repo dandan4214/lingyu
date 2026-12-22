@@ -1,7 +1,7 @@
 {
   "id": "amber-leviathan",
   "name": "巨兽骸骨墓场",
-  "subtitle": "沙中双角 → 出土兽骨 → 绵延巨骨场 → 琥珀古兽墓场",
+  "subtitle": "沙中双角 → 出土兽骨 → 巨颅显露 → 琥珀古兽墓场",
   "theme": "desert",
   "medium": "sand",
   "category": "nature",
@@ -26,7 +26,7 @@
     },
     {
       "stage": 3,
-      "label": "绵延巨骨场",
+      "label": "巨颅显露",
       "minRichness": 0.58,
       "src": "/assets/landmarks/desert/amber-leviathan/stage_3.png"
     },
@@ -37,8 +37,19 @@
       "src": "/assets/landmarks/desert/amber-leviathan/stage_4.png",
       "glows": [
         {
-          "dx": 12,
-          "dy": -4,
+          "dx": 3,
+          "dy": 5,
+          "color": "#ffdc76"
+        }
+      ],
+      "animFx": [
+        {
+          "type": "crystal_glint",
+          "dx": 0,
+          "dy": 8,
+          "rx": 45,
+          "ry": 10,
+          "count": 4,
           "color": "#ffdc76"
         }
       ]

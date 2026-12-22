@@ -14,6 +14,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -346,7 +347,7 @@ def craft_frozen_waterfall_cliff(pub: Path) -> dict:
 # 2. ICE: 北极熊冰川浮冰之家
 # =============================================================================
 def craft_polar_bear_glacier_den(pub: Path) -> dict:
-    """冰海：北极熊冰川浮冰之家：雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家"""
+    """冰海：北极熊冰川浮冰之家：雪洞冰块 → 探头幼熊 → 成年熊巡游 → 北极熊冰川浮冰温馨之家"""
     W, H = 184, 146
     CX, CY = 92, 98
 
@@ -433,35 +434,43 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
                 put(img, cx + dx, by - dz, c)
 
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s1, "ice", CX, CY + 8, 30, 14, 3, 410)
     draw_glacier_arch(s1, CX, CY + 4, 20, 18)
+    add_biome_bottom_underglow(s1, "ice", strength=0.21)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s2, "ice", CX, CY + 9, 42, 18, 3, 410)
     draw_glacier_arch(s2, CX + 4, CY + 2, 26, 26)
     draw_polar_bear(s2, CX - 4, CY + 8, 0.72, facing=-1, sitting=True)
 
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    coal = ["#202a39", "#353f4d"]
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_glacier_arch(s3, CX + 8, CY, 34, 34)
-    draw_polar_bear(s3, CX - 10, CY + 10, 1.08, facing=-1, sitting=False)
-    draw_polar_bear(s3, CX + 18, CY + 14, 0.65, facing=-1, sitting=True)
-    _draw_snow_pine(s3, CX - 40, CY + 4, 16)
+    draw_biome_foundation_skirt(s3, "ice", CX, CY + 10, 53, 22, 4, 410)
+    draw_glacier_arch(s3, CX + 10, CY - 4, 33, 32)
+    draw_ground_shadow(s3, CX, CY + 10, 29, 8, GL_M)
+    bear = process_voxel_subject(
+        voxel_dir / "polar-bear-glacier-den_s3.png", "ice", target_h=54, max_w=76,
+        extra_palette_hex=coal,
+    )
+    s3.alpha_composite(bear, (CX - bear.width // 2, CY + 17 - bear.height))
+    _draw_snow_pine(s3, CX - 41, CY + 9, 16)
+    add_biome_bottom_underglow(s3, "ice", strength=0.26)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    # 冰洞前方一弯清澈极地冰水湾（几条小冰鱼）
-    draw_pool(s4, CX + 20, CY + 18, 22, 8, (GL_XD, GL_D, GL_M, GL_HI), GL_HI, GL_D)
-    # 宏伟双层蓝冰川拱洞之家 + 顶部发光冰晶簇
-    draw_glacier_arch(s4, CX + 8, CY + 2, 42, 44)
-    draw_glacier_arch(s4, CX - 32, CY + 4, 18, 26)
-    draw_crystal(s4, CX + 20, CY - 40, 13, 3, (GL_D, GL_M, GL_L, GL_HI))
-    draw_crystal(s4, CX - 26, CY - 20, 10, 3, (GL_D, GL_M, GL_L, GL_HI))
-    # 冰洞内暖黄微光灯笼（家的温暖氛围！）
-    put(s4, CX + 8, CY - 12, PAL["gold_h"])
-    put(s4, CX + 8, CY - 13, PAL["snow"])
-    # 雄壮温柔的北极熊妈妈 + 两只呆萌嬉戏的小北极熊宝宝！
-    draw_polar_bear(s4, CX - 12, CY + 12, 1.24, facing=-1, sitting=False)
-    draw_polar_bear(s4, CX + 18, CY + 10, 0.74, facing=-1, sitting=True)
-    draw_polar_bear(s4, CX - 36, CY + 18, 0.66, facing=1, sitting=True)
-    _draw_snow_pine(s4, CX - 50, CY + 6, 18)
-    _draw_snow_pine(s4, CX + 50, CY + 4, 17)
+    draw_biome_foundation_skirt(s4, "ice", CX, CY + 10, 67, 26, 4, 410)
+    draw_glacier_arch(s4, CX + 10, CY - 4, 39, 41)
+    draw_glacier_arch(s4, CX - 31, CY - 2, 18, 27)
+    draw_crystal(s4, CX + 23, CY - 44, 11, 3, (GL_D, GL_M, GL_L, GL_HI))
+    draw_ground_shadow(s4, CX, CY + 10, 38, 10, GL_M)
+    family = process_voxel_subject(
+        voxel_dir / "polar-bear-glacier-den_s4.png", "ice", target_h=65, max_w=114,
+        extra_palette_hex=coal,
+    )
+    s4.alpha_composite(family, (CX - family.width // 2, CY + 20 - family.height))
+    _draw_snow_pine(s4, CX - 52, CY + 10, 18)
+    _draw_snow_pine(s4, CX + 52, CY + 8, 17)
+    add_biome_bottom_underglow(s4, "ice", strength=0.28)
 
     base = "/assets/landmarks/ice/polar-bear-glacier-den"
     return save_landmark(
@@ -470,7 +479,7 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
         {
             "id": "polar-bear-glacier-den",
             "name": "北极熊冰川浮冰之家",
-            "subtitle": "雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家",
+            "subtitle": "雪洞冰块 → 探头幼熊 → 成年熊巡游 → 北极熊冰川浮冰温馨之家",
             "theme": "ice",
             "medium": "ice",
             "category": "sanctuary",
@@ -483,7 +492,7 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
             "stages": [
                 {"stage": 1, "label": "雪洞冰块", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "探头幼熊", "minRichness": 0.28, "src": f"{base}/stage_2.png"},
-                {"stage": 3, "label": "母子冰窟", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
+                {"stage": 3, "label": "成年熊巡游", "minRichness": 0.58, "src": f"{base}/stage_3.png"},
                 {
                     "stage": 4,
                     "label": "北极熊冰川家",

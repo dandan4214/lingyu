@@ -17,7 +17,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -372,24 +372,9 @@ def craft_caravan_bazaar(pub: Path) -> dict:
 
 
 def craft_golden_sphinx(pub: Path) -> dict:
-    """11. 黄金狮身人面像（v3 彻底重构：真正朝向前右方的 2.5D 3/4 侧面立体卧狮像！头巾自然垂落双肩，绝不再是悬浮在方块上的正面套壳！）"""
+    """11. 黄金狮身人面像：沙中侧首到蓝金法老雕像。"""
     W, H = 136, 118
     CX, CY = 68, 88
-
-    def draw_iso_paw(img: Image.Image, x0: int, y0: int, length: int, h: int = 5) -> None:
-        for i in range(length):
-            px = x0 + i
-            py = y0 + int(round(i * 0.48))
-            paw_h = h + (1 if i > length - 4 else 0)
-            for dy in range(paw_h):
-                for w in range(-2, 3):
-                    if dy == paw_h - 1:
-                        c = PAL["sand_p"] if w <= 0 else PAL["sand_h"]
-                    elif w < 0:
-                        c = PAL["sand_l"]
-                    else:
-                        c = PAL["sand_d"] if dy > 0 else PAL["shad"]
-                    put(img, px + w, py - dy, c)
 
     def draw_3q_sphinx_head(img: Image.Image, hx: int, hy: int, scale: float = 1.0, pharaoh: bool = False) -> None:
         sh_w = int(round(9 * scale))
@@ -428,65 +413,44 @@ def craft_golden_sphinx(pub: Path) -> dict:
         for dy in range(1, int(round(4 * scale))):
             put(img, hx + 2, fy_bot + dy, PAL["water_d"] if pharaoh else PAL["shad"])
 
-    def draw_sphinx_body(img: Image.Image, full: bool = True, pharaoh: bool = False) -> None:
-        # 真正的猫科伏卧狮身形态：圆润饱满的猫屁股后腿、收束的弧形腰背、宽阔雄狮胸膛、双前爪伸展、优雅卷曲的长猫尾！
-        draw_soft_root(img, CX, CY + 5, 36 if full else 24, 15 if full else 10, PAL["sand_m"], PAL["sand_l"])
-        if full:
-            # 1. 圆润后臀/猫屁股 + 蜷曲后大腿（彻底告别长方体方块！）
-            draw_dome(img, CX - 22, CY + 2, 13, 13, (PAL["shad"], PAL["sand_d"], PAL["sand_l"], PAL["sand_p"]))
-            draw_dome(img, CX - 16, CY + 6, 10, 7, (PAL["shad"], PAL["sand_d"], PAL["sand_m"], PAL["sand_h"]))
-            # 2. 柔顺下凹的猫腰背（沿斜轴连贯到前胸）
-            for s in range(-18, 6):
-                t = (s + 18) / 24.0
-                # 腰背弧线：后臀高 → 腰部微凹 → 雄狮肩背隆起
-                spine_h = int(round(12 + math.sin(t * math.pi * 1.4) * 2.5 + t * 5))
-                by_s = CY + int(round(s * 0.35)) + 3
-                for dy in range(spine_h):
-                    c = PAL["sand_p"] if dy >= spine_h - 2 else (PAL["sand_h"] if dy > spine_h * 0.55 else (PAL["sand_m"] if dy > 3 else PAL["sand_d"]))
-                    put(img, CX + s, by_s - dy, c)
-                    put(img, CX + s, by_s - dy + 1, PAL["sand_d"] if dy < 4 else c)
-            # 3. 饱满挺拔的雄狮前胸
-            draw_dome(img, CX + 3, CY + 5, 11, 15, (PAL["shad"], PAL["sand_d"], PAL["sand_h"], PAL["sand_p"]))
-            # 4. 优雅卷曲绕过右臀的长狮尾（末端带毛簇）
-            for i in range(20):
-                u = i / 19.0
-                tx = CX - 32 + int(round(math.sin(u * math.pi * 1.35) * 10 + u * 8))
-                ty = CY + 2 - int(round(math.sin(u * math.pi) * 9)) + int(round(u * 4))
-                put(img, tx, ty, PAL["sand_p"] if i > 14 else PAL["sand_h"])
-                put(img, tx, ty + 1, PAL["sand_d"])
-            draw_dome(img, CX - 22, CY + 6, 3, 2, (PAL["sand_d"], PAL["sand_m"], PAL["gold_m"], PAL["gold_h"]))
-            # 5. 双条修长向前伸出的雄狮前臂与圆润大猫爪（手）
-            draw_iso_paw(img, CX + 7, CY + 4, length=20, h=5)
-            draw_iso_paw(img, CX - 2, CY + 10, length=20, h=5)
-            # 爪尖清晰分趾高光
-            for px, py in ((CX + 26, CY + 13), (CX + 17, CY + 19)):
-                put(img, px, py, PAL["sand_p"])
-                put(img, px + 1, py + 1, PAL["shad"])
-            # 两爪间的黄金圣碑
-            draw_iso_box(img, CX + 12, CY + 12, 3, 2, 8, GOLD_TOP, GOLD_L, GOLD_R, PAL["gold_d"], 86)
-            # 6. 3/4 侧脸法老狮身人面头（无缝衔接胸颈）
-            draw_3q_sphinx_head(img, CX + 3, CY - 13, scale=1.22, pharaoh=pharaoh)
-        else:
-            draw_dome(img, CX - 10, CY + 2, 11, 10, (PAL["shad"], PAL["sand_d"], PAL["sand_l"], PAL["sand_p"]))
-            draw_dome(img, CX + 1, CY + 3, 9, 11, (PAL["shad"], PAL["sand_d"], PAL["sand_h"], PAL["sand_p"]))
-            draw_iso_paw(img, CX + 4, CY + 4, length=14, h=4)
-            draw_3q_sphinx_head(img, CX + 1, CY - 9, scale=1.0, pharaoh=False)
-
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_soft_root(s1, CX, CY + 2, 14, 6, PAL["sand_m"], PAL["sand_l"])
-    draw_3q_sphinx_head(s1, CX, CY, scale=0.9, pharaoh=False)
+    draw_soft_root(s1, CX - 12, CY + 4, 14, 6, PAL["sand_m"], PAL["sand_l"])
+    draw_3q_sphinx_head(s1, CX - 14, CY + 2, scale=0.9, pharaoh=False)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_sphinx_body(s2, full=False, pharaoh=False)
+    draw_biome_foundation_skirt(s2, "sand", CX - 5, CY + 8, 34, 14, 3, 440)
+    draw_dome(s2, CX - 6, CY + 4, 12, 10, (PAL["shad"], PAL["sand_d"], PAL["sand_l"], PAL["sand_p"]))
+    draw_3q_sphinx_head(s2, CX - 16, CY - 3, scale=1.0, pharaoh=False)
+    add_biome_bottom_underglow(s2, "sand", strength=0.22)
 
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_sphinx_body(s3, full=True, pharaoh=False)
+    draw_biome_foundation_skirt(s3, "sand", CX, CY + 8, 45, 19, 3, 440)
+    draw_iso_box(
+        s3, CX, CY + 10, 37, 18, 3, (PAL["sand_h"], PAL["sand_m"]),
+        (PAL["sand_m"], PAL["sand_d"]), (PAL["sand_d"], PAL["shad"]), PAL["sand_d"], 440,
+    )
+    draw_soft_root(s3, CX, CY + 8, 27, 8, PAL["sand_d"], PAL["sand_m"])
+    statue = process_voxel_subject(voxel_dir / "starlight-saltflat_s3.png", "sand", target_h=58, max_w=77)
+    s3.alpha_composite(statue, (CX - statue.width // 2, CY + 16 - statue.height))
+    add_biome_bottom_underglow(s3, "sand", strength=0.25)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_sphinx_body(s4, full=True, pharaoh=True)
-    draw_brazier(s4, CX + 26, CY + 13, lit=True)
-    draw_brazier(s4, CX + 15, CY + 20, lit=True)
-    draw_palm(s4, CX - 36, CY + 2, -1, 14)
+    draw_biome_foundation_skirt(s4, "sand", CX, CY + 8, 54, 23, 3, 440)
+    draw_iso_box(
+        s4, CX, CY + 10, 44, 22, 4, (PAL["sand_h"], PAL["sand_m"]),
+        (PAL["sand_m"], PAL["sand_d"]), (PAL["sand_d"], PAL["shad"]), PAL["sand_d"], 440,
+    )
+    draw_soft_root(s4, CX, CY + 8, 34, 10, PAL["sand_d"], PAL["sand_m"])
+    lapis = ["#273776", "#354b99", "#5470b0"]
+    statue = process_voxel_subject(
+        voxel_dir / "starlight-saltflat_s4.png", "sand", target_h=72, max_w=93,
+        extra_palette_hex=lapis,
+    )
+    s4.alpha_composite(statue, (CX - statue.width // 2, CY + 17 - statue.height))
+    draw_brazier(s4, CX - 33, CY + 15, lit=True)
+    draw_brazier(s4, CX + 25, CY + 19, lit=True)
+    add_biome_bottom_underglow(s4, "sand", strength=0.28)
 
     base_url = "/assets/landmarks/desert/starlight-saltflat"
     return save_landmark(
@@ -504,7 +468,7 @@ def craft_golden_sphinx(pub: Path) -> dict:
             "anchorX": CX,
             "anchorY": CY,
             "footprintRadius": 0.28,
-            "groundShadow": "soft",
+            "groundShadow": "none",
             "stages": [
                 {"stage": 1, "label": "沙埋侧首", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
                 {"stage": 2, "label": "半出土卧狮", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
@@ -514,7 +478,7 @@ def craft_golden_sphinx(pub: Path) -> dict:
                     "label": "蓝金法老像",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
-                    "glows": [{"dx": 26, "dy": 9, "color": "#efc247"}, {"dx": 15, "dy": 16, "color": "#efc247"}],
+                    "glows": [{"dx": -33, "dy": 11, "color": "#efc247"}, {"dx": 25, "dy": 15, "color": "#efc247"}],
                     "animFx": [{"type": "drifting_clouds", "dx": 0, "dy": -42, "span": 44, "count": 2}],
                 },
             ],
@@ -930,31 +894,35 @@ def craft_amber_leviathan(pub: Path) -> dict:
     for side in (-1, 1):
         for i in range(11):
             u = i / 10.0
-            put(s1, CX + side * (6 + int(round(u * 8))), CY - int(round(u * u * 11)), PAL["ivory_h"])
-            put(s1, CX + side * (6 + int(round(u * 8))), CY - int(round(u * u * 11)) + 1, PAL["ivory_d"])
+            put(s1, CX - 16 + side * (6 + int(round(u * 8))), CY - int(round(u * u * 11)), PAL["ivory_h"])
+            put(s1, CX - 16 + side * (6 + int(round(u * 8))), CY - int(round(u * u * 11)) + 1, PAL["ivory_d"])
     draw_scattered_bone(s1, CX - 24, CY + 6, 7, 0.3)
 
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_rib_arch(s2, CX - 18, CY - 4, 10, 12)
-    draw_giant_skull(s2, CX + 4, CY + 2, scale=0.92, glow_eyes=False)
+    draw_rib_arch(s2, CX + 22, CY - 4, 10, 12)
+    draw_giant_skull(s2, CX - 16, CY + 2, scale=0.92, glow_eyes=False)
     draw_scattered_bone(s2, CX - 32, CY + 10, 9, -0.25)
     draw_scattered_bone(s2, CX + 24, CY + 12, 8, 0.4)
 
+    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_rib_arch(s3, CX - 42, CY - 14, 11, 15)
-    draw_rib_arch(s3, CX - 28, CY - 9, 14, 20)
-    draw_rib_arch(s3, CX - 12, CY - 4, 15, 22)
-    draw_rib_arch(s3, CX + 26, CY - 12, 10, 13)
-    draw_giant_skull(s3, CX + 12, CY + 6, scale=1.22, glow_eyes=False)
-    for bx, by, ln, sl in ((-54, 4, 10, 0.35), (-38, 16, 9, -0.3), (-14, 18, 11, 0.25), (36, 14, 10, -0.35), (46, -2, 8, 0.4)):
-        draw_scattered_bone(s3, CX + bx, CY + by, ln, sl)
+    draw_biome_foundation_skirt(s3, "sand", CX - 9, CY + 6, 49, 17, 3, 450)
+    draw_soft_root(s3, CX - 20, CY + 10, 26, 8, PAL["sand_d"], PAL["sand_m"])
+    draw_rib_arch(s3, CX + 30, CY + 3, 11, 12)
+    skull = process_voxel_subject(voxel_dir / "amber-leviathan_s3.png", "sand", target_h=56, max_w=77)
+    s3.alpha_composite(skull, (CX - 20 - skull.width // 2, CY + 14 - skull.height))
+    for bx, by in ((-34, 13), (-14, 16), (25, 10)):
+        draw_scattered_bone(s3, CX + bx, CY + by, 6, 0.3)
+    add_biome_bottom_underglow(s3, "sand", strength=0.23)
 
-    s4 = s3.copy()
-    draw_giant_skull(s4, CX + 12, CY + 6, scale=1.25, glow_eyes=True)
-    draw_crystal(s4, CX - 48, CY + 10, 12, 3, GOLD4)
-    draw_crystal(s4, CX - 16, CY + 14, 14, 3, GOLD4)
-    draw_crystal(s4, CX + 42, CY + 8, 13, 3, GOLD4)
-    draw_crystal(s4, CX + 24, CY - 18, 11, 3, GOLD4)
+    s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw_biome_foundation_skirt(s4, "sand", CX, CY + 5, 68, 21, 3, 450)
+    draw_soft_root(s4, CX - 21, CY + 9, 37, 9, PAL["sand_d"], PAL["sand_m"])
+    fossil = process_voxel_subject(voxel_dir / "amber-leviathan_s4.png", "sand", target_h=71, max_w=126)
+    s4.alpha_composite(fossil, (CX - fossil.width // 2, CY + 15 - fossil.height))
+    for bx, by, size in ((-43, 13, 8), (3, 14, 10), (37, 9, 9)):
+        draw_crystal(s4, CX + bx, CY + by, size, 3, GOLD4)
+    add_biome_bottom_underglow(s4, "sand", strength=0.27)
 
     base_url = "/assets/landmarks/desert/amber-leviathan"
     return save_landmark(
@@ -963,7 +931,7 @@ def craft_amber_leviathan(pub: Path) -> dict:
         {
             "id": "amber-leviathan",
             "name": "巨兽骸骨墓场",
-            "subtitle": "沙中双角 → 出土兽骨 → 绵延巨骨场 → 琥珀古兽墓场",
+            "subtitle": "沙中双角 → 出土兽骨 → 巨颅显露 → 琥珀古兽墓场",
             "theme": "desert",
             "medium": "sand",
             "category": "nature",
@@ -976,13 +944,14 @@ def craft_amber_leviathan(pub: Path) -> dict:
             "stages": [
                 {"stage": 1, "label": "沙中双角", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
                 {"stage": 2, "label": "出土头骨", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
-                {"stage": 3, "label": "绵延巨骨场", "minRichness": 0.58, "src": f"{base_url}/stage_3.png"},
+                {"stage": 3, "label": "巨颅显露", "minRichness": 0.58, "src": f"{base_url}/stage_3.png"},
                 {
                     "stage": 4,
                     "label": "琥珀古兽墓",
                     "minRichness": 0.82,
                     "src": f"{base_url}/stage_4.png",
-                    "glows": [{"dx": 12, "dy": -4, "color": "#ffdc76"}],
+                    "glows": [{"dx": 3, "dy": 5, "color": "#ffdc76"}],
+                    "animFx": [{"type": "crystal_glint", "dx": 0, "dy": 8, "rx": 45, "ry": 10, "count": 4, "color": "#ffdc76"}],
                 },
             ],
         },

@@ -1,7 +1,7 @@
 {
   "id": "magma-beetle-nest",
   "name": "熔岩甲虫巢穴",
-  "subtitle": "岩缝虫洞 → 搬矿蚁丘 → 连环黑曜巢 → 熔岩甲虫母巢",
+  "subtitle": "岩缝虫洞 → 熔矿虫丘 → 连环黑曜巢 → 熔岩甲虫母巢",
   "theme": "lava",
   "medium": "lava",
   "category": "sanctuary",
@@ -27,21 +27,21 @@
     },
     {
       "stage": 2,
-      "label": "搬矿蚁丘",
+      "label": "熔矿虫丘",
       "minRichness": 0.28,
       "src": "/assets/landmarks/lava/magma-beetle-nest/stage_2.png",
       "glows": [
         {
-          "dx": 4,
-          "dy": -6,
+          "dx": -6,
+          "dy": 0,
           "color": "#ffaa3c"
         }
       ],
       "animFx": [
         {
           "type": "chimney_smoke",
-          "dx": 4,
-          "dy": -20,
+          "dx": -6,
+          "dy": -14,
           "seed": 41
         }
       ]
@@ -53,8 +53,8 @@
       "src": "/assets/landmarks/lava/magma-beetle-nest/stage_3.png",
       "glows": [
         {
-          "dx": 6,
-          "dy": -14,
+          "dx": 34,
+          "dy": -7,
           "color": "#ffbe48"
         },
         {
@@ -66,8 +66,8 @@
       "animFx": [
         {
           "type": "chimney_smoke",
-          "dx": 6,
-          "dy": -34,
+          "dx": 34,
+          "dy": -24,
           "seed": 43
         },
         {
@@ -87,37 +87,37 @@
       "src": "/assets/landmarks/lava/magma-beetle-nest/stage_4.png",
       "glows": [
         {
-          "dx": 4,
-          "dy": -18,
+          "dx": 17,
+          "dy": -21,
           "color": "#ffd25a"
         },
         {
-          "dx": -26,
-          "dy": -16,
+          "dx": -40,
+          "dy": 17,
           "color": "#ff942e"
         },
         {
-          "dx": 38,
-          "dy": -10,
+          "dx": 42,
+          "dy": -11,
           "color": "#ff942e"
         },
         {
-          "dx": 6,
-          "dy": 2,
+          "dx": 32,
+          "dy": 19,
           "color": "#ffb43e"
         }
       ],
       "animFx": [
         {
           "type": "chimney_smoke",
-          "dx": 4,
-          "dy": -46,
+          "dx": 42,
+          "dy": -33,
           "seed": 47
         },
         {
           "type": "chimney_smoke",
-          "dx": -26,
-          "dy": -34,
+          "dx": -43,
+          "dy": -22,
           "seed": 53
         },
         {

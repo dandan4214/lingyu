@@ -1,7 +1,7 @@
 {
   "id": "sunken-gator-totem-altar",
   "name": "毒沼巨鳄湿地",
-  "subtitle": "潜鳄露目 → 泥岸幼鳄 → 双鳄沼泽 → 巨鳄盘踞大沼泽",
+  "subtitle": "潜鳄露目 → 泥岸幼鳄 → 巨鳄潜伏 → 巨鳄盘踞大沼泽",
   "theme": "swamp",
   "medium": "swamp",
   "category": "nature",
@@ -26,7 +26,7 @@
     },
     {
       "stage": 3,
-      "label": "双鳄沼泽",
+      "label": "巨鳄潜伏",
       "minRichness": 0.58,
       "src": "/assets/landmarks/swamp/sunken-gator-totem-altar/stage_3.png",
       "animFx": [
@@ -50,11 +50,6 @@
         {
           "dx": -26,
           "dy": -10,
-          "color": "#ffe270"
-        },
-        {
-          "dx": 30,
-          "dy": 12,
           "color": "#ffe270"
         }
       ],

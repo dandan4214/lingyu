@@ -1,7 +1,7 @@
 {
   "id": "giant-toad-lotus-throne",
   "name": "远古巨蛙荷叶王座",
-  "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲蛙群 → 远古苔冠巨蛙王座",
+  "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲石蛙 → 远古苔冠巨蛙王座",
   "theme": "swamp",
   "medium": "swamp",
   "category": "wonder",
@@ -26,16 +26,9 @@
     },
     {
       "stage": 3,
-      "label": "巨莲蛙群",
+      "label": "巨莲石蛙",
       "minRichness": 0.58,
-      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_3.png",
-      "glows": [
-        {
-          "dx": 2,
-          "dy": -20,
-          "color": "#ffe28a"
-        }
-      ]
+      "src": "/assets/landmarks/swamp/giant-toad-lotus-throne/stage_3.png"
     },
     {
       "stage": 4,

@@ -1,7 +1,7 @@
 {
   "id": "dragon-egg-hatchery",
   "name": "龙蛋孵化巢",
-  "subtitle": "黑曜石巢穴 → 发光龙蛋 → 裂壳破光 → 幼龙破壳喷火",
+  "subtitle": "黑曜石巢穴 → 发光龙蛋 → 裂壳破光 → 幼龙展翼护巢",
   "theme": "lava",
   "medium": "lava",
   "category": "wonder",
@@ -46,28 +46,28 @@
     },
     {
       "stage": 4,
-      "label": "幼龙破壳喷火",
+      "label": "幼龙展翼护巢",
       "minRichness": 0.82,
       "src": "/assets/landmarks/lava/dragon-egg-hatchery/stage_4.png",
       "glows": [
         {
-          "dx": -22,
-          "dy": -20,
+          "dx": -26,
+          "dy": -23,
           "color": "#ffdf78"
         },
         {
-          "dx": 2,
-          "dy": -4,
+          "dx": 1,
+          "dy": 0,
           "color": "#ff8828"
         }
       ],
       "animFx": [
         {
-          "type": "lava_bubbles",
+          "type": "volcanic_ash_dust",
           "dx": 0,
-          "dy": 14,
-          "rx": 40,
-          "ry": 13,
+          "dy": 5,
+          "rx": 48,
+          "ry": 20,
           "count": 8
         },
         {
@@ -78,12 +78,6 @@
           "ry": 24,
           "count": 14,
           "color": "#ff9e38"
-        },
-        {
-          "type": "chimney_smoke",
-          "dx": -28,
-          "dy": -24,
-          "seed": 501
         }
       ]
     }
