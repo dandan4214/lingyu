@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 from PIL import Image
 
-PUB_ROOT = Path("/Users/zhl/.gemini/antigravity/scratch/lingyu/apps/web/public")
+PUB_ROOT = Path(__file__).resolve().parents[1] / "apps/web/public"
 REG_PATH = PUB_ROOT / "assets/landmarks/registry.json"
 
 ALLOWED_BEACON_IDS = {"coral-lighthouse", "dune-lighthouse"}

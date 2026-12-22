@@ -1,5 +1,5 @@
-import LingyuStudio from '@/components/LingyuStudio';
+import StudioEntry from '@/components/StudioEntry';
 
 export default function HomePage() {
-  return <LingyuStudio publicDemo={process.env.LINGYU_PUBLIC_DEMO === '1'} />;
+  return <StudioEntry publicDemo={process.env.LINGYU_PUBLIC_DEMO === '1'} />;
 }

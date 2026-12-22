@@ -174,3 +174,44 @@ test('CompanionRobot：原地变身火箭点火升空与新地皮高空反推着
   }
   assert.equal(robot.state, 'happy');
 });
+
+test('施工遇到重叠障碍时不会被碰撞修正瞬移', () => {
+  const tile = resolveTileState(buildTileBlueprint('ROBOT-OVERLAP', 'land'), 200_000, 1, 'noon');
+  const robot = new CompanionRobot();
+  robot.resetForTile(tile);
+  robot.u = 0.22;
+  robot.v = 0.53;
+  const slot = tile.activeSlots.find((item) => item.role !== 'tuft')!;
+  robot.dispatchWorkOrder({ ...slot, u: 0.84, v: 0.52 });
+  const ctx = {
+    ...makeCtx('land', false),
+    isInside: (u: number, v: number) => u >= 0.08 && u <= 0.92 && v >= 0.18 && v <= 0.82,
+    obstacles: [{ u: 0.50, v: 0.46, r: 0.16 }, { u: 0.53, v: 0.59, r: 0.16 }],
+  };
+  for (let i = 0; i < 200; i++) {
+    const before = { u: robot.u, v: robot.v };
+    robot.update(6, tile, ctx, (u, v) => ({ x: u * 200, y: v * 100 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+    assert.ok(Math.hypot(robot.u - before.u, robot.v - before.v) <= 0.009);
+    assert.ok(ctx.isInside(robot.u, robot.v));
+    assert.ok(ctx.obstacles.every((ob) => Math.hypot(robot.u - ob.u, robot.v - ob.v) >= ob.r));
+  }
+});
+
+test('滨海机器人走到岸边后钓鱼，浮漂位于水面', () => {
+  const tile = resolveTileState(buildTileBlueprint('ROBOT-FISH-COAST', 'coast'), 200_000, 1, 'noon');
+  const robot = new CompanionRobot();
+  robot.resetForTile(tile);
+  robot.u = 0.28;
+  robot.v = 0.48;
+  robot.requestFishing();
+  const ctx = { ...makeCtx('coast', false), isWaterAt: (u: number) => u >= 0.5 };
+  for (let i = 0; i < 260 && robot.state !== 'fishing'; i++) {
+    robot.update(1, tile, ctx, (u, v) => ({ x: 40 + u * 80, y: 50 + v * 40 }), (_, t, d) => ({ x: t * 100, y: d * 44 }));
+  }
+  assert.equal(robot.state, 'fishing');
+  assert.ok(robot.u < 0.5);
+  const frame = new Uint32Array(160 * 120);
+  robot.draw(frame, 160, 120, (color) => color, false);
+  const bobber = frame.findIndex((pixel) => pixel === 0xff6994ff);
+  assert.ok(bobber >= 0 && bobber % 160 >= 80, '橙色浮漂要画在水面一侧');
+});

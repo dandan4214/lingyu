@@ -7,5 +7,5 @@ export const metadata: Metadata = {
 };
 
 export default function CompanionPage() {
-  return <CompanionWidget />;
+  return <CompanionWidget publicDemo={process.env.LINGYU_PUBLIC_DEMO === '1'} />;
 }

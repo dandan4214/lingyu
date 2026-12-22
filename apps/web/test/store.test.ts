@@ -3,7 +3,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { getLogicalDate, ingestHourlyUsage, loadProfile, sealCurrentPlanetAndStartNext } from '../src/server/store.ts';
+import {
+  getLogicalDate,
+  ingestHourlyUsage,
+  loadProfile,
+  PlanetSettingsLockedError,
+  sealCurrentPlanetAndStartNext,
+  updatePlanetSettings,
+  withAccountWriteLock,
+} from '../src/server/store.ts';
+import { verifyLocalWriteRequest } from '../src/server/requestGuard.ts';
+import { loadAccounts } from '../src/server/accounts.ts';
 
 test('store：04:00 切日规则、1k 破土点亮、20M 单小时防刷截断与幂等同步', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-store-test-'));
@@ -93,6 +103,268 @@ test('store：30 天全亮星球封存入个人星系并自动开启第 2 颗星
     assert.equal(snapshot.litDays, 0);
     assert.equal(snapshot.archivedPlanets.length, 1);
     assert.equal(snapshot.archivedPlanets[0]!.id, archived.id);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P0-1 回归：封存后按同一 30 天窗口重复同步，新星球依然保持 0/30，新日期才开始点亮', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-p01-test-'));
+  try {
+    const sealNow = new Date(2026, 10, 30, 14, 0, 0);
+    // 先点亮第 1 天跳过回忆星球分流，再补齐 30 天
+    ingestHourlyUsage([{ logicalDate: '2026-11-01', hour: 10, tokens: 50_000 }], {
+      mode: 'set',
+      now: sealNow,
+      customDir: tmpDir,
+    });
+    const buckets30 = Array.from({ length: 30 }, (_, i) => ({
+      logicalDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      hour: 15,
+      tokens: 150_000,
+    }));
+    const full = ingestHourlyUsage(buckets30, { mode: 'set', now: sealNow, customDir: tmpDir });
+    assert.equal(full.snapshot.litDays, 30);
+
+    // 封存第 1 颗星球
+    const { snapshot: afterSeal } = sealCurrentPlanetAndStartNext({
+      now: sealNow,
+      customDir: tmpDir,
+      nextSeed: 'LY-2026-P2',
+    });
+    assert.equal(afterSeal.litDays, 0);
+    assert.equal(afterSeal.planetNumber, 2);
+    assert.equal(afterSeal.planetStartDate, '2026-11-30');
+
+    // 采集器再次全量同步相同的 30 天窗口：必须全部跳过，新星球仍为 0/30
+    const replay = ingestHourlyUsage(buckets30, { mode: 'set', now: sealNow, customDir: tmpDir });
+    assert.equal(replay.newlyLitCount, 0);
+    assert.equal(replay.snapshot.litDays, 0);
+    assert.equal(replay.skippedArchivedCount, 30);
+
+    // 次日（12-01）新增真实消耗：旧 30 天依旧被跳过，仅 12-01 点亮新星球第 1 块地皮
+    const nextDayNow = new Date(2026, 11, 1, 11, 0, 0);
+    const nextSync = ingestHourlyUsage(
+      [...buckets30, { logicalDate: '2026-12-01', hour: 10, tokens: 80_000 }],
+      { mode: 'set', now: nextDayNow, customDir: tmpDir },
+    );
+    assert.equal(nextSync.newlyLitCount, 1);
+    assert.equal(nextSync.snapshot.litDays, 1);
+    assert.equal(nextSync.skippedArchivedCount, 30);
+    assert.equal(nextSync.snapshot.todayTokens, 80_000);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P0-2 回归：全新用户首次同步多天历史日志，自动凝结 0 号「回忆星球」，正式第 1 颗星球仅从今日启程', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-p02-test-'));
+  try {
+    const now = new Date(2026, 11, 20, 15, 0, 0); // 2026-12-20
+    // 构造 22 天历史有效数据（11-28 .. 12-19）+ 今天（12-20）
+    const buckets: Array<{ logicalDate: string; hour: number; tokens: number }> = [];
+    for (let offset = 22; offset >= 1; offset--) {
+      const d = new Date(2026, 11, 20 - offset, 12, 0, 0);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      buckets.push({ logicalDate: `${yyyy}-${mm}-${dd}`, hour: 21, tokens: 300_000 });
+    }
+    buckets.push({ logicalDate: '2026-12-20', hour: 14, tokens: 95_000 });
+
+    const first = ingestHourlyUsage(buckets, { mode: 'set', now, customDir: tmpDir });
+    assert.ok(first.memoryPlanetCreated, '应自动创建 0 号回忆星球');
+    assert.equal(first.memoryPlanetCreated.planetNumber, 0);
+    assert.equal(first.memoryPlanetCreated.isMemoryPlanet, true);
+    assert.equal(first.memoryPlanetCreated.litDays, 22);
+    assert.equal(
+      first.memoryPlanetCreated.tiles.filter((t) => t.lit && Boolean(t.landmarkId)).length,
+      22,
+      '回忆星球已点亮地皮应锁定 landmarkId',
+    );
+
+    // 正式星球仍编号为第 1 颗，且仅点亮今天 1 块地皮
+    assert.equal(first.snapshot.planetNumber, 1);
+    assert.equal(first.snapshot.planetStartDate, '2026-12-20');
+    assert.equal(first.snapshot.litDays, 1);
+    assert.equal(first.snapshot.todayTokens, 95_000);
+    assert.equal(first.snapshot.archivedPlanets.length, 1);
+
+    // 再次同步同一批 23 天窗口完全幂等：不重复建回忆星，也不把历史 22 天灌入第 1 颗星球
+    const second = ingestHourlyUsage(buckets, { mode: 'set', now, customDir: tmpDir });
+    assert.equal(second.memoryPlanetCreated, null);
+    assert.equal(second.newlyLitCount, 0);
+    assert.equal(second.snapshot.litDays, 1);
+    assert.equal(second.snapshot.archivedPlanets.length, 1);
+    assert.equal(second.skippedArchivedCount, 22);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P0-3 回归：未破土星球允许设置开局种子/母题，一旦破土服务端强制拒绝换芯修改', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-p03-test-'));
+  try {
+    const now = new Date(2026, 11, 20, 12, 0, 0);
+    // 0 天未破土时允许自定义开局种子和母题
+    const initSnap = updatePlanetSettings(
+      { planetSeed: 'LY-OPENING-01', themeOverride: 'astral_sea' },
+      { now, customDir: tmpDir },
+    );
+    assert.equal(initSnap.planetSeed, 'LY-OPENING-01');
+    assert.equal(initSnap.themeOverride, 'astral_sea');
+    assert.equal(initSnap.settingsLocked, false);
+
+    // 点亮第 1 块地皮后，设置自动锁定
+    const lit = ingestHourlyUsage([{ logicalDate: '2026-12-20', hour: 11, tokens: 50_000 }], {
+      mode: 'set',
+      now,
+      customDir: tmpDir,
+    });
+    assert.equal(lit.snapshot.litDays, 1);
+    assert.equal(lit.snapshot.settingsLocked, true);
+    const lockedLandmarkId = lit.snapshot.tiles.find((t) => t.lit)?.landmarkId;
+    assert.ok(lockedLandmarkId);
+
+    // 尝试改种子或改母题均抛出 PlanetSettingsLockedError (409)
+    assert.throws(
+      () => updatePlanetSettings({ planetSeed: 'LY-HACK-999' }, { now, customDir: tmpDir }),
+      (err: unknown) => err instanceof PlanetSettingsLockedError && err.statusCode === 409,
+    );
+    assert.throws(
+      () => updatePlanetSettings({ themeOverride: 'volcanic' }, { now, customDir: tmpDir }),
+      (err: unknown) => err instanceof PlanetSettingsLockedError && err.statusCode === 409,
+    );
+
+    // 原种子、母题与已锁定 landmarkId 丝毫未变
+    const reloaded = loadProfile(tmpDir);
+    assert.equal(reloaded.planetSeed, 'LY-OPENING-01');
+    assert.equal(reloaded.themeOverride, 'astral_sea');
+    assert.equal(reloaded.days['2026-12-20']?.landmarkId, lockedLandmarkId);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P1-5 回归：满 30 块待封存期间产生的新有效日期暂存并在封存后自动结转点亮新星', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-overflow-test-'));
+  try {
+    const now = new Date(2026, 11, 2, 16, 0, 0); // 2026-12-02
+    ingestHourlyUsage([{ logicalDate: '2026-11-01', hour: 10, tokens: 50_000 }], {
+      mode: 'set',
+      now,
+      customDir: tmpDir,
+    });
+    const buckets30 = Array.from({ length: 30 }, (_, i) => ({
+      logicalDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      hour: 15,
+      tokens: 120_000,
+    }));
+    ingestHourlyUsage(buckets30, { mode: 'set', now, customDir: tmpDir });
+
+    // 满 30 块尚未封存时，又新增 12-01、12-02 两天消耗
+    const withOverflow = ingestHourlyUsage(
+      [
+        { logicalDate: '2026-12-01', hour: 14, tokens: 90_000 },
+        { logicalDate: '2026-12-02', hour: 11, tokens: 110_000 },
+      ],
+      { mode: 'set', now, customDir: tmpDir },
+    );
+    assert.equal(withOverflow.snapshot.litDays, 30);
+    assert.equal(withOverflow.snapshot.pendingOverflowDays, 2);
+
+    // 封存后，暂存的 2 天自动点亮第 2 颗星球的前 2 块地皮，且旧 30 天仍被隔离
+    const { archived, snapshot: nextSnap } = sealCurrentPlanetAndStartNext({
+      now,
+      customDir: tmpDir,
+      nextSeed: 'LY-2026-CARRY',
+    });
+    assert.equal(archived.litDays, 30);
+    assert.equal(nextSnap.planetNumber, 2);
+    assert.equal(nextSnap.litDays, 2);
+    assert.equal(nextSnap.pendingOverflowDays, 0);
+    assert.equal(nextSnap.todayTokens, 110_000);
+    assert.equal(nextSnap.planetStartDate, '2026-12-01');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P1-3 回归：本地写接口拦截跨站 Origin/Sec-Fetch-Site，放行同源本地与有效 syncToken', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-guard-test-'));
+  try {
+    const accounts = loadAccounts(tmpDir);
+    const validToken = accounts[0]!.syncToken;
+
+    // 外部站点 Origin 必须拦截
+    const evilOriginReq = new Request('http://127.0.0.1:3840/api/planet', {
+      method: 'POST',
+      headers: { origin: 'https://evil.example.com' },
+    });
+    const r1 = verifyLocalWriteRequest(evilOriginReq, { customDir: tmpDir });
+    assert.equal(r1.ok, false);
+    if (!r1.ok) assert.equal(r1.status, 403);
+
+    // 跨站 Sec-Fetch-Site 必须拦截
+    const crossSiteReq = new Request('http://127.0.0.1:3840/api/galaxy/archive', {
+      method: 'POST',
+      headers: { 'sec-fetch-site': 'cross-site' },
+    });
+    const r2 = verifyLocalWriteRequest(crossSiteReq, { customDir: tmpDir });
+    assert.equal(r2.ok, false);
+
+    // 本机同源请求放行
+    const localReq = new Request('http://127.0.0.1:3840/api/planet', {
+      method: 'POST',
+      headers: { origin: 'http://127.0.0.1:3840', 'sec-fetch-site': 'same-origin' },
+    });
+    assert.equal(verifyLocalWriteRequest(localReq, { customDir: tmpDir }).ok, true);
+
+    // 携带有效 syncToken 的采集客户端放行
+    const cliReq = new Request('http://127.0.0.1:3840/api/usage/hourly', {
+      method: 'POST',
+      headers: { 'x-lingyu-token': validToken },
+    });
+    assert.equal(verifyLocalWriteRequest(cliReq, { customDir: tmpDir }).ok, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('P1-4 & P1-7 回归：手动录入打标透传至封存档案，且并发写队列严格串行不丢更新', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-lock-manual-test-'));
+  try {
+    const now = new Date(2026, 11, 20, 15, 0, 0);
+    // 1. 并发 5 次 add 写入同一小时，验证进程内写队列锁不丢一次累加
+    await Promise.all(
+      Array.from({ length: 5 }, () =>
+        withAccountWriteLock(
+          async () => {
+            await new Promise((r) => setTimeout(r, 8));
+            return ingestHourlyUsage([{ logicalDate: '2026-12-20', hour: 15, tokens: 10_000 }], {
+              mode: 'add',
+              now,
+              customDir: tmpDir,
+              source: 'manual',
+            });
+          },
+          tmpDir,
+        ),
+      ),
+    );
+
+    const profile = loadProfile(tmpDir);
+    assert.equal(profile.days['2026-12-20']?.hourly['15'], 50_000);
+    assert.equal(profile.days['2026-12-20']?.hasManualEntry, true);
+
+    // 2. 封存后 hasManualEntries 标志透传到归档记录
+    const { archived, snapshot: nextSnap } = sealCurrentPlanetAndStartNext({
+      now,
+      customDir: tmpDir,
+      force: true,
+    });
+    assert.equal(archived.hasManualEntries, true);
+    assert.equal(nextSnap.hasManualEntries, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

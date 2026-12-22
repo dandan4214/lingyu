@@ -1,0 +1,15 @@
+appId: site.dandantv.lingyu
+productName: Lingyu
+artifactName: ${productName}-${version}-${arch}.${ext}
+files:
+  - main.cjs
+  - preload.cjs
+  - runtime-utils.cjs
+afterPack: ./copy-web-runtime.cjs
+mac:
+  icon: ../apps/web/public/assets/lingyu-icon.png
+  category: public.app-category.developer-tools
+  identity: null
+  target:
+    - target: dmg
+      arch: arm64

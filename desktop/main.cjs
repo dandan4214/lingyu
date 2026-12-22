@@ -1,13 +1,24 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, net, shell } = require('electron');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
+const {
+  resolveWebServerPlan,
+  resolveActiveAccountSyncToken,
+  createPixelPlanetPngBuffer,
+  buildStartupErrorHtml,
+  terminateProcessTree,
+} = require('./runtime-utils.cjs');
 
-const PORT = Number(process.env.LINGYU_PORT || 3840);
+const PORT = Number(process.env.LINGYU_PORT || (app.isPackaged ? 3841 : 3840));
 const BASE_URL = `http://127.0.0.1:${PORT}`;
 const PET_URL = `${BASE_URL}/companion?frameless=1&desktop=1`;
 const PET_ONLY = process.argv.includes('--pet-only');
 const REPO_ROOT = path.resolve(__dirname, '..');
+
+const DATA_DIR = process.env.LINGYU_DATA_DIR || (app.isPackaged
+  ? path.join(app.getPath('userData'), 'data')
+  : path.join(REPO_ROOT, '.lingyu-data'));
 
 let petWindow = null;
 let studioWindow = null;
@@ -17,6 +28,7 @@ let collectorTimer = null;
 let alwaysOnTop = true;
 let lastSyncText = '尚未同步';
 let syncingNow = false;
+let serverReady = false;
 
 function pingServer(url) {
   return new Promise((resolve) => {
@@ -32,80 +44,162 @@ function pingServer(url) {
   });
 }
 
+function stopManagedWebServer() {
+  if (!webServerProc) return;
+  const proc = webServerProc;
+  webServerProc = null;
+  terminateProcessTree(proc);
+}
+
 async function ensureWebServer() {
-  if (await pingServer(`${BASE_URL}/api/planet`)) {
-    return true;
+  if (app.isPackaged && await pingServer(BASE_URL)) {
+    return { ok: false, reason: '本地服务端口已被占用。', logs: '' };
   }
-  webServerProc = spawn('pnpm', ['--filter', '@lingyu/web', 'dev'], {
-    cwd: REPO_ROOT,
-    env: { ...process.env, PORT: String(PORT) },
-    stdio: 'ignore',
-    detached: false,
+  if (!app.isPackaged && await pingServer(`${BASE_URL}/api/planet`)) {
+    serverReady = true;
+    return { ok: true, mode: 'external' };
+  }
+
+  stopManagedWebServer();
+
+  const plan = resolveWebServerPlan({
+    repoRoot: REPO_ROOT,
+    port: PORT,
+    execPath: process.execPath,
+    env: { ...process.env, LINGYU_DATA_DIR: DATA_DIR },
+    standaloneDir: app.isPackaged ? path.join(process.resourcesPath, 'web', 'apps', 'web') : undefined,
   });
 
-  // 最多等待 35 秒直到本地服务就绪
+  if (!plan.ok) {
+    serverReady = false;
+    return { ok: false, reason: plan.reason, logs: '' };
+  }
+
+  let spawnErr = null;
+  let earlyExitCode = null;
+  const logChunks = [];
+  const pushLog = (chunk) => {
+    const text = String(chunk || '');
+    if (!text) return;
+    logChunks.push(text);
+    if (logChunks.length > 40) logChunks.shift();
+  };
+
+  try {
+    webServerProc = spawn(plan.command, plan.args, {
+      cwd: plan.cwd,
+      env: plan.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      // POSIX 下新建独立进程组，退出时通过 -pid 整组清理，绝不遗留孤儿 next 子进程
+      detached: process.platform !== 'win32',
+    });
+  } catch (err) {
+    serverReady = false;
+    return {
+      ok: false,
+      reason: `无法拉起本地服务进程（${plan.mode}）：${err instanceof Error ? err.message : String(err)}`,
+      logs: '',
+    };
+  }
+
+  const procRef = webServerProc;
+  procRef.stdout?.on('data', pushLog);
+  procRef.stderr?.on('data', pushLog);
+  procRef.on('error', (err) => {
+    spawnErr = err;
+    pushLog(`\n[spawn error] ${err.message}\n`);
+  });
+  procRef.on('exit', (code, signal) => {
+    earlyExitCode = code ?? (signal ? -1 : 0);
+    if (webServerProc === procRef) {
+      webServerProc = null;
+    }
+  });
+
+  // 最多等待 35 秒直到本地服务就绪；若进程异常提前退出或 spawn 失败则立刻中止等待
   for (let i = 0; i < 70; i++) {
+    if (spawnErr) {
+      serverReady = false;
+      return {
+        ok: false,
+        reason: `启动本地服务失败（${plan.mode}）：${spawnErr.message}`,
+        logs: logChunks.join('').slice(-2000),
+      };
+    }
+    if (earlyExitCode !== null) {
+      serverReady = false;
+      return {
+        ok: false,
+        reason: `本地服务进程异常退出（mode=${plan.mode}, exit=${earlyExitCode}）`,
+        logs: logChunks.join('').slice(-2000),
+      };
+    }
     if (await pingServer(`${BASE_URL}/api/planet`)) {
-      return true;
+      serverReady = true;
+      return { ok: true, mode: plan.mode };
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  return false;
+
+  stopManagedWebServer();
+  serverReady = false;
+  return {
+    ok: false,
+    reason: `等待本地服务就绪超时（35 秒，mode=${plan.mode}，端口 ${PORT}）`,
+    logs: logChunks.join('').slice(-2000),
+  };
 }
 
 /** 内置后台静默采集器：自动扫描本机 Claude Code / Codex 日志（纯数字、零隐私上传）并同步 */
-function runSilentCollector() {
-  return new Promise((resolve) => {
-    if (syncingNow) {
-      resolve({ ok: false, skipped: true });
-      return;
+async function runSilentCollector() {
+  if (!serverReady || syncingNow) return { ok: false, skipped: true };
+  syncingNow = true;
+  const at = new Date().toTimeString().slice(0, 5);
+  let payload;
+  try {
+    const token = resolveActiveAccountSyncToken(REPO_ROOT, { LINGYU_DATA_DIR: DATA_DIR });
+    const response = await net.fetch(`${BASE_URL}/api/sync`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: token ? { 'x-lingyu-token': token } : {},
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!response.ok) {
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result.error || `同步失败 (${response.status})`);
     }
-    syncingNow = true;
-    const cliPath = path.join(REPO_ROOT, 'packages/collector/src/cli.ts');
-    const child = spawn(
-      process.execPath,
-      ['--experimental-strip-types', cliPath, '--endpoint', BASE_URL],
-      {
-        cwd: REPO_ROOT,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    let stdout = '';
-    child.stdout?.on('data', (d) => {
-      stdout += String(d);
-    });
-    child.on('close', (code) => {
-      syncingNow = false;
-      const nowStr = new Date().toTimeString().slice(0, 5);
-      lastSyncText = code === 0 ? `已自动同步 (${nowStr})` : `同步待重试 (${nowStr})`;
-      rebuildTrayMenu();
-      const payload = { ok: code === 0, at: nowStr, summary: stdout.trim().split('\n').pop() || '' };
-      if (studioWindow && !studioWindow.isDestroyed()) {
-        studioWindow.webContents.send('lingyu:sync-done', payload);
-      }
-      if (petWindow && !petWindow.isDestroyed()) {
-        petWindow.webContents.send('lingyu:sync-done', payload);
-      }
-      resolve(payload);
-    });
-    child.on('error', () => {
-      syncingNow = false;
-      resolve({ ok: false });
-    });
-  });
+    const result = await response.json();
+    payload = { ok: true, at, summary: `已同步 ${result.bucketsScanned} 个小时桶` };
+  } catch (error) {
+    payload = { ok: false, at, summary: error.message };
+  } finally {
+    syncingNow = false;
+  }
+  lastSyncText = payload.ok ? `已自动同步 (${at})` : payload.summary;
+  rebuildTrayMenu();
+  for (const window of [studioWindow, petWindow]) {
+    if (window && !window.isDestroyed()) window.webContents.send('lingyu:sync-done', payload);
+  }
+  return payload;
 }
 
-/** 生成一枚极简 18×18 像素星球托盘图标 */
+/** 生成真实 PNG 格式像素星球托盘图标（修复 nativeImage 不支持 SVG 导致托盘图标隐身的问题） */
 function createTrayIcon() {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
-    <circle cx="9" cy="9" r="5.5" fill="#fbbf24" stroke="#18181b" stroke-width="1.2"/>
-    <ellipse cx="9" cy="9.5" rx="8" ry="2.6" fill="none" stroke="#fef08a" stroke-width="1.2" transform="rotate(-22 9 9)"/>
-  </svg>`;
-  return nativeImage.createFromDataURL(`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`);
+  const icon = createDockIcon();
+  const pngBuf = icon.resize({ width: 36, height: 36, quality: 'best' }).toPNG();
+  return nativeImage.createFromBuffer(pngBuf, { width: 36, height: 36, scaleFactor: 2 });
+}
+
+function createDockIcon() {
+  const webDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'web', 'apps', 'web')
+    : path.join(REPO_ROOT, 'apps', 'web');
+  const icon = nativeImage.createFromPath(path.join(webDir, 'public', 'assets', 'lingyu-icon.png'));
+  return icon.isEmpty() ? nativeImage.createFromBuffer(createPixelPlanetPngBuffer(128)) : icon;
 }
 
 function createPetWindow() {
+  if (!serverReady) return;
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.show();
     petWindow.focus();
@@ -152,8 +246,43 @@ function createPetWindow() {
   });
 }
 
+function showStartupErrorWindow(bootResult) {
+  const html = buildStartupErrorHtml({
+    port: PORT,
+    reason: bootResult.reason,
+    logs: bootResult.logs,
+  });
+  const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+
+  if (!studioWindow || studioWindow.isDestroyed()) {
+    studioWindow = new BrowserWindow({
+      width: 680,
+      height: 520,
+      minWidth: 520,
+      minHeight: 400,
+      title: '灵屿 · 启动诊断',
+      backgroundColor: '#0c101b',
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.cjs'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+    studioWindow.on('closed', () => {
+      studioWindow = null;
+      rebuildTrayMenu();
+    });
+  }
+  studioWindow.loadURL(dataUrl);
+  studioWindow.show();
+  studioWindow.focus();
+}
+
 function createStudioWindow() {
   if (studioWindow && !studioWindow.isDestroyed()) {
+    if (serverReady && !studioWindow.webContents.getURL().startsWith(BASE_URL)) {
+      studioWindow.loadURL(BASE_URL);
+    }
     studioWindow.show();
     studioWindow.focus();
     return;
@@ -190,10 +319,14 @@ function rebuildTrayMenu() {
     { type: 'separator' },
     {
       label: '🖥️ 打开灵屿主窗口',
-      click: () => createStudioWindow(),
+      click: () => {
+        if (serverReady) createStudioWindow();
+        else void bootDesktopApp();
+      },
     },
     {
       label: petWindow && !petWindow.isDestroyed() && petWindow.isVisible() ? '🫧 隐藏悬浮桌宠' : '🫧 唤出悬浮桌宠',
+      enabled: serverReady,
       click: () => {
         if (!petWindow || petWindow.isDestroyed()) {
           createPetWindow();
@@ -207,6 +340,7 @@ function rebuildTrayMenu() {
     },
     {
       label: '🧊 桌宠切为今日地皮',
+      enabled: serverReady,
       click: () => {
         createPetWindow();
         petWindow?.webContents.send('lingyu:switch-mode', 'tile');
@@ -214,6 +348,7 @@ function rebuildTrayMenu() {
     },
     {
       label: '🪐 桌宠切为 3D 星球',
+      enabled: serverReady,
       click: () => {
         createPetWindow();
         petWindow?.webContents.send('lingyu:switch-mode', 'planet');
@@ -222,6 +357,7 @@ function rebuildTrayMenu() {
     { type: 'separator' },
     {
       label: '🔄 立即静默采集本机 AI Token',
+      enabled: serverReady,
       click: () => void runSilentCollector(),
     },
     {
@@ -256,15 +392,71 @@ function rebuildTrayMenu() {
   tray.setContextMenu(menu);
 }
 
+let bootPromise = null;
+function bootDesktopApp() {
+  bootPromise ??= startDesktopApp().finally(() => { bootPromise = null; });
+  return bootPromise;
+}
+
+async function startDesktopApp() {
+  lastSyncText = '正在启动本地服务…';
+  rebuildTrayMenu();
+
+  const bootResult = await ensureWebServer();
+  if (!bootResult.ok) {
+    lastSyncText = '本地服务启动失败';
+    rebuildTrayMenu();
+    showStartupErrorWindow(bootResult);
+    return bootResult;
+  }
+
+  lastSyncText = `服务就绪 (${bootResult.mode})`;
+  if (!PET_ONLY) {
+    createStudioWindow();
+  }
+  createPetWindow();
+  rebuildTrayMenu();
+
+  if (collectorTimer) clearInterval(collectorTimer);
+  setTimeout(() => void runSilentCollector(), 4000);
+  collectorTimer = setInterval(() => void runSilentCollector(), 3 * 60 * 1000);
+  return bootResult;
+}
+
+if (app.isPackaged && !app.requestSingleInstanceLock()) app.quit();
+
+app.on('second-instance', () => {
+  if (serverReady) createStudioWindow();
+});
+
+app.on('web-contents-created', (_event, contents) => {
+  function openExternal(url) {
+    if (url.startsWith('https://')) void shell.openExternal(url).catch(() => {});
+  }
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternal(url);
+    return { action: 'deny' };
+  });
+  contents.on('will-navigate', (event, url) => {
+    if (new URL(url).origin === BASE_URL) return;
+    event.preventDefault();
+    openExternal(url);
+  });
+});
+
 app.whenReady().then(async () => {
   if (process.platform === 'darwin' && app.dock) {
-    app.dock.setIcon(createTrayIcon());
+    app.dock.setIcon(createDockIcon());
   }
 
   tray = new Tray(createTrayIcon());
   tray.setToolTip('灵屿 · Token 像素星球桌面客户端');
   rebuildTrayMenu();
   tray.on('click', () => {
+    if (!serverReady) {
+      void bootDesktopApp();
+      return;
+    }
     if (!petWindow || petWindow.isDestroyed()) {
       createPetWindow();
     } else if (petWindow.isVisible()) {
@@ -274,26 +466,18 @@ app.whenReady().then(async () => {
     }
   });
 
-  await ensureWebServer();
-
-  // 一体化启动：默认同时打开「完整主窗口」与「透明悬浮桌宠」；--pet-only 模式仅唤出悬浮桌宠
-  if (!PET_ONLY) {
-    createStudioWindow();
-  }
-  createPetWindow();
-  rebuildTrayMenu();
-
-  // 启动 4 秒后自动执行首次静默采集，之后每 3 分钟自动静默同步一次
-  setTimeout(() => void runSilentCollector(), 4000);
-  collectorTimer = setInterval(() => void runSilentCollector(), 3 * 60 * 1000);
+  await bootDesktopApp();
 });
 
 app.on('activate', () => {
-  // 点击 macOS Dock 图标时重新唤出主窗口
-  createStudioWindow();
+  if (serverReady) createStudioWindow();
+  else void bootDesktopApp();
 });
 
-ipcMain.on('lingyu:open-studio', () => createStudioWindow());
+ipcMain.on('lingyu:open-studio', () => {
+  if (serverReady) createStudioWindow();
+  else void bootDesktopApp();
+});
 ipcMain.on('lingyu:show-pet', () => {
   createPetWindow();
   rebuildTrayMenu();
@@ -303,6 +487,7 @@ ipcMain.on('lingyu:hide-pet', () => {
   rebuildTrayMenu();
 });
 ipcMain.on('lingyu:toggle-pet', () => {
+  if (!serverReady) return;
   if (!petWindow || petWindow.isDestroyed()) {
     createPetWindow();
   } else if (petWindow.isVisible()) {
@@ -326,6 +511,7 @@ ipcMain.on('lingyu:set-size', (_ev, { w, h }) => {
   }
 });
 ipcMain.handle('lingyu:sync-now', async () => runSilentCollector());
+ipcMain.handle('lingyu:retry-startup', async () => bootDesktopApp());
 
 app.on('window-all-closed', () => {
   // 保持菜单栏托盘与悬浮桌宠独立常驻
@@ -336,11 +522,19 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   if (collectorTimer) clearInterval(collectorTimer);
-  if (webServerProc && !webServerProc.killed) {
-    try {
-      webServerProc.kill();
-    } catch {
-      // ignore
-    }
-  }
+  stopManagedWebServer();
+});
+
+app.on('will-quit', () => {
+  stopManagedWebServer();
+});
+
+process.on('SIGINT', () => {
+  stopManagedWebServer();
+  app.quit();
+});
+
+process.on('SIGTERM', () => {
+  stopManagedWebServer();
+  app.quit();
 });

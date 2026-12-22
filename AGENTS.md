@@ -1,0 +1,100 @@
+# 灵屿（Lingyu）· 跨工具共享项目记忆与协作规范
+
+> **本文件为 Antigravity 桌面版、Kettu（Antigravity CLI / Claude Code / Codex）共同读取的唯一项目记忆入口**（`GEMINI.md` 与 `CLAUDE.md` 均软链指向本文件，维护一处即可两边实时同步）。
+
+---
+
+## 一、产品定位与核心架构
+
+- **一句话定位**：AI Coding Token 消耗驱动的 **2.5D 像素星球微缩养成与个人星系收藏产品**。每天真实 Token 消耗点亮并生长 1 块 2.5D 像素微缩地皮，集满 30 块封存为一颗专属像素星球归档进个人星系，自动开启下一颗新星。
+- **项目根目录**：`/Users/zhl/.gemini/antigravity/scratch/lingyu`（原地保留，Antigravity 与 Kettu 共用同一份代码和文档）
+- **Monorepo 结构（pnpm）**：
+  - `apps/web/`：Next.js 15 + React 19 + Tailwind CSS 4（端口 `3840`），纯手写 Canvas 2D `Uint32Array` 像素软光栅引擎（`src/renderer/`）、本地原子持久化（`.lingyu-data/state.json`）。
+  - `packages/engine/`：确定性星球引擎（30 块 Voronoi 球面地皮、7 级对数曲线、8 大地貌隔离）。
+  - `packages/collector/`：本机 Claude Code / Codex 日志采集器。
+  - `desktop/`：Electron 一体化桌面端 + 独立透明悬浮桌宠（`/companion`）+ 3 分钟静默采集。
+
+---
+
+## 二、不可逾越的 5 条核心红线
+
+1. **Token 统计口径**：仅计 `input + output + cacheCreation`，**严格排除 `cacheReadTokens`**；单小时上限 20M，凌晨 04:00 切日，绝不上传代码或隐私原文。
+2. **对数成长标定**：1k Token 破土，6M 顶满（`L1–L7` 映射奇观 4 阶 `S1–S4`）。
+3. **生长位置锁定不变量**：同一地皮升级时，已出现元素的物种与位置严格锁定、单调递增，不可随机换芯或跳变。
+4. **8 大地貌严格隔离**：流沙（`sand`）、液态星光（`starlight`）、岩浆（`lava`）、滨海（`coast`）、毒沼（`swamp`）、冰海（`ice`）、陆地（`land`）、纯水域（`water`）各 17 套奇观（共 **136 套 / 544 张 PNG** 已满编），跨地貌生态严禁混串。
+5. **美术 QA 与测试闭环**：
+   - 修改任何地皮、奇观或动效前，**必须先读取并遵守** `.agents/skills/lingyu-landmark-qa/SKILL.md`；
+   - 交付前必须通过 `python3 scripts/audit_landmarks_qa.py`（0 Error / 0 Warning）、`pnpm typecheck`、`pnpm -r test` 以及实机 2.5D 渲染目视验收。
+
+---
+
+## 三、必读文档与历史对话索引
+
+设计、实现或审查灵屿任一界面前，先读项目技能 [灵屿像素界面](.agents/skills/lingyu-pixel-ui/SKILL.md)。像素风覆盖界面结构、控件和状态反馈，优先从已有地貌、微缩场景、像素边框和状态栏中取材。
+
+| 文档 | 作用 | 路径 |
+| :--- | :--- | :--- |
+| **产品总方案与进度日志（唯一真相源）** | 产品架构、136 套奇观进度、演进路线 | `docs/灵屿产品总方案与进度日志_v4.md` |
+| **动效与界面设计方案 v5** | 原生 4 帧像素动画、点击微交互、桌宠方案 | `docs/动效规划与体验界面设计方案_v5.md` |
+| **v5.1 复查 Bug 清单与产品设计** | **当前最高优先级待修 Bug 与产品设计** | `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md` |
+| **Antigravity 历史对话索引与脉络** | 过往 5 条 Antigravity 对话摘要及原始 `transcript.jsonl` 查阅路径 | `docs/antigravity-archive/历史对话索引与脉络.md` |
+
+> **查阅过往对话原话的方式**：若用户提到之前在 Antigravity 里聊过的具体细节（如某套奇观的审美反馈、3D 星球微缩版对比、桌宠需求讨论），请先查 `docs/antigravity-archive/历史对话索引与脉络.md`，再直接只读检索对应的原始 `transcript.jsonl`。
+
+---
+
+## 四、当前最新进度与优先待办（截至 2026-12-20）
+
+### 已落地状态（截至 2026-12-20，v5.1 P0 全修 + 阶段一单账号链路跑通 + 阶段二分账号独立星球存储已落地）
+- ✅ 8 大地貌 136 套奇观（544 张 PNG）满编，原生 4 帧机械像素动画 + 136 套点击微交互已实装。
+- ✅ 3D 缩略星球最终收敛为**嵌于球面的 12-18px 微缩奇观（`6ce738d`）**，并已修复 Mac 上下拖拽反转问题。
+- ✅ 已落地 Electron 一体化桌面端 + 独立透明悬浮桌宠 + 3 分钟静默采集（`788322f`）。
+- ✅ **v5.1 全部 4 个 P0 Bug 已修复**（封存水位线 `planetStartDate` + `archivedDates`、0 号回忆星球机制、真实模式种子/母题 409 强锁定、Electron GUI PATH/真 PNG 托盘图标/失败诊断页/进程组清理）。
+- ✅ **单账号核心链路已跑通并校准（阶段一）**：
+  - `packages/collector/src/scanner.ts` 修复 Codex 重复 `token_count` 广播事件过滤（按 `total_token_usage` 精确增量）与 Claude Code 跨文件全局 `message.id` 去重；
+  - `apps/web/src/server/store.ts` 实现满 30 块待封存溢出预备队列（封存时自动结转点亮下一颗新星，不丢 Token）；
+  - `apps/web/package.json` 统一绑定 `127.0.0.1:3840`；新增 `POST /api/sync` 并将前端「↻ 刷新同步」按钮接入真实本地日志扫描。
+- ✅ **分账号独立星球存储架构已落地（阶段二）**：
+  - 新增 `apps/web/src/server/accounts.ts`、`/api/accounts` 与前端 `AccountSwitcherModal.tsx`，每个账号拥有完全独立的星球存档（`default` 兼容原 `state.json`，其余账号物理隔离在 `.lingyu-data/accounts/<id>/state.json`）、专属星球类型/母题、独立个人星系与专属 CLI 同步令牌（`pnpm collect -- --token <syncToken>`）；
+  - 新增 `supabase/migrations/0002_multi_account_v5.sql` 补齐云端多账号字段与 RLS 行级安全隔离策略，全量测试 `30/30`、`typecheck`、`build`、QA 巡检 `0 Error / 0 Warning` 均通过。
+
+- ✅ **美术 Skill v2 升级与 16 套奇观融合落地（`925ca6e`）**：
+  - `.agents/skills/lingyu-landmark-qa/SKILL.md` 升级为「按题材双轨分流 + 程序化 2:1 底座 + 有机地貌裙边融合 + 无描边体素生物主体 + 8 地貌 CIE-Lab 母色板锁定」正向生产流；
+  - `scripts/import_ai_landmark.py` 沉淀全 8 地貌母色板锁色与 `draw_biome_foundation_skirt` / `add_biome_bottom_underglow`；`scripts/audit_landmarks_qa.py` 新增半透明糊边与色键残留检查；
+  - 熔岩凤凰（`magma-phoenix-pyre-nest`）S1–S4 完成混合体素标杆替换，全 8 地貌 15/15 套 P1 底座有机融合全部收口（剩余 15 套 P0 生物体素待生图配额重置后分批推进）。
+- ✅ **v5.1 剩余 P1/P2 体验与安全优化已清零**：
+  - 新增 `apps/web/src/server/requestGuard.ts` 为全部 6 个本地写接口接入防跨站 CSRF 校验（并限制生产环境 `force` 强制封存）；
+  - `apps/web/src/server/store.ts` 落地进程内按账号串行写队列锁（`withAccountWriteLock`）与手动录入真实模式标记（`/api/usage/manual` 仅允许今日补录并透传 `hasManualEntries` 至界面与分享海报）；
+  - `CompanionWidget.tsx` 落地 16fps 节能节流（拖拽 30fps / 隐藏自动暂停）+ `ImageData` 零分配复用 + 网页端真同步；`GalaxyView.tsx` 新增「样板」角标并在有真实封存星时自动隐藏样板。
+- ✅ **对外 Demo 转化改版 + 零后端 3D 分享页 + 每日定格回顾卡已上线（2026-12-21）**：
+  - 战略聚焦 Claude Code / Codex 零配置开发者内测（暂缓高摩擦国内网关与浏览器插件）；
+  - 新增 `packages/engine/src/shareCodec.ts` 与 `apps/web/src/app/share/page.tsx`（`SharedPlanetView.tsx`），纯前端 URL 编码还原可 360° 旋转的 3D 只读星球与 30 块微缩奇观（`https://lingyu.dandantv.site/share#p=...`），`ShareCardModal` 集成一键复制链接与真实 GitHub 徽章跳转；
+  - 重构线上 `LINGYU_PUBLIC_DEMO=1` 公开体验态：顶栏精简去重、消除首页 `今日 0 Token` 穿帮、新增 5 秒「⚡ 模拟今日写代码暴涨 Token（S1→S4）」互动钩子；`/companion` 桌宠演示态与首页对齐（同种子 `LY-2026-A7` / `18/30` 天、内置 `⚡ 涨 Token` 互动、零 404 请求与非命令行提示）；
+  - 新增 `YesterdayRecapModal.tsx`（真实模式次日首次打开自动弹出「🎞️ 昨日 04:00 定格回顾卡」+ 小机器人施工日记，每逻辑日仅弹一次）；`desktop/main.cjs` 静默采集联动 `accounts.json` 当前激活账号；全仓测试 `33/33` 通过并同步发布至 `https://lingyu.dandantv.site`。
+
+- ✅ **分享视觉延伸到首页与每日回顾**：双主题像素海报和只读 3D 展馆已接入公开版；首页用靛蓝面板展示 S1–S4 演示进度，结束后可直接生成分享链接。真实模式的「昨日定格」改为暖米白拍立得，以现有地皮渲染、日期、地貌和有效 Token 为主。已用临时档案验收手机布局与分享入口。
+
+- ✅ **像素分享精简版已发布（2026-12-21）**：保留像素画面与双主题，正文、按钮和关键数字改用常规字体，收起长结语和重复说明。公开站两个域名的首页、分享页、桌宠演示与 136 套奇观注册表均核验为本次产物。桌面端发包现状和下一窗口入口见 `docs/DEV_HANDOFF.md`。
+
+- ✅ **邮箱注册内测（0.1.1）**：桌面端接入 Supabase Auth 邮箱注册、确认和重发，已用本地邮件及安装包测试完整链路。托管回跳地址已配置，邮件实际投递待验收，详见 `docs/DEV_HANDOFF.md`。
+
+- ✅ **注册前成长引导（0.1.2）**：采用真实液态星光地皮和 3D 星球，区分当日奇观生长与 30 块成星。支持跳过、已有账号登录和重看。原创像素星球图标已随安装包验证。
+
+- ✅ **成品地皮首屏（0.1.3）**：注册前展示现有满阶「珊瑚白崖灯塔」的真实渲染，直接邮箱注册，成长演示可选。应用图标换为带双色星轨的立体像素星球。
+
+- ✅ **Web 公开体验与 macOS 0.1.4 终版同步覆盖发布（2026-12-22）**：首屏今日地皮、三步引导、成长刻度、滨海钓鱼、Safari 浮窗拖动及 136 套终版清透奇观资产已全部同步覆盖。公网双域名（`https://lingyu.dandantv.site` / `https://lingyu-pi.vercel.app`）已部署并通过 16 项端点逐字节校验；Apple Silicon 安装包 `desktop/dist/Lingyu-0.1.4-arm64.dmg` 已重打覆盖（SHA-256 `6b06d3cd...`）并清理旧版备份。发布包、验收边界和待办见 `docs/上线任务表.md` 与 `docs/DEV_HANDOFF.md`。
+
+### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
+- **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
+- ✅ **美术 P0 生物体素与清透像素风终版收口（`53a010c`，2026-12-22）**：
+  - 最终收敛为 **124 套纯代码 2:1 硬核像素奇观 + 12 套清透体素雕像奇观**（保留岩浆 4 套、毒沼 4 套、纯水域 2 套、流沙 2 套的体素版；`siren-harp-reef`、`sea-turtle-lagoon`、`whale-fall-rib-cove`、`polar-bear-glacier-den` 4 套还原为纯代码引擎版）；
+  - `scripts/import_ai_landmark.py` 与 `.agents/skills/lingyu-landmark-qa/SKILL.md` 升级为 **`NEAREST` 零模糊清透采样 + `sat_boost=1.08` + `seat_voxel_subject` 贴地接触阴影**（明确禁止 `BOX` 均值糊边与 `pixel_step=2` 马赛克）；
+  - 全库 136 套 / 544 张 PNG 已重建并通过 QA 巡检（0 Error / 0 Warning）、`typecheck`、`35/35` 测试，并已同步进 `desktop/dist/mac-arm64/Lingyu.app`（`p0_queue.json` 已更新，Kettu 定时任务 `r-cd9229184952` 已关闭）。
+- **云端账号内测**：可配置 Supabase Auth，按登录账号存星球存档和各台设备的小时用量，沿用 04:00 切日和 20M 上限。云端入口、测试步骤及待复验项见 `docs/DEV_HANDOFF.md`。同账号双设备并发、跨账号读写隔离、安装版登录后重启自动上报均已在本地与东京区独立托管项目 `lingyu-beta` 实测。公开 Demo 保持静态部署。
+
+---
+
+## 五、两边同步维护约定
+
+- 无论在 **Antigravity 桌面版** 还是 **Kettu** 完成重要 Bug 修复、功能上线或产品拍板后，请顺手更新本文件「第四节 · 当前最新进度与优先待办」，另一边打开项目即可立刻接续上下文。
+- 生成文档与计划统一使用中文；修改代码后必须运行项目测试验证回归；修 Bug 需说明根因、改法并排查同类问题。

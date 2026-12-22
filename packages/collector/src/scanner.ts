@@ -49,8 +49,11 @@ function collectJsonlFiles(rootDir: string, cutoffMs: number): string[] {
   return results;
 }
 
-function parseClaudeJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[] {
-  const byMsgId = new Map<string, RawUsageEntry>();
+function parseClaudeJsonlFile(
+  filePath: string,
+  cutoffMs: number,
+  sharedByMsgId: Map<string, RawUsageEntry>,
+): RawUsageEntry[] {
   const anonymousEntries: RawUsageEntry[] = [];
   let content: string;
   try {
@@ -86,19 +89,22 @@ function parseClaudeJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry
       cacheReadTokens: Number(usage.cache_read_input_tokens ?? 0) || 0,
     };
 
-    const msgId = typeof msg?.id === 'string' ? msg.id : typeof obj.requestId === 'string' ? obj.requestId : null;
-    if (msgId) {
-      // 同一次流式回复只保留最终最大计数，杜绝重复累加
-      const prev = byMsgId.get(msgId);
+    // P1-2：跨文件全局按 message.id / requestId 去重，避免 --resume 与分叉会话重复计数
+    const msgId = typeof msg?.id === 'string' ? msg.id : null;
+    const reqId = typeof obj.requestId === 'string' ? obj.requestId : null;
+    const dedupKey = msgId ? `msg:${msgId}` : reqId ? `req:${reqId}` : null;
+    if (dedupKey) {
+      // 同一次回复（无论同文件流式或跨文件复制）只保留最终最大有效计数
+      const prev = sharedByMsgId.get(dedupKey);
       const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
       const curSum = (entry.inputTokens ?? 0) + (entry.outputTokens ?? 0) + (entry.cacheCreationTokens ?? 0);
-      if (!prev || curSum >= prevSum) byMsgId.set(msgId, entry);
+      if (!prev || curSum >= prevSum) sharedByMsgId.set(dedupKey, entry);
     } else {
       anonymousEntries.push(entry);
     }
   }
 
-  return [...byMsgId.values(), ...anonymousEntries];
+  return anonymousEntries;
 }
 
 function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[] {
@@ -109,6 +115,9 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
   } catch {
     return [];
   }
+
+  // P1-1：跟踪上一条 total_token_usage，过滤 Codex 重复广播的相同 token_count 事件
+  let prevTotal: { input: number; cached: number; output: number; total: number } | null = null;
 
   for (const line of content.split('\n')) {
     if (!line || (!line.includes('token') && !line.includes('usage'))) continue;
@@ -125,14 +134,72 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
 
     const payload = obj.payload as Record<string, unknown> | undefined;
     const info = payload?.info as Record<string, unknown> | undefined;
-    const usage = (info?.last_token_usage ?? payload?.usage ?? obj.usage) as Record<string, unknown> | undefined;
-    if (!usage || typeof usage !== 'object') continue;
+    const totalUsage = info?.total_token_usage as Record<string, unknown> | undefined;
+    const lastUsage = (info?.last_token_usage ?? payload?.usage ?? obj.usage) as Record<string, unknown> | undefined;
 
-    // Codex cached_input_tokens 属于 cache read，需从 input_tokens 中扣除（若 input_tokens 已含 cached）
-    const rawInput = Number(usage.input_tokens ?? 0) || 0;
-    const cachedInput = Number(usage.cached_input_tokens ?? usage.cache_read_input_tokens ?? 0) || 0;
+    if (totalUsage && typeof totalUsage === 'object') {
+      const curTotal = {
+        input: Number(totalUsage.input_tokens ?? 0) || 0,
+        cached: Number(totalUsage.cached_input_tokens ?? totalUsage.cache_read_input_tokens ?? 0) || 0,
+        output: Number(totalUsage.output_tokens ?? 0) || 0,
+        total: Number(totalUsage.total_tokens ?? 0) || 0,
+      };
+
+      // 与上一条累计值完全一致 → 属于 Codex 重复状态广播，直接跳过
+      if (
+        prevTotal &&
+        curTotal.input === prevTotal.input &&
+        curTotal.cached === prevTotal.cached &&
+        curTotal.output === prevTotal.output &&
+        curTotal.total === prevTotal.total
+      ) {
+        continue;
+      }
+
+      // 优先使用相邻 total_token_usage 的单调增量；若出现会话重置则回退到 last_token_usage
+      let rawInput: number;
+      let cachedInput: number;
+      let output: number;
+      if (
+        prevTotal &&
+        curTotal.input >= prevTotal.input &&
+        curTotal.cached >= prevTotal.cached &&
+        curTotal.output >= prevTotal.output
+      ) {
+        rawInput = curTotal.input - prevTotal.input;
+        cachedInput = curTotal.cached - prevTotal.cached;
+        output = curTotal.output - prevTotal.output;
+      } else if (lastUsage && typeof lastUsage === 'object') {
+        rawInput = Number(lastUsage.input_tokens ?? 0) || 0;
+        cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
+        output = Number(lastUsage.output_tokens ?? 0) || 0;
+      } else {
+        rawInput = curTotal.input;
+        cachedInput = curTotal.cached;
+        output = curTotal.output;
+      }
+
+      prevTotal = curTotal;
+      const effectiveInput = Math.max(0, rawInput - cachedInput);
+      if (effectiveInput + output <= 0) continue;
+
+      out.push({
+        timestamp: ts,
+        source: 'codex',
+        inputTokens: effectiveInput,
+        outputTokens: output,
+        cacheReadTokens: cachedInput,
+      });
+      continue;
+    }
+
+    if (!lastUsage || typeof lastUsage !== 'object') continue;
+
+    // 兼容仅含 last_token_usage / usage 的旧格式日志
+    const rawInput = Number(lastUsage.input_tokens ?? 0) || 0;
+    const cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
     const effectiveInput = Math.max(0, rawInput - cachedInput);
-    const output = Number(usage.output_tokens ?? 0) || 0;
+    const output = Number(lastUsage.output_tokens ?? 0) || 0;
     if (effectiveInput + output <= 0) continue;
 
     out.push({
@@ -160,10 +227,13 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const claudeFiles = collectJsonlFiles(claudeDir, cutoffMs);
   const codexFiles = collectJsonlFiles(codexDir, cutoffMs);
   const allEntries: RawUsageEntry[] = [];
+  const claudeByMsgId = new Map<string, RawUsageEntry>();
 
   for (const f of claudeFiles) {
-    allEntries.push(...parseClaudeJsonlFile(f, cutoffMs));
+    allEntries.push(...parseClaudeJsonlFile(f, cutoffMs, claudeByMsgId));
   }
+  allEntries.push(...claudeByMsgId.values());
+
   for (const f of codexFiles) {
     allEntries.push(...parseCodexJsonlFile(f, cutoffMs));
   }

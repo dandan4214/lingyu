@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "type": "module",
   "exports": {
-    ".": "./src/parser.ts"
+    ".": "./src/index.ts",
+    "./parser": "./src/parser.ts",
+    "./scanner": "./src/scanner.ts"
   },
   "scripts": {
     "start": "node src/cli.ts",

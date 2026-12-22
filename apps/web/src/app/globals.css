@@ -64,3 +64,128 @@ html.lingyu-pet-transparent body {
 .lingyu-no-drag {
   -webkit-app-region: no-drag;
 }
+
+/* =====================================================================
+ * 灵屿专属像素收藏视觉体系（暖米白博物标本纸 × 深靛蓝点阵观星机）
+ * 彻底告别毛玻璃柔光与通用黑体：100% 阶梯硬边、实心硬投影、整数倍像素字
+ * ===================================================================== */
+.font-pixel {
+  font-family: 'Fusion Pixel 12px Proportional SC', 'Silkscreen', ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-pixel-en {
+  font-family: 'Silkscreen', 'Fusion Pixel 12px Proportional SC', ui-monospace, monospace;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 暖米白标本纸面（带微细点阵纤维底纹） */
+.px-paper-surface {
+  background-color: #f4efe1;
+  background-image: radial-gradient(rgba(44, 37, 32, 0.08) 1px, transparent 1px);
+  background-size: 12px 12px;
+  color: #2c2520;
+}
+
+.px-paper-frame {
+  background-color: #faf6ea;
+  border: 3px solid #2c2520;
+  box-shadow: 5px 5px 0 #2c2520;
+}
+
+.px-paper-inset {
+  background-color: #ece4cf;
+  border: 2px solid #2c2520;
+  box-shadow: inset 2px 2px 0 rgba(44, 37, 32, 0.14);
+}
+
+.px-btn-paper {
+  border: 2px solid #2c2520;
+  background-color: #faf6ea;
+  color: #2c2520;
+  box-shadow: 3px 3px 0 #2c2520;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 80ms linear;
+}
+.px-btn-paper:hover {
+  background-color: #fffdf5;
+}
+.px-btn-paper:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #2c2520;
+}
+
+.px-btn-stamp {
+  border: 2px solid #2c2520;
+  background-color: #e89b2d;
+  color: #1f1712;
+  box-shadow: 3px 3px 0 #2c2520;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 80ms linear;
+}
+.px-btn-stamp:hover {
+  background-color: #f3ad42;
+}
+.px-btn-stamp:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #2c2520;
+}
+
+/* 深靛蓝点阵星图观星机（/share 只读展馆专属） */
+.px-observatory-bg {
+  background-color: #131a28;
+  background-image:
+    radial-gradient(#263552 1.5px, transparent 1.5px),
+    linear-gradient(to right, rgba(46, 65, 99, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(46, 65, 99, 0.16) 1px, transparent 1px);
+  background-size: 16px 16px, 64px 64px, 64px 64px;
+  color: #efe8d5;
+}
+
+.px-deck-panel {
+  background-color: #1b2437;
+  border: 3px solid #090d16;
+  box-shadow:
+    inset 2px 2px 0 #314366,
+    inset -2px -2px 0 #101624,
+    6px 6px 0 #070a12;
+}
+
+.px-deck-screen {
+  background-color: #0e1420;
+  background-image: radial-gradient(rgba(125, 165, 224, 0.18) 1px, transparent 1px);
+  background-size: 14px 14px;
+  border: 3px solid #080c14;
+  box-shadow:
+    inset 3px 3px 0 rgba(0, 0, 0, 0.55),
+    inset -2px -2px 0 rgba(120, 160, 220, 0.12);
+}
+
+.px-btn-deck {
+  border: 2px solid #090d16;
+  background-color: #25324b;
+  color: #f3ecda;
+  box-shadow: inset 1px 1px 0 #41567d, 3px 3px 0 #080c14;
+  transition: transform 80ms steps(2), box-shadow 80ms steps(2), background-color 80ms linear;
+}
+.px-btn-deck:hover {
+  background-color: #2f4060;
+}
+.px-btn-deck:active {
+  transform: translate(2px, 2px);
+  box-shadow: inset 1px 1px 0 #41567d, 1px 1px 0 #080c14;
+}
+
+.px-btn-deck-active {
+  border: 2px solid #090d16;
+  background-color: #ebb043;
+  color: #1a140f;
+  box-shadow: inset 1px 1px 0 #ffe094, 3px 3px 0 #080c14;
+}
+.px-btn-deck-active:hover {
+  background-color: #f5be56;
+}
+.px-btn-deck-active:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #080c14;
+}

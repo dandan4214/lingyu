@@ -1,54 +1,47 @@
-# 灵屿（Lingyu）· Token 驱动像素星球养成
+# 灵屿 Lingyu
 
-> 面向 AI 用户的 Token 消耗驱动型 2.5D 像素星球养成与个人星系收藏 Web 产品。
+把 Claude Code 和 Codex 的每日用量，长成一颗可以探索、收藏与分享的 2.5D 像素星球。
 
-## 仓库目录分类
+[打开公开 Demo](https://lingyu.dandantv.site/) · [查看上线任务表](docs/上线任务表.md)
 
-```text
-lingyu/
-├── apps/web/                   # Next.js 15 + React 19 + Tailwind CSS 4 全栈 Web 应用（端口 3840）
-│   ├── src/app/                # 页面入口与 /api/{planet, usage/hourly, usage/manual, galaxy/archive}
-│   ├── src/components/         # 工作台舞台、14 泳道像素转场、30 天时间轴、2.5D 亚克力展柜、个人星系
-│   ├── src/renderer/           # 像素生态箱（396×308）、像素星球（360×360）、精灵合成、9 形态陪伴小机器人
-│   ├── src/server/             # 本地 JSON 原子持久化（.lingyu-data/state.json）与切日定格规则
-│   └── test/                   # Web 端渲染/机器人/持久化单测（10 项）
-├── packages/
-│   ├── engine/                 # 核心确定性引擎（星球 15 维生成、30 块 Voronoi、7 级对数曲线、8 介质分类）
-│   ├── collector/              # 本地可审计 CLI 采集器（Claude Code / Codex 日志聚合，排除 cache read）
-│   └── sprites/                # 精灵图集清单与 PNG 热替换约定
-├── docs/                       # 现行中文 PRD 规格说明书与工程分类整理手册
-│   ├── PRD_灵屿完整需求规格说明书_v3.md
-│   ├── PRD_灵屿现行产品方案_v2.md
-│   └── PROJECT_ARCHITECTURE_分类整理与技术手册.md
-└── supabase/migrations/        # 云端 PostgreSQL / Supabase 建表迁移脚本
+## 在网页里体验
+
+先打开今日地皮，点「模拟地皮成长」，看奇观在原地长大。进入星球总览可以转动星球，查看其他地皮，并生成可转发的 3D 参观链接。滨海地皮还能让小机器人去钓鱼。手机可以开陪伴页，用专用手柄拖动小窗。
+
+公开网页中的数据是演示数据。要用自己的 Token 养成星球，请在保存 Claude Code 或 Codex 本机日志的电脑上运行灵屿。
+
+## 在本机养成
+
+需要 Node.js 24 和 pnpm 11。在项目根目录执行以下命令，然后浏览器打开 `http://127.0.0.1:3840`。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev:web
 ```
 
-## 快速命令
+打开网页状态栏，点「刷新同步」。也可以在另一个终端执行：
 
-```bash
-# 1. 安装依赖
-pnpm install
-
-# 2. 启动本地 Web 服务（http://localhost:3840）
-pnpm dev:web
-
-# 3. 扫描本机 Claude Code / Codex 最近 30 天日志并同步到当前星球
-pnpm collect
-
-# 4. 预览待上报匿名小时桶（不写入后端）
+```sh
 pnpm collect -- --dry-run
+pnpm collect
+```
 
-# 5. 类型检查、全仓单元测试（20 项）与独立生产构建
+采集器读取当前用户的 Claude Code 与 Codex 本机使用日志，按小时汇总输入、输出和缓存创建 Token，排除缓存读取。服务和云端同步接口接收用量数字，不上传代码、对话、项目路径或 API 密钥。每天满 1,000 个有效 Token 点亮一块地皮，凌晨 04:00 定格，集满 30 块可封存星球。
+
+通过代理或接入其他模型时，只要工具仍写出采集器支持的用量日志，灵屿就能累计 Token。当前版本按 Claude Code / Codex 的日志格式汇总，无法核实代理背后实际使用的模型，也不读取代理账单。
+
+## 构建和验证
+
+奇观巡检需要 Python 3 和 Pillow。
+
+```sh
 pnpm typecheck
 pnpm test
-pnpm build
+python3 scripts/audit_landmarks_qa.py
+LINGYU_PUBLIC_DEMO=1 pnpm build
+node scripts/stage-public-web.mjs
 ```
 
-## 当前开发进度（M1–M5 已交付）
+公开静态站点位于 `.vercel-public-dist/public`。应用入口包括首页、`/companion` 和 `/share`。在 Apple Silicon Mac 上，用 `npm ci --prefix desktop` 安装桌面打包依赖，再运行 `pnpm build:desktop` 可生成内测 DMG。当前桌面安装包尚未签名公证。
 
-- [x] **M1**：Monorepo 脚手架、`@lingyu/engine` 确定性核心引擎与单测、`@lingyu/collector` 日志聚合器、`MEDIUM_TAXONOMY` 介质能力矩阵
-- [x] **M2**：`396×308` 2.5D 深层剖面生态箱（8 类地表+水下/地下奇观、2:1 等距 V 底建筑、全贯通对称底网格、9 形态陪伴小机器人与避障/火箭跃迁、4 角黑白邻地副本）
-- [x] **M3**：`360×360` 凹凸光影像素星球总览（48×48 实景贴图、戴森球式惯性旋转、法线地标、30 天星环光带、14 泳道 `580ms` 像素扫屏转场、缩放极值互切）
-- [x] **M4**：本地零配置持久化（`.lingyu-data/state.json`）、Next.js API 路由、Claude Code / Codex 本地扫描同步 CLI、前端「真实养成 / 创意沙盒」双模式
-- [x] **M5**：30 天时间轴 & 24 小时作息热力图、2.5D 悬停 3D 倾斜亚克力封存展柜（含透明底自转星球与本地时钟天光）、个人星系博物馆与 6 星样板展
-- [ ] **M6**：标本名片 PNG/GIF 导出、GitHub README 动态 SVG 徽章、Supabase 云端同步与公测部署上线
+`apps/web` 提供页面、渲染与本地 API，`packages/engine` 提供星球及地皮规则，`packages/collector` 负责日志汇总，`desktop` 提供 Electron 客户端。托管账号内测使用 Supabase Auth 与按用户隔离的数据库。开放任意邮箱自助注册前还需配置并验证邮件发送服务。

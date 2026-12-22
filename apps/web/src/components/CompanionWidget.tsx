@@ -3,8 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  buildSharedPlanetUrl,
   buildTileBlueprint,
+  createRng,
   generatePlanet,
+  hashString,
   PLANET_THEME_LABELS,
   resolveTileState,
   type AmbienceType,
@@ -58,15 +61,42 @@ declare global {
   }
 }
 
-export function CompanionWidget() {
+export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }) {
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
   const [pureMode, setPureMode] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [pinned, setPinned] = useState(true);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
+  const [demoBoostTokens, setDemoBoostTokens] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [shareOrigin, setShareOrigin] = useState('https://lingyu.dandantv.site');
+  const snapshotRequest = useRef(0);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelOffset, setPanelOffset] = useState({ x: 0, y: 0 });
+  const dragRef = useRef<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
+
+  useEffect(() => {
+    const reset = () => setPanelOffset({ x: 0, y: 0 });
+    window.addEventListener('resize', reset);
+    return () => window.removeEventListener('resize', reset);
+  }, []);
+
+  function movePanel(x: number, y: number) {
+    const bounds = panelRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const left = bounds.left - panelOffset.x;
+    const top = bounds.top - panelOffset.y;
+    const right = bounds.right - panelOffset.x;
+    const bottom = bounds.bottom - panelOffset.y;
+    const limit = (value: number, min: number, max: number) => min <= max ? Math.min(max, Math.max(min, value)) : 0;
+    setPanelOffset({
+      x: limit(x, 4 - left, window.innerWidth - 4 - right),
+      y: limit(y, 4 - top, window.innerHeight - 4 - bottom),
+    });
+  }
+
   const [landmarkLabel, setLandmarkLabel] = useState<string>('');
   const [countdown, setCountdown] = useState<string>('04:00 定格');
   const [registryReady, setRegistryReady] = useState(0);
@@ -75,6 +105,8 @@ export function CompanionWidget() {
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dioramaRef = useRef<DioramaRenderer | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
+  const dioramaImgDataRef = useRef<ImageData | null>(null);
+  const planetImgDataRef = useRef<ImageData | null>(null);
   const rotRef = useRef({ y: 0.4, x: 0.25, dragging: false, lastX: 0, lastY: 0, moved: false });
 
   // 读取 URL 参数与 Electron 原生桌宠桥接（支持 ?mode=planet&frameless=1&desktop=1）
@@ -89,6 +121,10 @@ export function CompanionWidget() {
     if (desktopFlag) {
       setIsDesktopApp(true);
       document.documentElement.classList.add('lingyu-pet-transparent');
+    }
+    const { hostname, origin } = window.location;
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
+      setShareOrigin(origin);
     }
     const unsub = window.lingyuDesktop?.onSwitchMode((nextMode) => setMode(nextMode));
     return () => {
@@ -114,13 +150,18 @@ export function CompanionWidget() {
     };
   }, []);
 
-  // 拉取真实星球快照
+  // 拉取真实星球快照（公开演示版跳过本地 API 请求，避免静态站点 404 与数据穿帮）
   const fetchSnapshot = useCallback(async () => {
+    if (publicDemo) return;
+    const request = ++snapshotRequest.current;
     setSyncing(true);
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
+      if (request !== snapshotRequest.current) return;
+      if (res.status === 401) setSnapshot(null);
       if (!res.ok) return;
       const data = (await res.json()) as PlanetSnapshotResponse;
+      if (request !== snapshotRequest.current) return;
       setSnapshot(data);
       if (data.todayTileIndex !== null && data.todayTileIndex >= 0) {
         setSelectedIdx(data.todayTileIndex);
@@ -131,52 +172,75 @@ export function CompanionWidget() {
     } catch {
       // fallback to demo seed
     } finally {
-      setSyncing(false);
+      if (request === snapshotRequest.current) setSyncing(false);
     }
-  }, []);
+  }, [publicDemo]);
 
   useEffect(() => {
+    if (publicDemo) return;
     void fetchSnapshot();
     const timer = setInterval(() => void fetchSnapshot(), 60_000);
     const unsubSync = window.lingyuDesktop?.onSyncDone?.(() => void fetchSnapshot());
+    const channel = new BroadcastChannel('lingyu-cloud-account');
+    channel.onmessage = () => {
+      setSnapshot(null);
+      void fetchSnapshot();
+    };
     return () => {
       clearInterval(timer);
       unsubSync?.();
+      channel.close();
     };
-  }, [fetchSnapshot]);
+  }, [fetchSnapshot, publicDemo]);
 
   // 倒计时刷新
   useEffect(() => {
-    setCountdown(formatCountdown(snapshot?.nextFreezeIso));
+    setCountdown(publicDemo ? '在线演示桌宠' : formatCountdown(snapshot?.nextFreezeIso));
+    if (publicDemo) return;
     const t = setInterval(() => setCountdown(formatCountdown(snapshot?.nextFreezeIso)), 30_000);
     return () => clearInterval(t);
-  }, [snapshot?.nextFreezeIso]);
+  }, [snapshot?.nextFreezeIso, publicDemo]);
 
-  // 计算星球与全部 30 块地皮状态（无真实数据时提供优雅的展示态，避免空白冷启动）
-  const planetSeed = snapshot?.planetSeed ?? 'LINGYU-COMPANION-01';
-  const themeOverride = snapshot?.themeOverride ?? 'auto';
+  // 计算星球与全部 30 块地皮状态（演示态与首页保持完全一致：LY-2026-A7 · 18/30 天，绝不穿帮！）
+  const isDemoFallback = publicDemo || !snapshot || snapshot.litDays === 0;
+  const planetSeed = !isDemoFallback && snapshot ? snapshot.planetSeed : 'LY-2026-A7';
+  const themeOverride = !isDemoFallback && snapshot ? snapshot.themeOverride : 'auto';
   const planet = useMemo(
     () => generatePlanet(planetSeed, themeOverride === 'auto' ? {} : { themeOverride }),
     [planetSeed, themeOverride],
   );
 
-  const isDemoFallback = !snapshot || snapshot.litDays === 0;
+  const featuredDemoIdx = useMemo(
+    () =>
+      planet.tiles.find((t) => t.revealOrder === 17)?.index ??
+      planet.tiles.find((t) => t.revealOrder === 0)?.index ??
+      0,
+    [planet],
+  );
+
+  useEffect(() => {
+    if (isDemoFallback) {
+      setSelectedIdx(featuredDemoIdx);
+    }
+  }, [isDemoFallback, featuredDemoIdx]);
 
   const resolvedAll: ResolvedTileState[] = useMemo(() => {
+    const rng = createRng(hashString(`INIT_REC:${planet.seed}:${planet.theme}`));
+    const ambs: AmbienceType[] = ['morning', 'noon', 'dusk', 'night'];
     return planet.tiles.map((t, idx) => {
       const bp = buildTileBlueprint(t.seed, t.medium);
       const rec = snapshot?.tiles[idx];
       if (!isDemoFallback && rec) {
-        return resolveTileState(bp, rec.tokens, idx + 1, rec.ambience, {
+        return resolveTileState(bp, rec.tokens, t.revealOrder + 1, rec.ambience, {
           forceEasterEgg: rec.easterEggUnlocked,
         });
       }
-      // 首次打开尚未采集数据时，给今日地皮一个温柔的预览态
-      const demoTokens = idx === 0 ? 120_000 : idx < 5 ? 38_000 : 0;
-      const demoAmb: AmbienceType = 'noon';
-      return resolveTileState(bp, demoTokens, idx + 1, demoAmb);
+      const lit = t.revealOrder < 18;
+      const baseTokens = idx === featuredDemoIdx ? (demoBoostTokens ?? 280_000) : Math.round(Math.pow(10, 4.1 + rng() * 2.7));
+      const demoAmb: AmbienceType = idx === featuredDemoIdx && demoBoostTokens ? 'night' : ambs[Math.floor(rng() * ambs.length)]!;
+      return resolveTileState(bp, lit ? baseTokens : 0, t.revealOrder + 1, demoAmb);
     });
-  }, [planet, snapshot, isDemoFallback]);
+  }, [planet, snapshot, isDemoFallback, featuredDemoIdx, demoBoostTokens]);
 
   const activeState = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const activeRecord = snapshot?.tiles[selectedIdx];
@@ -219,14 +283,27 @@ export function CompanionWidget() {
     };
   }, []);
 
-  // 60fps 独立渲染循环（根据当前模式只渲染可见画布，极致省电低占用）
+  // 节能节流渲染循环（P2 性能优化：默认 16fps 省电渲染，拖拽星球瞬时升至 30fps，窗口不可见自动暂停 + ImageData 零分配复用）
   useEffect(() => {
     let raf = 0;
-    let last = performance.now();
+    let lastRender = performance.now();
 
     const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
+      raf = requestAnimationFrame(loop);
+
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastRender = now;
+        return;
+      }
+
+      const targetFps = mode === 'planet' && rotRef.current.dragging ? 30 : 16;
+      const minIntervalMs = 1000 / targetFps;
+      const elapsedMs = now - lastRender;
+      if (elapsedMs < minIntervalMs) {
+        return;
+      }
+      const dt = Math.min(0.1, elapsedMs / 1000);
+      lastRender = now;
       const time = now / 1000;
 
       if (mode === 'tile') {
@@ -236,11 +313,14 @@ export function CompanionWidget() {
           if (cv.width !== DIORAMA_W || cv.height !== DIORAMA_H) {
             cv.width = DIORAMA_W;
             cv.height = DIORAMA_H;
+            dioramaImgDataRef.current = null;
           }
           const ctx = cv.getContext('2d');
           if (ctx) {
-            const imgData = ctx.createImageData(DIORAMA_W, DIORAMA_H);
-            renderer.renderFrame(ctx, imgData, time, dt, 'breezy', 1);
+            if (!dioramaImgDataRef.current) {
+              dioramaImgDataRef.current = ctx.createImageData(DIORAMA_W, DIORAMA_H);
+            }
+            renderer.renderFrame(ctx, dioramaImgDataRef.current, time, dt, 'breezy', 1);
             const info = renderer.getActiveLandmarkInfo();
             if (info) {
               const nextLabel = `${info.meta.name} · ${info.stage.label}`;
@@ -257,16 +337,19 @@ export function CompanionWidget() {
           if (cv.width !== PLANET_W || cv.height !== PLANET_H) {
             cv.width = PLANET_W;
             cv.height = PLANET_H;
+            planetImgDataRef.current = null;
           }
           const ctx = cv.getContext('2d');
           if (ctx) {
             if (!rotRef.current.dragging) {
               rotRef.current.y += dt * 0.16;
             }
-            const imgData = ctx.createImageData(PLANET_W, PLANET_H);
+            if (!planetImgDataRef.current) {
+              planetImgDataRef.current = ctx.createImageData(PLANET_W, PLANET_H);
+            }
             planetRendererRef.current.renderFrame(
               ctx,
-              imgData,
+              planetImgDataRef.current,
               planet,
               runtimeTiles,
               rotRef.current.y,
@@ -280,8 +363,6 @@ export function CompanionWidget() {
           }
         }
       }
-
-      raf = requestAnimationFrame(loop);
     };
 
     raf = requestAnimationFrame(loop);
@@ -337,11 +418,49 @@ export function CompanionWidget() {
     }
   };
 
-  const planetName = `${PLANET_THEME_LABELS[planet.theme]} #${snapshot?.planetNumber ?? 1}`;
-  const litDays = snapshot?.litDays ?? 0;
-  const todayTokens = snapshot?.todayTokens ?? activeState.tokens;
-  const totalTokens = snapshot?.totalTokens ?? activeState.tokens;
+  const planetName = `${planet.name} #${snapshot?.planetNumber ?? 1}`;
+  const litDays = isDemoFallback ? resolvedAll.filter((s) => s.tokens >= 1000).length : (snapshot?.litDays ?? 0);
+  const todayTokens = isDemoFallback ? activeState.tokens : (snapshot?.todayTokens ?? activeState.tokens);
+  const totalTokens = isDemoFallback
+    ? resolvedAll.reduce((acc, s) => acc + (s.tokens >= 1000 ? s.tokens : 0), 0)
+    : (snapshot?.totalTokens ?? activeState.tokens);
   const activeCanvasRef = mode === 'tile' ? dioramaCanvasRef : planetCanvasRef;
+
+  const companionShareUrl = useMemo(() => {
+    const litEntries = resolvedAll
+      .map((st, idx) => ({ st, idx, landmarkId: snapshot?.tiles[idx]?.landmarkId ?? null }))
+      .filter((x) => x.st.tokens >= 1000);
+    return buildSharedPlanetUrl(
+      {
+        planetNumber: snapshot?.planetNumber ?? 1,
+        planetSeed,
+        themeOverride,
+        totalTokens,
+        dominantAmbience: activeState.ambience,
+        hasManualEntries: Boolean(snapshot?.hasManualEntries),
+        tiles: litEntries.map((x) => ({
+          tileIndex: x.idx,
+          tokens: x.st.tokens,
+          ambience: x.st.ambience,
+          landmarkId: x.landmarkId,
+          easterEggUnlocked: x.st.hiddenDiscovery !== null,
+        })),
+      },
+      shareOrigin,
+    );
+  }, [resolvedAll, snapshot, planetSeed, themeOverride, totalTokens, activeState.ambience, shareOrigin]);
+
+  const cycleDemoBoost = () => {
+    setMode('tile');
+    setSelectedIdx(featuredDemoIdx);
+    const ladder = [6_000, 160_000, 1_400_000, 6_000_000];
+    const cur = demoBoostTokens ?? 280_000;
+    const next = ladder.find((v) => v > cur) ?? ladder[0]!;
+    setDemoBoostTokens(next);
+    if (next >= 6_000_000) {
+      window.setTimeout(() => dioramaRef.current?.interactAt(DIORAMA_W / 2, DIORAMA_H / 2), 100);
+    }
+  };
 
   return (
     <main
@@ -353,19 +472,60 @@ export function CompanionWidget() {
     >
       {/* 悬浮桌宠主容器 */}
       <div
-        className={`relative flex w-[460px] max-w-[94vw] flex-col items-center rounded-3xl transition-all duration-300 ${
+        ref={panelRef}
+        style={isDesktopApp ? undefined : { transform: `translate(${panelOffset.x}px, ${panelOffset.y}px)` }}
+        className={`relative flex w-[460px] max-w-[82vw] flex-col sm:max-w-[94vw] items-center rounded-3xl ${
           pureMode
             ? 'border border-transparent bg-transparent p-2 shadow-none'
             : 'border border-white/10 bg-zinc-900/65 p-4 shadow-[0_24px_80px_rgba(0,0,0,0.55)] backdrop-blur-xl'
         }`}
       >
-        {/* 顶部极简浮窗控制条（纯净/桌宠模式下默认隐藏，鼠标悬停显现；空白区域可直接拖拽整个桌宠在屏幕上移动！） */}
-        <div
-          className={`lingyu-drag-region mb-2 flex w-full cursor-move items-center justify-between gap-2 transition-opacity duration-200 ${
-            pureMode ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
-          }`}
-        >
-          <div className="lingyu-no-drag inline-flex rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] font-medium backdrop-blur-md">
+        {!isDesktopApp && (
+          <button
+            type="button"
+            aria-label="拖动陪伴浮窗"
+            title="拖动或用方向键移动"
+            className="mb-2 min-h-10 touch-none cursor-grab rounded-md border border-white/25 px-3 text-xs text-zinc-100 active:cursor-grabbing"
+            onPointerDown={(event) => {
+              if (!event.isPrimary || event.button !== 0) return;
+              dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: panelOffset.x, dy: panelOffset.y };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const drag = dragRef.current;
+              if (drag?.id === event.pointerId) movePanel(drag.dx + event.clientX - drag.x, drag.dy + event.clientY - drag.y);
+            }}
+            onLostPointerCapture={() => { dragRef.current = null; }}
+            onKeyDown={(event) => {
+              const direction = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+              if (!direction) return;
+              event.preventDefault();
+              movePanel(panelOffset.x + direction[0]!, panelOffset.y + direction[1]!);
+            }}
+          >
+            拖动浮窗
+          </button>
+        )}
+        {isDesktopApp && (
+          <div className="mb-2 flex w-full shrink-0 items-stretch gap-1">
+            <div
+              className="lingyu-drag-region flex min-h-7 flex-1 cursor-move items-center justify-center rounded-md border border-white/20 bg-black/65 text-[11px] text-zinc-100"
+              title="按住这里移动桌宠窗口"
+            >
+              拖动桌宠
+            </div>
+            <button
+              type="button"
+              className="lingyu-no-drag min-h-7 rounded-md border border-white/20 bg-black/65 px-2 text-[11px] text-zinc-100 hover:bg-zinc-700"
+              onClick={() => window.lingyuDesktop?.hidePet()}
+              title="隐藏桌宠，可从菜单栏再次打开"
+            >
+              隐藏桌宠
+            </button>
+          </div>
+        )}
+        <div className="mb-2 flex w-full flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+          <div className="lingyu-no-drag inline-flex shrink-0 whitespace-nowrap rounded-full border border-white/15 bg-black/55 p-0.5 text-[11px] font-medium backdrop-blur-md">
             <button
               onClick={() => setMode('tile')}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${
@@ -384,7 +544,7 @@ export function CompanionWidget() {
             </button>
           </div>
 
-          <div className="lingyu-no-drag flex items-center gap-1">
+          <div className="lingyu-no-drag flex flex-wrap items-center gap-1 whitespace-nowrap">
             {isDesktopApp ? (
               <button
                 onClick={() => {
@@ -414,24 +574,36 @@ export function CompanionWidget() {
                 {pureMode ? '🪟 恢复边框' : '🫧 纯净悬浮'}
               </button>
             )}
-            <button
-              onClick={async () => {
-                setSyncing(true);
-                try {
-                  if (window.lingyuDesktop?.syncNow) {
-                    await window.lingyuDesktop.syncNow();
+            {publicDemo ? (
+              <button
+                onClick={cycleDemoBoost}
+                title="点击模拟写代码暴涨 Token（S1 → S4 逐阶进化）"
+                className="cursor-pointer rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-200 transition hover:bg-amber-500/35"
+              >
+                ⚡ 涨 Token
+              </button>
+            ) : (
+              <button
+                onClick={async () => {
+                  setSyncing(true);
+                  try {
+                    if (window.lingyuDesktop?.syncNow) {
+                      await window.lingyuDesktop.syncNow();
+                    } else {
+                      await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+                    }
+                    await fetchSnapshot();
+                  } finally {
+                    setSyncing(false);
                   }
-                  await fetchSnapshot();
-                } finally {
-                  setSyncing(false);
-                }
-              }}
-              disabled={syncing}
-              title="立即采集并同步本机 AI Token 数据"
-              className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white disabled:opacity-50"
-            >
-              {syncing ? '…' : '🔄'}
-            </button>
+                }}
+                disabled={syncing}
+                title="立即扫描并同步本机 AI Token 数据"
+                className="cursor-pointer rounded-full border border-white/15 bg-black/50 px-2 py-1 text-[11px] text-zinc-300 transition hover:bg-black/70 hover:text-white disabled:opacity-50"
+              >
+                {syncing ? '…' : '🔄'}
+              </button>
+            )}
             <button
               onClick={() => setShareOpen(true)}
               title="生成高清分享名片"
@@ -460,13 +632,15 @@ export function CompanionWidget() {
         </div>
 
         {/* 核心像素渲染舞台（零缩放糊边，点击互动） */}
-        <div className="relative flex h-[340px] w-full items-center justify-center">
+        <div className={`relative flex w-full items-center justify-center ${
+          isDesktopApp ? 'h-[min(72vw,calc(100dvh-132px),340px)]' : 'h-[min(72vw,340px)] sm:h-[340px]'
+        }`}>
           {mode === 'tile' ? (
             <canvas
               ref={dioramaCanvasRef}
               onClick={handleDioramaClick}
               title="点击地皮奇观触发专属像素互动"
-              className="h-[320px] w-auto cursor-pointer drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
+              className="h-auto max-h-[320px] max-w-full cursor-pointer drop-shadow-[0_18px_28px_rgba(0,0,0,0.45)]"
               style={{ imageRendering: 'pixelated' }}
             />
           ) : (
@@ -476,16 +650,16 @@ export function CompanionWidget() {
               onPointerMove={handlePlanetPointerMove}
               onPointerUp={handlePlanetPointerUp}
               title="拖拽旋转星球 · 点击地皮进入微缩箱"
-              className="h-[330px] w-[330px] cursor-grab active:cursor-grabbing drop-shadow-[0_18px_36px_rgba(0,0,0,0.5)]"
+              className="aspect-square h-auto w-[330px] max-w-full touch-none cursor-grab active:cursor-grabbing drop-shadow-[0_18px_36px_rgba(0,0,0,0.5)]"
               style={{ imageRendering: 'pixelated' }}
             />
           )}
         </div>
 
-        {/* 底部极简状态胶囊（纯净模式下默认隐藏，鼠标悬停显现；同样支持按住拖拽移动桌宠！） */}
+        {/* 纯净模式下在桌宠获得悬停或键盘焦点时显示状态。 */}
         <div
-          className={`lingyu-drag-region mt-1 flex w-full cursor-move flex-col gap-1.5 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2.5 text-xs backdrop-blur-md transition-opacity duration-200 ${
-            pureMode ? 'opacity-0 group-hover:opacity-100' : 'opacity-100'
+          className={`mt-1 flex w-full flex-col gap-1.5 rounded-2xl border border-white/15 bg-black/60 px-3.5 py-2.5 text-xs backdrop-blur-md transition-opacity duration-200 ${
+            pureMode && isDesktopApp ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -504,8 +678,13 @@ export function CompanionWidget() {
 
           <div className="flex items-center justify-between text-[11px] text-zinc-400">
             <span>
-              今日 <strong className="font-mono text-zinc-200">{fmtTokens(todayTokens)}</strong> Token
-              {isDemoFallback && <span className="ml-1.5 text-amber-400/80">（预览态 · 运行 pnpm collect 同步）</span>}
+              {isDemoFallback ? '当前地皮' : '今日'}{' '}
+              <strong className="font-mono text-zinc-200">{fmtTokens(todayTokens)}</strong> Token
+              {publicDemo ? (
+                <span className="ml-1.5 text-amber-400/85">（互动演示 · 点 ⚡ 模拟进化）</span>
+              ) : (
+                isDemoFallback && <span className="ml-1.5 text-amber-400/80">（等待采集 · 点击 🔄 同步）</span>
+              )}
             </span>
             <span className="shrink-0 font-mono text-[10px] text-zinc-400">{countdown}</span>
           </div>
@@ -523,6 +702,8 @@ export function CompanionWidget() {
         litDays={litDays}
         todayTokens={todayTokens}
         totalTokens={totalTokens}
+        hasManualEntries={Boolean(snapshot?.hasManualEntries)}
+        shareUrl={companionShareUrl}
         tierLabel={`${activeState.tier.code} ${activeState.tier.backendName}`}
         landmarkName={landmarkLabel.split(' · ')[0] ?? ''}
         medium={activeState.medium}

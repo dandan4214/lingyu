@@ -2,9 +2,11 @@
 import { scanLocalUsage } from './scanner.ts';
 
 function parseArgs(argv: string[]) {
-  let endpoint = process.env.LINGYU_ENDPOINT ?? 'http://localhost:3840';
+  let endpoint = process.env.LINGYU_ENDPOINT ?? 'http://127.0.0.1:3840';
   let days = 30;
   let dryRun = false;
+  let syncToken = process.env.LINGYU_SYNC_TOKEN ?? '';
+  let accountId = process.env.LINGYU_ACCOUNT_ID ?? '';
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -14,9 +16,13 @@ function parseArgs(argv: string[]) {
       endpoint = argv[++i]!;
     } else if (arg === '--days' && argv[i + 1]) {
       days = Number(argv[++i]) || 30;
+    } else if (arg === '--token' && argv[i + 1]) {
+      syncToken = argv[++i]!;
+    } else if (arg === '--account' && argv[i + 1]) {
+      accountId = argv[++i]!;
     }
   }
-  return { endpoint: endpoint.replace(/\/+$/, ''), days, dryRun };
+  return { endpoint: endpoint.replace(/\/+$/, ''), days, dryRun, syncToken: syncToken.trim(), accountId: accountId.trim() };
 }
 
 function fmt(n: number): string {
@@ -24,7 +30,7 @@ function fmt(n: number): string {
 }
 
 async function main() {
-  const { endpoint, days, dryRun } = parseArgs(process.argv.slice(2));
+  const { endpoint, days, dryRun, syncToken, accountId } = parseArgs(process.argv.slice(2));
   console.log(`🔍 正在扫描本机最近 ${days} 天 Claude Code / Codex 日志（严格排除 cache read，仅汇总匿名小时数字）...`);
 
   const scan = scanLocalUsage({ days });
@@ -47,9 +53,13 @@ async function main() {
   }
 
   const url = `${endpoint}/api/usage/hourly`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (syncToken) headers['x-lingyu-token'] = syncToken;
+  else if (accountId) headers['x-lingyu-account'] = accountId;
+
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify({ buckets: scan.buckets, mode: 'set' }),
   });
 
@@ -61,12 +71,25 @@ async function main() {
   const data = (await res.json()) as {
     newlyLitCount: number;
     updatedDates: string[];
-    snapshot: { litDays: number; todayTokens: number; totalTokens: number; planetSeed: string };
+    skippedArchivedCount?: number;
+    memoryPlanetCreated?: { planetName: string; litDays: number; totalTokens: number } | null;
+    snapshot: { planetNumber: number; litDays: number; todayTokens: number; totalTokens: number; planetSeed: string };
   };
 
+  if (data.memoryPlanetCreated) {
+    console.log(
+      `🎞️ 首次同步发现 ${data.memoryPlanetCreated.litDays} 天历史足迹（${fmt(data.memoryPlanetCreated.totalTokens)} Token），` +
+        `已自动凝结为 0 号「${data.memoryPlanetCreated.planetName}」收藏进个人星系！今天起正式启程第 1 颗星球 🌱`,
+    );
+  }
+
+  const skippedHint =
+    data.skippedArchivedCount && data.skippedArchivedCount > 0
+      ? ` · 已跳过 ${data.skippedArchivedCount} 个已归档历史桶`
+      : '';
   console.log(
-    `✅ 同步成功！星球 ${data.snapshot.planetSeed} 当前已点亮 ${data.snapshot.litDays} / 30 块地皮` +
-      `（本次新破土 ${data.newlyLitCount} 块 · 今日有效 Token ${fmt(data.snapshot.todayTokens)} · 累计 ${fmt(data.snapshot.totalTokens)}）`,
+    `✅ 同步成功！第 ${data.snapshot.planetNumber} 颗星球 ${data.snapshot.planetSeed} 当前已点亮 ${data.snapshot.litDays} / 30 块地皮` +
+      `（本次新破土 ${data.newlyLitCount} 块 · 今日有效 Token ${fmt(data.snapshot.todayTokens)} · 累计 ${fmt(data.snapshot.totalTokens)}${skippedHint}）`,
   );
 }
 

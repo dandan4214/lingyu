@@ -1,0 +1,398 @@
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+
+/**
+ * 为从 Finder / Dock / 开机自启拉起的 GUI 进程补齐常见 Node / pnpm 路径
+ */
+function buildAugmentedEnv(baseEnv = process.env) {
+  const home = baseEnv.HOME || os.homedir();
+  const sep = path.delimiter;
+  const current = (baseEnv.PATH || '').split(sep).filter(Boolean);
+  const extras = [
+    '/opt/homebrew/bin',
+    '/opt/homebrew/sbin',
+    '/usr/local/bin',
+    '/usr/local/sbin',
+    path.join(home, 'Library/pnpm/bin'),
+    path.join(home, 'Library/pnpm'),
+    path.join(home, '.local/share/pnpm'),
+    path.join(home, '.volta/bin'),
+    path.join(home, '.fnm/current/bin'),
+    path.join(home, '.asdf/shims'),
+    path.join(home, '.mise/shims'),
+    path.join(home, '.local/bin'),
+    '/usr/bin',
+    '/bin',
+    '/usr/sbin',
+    '/sbin',
+  ];
+
+  // 兼容 nvm 安装的 node 版本（按目录名降序取最新）
+  const nvmDir = path.join(home, '.nvm/versions/node');
+  try {
+    if (fs.existsSync(nvmDir)) {
+      const versions = fs.readdirSync(nvmDir).sort().reverse();
+      for (const v of versions.slice(0, 3)) {
+        extras.push(path.join(nvmDir, v, 'bin'));
+      }
+    }
+  } catch {
+    // ignore unreadable nvm dir
+  }
+
+  const seen = new Set();
+  const merged = [];
+  for (const dir of [...current, ...extras]) {
+    if (!dir || seen.has(dir)) continue;
+    seen.add(dir);
+    merged.push(dir);
+  }
+  return {
+    ...baseEnv,
+    PATH: merged.join(sep),
+  };
+}
+
+function resolveExecutableInPath(binName, envPath) {
+  if (!envPath) return null;
+  for (const dir of envPath.split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, binName);
+    try {
+      fs.accessSync(candidate, fs.constants.X_OK);
+      return candidate;
+    } catch {
+      // continue
+    }
+  }
+  return null;
+}
+
+/**
+ * 解析本地 Web 服务启动计划：
+ * 1. 优先用 Electron 内置 Node (ELECTRON_RUN_AS_NODE=1) 直启本地 Next.js 二进制，完全不依赖外部 shell PATH/pnpm
+ * 2. 若已存在 .next-build/BUILD_ID 则优先走 next start（启动快、内存低），否则走 next dev
+ * 3. 绑定 127.0.0.1 避免暴露局域网
+ */
+function resolveWebServerPlan({
+  repoRoot,
+  port = 3840,
+  execPath = process.execPath,
+  env = process.env,
+  forceDev = env.LINGYU_FORCE_DEV === '1',
+  standaloneDir,
+}) {
+  if (standaloneDir) {
+    const server = path.join(standaloneDir, 'server.js');
+    if (!fs.existsSync(server)) return { ok: false, reason: '安装包缺少内置 Web 服务。' };
+    const { NODE_OPTIONS, NODE_PATH, ...runtimeEnv } = env;
+    return {
+      ok: true,
+      mode: 'standalone',
+      command: execPath,
+      args: [server],
+      cwd: standaloneDir,
+      env: {
+        ...runtimeEnv,
+        ELECTRON_RUN_AS_NODE: '1',
+        NODE_ENV: 'production',
+        HOSTNAME: '127.0.0.1',
+        PORT: String(port),
+      },
+    };
+  }
+
+  const augEnv = buildAugmentedEnv(env);
+  const webDir = path.join(repoRoot, 'apps/web');
+  const nextCandidates = [
+    path.join(webDir, 'node_modules/next/dist/bin/next'),
+    path.join(repoRoot, 'node_modules/next/dist/bin/next'),
+  ];
+  const nextBin = nextCandidates.find((p) => fs.existsSync(p));
+
+  if (nextBin) {
+    const prodBuildId = path.join(webDir, '.next-build/BUILD_ID');
+    const useProd = !forceDev && fs.existsSync(prodBuildId);
+    return {
+      ok: true,
+      mode: useProd ? 'next-start' : 'next-dev',
+      command: execPath,
+      args: [nextBin, useProd ? 'start' : 'dev', '-H', '127.0.0.1', '-p', String(port)],
+      cwd: webDir,
+      env: {
+        ...augEnv,
+        ELECTRON_RUN_AS_NODE: '1',
+        PORT: String(port),
+        ...(useProd ? { NEXT_DIST_DIR: '.next-build', NODE_ENV: 'production' } : {}),
+      },
+    };
+  }
+
+  const pnpmBin = resolveExecutableInPath('pnpm', augEnv.PATH);
+  if (pnpmBin) {
+    return {
+      ok: true,
+      mode: 'pnpm-dev',
+      command: pnpmBin,
+      args: ['--filter', '@lingyu/web', 'dev', '--', '-H', '127.0.0.1', '-p', String(port)],
+      cwd: repoRoot,
+      env: {
+        ...augEnv,
+        PORT: String(port),
+      },
+    };
+  }
+
+  return {
+    ok: false,
+    reason: '未找到本地 Next.js 服务入口（apps/web/node_modules/next）或 pnpm，请先在项目目录执行 pnpm install。',
+  };
+}
+
+// ===== 纯 Node.js 标准 PNG 编码（解决 Electron nativeImage 不支持 SVG 的问题） =====
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function makePngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+/**
+ * 生成一枚清晰锐利的 Retina (@2x) 像素星球 RGBA PNG Buffer（默认 36×36，在 macOS 菜单栏以 18×18pt 显示）
+ */
+function createPixelPlanetPngBuffer(size = 36) {
+  const w = Math.min(size, 64);
+  const h = w;
+  const rgba = Buffer.alloc(w * h * 4, 0);
+  const cx = (w - 1) / 2;
+  const cy = (h - 1) / 2;
+  const r = w * 0.305;
+  const cosA = Math.cos((22 * Math.PI) / 180);
+  const sinA = Math.sin((22 * Math.PI) / 180);
+  const ringRx = w * 0.45;
+  const ringRy = w * 0.145;
+
+  const put = (x, y, red, green, blue, alpha = 255) => {
+    if (x < 0 || x >= w || y < 0 || y >= h) return;
+    const idx = (y * w + x) * 4;
+    rgba[idx] = red;
+    rgba[idx + 1] = green;
+    rgba[idx + 2] = blue;
+    rgba[idx + 3] = alpha;
+  };
+
+  // 1. 先绘制星环后半弧（位于星球后方）
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const rx = dx * cosA - dy * sinA;
+      const ry = dx * sinA + dy * cosA;
+      const ell = (rx * rx) / (ringRx * ringRx) + (ry * ry) / (ringRy * ringRy);
+      if (ry < 0 && ell >= 0.62 && ell <= 1.15) {
+        put(x, y, 190, 151, 102, 225);
+      }
+    }
+  }
+
+  // 2. 绘制像素星球球体（带左上高光与右下阴影 + 1px 深色轮廓）
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= r + 1.35) {
+        if (dist > r - 0.1) {
+          put(x, y, 55, 42, 86, 255);
+        } else {
+          // 柔和三段像素明暗
+          const shade = (dx * 0.6 + dy * 0.8) / r;
+          if (shade < -0.35) {
+            put(x, y, 174, 155, 226, 255); // 高光
+          } else if (shade < 0.35) {
+            put(x, y, 116, 96, 179, 255); // 金黄主色
+          } else {
+            put(x, y, 74, 61, 128, 255); // 暖琥珀暗部
+          }
+          // 等距地皮的顶面和侧面用同一颗金色亮块表现。
+          const plotX = dx + r * 0.18;
+          const plotY = dy + r * 0.36;
+          if (Math.abs(plotX) + Math.abs(plotY) * 2 < r * 0.55) {
+            put(x, y, 255, 230, 163);
+          } else if (Math.abs(plotX) + Math.abs(plotY - r * 0.14) * 2 < r * 0.55) {
+            put(x, y, 194, 139, 101);
+          }
+        }
+      }
+    }
+  }
+
+  // 3. 绘制星环前半弧（穿过星球前方）
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const dy = y - cy;
+      const rx = dx * cosA - dy * sinA;
+      const ry = dx * sinA + dy * cosA;
+      const ell = (rx * rx) / (ringRx * ringRx) + (ry * ry) / (ringRy * ringRy);
+      if (ry >= 0 && ell >= 0.65 && ell <= 1.12) {
+        put(x, y, 255, 218, 143, 255);
+      }
+    }
+  }
+
+  // 每行前面加 1 字节 PNG filter type (0 = None)
+  const stride = size * 4 + 1;
+  const raw = Buffer.alloc(stride * size, 0);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const source = (Math.floor(y * h / size) * w + Math.floor(x * w / size)) * 4;
+      rgba.copy(raw, y * stride + 1 + x * 4, source, source + 4);
+    }
+  }
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0);
+  ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 6; // color type: RGBA
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const compressed = zlib.deflateSync(raw, { level: 9 });
+  return Buffer.concat([
+    signature,
+    makePngChunk('IHDR', ihdr),
+    makePngChunk('IDAT', compressed),
+    makePngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildStartupErrorHtml({ port = 3840, reason = '本地渲染服务启动超时', logs = '' }) {
+  const safeReason = escapeHtml(reason);
+  const safeLogs = escapeHtml(logs || '（无额外错误日志）');
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>灵屿 · 启动诊断</title>
+<style>
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; background: #0c101b; color: #e2e8f0; display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 24px; box-sizing: border-box; }
+  .card { max-width: 560px; width: 100%; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 18px; padding: 24px; box-shadow: 0 20px 50px rgba(0,0,0,0.45); }
+  h1 { margin: 0 0 8px; font-size: 18px; color: #fbbf24; }
+  p { margin: 0 0 14px; font-size: 13px; line-height: 1.6; color: #cbd5e1; }
+  pre { margin: 0 0 18px; padding: 12px; border-radius: 10px; background: #090d16; border: 1px solid rgba(148,163,184,0.18); font-size: 11px; line-height: 1.5; color: #fca5a5; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+  .actions { display: flex; gap: 10px; }
+  button { cursor: pointer; border: none; border-radius: 999px; padding: 8px 16px; font-size: 12px; font-weight: 600; }
+  .primary { background: #fbbf24; color: #18181b; }
+  .ghost { background: rgba(148, 163, 184, 0.18); color: #e2e8f0; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>🪐 灵屿本地服务未能就绪（端口 ${Number(port)}）</h1>
+    <p>${safeReason}</p>
+    <pre>${safeLogs}</pre>
+    <div class="actions">
+      <button class="primary" onclick="window.lingyuDesktop && window.lingyuDesktop.retryStartup && window.lingyuDesktop.retryStartup()">🔄 重新尝试启动</button>
+      <button class="ghost" onclick="window.lingyuDesktop && window.lingyuDesktop.quitApp && window.lingyuDesktop.quitApp()">退出客户端</button>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+/**
+ * 彻底结束子进程及其派生进程组，防止 next-server 变成孤儿继续占用 3840 端口
+ */
+function terminateProcessTree(child) {
+  if (!child || !child.pid) return;
+  const pid = child.pid;
+  const tryKill = (targetPid, signal) => {
+    try {
+      process.kill(targetPid, signal);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  if (process.platform !== 'win32') {
+    // detached: true 时 pid 即进程组 leader，负 pid 可一次性杀掉整棵进程树
+    if (!tryKill(-pid, 'SIGTERM')) {
+      tryKill(pid, 'SIGTERM');
+    }
+    const timer = setTimeout(() => {
+      tryKill(-pid, 'SIGKILL') || tryKill(pid, 'SIGKILL');
+    }, 1200);
+    if (typeof timer.unref === 'function') timer.unref();
+  } else {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * 读取本地 .lingyu-data/accounts.json 中当前激活账号的同步令牌，使桌宠后台采集自动联动当前切换的账号
+ */
+function resolveActiveAccountSyncToken(repoRoot, env = process.env) {
+  const dataDir = env.LINGYU_DATA_DIR || path.join(repoRoot, '.lingyu-data');
+  const accountsPath = path.join(dataDir, 'accounts.json');
+  try {
+    if (!fs.existsSync(accountsPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(accountsPath, 'utf8'));
+    const list = Array.isArray(parsed?.accounts) ? parsed.accounts : [];
+    const activeId = typeof parsed?.activeAccountId === 'string' ? parsed.activeAccountId : 'default';
+    const target = list.find((a) => a && a.id === activeId) || list.find((a) => a && a.id === 'default') || list[0];
+    return typeof target?.syncToken === 'string' && target.syncToken.trim() ? target.syncToken.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+module.exports = {
+  buildAugmentedEnv,
+  resolveExecutableInPath,
+  resolveWebServerPlan,
+  resolveActiveAccountSyncToken,
+  createPixelPlanetPngBuffer,
+  buildStartupErrorHtml,
+  terminateProcessTree,
+};

@@ -15,6 +15,8 @@ export type RobotState =
   | 'moveToSite'
   | 'work'
   | 'happy'
+  | 'moveToFish'
+  | 'fishing'
   | 'approachEdgeToDive'
   | 'divingIn'
   | 'swimSubsurface'
@@ -75,6 +77,7 @@ export interface RobotTerrainContext {
   isInside: (u: number, v: number) => boolean;
   /** 地表建筑/树木/巨石障碍物列表，用于切向绕行与硬碰撞避障（彻底杜绝穿模！） */
   obstacles?: ReadonlyArray<RobotObstacle>;
+  isWaterAt?: (u: number, v: number) => boolean;
 }
 
 export const ROBOT_CELL = 16;
@@ -357,6 +360,10 @@ export class CompanionRobot {
     this.rocketOffsetY = -190;
   }
   private stateTimer = 0;
+  private spawnPending = false;
+  private fishingRequested = false;
+  private fishingWater: { u: number; v: number } | null = null;
+  private fishingScreen: { x: number; y: number } | null = null;
   private animTime = 0;
   /** 防朝向高频翻转抽搐冷却（秒） */
   private facingCooldown = 0;
@@ -378,6 +385,10 @@ export class CompanionRobot {
     this.particles = [];
     this.inSubsurface = false;
     this.pendingWorkSlot = null;
+    this.spawnPending = true;
+    this.fishingRequested = false;
+    this.fishingWater = null;
+    this.fishingScreen = null;
     // 随机出生在地皮任意合法区域
     this.u = 0.16 + Math.random() * 0.68;
     this.v = 0.16 + Math.random() * 0.68;
@@ -500,7 +511,13 @@ export class CompanionRobot {
     this.stateTimer = 6.0;
   }
 
+  public requestFishing(): void {
+    this.fishingRequested = true;
+  }
+
   public onClick(): void {
+    if (this.inSubsurface || ['approachEdgeToDive', 'rocketLaunch', 'rocketLand'].includes(this.state)) return;
+    this.fishingScreen = null;
     this.state = 'happy';
     this.stateTimer = 1.6;
     this.particles.push({
@@ -554,7 +571,12 @@ export class CompanionRobot {
       if (obstacles.some((ob) => Math.hypot(u - ob.u, v - ob.v) < ob.r + 0.02)) continue;
       return { u, v };
     }
-    return { u: 0.5, v: 0.5 };
+    for (let u = 0.12; u < 0.9; u += 0.08) {
+      for (let v = 0.12; v < 0.9; v += 0.08) {
+        if (isInside(u, v) && !obstacles.some((ob) => Math.hypot(u - ob.u, v - ob.v) < ob.r + 0.02)) return { u, v };
+      }
+    }
+    return { u: this.u, v: this.v };
   }
 
   /**
@@ -565,8 +587,9 @@ export class CompanionRobot {
     targetU: number,
     targetV: number,
     speed: number,
-    obstacles: ReadonlyArray<RobotObstacle> = [],
+    ctx: RobotTerrainContext,
   ): void {
+    const obstacles = ctx.obstacles ?? [];
     const du = targetU - this.u;
     const dv = targetV - this.v;
     const dist = Math.hypot(du, dv);
@@ -603,23 +626,33 @@ export class CompanionRobot {
     dirU /= dLen;
     dirV /= dLen;
 
-    let nu = clamp(this.u + dirU * speed, 0.07, 0.93);
-    let nv = clamp(this.v + dirV * speed, 0.07, 0.93);
-
-    // 2. 硬碰撞推离（数学上保证绝不穿入任何建筑/树干内部）
-    for (const ob of obstacles) {
-      const ox = nu - ob.u;
-      const oy = nv - ob.v;
-      const od = Math.hypot(ox, oy);
-      if (od < ob.r) {
-        const safeR = ob.r + 0.003;
-        if (od < 1e-4) {
-          nu = clamp(ob.u + safeR, 0.07, 0.93);
-        } else {
-          nu = clamp(ob.u + (ox / od) * safeR, 0.07, 0.93);
-          nv = clamp(ob.v + (oy / od) * safeR, 0.07, 0.93);
-        }
-      }
+    // 对整个步进线段检测碰撞。已被新建筑覆盖时只允许逐步向外走。
+    let nu = this.u;
+    let nv = this.v;
+    const orbit = this.orbitSign || 1;
+    for (const angle of [0, orbit * 0.55, -orbit * 0.55, orbit * 1.1, -orbit * 1.1, orbit * 1.65, -orbit * 1.65, Math.PI]) {
+      const offsetU = (dirU * Math.cos(angle) - dirV * Math.sin(angle)) * Math.min(speed, dist);
+      const offsetV = (dirU * Math.sin(angle) + dirV * Math.cos(angle)) * Math.min(speed, dist);
+      const nextU = clamp(this.u + offsetU, 0.07, 0.93);
+      const nextV = clamp(this.v + offsetV, 0.07, 0.93);
+      if (!ctx.isInside(nextU, nextV)) continue;
+      const du = nextU - this.u;
+      const dv = nextV - this.v;
+      const lengthSquared = du * du + dv * dv;
+      if (lengthSquared < 1e-12) continue;
+      const blocked = obstacles.some((ob) => {
+        const startU = this.u - ob.u;
+        const startV = this.v - ob.v;
+        const startDist = Math.hypot(startU, startV);
+        const r = ob.r + 0.008;
+        if (startDist < r) return Math.hypot(nextU - ob.u, nextV - ob.v) <= startDist;
+        const t = clamp(-(startU * du + startV * dv) / lengthSquared, 0, 1);
+        return Math.hypot(startU + t * du, startV + t * dv) < r;
+      });
+      if (blocked) continue;
+      nu = nextU;
+      nv = nextV;
+      break;
     }
 
     // 3. 朝向死区 + 防抖冷却（屏幕横向位移极小时不翻转，彻底消除左右抽搐！）
@@ -642,7 +675,20 @@ export class CompanionRobot {
     projectSurface: (u: number, v: number) => { x: number; y: number },
     projectSubsurface: (side: 0 | 1, t: number, depthFrac: number) => { x: number; y: number },
   ): void {
-    const dtSec = dt / 60;
+    const dtSec = clamp(dt, 0, 3) / 60;
+    if (this.spawnPending) {
+      this.spawnPending = false;
+      if (!ctx.isInside(this.u, this.v) || ctx.obstacles?.some((ob) => Math.hypot(this.u - ob.u, this.v - ob.v) < ob.r + 0.008)) {
+        const spot = this.pickRandomSpot(ctx.isInside, ctx.obstacles);
+        this.u = spot.u;
+        this.v = spot.v;
+      }
+    }
+    if (this.fishingRequested) {
+      this.fishingRequested = false;
+      if (state.isLit && !this.inSubsurface && ['coast', 'water', 'sand'].includes(ctx.medium) &&
+          !['rocketLaunch', 'rocketLand', 'approachEdgeToDive'].includes(this.state)) this.planFishing(ctx);
+    }
     this.animTime += dtSec;
     this.stateTimer -= dtSec;
     this.particleCd -= dtSec;
@@ -823,7 +869,12 @@ export class CompanionRobot {
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
       const speed = 0.14 * dtSec;
-      if (dist <= 0.03 || this.stateTimer <= 0) {
+      if (this.stateTimer <= 0 && dist > 0.03) {
+        this.state = 'patrol';
+        this.targetU = this.u;
+        this.targetV = this.v;
+        this.stateTimer = 1;
+      } else if (dist <= 0.03 && ctx.isSubsurfaceWaterAt(this.subSide, this.subT)) {
         this.inSubsurface = true;
         this.subDepth = 0.02;
         this.subDir = Math.random() < 0.5 ? 1 : -1;
@@ -844,7 +895,7 @@ export class CompanionRobot {
           });
         }
       } else {
-        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx);
         this.emitAmbientTrail();
       }
     } else if (this.state === 'divingIn') {
@@ -873,8 +924,8 @@ export class CompanionRobot {
       if (this.subDepth <= 0.02 || this.stateTimer <= 0) {
         this.inSubsurface = false;
         // 精确无缝衔接回当前边缘对应的顶面坐标（零位移闪现！）
-        this.u = this.subSide === 0 ? clamp(this.subT, 0.1, 0.9) : 0.91;
-        this.v = this.subSide === 0 ? 0.91 : clamp(1 - this.subT, 0.1, 0.9);
+        this.u = this.subSide === 0 ? clamp(this.subT, 0.1, 0.9) : 0.92;
+        this.v = this.subSide === 0 ? 0.92 : clamp(1 - this.subT, 0.1, 0.9);
         if (this.pendingWorkSlot) {
           const sl = this.pendingWorkSlot;
           this.pendingWorkSlot = null;
@@ -931,17 +982,33 @@ export class CompanionRobot {
         this.state = 'patrol';
         this.stateTimer = 1.2;
       }
+    } else if (this.state === 'moveToFish' || this.state === 'fishing') {
+      const reached = Math.hypot(this.targetU - this.u, this.targetV - this.v) < 0.025;
+      if (this.stateTimer <= 0 || !this.fishingWater) {
+        this.state = 'patrol';
+        this.stateTimer = 1;
+        this.targetU = this.u;
+        this.targetV = this.v;
+        this.fishingScreen = null;
+      } else if (this.state === 'moveToFish' && reached) {
+        this.state = 'fishing';
+        this.stateTimer = 8;
+        this.fishingScreen = projectSurface(this.fishingWater.u, this.fishingWater.v);
+        this.facing = this.fishingScreen.x >= this.screenX ? 1 : -1;
+      } else if (this.state === 'moveToFish') {
+        this.stepWithAvoidance(this.targetU, this.targetV, 0.15 * dtSec, ctx);
+      }
     } else if (this.state === 'moveToSite') {
       const du = this.targetU - this.u;
       const dv = this.targetV - this.v;
       const dist = Math.hypot(du, dv);
       const speed = (this.hovering || this.form === 'ice_skater' ? 0.17 : 0.13) * dtSec;
-      if (dist <= 0.035 || this.stateTimer <= 0) {
+      if (dist <= 0.03 || this.stateTimer <= 0) {
         this.state = 'work';
         this.stateTimer = 3.2 + Math.random() * 2.2;
         this.stuckTimer = 0;
       } else {
-        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx);
         this.emitAmbientTrail();
         // 卡顿自愈：若连续 0.45s 几乎原地踏步（如目标点落在大型奇观碰撞体内），直接就地开始施工！
         if (Math.hypot(this.u - this.stuckAnchorU, this.v - this.stuckAnchorV) < 0.008) {
@@ -1004,7 +1071,7 @@ export class CompanionRobot {
       const dist = Math.hypot(du, dv);
       if (dist > 0.035) {
         const speed = (this.form === 'ice_skater' ? 0.13 : 0.1) * dtSec;
-        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx.obstacles);
+        this.stepWithAvoidance(this.targetU, this.targetV, speed, ctx);
         this.emitAmbientTrail();
         // 巡逻卡顿自愈：若连续 0.45s 被障碍物挡住无法前进，立刻重选空旷巡逻点
         if (Math.hypot(this.u - this.stuckAnchorU, this.v - this.stuckAnchorV) < 0.008) {
@@ -1042,9 +1109,14 @@ export class CompanionRobot {
       }
     }
 
-    const pos = this.inSubsurface
-      ? projectSubsurface(this.subSide, this.subT, this.subDepth)
-      : projectSurface(this.u, this.v);
+    let pos = projectSurface(this.u, this.v);
+    if (this.inSubsurface) {
+      const underwater = projectSubsurface(this.subSide, this.subT, this.subDepth);
+      const front = 0.92;
+      const edge = projectSurface(this.subSide === 0 ? this.subT : front, this.subSide === 0 ? front : 1 - this.subT);
+      const blend = clamp(this.subDepth / 0.18, 0, 1);
+      pos = { x: edge.x + (underwater.x - edge.x) * blend, y: edge.y + (underwater.y - edge.y) * blend };
+    }
     this.screenX = Math.round(pos.x);
     this.screenY = Math.round(pos.y);
 
@@ -1082,6 +1154,29 @@ export class CompanionRobot {
     }
   }
 
+  private planFishing(ctx: RobotTerrainContext): void {
+    if (!ctx.isWaterAt) return;
+    let best = Infinity;
+    for (let u = 0.12; u < 0.88; u += 0.06) {
+      for (let v = 0.12; v < 0.88; v += 0.06) {
+        const distance = Math.hypot(this.u - u, this.v - v);
+        if (distance >= best || !ctx.isInside(u, v) || ctx.isWaterAt(u, v) ||
+            ctx.obstacles?.some((ob) => Math.hypot(u - ob.u, v - ob.v) < ob.r + 0.035)) continue;
+        for (const [du, dv] of [[0.09, 0], [-0.09, 0], [0, 0.09], [0, -0.09]] as const) {
+          if (!ctx.isInside(u + du, v + dv) || !ctx.isWaterAt(u + du, v + dv)) continue;
+          best = distance;
+          this.fishingWater = { u: u + du, v: v + dv };
+          this.targetU = u;
+          this.targetV = v;
+          this.state = 'moveToFish';
+          this.stateTimer = 12;
+          this.fishingScreen = null;
+          break;
+        }
+      }
+    }
+  }
+
   public getAnimRow(): RobotAnimRow {
     if (this.forcedMode === 'dive') return 2;
     if (this.forcedMode !== null) return this.forcedMode;
@@ -1100,6 +1195,26 @@ export class CompanionRobot {
     ambTone: (c: RGB) => RGB,
     isNight: boolean,
   ): void {
+    if (this.state === 'fishing' && this.fishingScreen) {
+      const x0 = this.screenX + this.facing * 5;
+      const y0 = this.screenY - 5;
+      const x1 = this.fishingScreen.x;
+      const y1 = this.fishingScreen.y + Math.sin(this.animTime * 4);
+      const rodX = x0 + this.facing * 8;
+      const rodY = y0 - 7;
+      for (const [ax, ay, bx, by, ink] of [[x0, y0, rodX, rodY, '#eacb82'], [rodX, rodY, x1, y1, '#d9e9e8']] as const) {
+        const count = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1));
+        const color = pack(hex(ink));
+        for (let i = 0; i <= count; i++) {
+          const x = Math.round(ax + (bx - ax) * i / count);
+          const y = Math.round(ay + (by - ay) * i / count);
+          if (x >= 0 && x < w && y >= 0 && y < h) frameBuf[y * w + x] = color;
+        }
+      }
+      const x = Math.round(x1);
+      const y = Math.round(y1);
+      if (x >= 0 && x < w && y >= 0 && y < h) frameBuf[y * w + x] = pack(hex('#ff9469'));
+    }
     // 火箭发射/着陆专属绘制：小机器人本体收拢变身为带舷窗双眼与喷射尾焰的像素火箭！
     if (this.state === 'rocketLaunch' || this.state === 'rocketLand') {
       const rx = Math.round(this.screenX + this.rocketOffsetX);

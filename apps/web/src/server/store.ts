@@ -22,26 +22,40 @@ import {
   type LandmarkRegistry,
 } from '../renderer/landmarkLibrary.ts';
 
-let cachedServerRegistry: LandmarkRegistry | null | undefined;
+let cachedServerRegistry: { filePath: string; mtimeMs: number; data: LandmarkRegistry } | null = null;
 
 function loadServerLandmarkRegistry(): LandmarkRegistry | null {
-  if (cachedServerRegistry !== undefined) return cachedServerRegistry;
   const candidates = [
     path.resolve(process.cwd(), 'public/assets/landmarks/registry.json'),
     path.resolve(process.cwd(), 'apps/web/public/assets/landmarks/registry.json'),
   ];
   for (const p of candidates) {
-    if (fs.existsSync(p)) {
-      try {
-        cachedServerRegistry = JSON.parse(fs.readFileSync(p, 'utf8')) as LandmarkRegistry;
-        return cachedServerRegistry;
-      } catch {
-        // ignore malformed file
+    if (!fs.existsSync(p)) continue;
+    try {
+      const stat = fs.statSync(p);
+      if (
+        cachedServerRegistry &&
+        cachedServerRegistry.filePath === p &&
+        cachedServerRegistry.mtimeMs === stat.mtimeMs
+      ) {
+        return cachedServerRegistry.data;
       }
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8')) as LandmarkRegistry;
+      cachedServerRegistry = { filePath: p, mtimeMs: stat.mtimeMs, data: parsed };
+      return parsed;
+    } catch {
+      // 解析失败时不缓存 null，下次可重试
     }
   }
-  cachedServerRegistry = null;
   return null;
+}
+
+export class PlanetSettingsLockedError extends Error {
+  readonly statusCode = 409;
+  constructor(message = '当前星球已有已点亮地皮，种子与母题已锁定以防换芯；如需尝试其他星球请切换至沙盒模式') {
+    super(message);
+    this.name = 'PlanetSettingsLockedError';
+  }
 }
 
 export interface DailyTileUsage {
@@ -53,6 +67,8 @@ export interface DailyTileUsage {
   landmarkId?: string | null;
   /** 0..23 小时桶 */
   hourly: Record<string, number>;
+  /** 当日是否包含手动录入数据（用于在真实模式及分享卡上透明标注） */
+  hasManualEntry?: boolean;
   /** 后台判定并锁定的隐藏彩蛋 */
   easterEggUnlocked: boolean;
   /** 是否已在次日 04:00 定格 */
@@ -63,6 +79,12 @@ export interface DailyTileUsage {
 export interface ArchivedPlanetRecord {
   id: string;
   planetNumber: number;
+  /** 是否为首次同步历史日志凝结的 0 号「回忆星球」 */
+  isMemoryPlanet?: boolean;
+  /** 是否为多星球展柜演示样板（非用户真实封存） */
+  isDemoSample?: boolean;
+  /** 该星球是否包含手动录入数据 */
+  hasManualEntries?: boolean;
   planetSeed: string;
   planetName: string;
   theme: PlanetTheme;
@@ -81,6 +103,12 @@ export interface StoredPlanetProfile {
   planetSeed: string;
   themeOverride: PlanetTheme | 'auto';
   createdAt: string;
+  /** 当前星球起始水位线（YYYY-MM-DD），早于此逻辑日的同步桶直接丢弃 */
+  planetStartDate?: string | null;
+  /** 所有已归档星球（含 0 号回忆星球）已消耗过的逻辑日，防止重复同步刷星 */
+  archivedDates?: string[];
+  /** 是否已完成首次同步回忆星球分流检查 */
+  memoryPlanetChecked?: boolean;
   days: Record<string, DailyTileUsage>;
   archivedPlanets: ArchivedPlanetRecord[];
 }
@@ -93,6 +121,8 @@ export interface HydratedTileRecord {
   tokens: number;
   ambience: AmbienceType;
   easterEggUnlocked: boolean;
+  /** 该地皮当日是否包含手动录入数据 */
+  hasManualEntry?: boolean;
   /** 首次点亮时锁定的奇观主景 ID（历史旧数据可能为空，渲染端自动走 HRW 兜底） */
   landmarkId?: string | null;
   hourly: Record<string, number>;
@@ -103,9 +133,16 @@ export interface PlanetSnapshotResponse {
   planetNumber: number;
   planetSeed: string;
   themeOverride: PlanetTheme | 'auto';
+  planetStartDate: string | null;
+  /** 当前星球是否已破土（破土后真实模式锁定种子与母题，防止换芯） */
+  settingsLocked: boolean;
+  /** 当前培育星球是否包含手动录入记录 */
+  hasManualEntries: boolean;
   currentLogicalDate: string;
   nextFreezeIso: string;
   litDays: number;
+  /** 满 30 块待封存期间暂存给下一颗星球的有效天数 */
+  pendingOverflowDays: number;
   todayTokens: number;
   todayTileIndex: number | null;
   totalTokens: number;
@@ -142,32 +179,89 @@ export function getNextFreezeDate(now = new Date()): Date {
   return next;
 }
 
-function resolveDataFilePath(customDir?: string): string {
-  const dir = customDir ?? process.env.LINGYU_DATA_DIR ?? path.resolve(process.cwd(), '../../.lingyu-data');
-  // 兼容 cwd 就在 monorepo 根目录或 apps/web 两种情况
-  const resolved = dir.endsWith('.lingyu-data') && !fs.existsSync(path.dirname(dir))
-    ? path.resolve(process.cwd(), '.lingyu-data')
-    : dir;
-  return path.join(resolved, 'state.json');
+export const DEFAULT_ACCOUNT_ID = 'default';
+
+export function sanitizeAccountId(accountId?: string | null): string {
+  if (!accountId || accountId === DEFAULT_ACCOUNT_ID) return DEFAULT_ACCOUNT_ID;
+  const cleaned = accountId.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return cleaned.length > 0 ? cleaned.slice(0, 48) : DEFAULT_ACCOUNT_ID;
 }
 
-function createDefaultProfile(): StoredPlanetProfile {
+export function resolveDataRootDir(customDir?: string): string {
+  const dir = customDir ?? process.env.LINGYU_DATA_DIR ?? path.resolve(process.cwd(), '../../.lingyu-data');
+  // 兼容 cwd 就在 monorepo 根目录或 apps/web 两种情况
+  return dir.endsWith('.lingyu-data') && !fs.existsSync(path.dirname(dir))
+    ? path.resolve(process.cwd(), '.lingyu-data')
+    : dir;
+}
+
+function resolveDataFilePath(customDir?: string, accountId?: string): string {
+  const root = resolveDataRootDir(customDir);
+  const safeId = sanitizeAccountId(accountId);
+  // default 账号继续使用根目录 state.json，100% 向后兼容已有数据；其他账号严格隔离在 accounts/<id>/state.json
+  if (safeId === DEFAULT_ACCOUNT_ID) {
+    return path.join(root, 'state.json');
+  }
+  return path.join(root, 'accounts', safeId, 'state.json');
+}
+
+function collectArchivedDates(
+  archivedPlanets: ReadonlyArray<ArchivedPlanetRecord>,
+  existing?: ReadonlyArray<string>,
+): string[] {
+  const set = new Set<string>();
+  if (Array.isArray(existing)) {
+    for (const d of existing) {
+      if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) {
+        set.add(d);
+      }
+    }
+  }
+  for (const pl of archivedPlanets) {
+    if (!Array.isArray(pl.tiles)) continue;
+    for (const t of pl.tiles) {
+      if (t.lit && typeof t.logicalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.logicalDate)) {
+        set.add(t.logicalDate);
+      }
+    }
+  }
+  return [...set].sort();
+}
+
+function getNextFormalPlanetNumber(archivedPlanets: ReadonlyArray<ArchivedPlanetRecord>): number {
+  const formalCount = archivedPlanets.filter((p) => !p.isMemoryPlanet && p.planetNumber > 0).length;
+  return formalCount + 1;
+}
+
+function hasAnyLitTiles(profile: StoredPlanetProfile): boolean {
+  for (const day of Object.values(profile.days)) {
+    if (day.tileIndex !== null) return true;
+    const total = aggregateHourlyBuckets(hourlyRecordToBuckets(day.hourly));
+    if (total >= MIN_ACTIVE_TOKENS) return true;
+  }
+  return false;
+}
+
+export function createDefaultProfile(): StoredPlanetProfile {
   const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
   return {
     deviceId: `dev_${crypto.randomBytes(8).toString('hex')}`,
     planetSeed: `LY-2026-${randSuffix}`,
     themeOverride: 'auto',
     createdAt: new Date().toISOString(),
+    planetStartDate: null,
+    archivedDates: [],
+    memoryPlanetChecked: false,
     days: {},
     archivedPlanets: [],
   };
 }
 
-export function loadProfile(customDir?: string): StoredPlanetProfile {
-  const filePath = resolveDataFilePath(customDir);
+export function loadProfile(customDir?: string, accountId?: string): StoredPlanetProfile {
+  const filePath = resolveDataFilePath(customDir, accountId);
   if (!fs.existsSync(filePath)) {
     const initial = createDefaultProfile();
-    saveProfile(initial, customDir);
+    saveProfile(initial, customDir, accountId);
     return initial;
   }
   try {
@@ -176,25 +270,67 @@ export function loadProfile(customDir?: string): StoredPlanetProfile {
     if (!parsed || typeof parsed.planetSeed !== 'string' || typeof parsed.days !== 'object') {
       throw new Error('Invalid state file');
     }
+    const archivedPlanets = Array.isArray(parsed.archivedPlanets) ? parsed.archivedPlanets : [];
+    const days = parsed.days ?? {};
     return {
       deviceId: parsed.deviceId || `dev_${crypto.randomBytes(8).toString('hex')}`,
       planetSeed: parsed.planetSeed,
       themeOverride: parsed.themeOverride ?? 'auto',
       createdAt: parsed.createdAt ?? new Date().toISOString(),
-      days: parsed.days ?? {},
-      archivedPlanets: Array.isArray(parsed.archivedPlanets) ? parsed.archivedPlanets : [],
+      planetStartDate:
+        typeof parsed.planetStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.planetStartDate)
+          ? parsed.planetStartDate
+          : null,
+      archivedDates: collectArchivedDates(archivedPlanets, parsed.archivedDates),
+      memoryPlanetChecked:
+        typeof parsed.memoryPlanetChecked === 'boolean'
+          ? parsed.memoryPlanetChecked
+          : archivedPlanets.length > 0 || Object.keys(days).length > 0,
+      days,
+      archivedPlanets,
     };
   } catch {
     const fallback = createDefaultProfile();
-    saveProfile(fallback, customDir);
+    saveProfile(fallback, customDir, accountId);
     return fallback;
   }
 }
 
-export function saveProfile(profile: StoredPlanetProfile, customDir?: string): void {
-  const filePath = resolveDataFilePath(customDir);
+const accountWriteQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * 进程内按账号存档路径隔离的串行写队列锁（P1-7）：
+ * 防止采集器同步、手动录入与封存并发读写同一份 state.json 导致丢更新。
+ */
+export async function withAccountWriteLock<T>(
+  fn: () => T | Promise<T>,
+  customDir?: string,
+  accountId?: string,
+): Promise<T> {
+  const key = resolveDataFilePath(customDir, accountId);
+  const prev = accountWriteQueues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chained = prev.then(() => gate);
+  accountWriteQueues.set(key, chained);
+
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (accountWriteQueues.get(key) === chained) {
+      accountWriteQueues.delete(key);
+    }
+  }
+}
+
+export function saveProfile(profile: StoredPlanetProfile, customDir?: string, accountId?: string): void {
+  const filePath = resolveDataFilePath(customDir, accountId);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  const tmpPath = `${filePath}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   fs.writeFileSync(tmpPath, JSON.stringify(profile, null, 2), 'utf8');
   fs.renameSync(tmpPath, filePath);
 }
@@ -210,20 +346,211 @@ function hourlyRecordToBuckets(hourly: Record<string, number>): HourlyTokenBucke
   return out;
 }
 
+function buildMemoryPlanetRecord(
+  profile: StoredPlanetProfile,
+  pastBuckets: ReadonlyArray<IncomingHourlyBucket>,
+  now: Date,
+  landmarkRegistry: LandmarkRegistry | null,
+): { archived: ArchivedPlanetRecord; consumedDates: string[] } | null {
+  const byDate = new Map<string, Record<string, number>>();
+  for (const b of pastBuckets) {
+    const safeTokens = Math.min(Math.max(0, Math.round(Number(b.tokens) || 0)), HOURLY_HARD_CAP);
+    if (safeTokens <= 0) continue;
+    let hourly = byDate.get(b.logicalDate);
+    if (!hourly) {
+      hourly = {};
+      byDate.set(b.logicalDate, hourly);
+    }
+    hourly[String(b.hour)] = safeTokens;
+  }
+
+  const activeDates: Array<{ logicalDate: string; hourly: Record<string, number>; tokens: number }> = [];
+  for (const logicalDate of [...byDate.keys()].sort()) {
+    const hourly = byDate.get(logicalDate)!;
+    const tokens = aggregateHourlyBuckets(hourlyRecordToBuckets(hourly));
+    if (tokens >= MIN_ACTIVE_TOKENS) {
+      activeDates.push({ logicalDate, hourly, tokens });
+    }
+  }
+
+  if (activeDates.length < 2) return null;
+
+  const selected = activeDates.slice(-TILES_PER_PLANET);
+  const memHash = hashString(`MEM:${profile.deviceId}:${selected[0]!.logicalDate}:${selected.length}`)
+    .toString(16)
+    .toUpperCase()
+    .slice(0, 4)
+    .padStart(4, '0');
+  const memSeed = `LY-MEM-${memHash}`;
+  const memPlanet = generatePlanet(memSeed, {});
+  const revealQueue = [...memPlanet.tiles]
+    .sort((a, b) => a.revealOrder - b.revealOrder)
+    .map((t) => t.index);
+
+  const byTileIndex = new Map<
+    number,
+    { logicalDate: string; hourly: Record<string, number>; tokens: number; landmarkId: string | null; easterEggUnlocked: boolean }
+  >();
+  const usedLandmarks = new Set<string>();
+  const mediumCounts: Partial<Record<MediumType, number>> = {};
+  const allBuckets: HourlyTokenBucket[] = [];
+  let totalTokens = 0;
+  let peakDayTokens = 0;
+
+  selected.forEach((entry, idx) => {
+    const tileIndex = revealQueue[idx];
+    if (tileIndex === undefined) return;
+    const tileMeta = memPlanet.tiles[tileIndex];
+    const buckets = hourlyRecordToBuckets(entry.hourly);
+    totalTokens += entry.tokens;
+    if (entry.tokens > peakDayTokens) peakDayTokens = entry.tokens;
+    allBuckets.push(...buckets);
+    const medium = tileMeta?.medium ?? 'land';
+    mediumCounts[medium] = (mediumCounts[medium] ?? 0) + 1;
+
+    let landmarkId: string | null = null;
+    if (tileMeta && landmarkRegistry) {
+      const picked = selectLandmarkForTile(landmarkRegistry, tileMeta.medium, tileMeta.seed, 'auto', {
+        excludeIds: usedLandmarks,
+      });
+      if (picked) {
+        landmarkId = picked.id;
+        usedLandmarks.add(picked.id);
+      }
+    }
+
+    const richness = computeRichness(entry.tokens);
+    const prob = computeSurpriseProbability(richness);
+    const roll = (hashString(`EGG:${profile.deviceId}:${memSeed}:${entry.logicalDate}`) % 10_000) / 10_000;
+
+    byTileIndex.set(tileIndex, {
+      logicalDate: entry.logicalDate,
+      hourly: entry.hourly,
+      tokens: entry.tokens,
+      landmarkId,
+      easterEggUnlocked: roll < prob,
+    });
+  });
+
+  const tiles: HydratedTileRecord[] = Array.from({ length: TILES_PER_PLANET }, (_, tileIndex) => {
+    const rec = byTileIndex.get(tileIndex);
+    if (!rec) {
+      return {
+        tileIndex,
+        logicalDate: null,
+        lit: false,
+        frozen: true,
+        tokens: 0,
+        ambience: 'noon',
+        easterEggUnlocked: false,
+        landmarkId: null,
+        hourly: {},
+      };
+    }
+    return {
+      tileIndex,
+      logicalDate: rec.logicalDate,
+      lit: true,
+      frozen: true,
+      tokens: rec.tokens,
+      ambience: inferAmbienceFromHours(hourlyRecordToBuckets(rec.hourly)),
+      easterEggUnlocked: rec.easterEggUnlocked,
+      landmarkId: rec.landmarkId,
+      hourly: rec.hourly,
+    };
+  });
+
+  const archived: ArchivedPlanetRecord = {
+    id: `pl_mem_${crypto.randomBytes(5).toString('hex')}`,
+    planetNumber: 0,
+    isMemoryPlanet: true,
+    planetSeed: memSeed,
+    planetName: `回忆星 · ${memPlanet.name}`,
+    theme: memPlanet.theme,
+    startedAt: selected[0]!.logicalDate,
+    sealedAt: now.toISOString(),
+    litDays: selected.length,
+    totalTokens,
+    peakDayTokens,
+    dominantAmbience: inferAmbienceFromHours(allBuckets),
+    mediumCounts,
+    tiles,
+  };
+
+  return {
+    archived,
+    consumedDates: [...byDate.keys()].sort(),
+  };
+}
+
 /**
  * 确定性分配并更新每日地皮状态：
  * - 严格按 revealOrder 依次点亮 30 块地皮
  * - 单小时超过 20M 自动硬截断防刷
  * - 早于 currentLogicalDate 的日期自动定格（frozen = true）
+ * - 严格遵循 planetStartDate 水位线与 archivedDates 排除集，封存后重复同步不会重复点亮新星
+ * - 全新用户首次同步存在 >=2 天历史记录时，自动将历史足迹凝结为 0 号「回忆星球」并从今天起开启第 1 颗正式星球
  */
+type IngestOptions = {
+  mode?: 'set' | 'add';
+  now?: Date;
+  enableMemoryPlanet?: boolean;
+  source?: 'collector' | 'manual';
+};
+
 export function ingestHourlyUsage(
   buckets: ReadonlyArray<IncomingHourlyBucket>,
-  options: { mode?: 'set' | 'add'; now?: Date; customDir?: string } = {},
-): { snapshot: PlanetSnapshotResponse; newlyLitCount: number; updatedDates: string[] } {
+  options: IngestOptions & { customDir?: string; accountId?: string } = {},
+) {
+  const profile = loadProfile(options.customDir, options.accountId);
+  const result = applyHourlyUsage(profile, buckets, options);
+  saveProfile(profile, options.customDir, options.accountId);
+  return result;
+}
+
+export function applyHourlyUsage(
+  profile: StoredPlanetProfile,
+  buckets: ReadonlyArray<IncomingHourlyBucket>,
+  options: IngestOptions = {},
+) {
   const mode = options.mode ?? 'set';
   const now = options.now ?? new Date();
   const currentLogicalDate = getLogicalDate(now);
-  const profile = loadProfile(options.customDir);
+  const landmarkRegistry = loadServerLandmarkRegistry();
+
+  // 按时间先后归类，确保最早的有效使用日先分到 revealOrder=0 的第一块地皮
+  const sorted = [...buckets]
+    .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.logicalDate) && Number.isInteger(b.hour) && b.hour >= 0 && b.hour <= 23)
+    .sort((a, b) => (a.logicalDate === b.logicalDate ? a.hour - b.hour : a.logicalDate.localeCompare(b.logicalDate)));
+
+  let memoryPlanetCreated: ArchivedPlanetRecord | null = null;
+
+  // P0-2：全新空档案首次全量同步时，若包含 >=2 天历史有效日志，先凝结为 0 号「回忆星球」，保护未来 30 天旅程
+  const isFreshProfile =
+    options.enableMemoryPlanet !== false &&
+    mode === 'set' &&
+    !profile.memoryPlanetChecked &&
+    profile.archivedPlanets.length === 0 &&
+    Object.keys(profile.days).length === 0 &&
+    !profile.planetStartDate;
+
+  if (isFreshProfile && sorted.length > 0) {
+    const pastBuckets = sorted.filter((b) => b.logicalDate < currentLogicalDate);
+    const memoryRes = buildMemoryPlanetRecord(profile, pastBuckets, now, landmarkRegistry);
+    if (memoryRes) {
+      memoryPlanetCreated = memoryRes.archived;
+      profile.archivedPlanets = [memoryRes.archived, ...profile.archivedPlanets];
+      profile.archivedDates = collectArchivedDates(profile.archivedPlanets, [
+        ...(profile.archivedDates ?? []),
+        ...memoryRes.consumedDates,
+      ]);
+      profile.planetStartDate = currentLogicalDate;
+      profile.memoryPlanetChecked = true;
+    } else if (sorted.some((b) => Math.round(Number(b.tokens) || 0) >= MIN_ACTIVE_TOKENS)) {
+      profile.memoryPlanetChecked = true;
+    }
+  }
+
   const planet = generatePlanet(
     profile.planetSeed,
     profile.themeOverride === 'auto' ? {} : { themeOverride: profile.themeOverride },
@@ -243,17 +570,21 @@ export function ingestHourlyUsage(
       usedLandmarkIds.add(day.landmarkId);
     }
   }
-  const landmarkRegistry = loadServerLandmarkRegistry();
+
+  // P0-1：按水位线与已归档日期集合硬过滤，阻止历史或已封存日期重复点亮新星球
+  const archivedDateSet = new Set(profile.archivedDates ?? []);
+  const startDateWatermark = profile.planetStartDate ?? null;
 
   const updatedDatesSet = new Set<string>();
   let newlyLitCount = 0;
-
-  // 按时间先后归类，确保最早的有效使用日先分到 revealOrder=0 的第一块地皮
-  const sorted = [...buckets]
-    .filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.logicalDate) && Number.isInteger(b.hour) && b.hour >= 0 && b.hour <= 23)
-    .sort((a, b) => (a.logicalDate === b.logicalDate ? a.hour - b.hour : a.logicalDate.localeCompare(b.logicalDate)));
+  let skippedArchivedCount = 0;
 
   for (const b of sorted) {
+    if (archivedDateSet.has(b.logicalDate) || (startDateWatermark && b.logicalDate < startDateWatermark)) {
+      skippedArchivedCount += 1;
+      continue;
+    }
+
     const safeTokens = Math.min(Math.max(0, Math.round(Number(b.tokens) || 0)), HOURLY_HARD_CAP);
     if (safeTokens <= 0 && mode === 'add') continue;
 
@@ -275,6 +606,9 @@ export function ingestHourlyUsage(
     const nextVal = mode === 'add' ? Math.min(HOURLY_HARD_CAP, prevVal + safeTokens) : safeTokens;
     if (nextVal > 0) day.hourly[hourKey] = nextVal;
     else delete day.hourly[hourKey];
+    if (options.source === 'manual' && safeTokens > 0) {
+      day.hasManualEntry = true;
+    }
 
     day.updatedAt = now.toISOString();
     updatedDatesSet.add(b.logicalDate);
@@ -319,40 +653,68 @@ export function ingestHourlyUsage(
     }
   }
 
-  saveProfile(profile, options.customDir);
   return {
     snapshot: buildPlanetSnapshot(profile, now),
     newlyLitCount,
     updatedDates: [...updatedDatesSet].sort(),
+    skippedArchivedCount,
+    memoryPlanetCreated,
   };
 }
 
+type PlanetSettings = { planetSeed?: string; themeOverride?: PlanetTheme | 'auto'; resetDays?: boolean };
+
 export function updatePlanetSettings(
-  patch: { planetSeed?: string; themeOverride?: PlanetTheme | 'auto'; resetDays?: boolean },
-  options: { now?: Date; customDir?: string } = {},
+  patch: PlanetSettings,
+  options: { now?: Date; customDir?: string; accountId?: string } = {},
 ): PlanetSnapshotResponse {
-  const profile = loadProfile(options.customDir);
-  if (patch.planetSeed && patch.planetSeed.trim().length > 0) {
-    profile.planetSeed = patch.planetSeed.trim().slice(0, 48);
+  const profile = loadProfile(options.customDir, options.accountId);
+  const result = applyPlanetSettings(profile, patch, options.now);
+  saveProfile(profile, options.customDir, options.accountId);
+  return result;
+}
+
+export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetSettings, now = new Date()) {
+  const nextSeed = patch.planetSeed && patch.planetSeed.trim().length > 0 ? patch.planetSeed.trim().slice(0, 48) : undefined;
+  const nextTheme = patch.themeOverride;
+
+  // P0-3：只要当前星球已有点亮记录且非显式重置，服务端强制拒绝修改种子与母题，守住生长锁定不变量
+  if (!patch.resetDays && hasAnyLitTiles(profile)) {
+    const seedChanging = nextSeed !== undefined && nextSeed !== profile.planetSeed;
+    const themeChanging = nextTheme !== undefined && nextTheme !== profile.themeOverride;
+    if (seedChanging || themeChanging) {
+      throw new PlanetSettingsLockedError();
+    }
   }
-  if (patch.themeOverride) {
-    profile.themeOverride = patch.themeOverride;
+
+  if (nextSeed !== undefined) {
+    profile.planetSeed = nextSeed;
+  }
+  if (nextTheme !== undefined) {
+    profile.themeOverride = nextTheme;
   }
   if (patch.resetDays) {
     profile.days = {};
   }
-  saveProfile(profile, options.customDir);
-  return buildPlanetSnapshot(profile, options.now ?? new Date());
+  return buildPlanetSnapshot(profile, now);
 }
 
 /**
  * 封存当前星球至个人星系，并生成下一颗全新星球开启新 30 天周期
  */
+type SealOptions = { now?: Date; nextSeed?: string; force?: boolean };
+
 export function sealCurrentPlanetAndStartNext(
-  options: { now?: Date; customDir?: string; nextSeed?: string; force?: boolean } = {},
+  options: SealOptions & { customDir?: string; accountId?: string } = {},
 ): { archived: ArchivedPlanetRecord; snapshot: PlanetSnapshotResponse } {
+  const profile = loadProfile(options.customDir, options.accountId);
+  const result = sealPlanet(profile, options);
+  saveProfile(profile, options.customDir, options.accountId);
+  return result;
+}
+
+export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = {}) {
   const now = options.now ?? new Date();
-  const profile = loadProfile(options.customDir);
   const snap = buildPlanetSnapshot(profile, now);
 
   if (!options.force && snap.litDays < TILES_PER_PLANET) {
@@ -403,7 +765,8 @@ export function sealCurrentPlanetAndStartNext(
 
   const archived: ArchivedPlanetRecord = {
     id: `pl_${crypto.randomBytes(6).toString('hex')}`,
-    planetNumber: profile.archivedPlanets.length + 1,
+    planetNumber: getNextFormalPlanetNumber(profile.archivedPlanets),
+    hasManualEntries: snap.hasManualEntries,
     planetSeed: profile.planetSeed,
     planetName: planet.name,
     theme: planet.theme,
@@ -417,14 +780,44 @@ export function sealCurrentPlanetAndStartNext(
     tiles: sealedTiles,
   };
 
+  const sealedDateSet = new Set(dates);
+  // P1-5：满 30 块待封存期间产生的新有效日期，暂存并自动结转至下一颗新星球，绝不丢失
+  const overflowBuckets: IncomingHourlyBucket[] = [];
+  const overflowDates: string[] = [];
+  for (const [logicalDate, day] of Object.entries(profile.days).sort(([a], [b]) => a.localeCompare(b))) {
+    if (day.tileIndex !== null || sealedDateSet.has(logicalDate)) continue;
+    const buckets = hourlyRecordToBuckets(day.hourly);
+    if (aggregateHourlyBuckets(buckets) < MIN_ACTIVE_TOKENS) continue;
+    overflowDates.push(logicalDate);
+    for (const b of buckets) {
+      overflowBuckets.push({ logicalDate, hour: b.hour, tokens: b.tokens });
+    }
+  }
+
   profile.archivedPlanets = [archived, ...profile.archivedPlanets];
+  profile.archivedDates = collectArchivedDates(profile.archivedPlanets, [
+    ...(profile.archivedDates ?? []),
+    ...dates,
+  ]);
+  profile.planetStartDate = overflowDates[0] ?? getLogicalDate(now);
+  profile.memoryPlanetChecked = true;
   const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
   profile.planetSeed = options.nextSeed?.trim() || `LY-2026-${randSuffix}`;
   profile.themeOverride = 'auto';
   profile.createdAt = now.toISOString();
   profile.days = {};
 
-  saveProfile(profile, options.customDir);
+  if (overflowBuckets.length > 0) {
+    const carried = applyHourlyUsage(profile, overflowBuckets, {
+      mode: 'set',
+      now,
+      enableMemoryPlanet: false,
+    });
+    return {
+      archived,
+      snapshot: carried.snapshot,
+    };
+  }
   return {
     archived,
     snapshot: buildPlanetSnapshot(profile, now),
@@ -469,6 +862,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
       tokens,
       ambience: inferAmbienceFromHours(buckets),
       easterEggUnlocked: day.easterEggUnlocked,
+      hasManualEntry: Boolean(day.hasManualEntry),
       landmarkId: day.landmarkId ?? null,
       hourly: day.hourly,
     };
@@ -476,15 +870,29 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
 
   const todayDay = profile.days[currentLogicalDate];
   const todayTokens = todayDay ? aggregateHourlyBuckets(hourlyRecordToBuckets(todayDay.hourly)) : 0;
+  const litDays = tiles.filter((t) => t.lit).length;
+  const hasManualEntries = Object.values(profile.days).some((d) => Boolean(d.hasManualEntry));
+  const pendingOverflowDays =
+    litDays >= TILES_PER_PLANET
+      ? Object.values(profile.days).filter(
+          (d) =>
+            d.tileIndex === null &&
+            aggregateHourlyBuckets(hourlyRecordToBuckets(d.hourly)) >= MIN_ACTIVE_TOKENS,
+        ).length
+      : 0;
 
   return {
     deviceId: profile.deviceId,
-    planetNumber: profile.archivedPlanets.length + 1,
+    planetNumber: getNextFormalPlanetNumber(profile.archivedPlanets),
     planetSeed: profile.planetSeed,
     themeOverride: profile.themeOverride,
+    planetStartDate: profile.planetStartDate ?? null,
+    settingsLocked: litDays > 0 || hasAnyLitTiles(profile),
+    hasManualEntries,
     currentLogicalDate,
     nextFreezeIso: getNextFreezeDate(now).toISOString(),
-    litDays: tiles.filter((t) => t.lit).length,
+    litDays,
+    pendingOverflowDays,
     todayTokens,
     todayTileIndex: todayDay?.tileIndex ?? null,
     totalTokens,

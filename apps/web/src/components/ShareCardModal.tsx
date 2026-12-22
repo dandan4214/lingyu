@@ -1,12 +1,15 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import QRCode from 'qrcode';
 import {
   generatePlanetEpilogue,
+  PLANET_THEME_LABELS,
   type AmbienceType,
   type MediumType,
   type PlanetTheme,
 } from '@lingyu/engine';
+import { PixelIcon } from '@/components/PixelIcons';
 
 export interface ShareCardProps {
   open: boolean;
@@ -23,10 +26,14 @@ export interface ShareCardProps {
   landmarkName: string;
   medium: MediumType;
   ambience: AmbienceType;
-  /** 30 天点亮状态数组（可选，用于绘制星轨点阵） */
+  /** 30 天点亮状态数组（可选，用于绘制 30 格像素方阵） */
   litFlags?: boolean[];
-  /** 各地貌数量分布（可选，用于绘制地貌 DNA 色带） */
+  /** 各地貌数量分布（可选，用于绘制地貌 DNA 像素色带） */
   mediumCounts?: Partial<Record<MediumType, number>>;
+  /** 是否包含手动录入数据（真实模式透明标注） */
+  hasManualEntries?: boolean;
+  /** 纯前端编码的可点击 3D 星球分享链接（零后端直达 /share#p=...） */
+  shareUrl?: string;
   /** 实时画布（星球或今日地皮）引用，用于高清晰度无损合成海报 */
   sourceCanvasRef: React.RefObject<HTMLCanvasElement | null>;
 }
@@ -35,76 +42,244 @@ function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
 }
 
+const MEDIUM_COLORS: Record<MediumType, string> = {
+  land: '#4d9b52',
+  water: '#337ab7',
+  coast: '#3fa39d',
+  sand: '#d49538',
+  lava: '#d95338',
+  swamp: '#7e5ba8',
+  ice: '#5ea4c9',
+  starlight: '#5a6ad6',
+};
+
 const MEDIUM_CN: Record<MediumType, string> = {
-  land: '青翠陆地',
-  water: '深蓝海洋',
-  coast: '阳光滨海',
-  sand: '金色沙原',
-  lava: '熔岩火域',
-  swamp: '荧光幽沼',
-  ice: '极地冰海',
-  starlight: '星辉秘境',
+  land: '陆地',
+  water: '深海',
+  coast: '滨海',
+  sand: '流沙',
+  lava: '熔岩',
+  swamp: '毒沼',
+  ice: '冰海',
+  starlight: '星海',
 };
 
-const MEDIUM_HEX: Record<MediumType, string> = {
-  land: '#5db870',
-  water: '#38bdf8',
-  coast: '#2dd4bf',
-  sand: '#f5be62',
-  lava: '#fb7145',
-  swamp: '#a78bfa',
-  ice: '#bae6fd',
-  starlight: '#c084fc',
+const THEME_STAMP_COLOR: Record<PlanetTheme, { stamp: string; stampLight: string; screenBg: string }> = {
+  terran: { stamp: '#2d7a4f', stampLight: '#d8eedf', screenBg: '#15231e' },
+  archipelago: { stamp: '#23689b', stampLight: '#d6eaf8', screenBg: '#121f2e' },
+  desert_oasis: { stamp: '#b8681f', stampLight: '#f6e4cc', screenBg: '#231b13' },
+  frost_tundra: { stamp: '#2d789c', stampLight: '#d8eef7', screenBg: '#14202c' },
+  volcanic: { stamp: '#b83b28', stampLight: '#f7dad4', screenBg: '#241414' },
+  ice_fire: { stamp: '#9a4c6e', stampLight: '#f2dce7', screenBg: '#1c1724' },
+  toxic_mire: { stamp: '#5f4696', stampLight: '#e4dcf7', screenBg: '#191526' },
+  astral_sea: { stamp: '#3c52a8', stampLight: '#dce3f9', screenBg: '#13192b' },
 };
 
-const THEME_POSTER_STYLE: Record<
-  PlanetTheme,
-  { bg0: string; bg1: string; bg2: string; accent: string; glow: string }
-> = {
-  terran: { bg0: '#0a1f1b', bg1: '#102925', bg2: '#091318', accent: '#86efac', glow: 'rgba(74, 222, 128, 0.24)' },
-  archipelago: { bg0: '#0a2234', bg1: '#0d2b44', bg2: '#07121e', accent: '#7dd3fc', glow: 'rgba(56, 189, 248, 0.26)' },
-  desert_oasis: { bg0: '#2d1c0d', bg1: '#22150c', bg2: '#120b07', accent: '#fcd34d', glow: 'rgba(251, 191, 36, 0.24)' },
-  frost_tundra: { bg0: '#10253a', bg1: '#152d47', bg2: '#09121e', accent: '#bae6fd', glow: 'rgba(125, 211, 252, 0.28)' },
-  volcanic: { bg0: '#2c1110', bg1: '#200c0e', bg2: '#100709', accent: '#fb923c', glow: 'rgba(249, 115, 22, 0.25)' },
-  ice_fire: { bg0: '#22142b', bg1: '#171a30', bg2: '#0c1322', accent: '#fda4af', glow: 'rgba(244, 114, 182, 0.25)' },
-  toxic_mire: { bg0: '#13241c', bg1: '#181c2e', bg2: '#0b1018', accent: '#a7f3d0', glow: 'rgba(110, 231, 183, 0.24)' },
-  astral_sea: { bg0: '#14122b', bg1: '#1c1738', bg2: '#0b0a1a', accent: '#d8b4fe', glow: 'rgba(192, 132, 252, 0.28)' },
-};
+const CARD_FONT = 'system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+const WORDMARK_FONT = '"Silkscreen", system-ui, sans-serif';
 
-/** Canvas 中文自动换行绘制辅助函数 */
-function drawWrappedText(
+/** 实体像素方块（带硬投影与双像素边框） */
+function drawPixelBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  opts: { fill: string; border: string; shadow?: string; shadowOffset?: number; borderWidth?: number },
+) {
+  const bw = opts.borderWidth ?? 3;
+  const so = opts.shadowOffset ?? 0;
+  if (opts.shadow && so > 0) {
+    ctx.fillStyle = opts.shadow;
+    ctx.fillRect(x + so, y + so, w, h);
+  }
+  ctx.fillStyle = opts.border;
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = opts.fill;
+  ctx.fillRect(x + bw, y + bw, w - bw * 2, h - bw * 2);
+}
+
+/** 绘制 1:1 锐利纯像素二维码（零模糊，真可扫码直达 3D 分享页） */
+function drawPixelQrCode(
   ctx: CanvasRenderingContext2D,
   text: string,
   x: number,
   y: number,
-  maxWidth: number,
-  lineHeight: number,
-  maxLines = 4,
-): number {
-  let line = '';
-  let curY = y;
-  let linesDrawn = 0;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    const test = line + ch;
-    if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-      linesDrawn++;
-      if (linesDrawn >= maxLines) {
-        ctx.fillText(line.slice(0, -1) + '…', x, curY);
-        return curY + lineHeight;
+  boxSize: number,
+  fg: string,
+  bg: string,
+  border: string,
+) {
+  drawPixelBox(ctx, x, y, boxSize, boxSize, { fill: bg, border, borderWidth: 3 });
+  try {
+    const qr = QRCode.create(text, { errorCorrectionLevel: 'L' });
+    const count = qr.modules.size;
+    const inner = boxSize - 16;
+    const cell = Math.max(1, Math.floor(inner / count));
+    const drawSize = cell * count;
+    const ox = x + Math.floor((boxSize - drawSize) / 2);
+    const oy = y + Math.floor((boxSize - drawSize) / 2);
+    ctx.fillStyle = fg;
+    for (let r = 0; r < count; r++) {
+      for (let c = 0; c < count; c++) {
+        if (qr.modules.get(r, c)) {
+          ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+        }
       }
-      ctx.fillText(line, x, curY);
-      line = ch;
-      curY += lineHeight;
-    } else {
-      line = test;
+    }
+  } catch {
+    // fallback if URL unexpectedly huge
+    ctx.fillStyle = fg;
+    ctx.font = `400 17px ${CARD_FONT}`;
+    ctx.fillText('QR', x + boxSize / 2 - 10, y + boxSize / 2 + 4);
+  }
+}
+
+/** 绘制四角像素十字准星 */
+function drawViewfinderMarks(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: string,
+) {
+  const len = 12;
+  const t = 2;
+  ctx.fillStyle = color;
+  // 左上
+  ctx.fillRect(x, y, len, t);
+  ctx.fillRect(x, y, t, len);
+  // 右上
+  ctx.fillRect(x + w - len, y, len, t);
+  ctx.fillRect(x + w - t, y, t, len);
+  // 左下
+  ctx.fillRect(x, y + h - t, len, t);
+  ctx.fillRect(x, y + h - len, t, len);
+  // 右下
+  ctx.fillRect(x + w - len, y + h - t, len, t);
+  ctx.fillRect(x + w - t, y + h - len, t, len);
+}
+
+/**
+ * 当源画布处于浅灰/浅色不透明舞台底色时，从四边做泛洪去底，避免在深色观测窗中出现违和白方块
+ */
+function prepareTransparentSourceCanvas(src: HTMLCanvasElement): HTMLCanvasElement {
+  const w = src.width;
+  const h = src.height;
+  if (w <= 0 || h <= 0) return src;
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  if (!octx) return src;
+  octx.drawImage(src, 0, 0);
+
+  let img: ImageData;
+  try {
+    img = octx.getImageData(0, 0, w, h);
+  } catch {
+    return src;
+  }
+  const data = img.data;
+  const corners = [
+    0,
+    (w - 1) * 4,
+    (h - 1) * w * 4,
+    ((h - 1) * w + (w - 1)) * 4,
+  ];
+  const bgR = data[corners[0]!]!;
+  const bgG = data[corners[0]! + 1]!;
+  const bgB = data[corners[0]! + 2]!;
+  const bgA = data[corners[0]! + 3]!;
+  // 本身已是透明底（如桌宠或 2.5D 透明生态箱）则原样返回
+  if (bgA < 220) return src;
+  for (const idx of corners) {
+    if (
+      data[idx + 3]! < 220 ||
+      Math.abs(data[idx]! - bgR) + Math.abs(data[idx + 1]! - bgG) + Math.abs(data[idx + 2]! - bgB) > 18
+    ) {
+      return src;
     }
   }
-  if (line) {
-    ctx.fillText(line, x, curY);
-    curY += lineHeight;
+
+  // 仅当四边是统一浅色/灰白平底时做外围泛洪去底（绝不误伤星球内部像素）
+  const visited = new Uint8Array(w * h);
+  const queue = new Int32Array(w * h);
+  let head = 0;
+  let tail = 0;
+
+  const enqueue = (x: number, y: number) => {
+    const p = y * w + x;
+    if (visited[p]) return;
+    const i = p * 4;
+    const diff = Math.abs(data[i]! - bgR) + Math.abs(data[i + 1]! - bgG) + Math.abs(data[i + 2]! - bgB);
+    // 放宽一点容差吃掉浅色星环外围 1~2px 柔和抗锯齿光晕
+    if (diff <= 34) {
+      visited[p] = 1;
+      queue[tail++] = p;
+    }
+  };
+
+  for (let x = 0; x < w; x++) {
+    enqueue(x, 0);
+    enqueue(x, h - 1);
   }
-  return curY;
+  for (let y = 0; y < h; y++) {
+    enqueue(0, y);
+    enqueue(w - 1, y);
+  }
+
+  while (head < tail) {
+    const p = queue[head++]!;
+    const i = p * 4;
+    data[i + 3] = 0;
+    const x = p % w;
+    const y = (p - x) / w;
+    if (x > 0) enqueue(x - 1, y);
+    if (x + 1 < w) enqueue(x + 1, y);
+    if (y > 0) enqueue(x, y - 1);
+    if (y + 1 < h) enqueue(x, y + 1);
+  }
+
+  // 对紧贴已去底区域的 1px 半混合浅色边做柔和淡出，杜绝白边锯齿
+  const isLightBg = bgR + bgG + bgB > 540;
+  if (isLightBg) {
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const p = y * w + x;
+        if (visited[p]) continue;
+        if (visited[p - 1] || visited[p + 1] || visited[p - w] || visited[p + w]) {
+          const i = p * 4;
+          const diff = Math.abs(data[i]! - bgR) + Math.abs(data[i + 1]! - bgG) + Math.abs(data[i + 2]! - bgB);
+          if (diff < 72) {
+            data[i + 3] = Math.round((diff / 72) * 200);
+          }
+        }
+      }
+    }
+  }
+
+  octx.putImageData(img, 0, 0);
+  return off;
+}
+
+/** 绘制实体卡带防滑凹槽 */
+function drawCartridgeGrooves(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  colorDark: string,
+  colorLight: string,
+) {
+  for (let i = 0; i < 3; i++) {
+    const gy = y + i * 7;
+    ctx.fillStyle = colorDark;
+    ctx.fillRect(x, gy, w, 3);
+    ctx.fillStyle = colorLight;
+    ctx.fillRect(x, gy + 3, w, 2);
+  }
 }
 
 export function ShareCardModal({
@@ -124,12 +299,27 @@ export function ShareCardModal({
   ambience,
   litFlags,
   mediumCounts,
+  hasManualEntries = false,
+  shareUrl,
   sourceCanvasRef,
 }: ShareCardProps) {
   const [tab, setTab] = useState<'poster' | 'wide' | 'badge'>('poster');
+  const [cardTheme, setCardTheme] = useState<'paper' | 'observatory'>('paper');
   const [cardDataUrl, setCardDataUrl] = useState<string>('');
-  const [copied, setCopied] = useState<'md' | 'link' | null>(null);
+  const [copied, setCopied] = useState<'md' | 'link' | 'url' | null>(null);
+  const [fontsReady, setFontsReady] = useState(0);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof document === 'undefined' || !('fonts' in document)) return;
+    let cancelled = false;
+    void document.fonts.load('700 18px "Silkscreen"').catch(() => []).then(() => {
+      if (!cancelled) setFontsReady((n) => n + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const epilogue = useMemo(
     () =>
@@ -147,22 +337,24 @@ export function ShareCardModal({
     [planetNumber, planetSeed, planetName, theme, ambience, litDays, totalTokens, peakDayTokens, mediumCounts],
   );
 
+  const effectiveShareUrl = shareUrl || 'https://lingyu.dandantv.site/share';
+
   const badgeUrl = useMemo(() => {
-    const label = encodeURIComponent(`Lingyu Planet #${planetNumber}`);
-    const msg = encodeURIComponent(`${litDays}/30 days · ${fmtTokens(totalTokens)} tokens`);
-    return `https://img.shields.io/badge/${label}-${msg}-f59e0b?style=for-the-badge&labelColor=18181b`;
+    const label = encodeURIComponent(`LINGYU #${String(planetNumber).padStart(2, '0')}`);
+    const msg = encodeURIComponent(`${litDays}/30 DAYS · ${fmtTokens(totalTokens)} TOK`);
+    return `https://img.shields.io/badge/${label}-${msg}-e89b2d?style=flat-square&labelColor=2c2520`;
   }, [planetNumber, litDays, totalTokens]);
 
   const readmeMarkdown = useMemo(() => {
     return [
-      `<!-- 灵屿 · Token 驱动 2.5D 像素星球 -->`,
-      `[![Lingyu Pixel Planet](${badgeUrl})](https://github.com)`,
-      `> 🪐 **${planetName}** ${epilogue.headline} · 今日奇观：**${landmarkName || MEDIUM_CN[medium]}**（${tierLabel}）`,
+      `<!-- 灵屿 · 2.5D 像素微缩星球标本 -->`,
+      `[![Lingyu Pixel Planet](${badgeUrl})](${effectiveShareUrl})`,
+      `> **${planetName}** ${epilogue.headline} · 奇观：**${landmarkName || MEDIUM_CN[medium]}**（${tierLabel}）`,
       `> _${epilogue.body}_`,
     ].join('\n');
-  }, [badgeUrl, planetName, epilogue, landmarkName, medium, tierLabel]);
+  }, [badgeUrl, effectiveShareUrl, planetName, epilogue, landmarkName, medium, tierLabel]);
 
-  // 绘制高颜值博物馆级分享海报（支持竖版 720×1040 与横版 1080×600）
+  // 绘制专属去 AI 味像素收藏卡（支持 暖米白博物标本纸 / 深靛蓝点阵星图卡带 双主题）
   useEffect(() => {
     if (!open || tab === 'badge') return;
     const cv = previewCanvasRef.current;
@@ -170,196 +362,273 @@ export function ShareCardModal({
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
-    const pal = THEME_POSTER_STYLE[theme] ?? THEME_POSTER_STYLE.terran;
-    const src = sourceCanvasRef.current;
-    const flags = litFlags && litFlags.length === 30
-      ? litFlags
-      : Array.from({ length: 30 }, (_, i) => i < litDays);
+    const themeAccent = THEME_STAMP_COLOR[theme] ?? THEME_STAMP_COLOR.terran;
+    const isPaper = cardTheme === 'paper';
+    const pal = isPaper
+      ? {
+          bg: '#f4efe1',
+          bgDot: 'rgba(44, 37, 32, 0.08)',
+          cardFill: '#faf6ea',
+          insetFill: '#ece4cf',
+          border: '#2c2520',
+          shadow: '#2c2520',
+          fg: '#241d18',
+          mute: '#6b5e51',
+          accent: themeAccent.stamp,
+          accentBg: themeAccent.stampLight,
+          screenBg: themeAccent.screenBg,
+          screenDot: 'rgba(240, 232, 208, 0.14)',
+          grooveDark: '#cfc4aa',
+          grooveLight: '#fffdf5',
+          qrFg: '#241d18',
+          qrBg: '#fffdf6',
+          emptyDot: '#d7ccb2',
+        }
+      : {
+          bg: '#131a28',
+          bgDot: 'rgba(92, 126, 184, 0.22)',
+          cardFill: '#1b2437',
+          insetFill: '#121927',
+          border: '#070a12',
+          shadow: '#060910',
+          fg: '#f3ecda',
+          mute: '#8ea2c4',
+          accent: '#ebb043',
+          accentBg: '#2d2618',
+          screenBg: '#0c111d',
+          screenDot: 'rgba(130, 175, 240, 0.16)',
+          grooveDark: '#0d1320',
+          grooveLight: '#2c3c5c',
+          qrFg: '#131a28',
+          qrBg: '#f4efe1',
+          emptyDot: '#26344f',
+        };
+
+    const rawSrc = sourceCanvasRef.current;
+    const src = rawSrc && rawSrc.width > 0 && rawSrc.height > 0 ? prepareTransparentSourceCanvas(rawSrc) : null;
+    const flags =
+      litFlags && litFlags.length === 30 ? litFlags : Array.from({ length: 30 }, (_, i) => i < litDays);
+    const themeLabel = PLANET_THEME_LABELS[theme] ?? '生态星';
+    const specimenCode =
+      planetNumber === 0 ? `MEM-00 / ${planetSeed}` : `NO.${String(planetNumber).padStart(2, '0')} / ${planetSeed}`;
 
     if (tab === 'poster') {
-      // ========== 竖版星穹策展海报 720×1040（适合小红书/朋友圈/保存收藏） ==========
+      // ========== 竖版：实体像素博物标本收藏卡 720×1040 ==========
       const W = 720;
       const H = 1040;
       cv.width = W;
       cv.height = H;
+      ctx.imageSmoothingEnabled = false;
 
-      const bg = ctx.createLinearGradient(0, 0, W * 0.4, H);
-      bg.addColorStop(0, pal.bg0);
-      bg.addColorStop(0.55, pal.bg1);
-      bg.addColorStop(1, pal.bg2);
-      ctx.fillStyle = bg;
+      // 1. 纸面 / 星图点阵底纹
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
-
-      // 顶部中心星球光晕
-      const rad = ctx.createRadialGradient(W / 2, 315, 30, W / 2, 315, 290);
-      rad.addColorStop(0, pal.glow);
-      rad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rad;
-      ctx.fillRect(0, 0, W, 620);
-
-      // 精致像素星尘
-      for (let i = 0; i < 88; i++) {
-        const sx = ((i * 197 + 53) % (W - 60)) + 30;
-        const sy = ((i * 113 + 37) % (H - 80)) + 40;
-        ctx.fillStyle = i % 4 === 0 ? 'rgba(255, 240, 196, 0.42)' : 'rgba(210, 232, 255, 0.22)';
-        const sz = i % 7 === 0 ? 3 : 2;
-        ctx.fillRect(sx, sy, sz, sz);
-      }
-
-      // 博物馆双层细金边画框
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(24, 24, W - 48, H - 48);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(32, 32, W - 64, H - 64);
-
-      // 顶栏策展编号
-      ctx.fillStyle = pal.accent;
-      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(`LINGYU · PIXEL PLANET ARCHIVE`, 54, 68);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.fillText(`NO.${String(planetNumber).padStart(2, '0')} / ${planetSeed}`, W - 54, 68);
-      ctx.textAlign = 'left';
-
-      // 天文轨道细环装饰
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(W / 2, 315, 206, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([4, 6]);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
-      ctx.beginPath();
-      ctx.arc(W / 2, 315, 224, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // 核心实时像素星球/地皮画布（最近邻锐利放大）
-      if (src && src.width > 0 && src.height > 0) {
-        ctx.imageSmoothingEnabled = false;
-        const maxBox = 372;
-        const scale = Math.min(maxBox / src.width, maxBox / src.height);
-        const dw = Math.round(src.width * scale);
-        const dh = Math.round(src.height * scale);
-        ctx.drawImage(src, Math.round((W - dw) / 2), Math.round(315 - dh / 2), dw, dh);
-        ctx.imageSmoothingEnabled = true;
-      }
-
-      // 星球主标题 + 诗意副题
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 34px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(planetName, W / 2, 576);
-
-      ctx.fillStyle = pal.accent;
-      ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(epilogue.headline, W / 2, 610);
-      ctx.textAlign = 'left';
-
-      // 诗意星球结语卡片
-      const epX = 56;
-      const epY = 636;
-      const epW = W - 112;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
-      ctx.fillRect(epX, epY, epW, 118);
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(epX, epY, 3, 118);
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
-      ctx.font = '400 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      drawWrappedText(ctx, epilogue.body, epX + 20, epY + 32, epW - 40, 26, 4);
-
-      // 30 天星轨点阵（3×10）+ 三项核心数据
-      const statY = 782;
-      const drawCol = (cx: number, label: string, val: string, accent = false) => {
-        ctx.fillStyle = 'rgba(203, 213, 225, 0.65)';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        ctx.fillText(label, cx, statY);
-        ctx.fillStyle = accent ? pal.accent : '#ffffff';
-        ctx.font = '700 24px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(val, cx, statY + 32);
-      };
-      drawCol(58, '点亮天数', `${litDays}/30`, true);
-      drawCol(244, '今日能量', fmtTokens(todayTokens));
-      drawCol(424, '星球累计 Token', fmtTokens(totalTokens));
-
-      // 30 天点亮星轨点阵（右下角精致排列）
-      ctx.fillStyle = 'rgba(203, 213, 225, 0.62)';
-      ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText('30-DAY ORBIT MATRIX', 58, 862);
-      for (let i = 0; i < 30; i++) {
-        const col = i % 15;
-        const row = Math.floor(i / 15);
-        const dx = 64 + col * 41;
-        const dy = 884 + row * 22;
-        ctx.beginPath();
-        ctx.arc(dx, dy, flags[i] ? 5.2 : 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = flags[i] ? pal.accent : 'rgba(255,255,255,0.16)';
-        ctx.fill();
-      }
-
-      // 8 地貌生态 DNA 色带
-      const entries = Object.entries(mediumCounts ?? {}).filter(([, c]) => (c ?? 0) > 0) as Array<[MediumType, number]>;
-      const totalTiles = entries.reduce((s, [, c]) => s + c, 0);
-      if (totalTiles > 0) {
-        let bx = 58;
-        const bw = W - 116;
-        for (const [m, count] of entries) {
-          const segW = Math.max(4, Math.round((count / totalTiles) * bw));
-          ctx.fillStyle = MEDIUM_HEX[m] ?? '#94a3b8';
-          ctx.fillRect(bx, 934, segW - 2, 5);
-          bx += segW;
+      ctx.fillStyle = pal.bgDot;
+      for (let py = 12; py < H; py += 16) {
+        for (let px = 12; px < W; px += 16) {
+          ctx.fillRect(px, py, 2, 2);
         }
       }
 
-      // 底部策展落款
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-      ctx.font = '500 11px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(epilogue.signature, 58, H - 48);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.fillText(`灵屿 LINGYU · ${new Date().toISOString().slice(0, 10)}`, W - 58, H - 48);
+      // 2. 外层实体收藏卡壳（带厚实硬投影）
+      drawPixelBox(ctx, 24, 24, W - 48, H - 48, {
+        fill: pal.cardFill,
+        border: pal.border,
+        shadow: pal.shadow,
+        shadowOffset: 8,
+        borderWidth: 4,
+      });
+
+      // 顶部卡带防滑凹槽（左右各一组）
+      drawCartridgeGrooves(ctx, 46, 44, 108, pal.grooveDark, pal.grooveLight);
+      drawCartridgeGrooves(ctx, W - 154, 44, 108, pal.grooveDark, pal.grooveLight);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.fg;
+      ctx.font = `700 18px ${WORDMARK_FONT}`;
+      ctx.fillText('LINGYU', W / 2, 68);
+      ctx.textAlign = 'left';
+
+      // 分割像素横线
+      ctx.fillStyle = pal.border;
+      ctx.fillRect(42, 92, W - 84, 3);
+
+      // 3. 中央实体微缩观测视窗（暗底高反差突出像素星球/地皮本体）
+      const winX = 46;
+      const winY = 112;
+      const winW = W - 92;
+      const winH = 478;
+      drawPixelBox(ctx, winX, winY, winW, winH, {
+        fill: pal.screenBg,
+        border: pal.border,
+        shadow: isPaper ? '#d4cab0' : '#090d16',
+        shadowOffset: 5,
+        borderWidth: 4,
+      });
+
+      // 观测窗内点阵星图网格
+      ctx.fillStyle = pal.screenDot;
+      for (let py = winY + 18; py < winY + winH - 12; py += 20) {
+        for (let px = winX + 18; px < winX + winW - 12; px += 20) {
+          ctx.fillRect(px, py, 2, 2);
+        }
+      }
+      // 观测窗四角像素取景框
+      drawViewfinderMarks(ctx, winX + 16, winY + 16, winW - 32, winH - 32, 'rgba(235, 176, 67, 0.55)');
+
+      // 实时像素星球 / 地皮画布（最近邻无损锐利放大）
+      if (src && src.width > 0 && src.height > 0) {
+        ctx.imageSmoothingEnabled = false;
+        const maxW = winW - 56;
+        const maxH = winH - 42;
+        const scale = Math.min(maxW / src.width, maxH / src.height);
+        const dw = Math.round(src.width * scale);
+        const dh = Math.round(src.height * scale);
+        ctx.drawImage(
+          src,
+          Math.round(winX + (winW - dw) / 2),
+          Math.round(winY + (winH - dh) / 2),
+          dw,
+          dh,
+        );
+      }
+
+      // 4. 星球主标题 + 生态母题像素铭牌
+      const titleY = 651;
+      ctx.fillStyle = pal.fg;
+      ctx.font = `700 38px ${CARD_FONT}`;
+      ctx.fillText(planetName, 48, titleY, W - 96);
+
+      ctx.fillStyle = pal.mute;
+      ctx.font = `400 19px ${CARD_FONT}`;
+      ctx.fillText(themeLabel, 48, titleY + 32);
+
+      // 6. 三联实体数据铭牌
+      const statY = 716;
+      const gap = 12;
+      const statW = Math.floor((W - 96 - gap * 2) / 3);
+      const statItems = [
+        { cn: '点亮天数', val: `${litDays}/30`, accent: true },
+        { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
+        { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
+      ];
+      statItems.forEach((item, idx) => {
+        const sx = 48 + idx * (statW + gap);
+        drawPixelBox(ctx, sx, statY, statW, 74, {
+          fill: pal.cardFill,
+          border: pal.border,
+          shadow: pal.shadow,
+          shadowOffset: 3,
+          borderWidth: 2,
+        });
+        ctx.fillStyle = pal.mute;
+        ctx.font = `400 17px ${CARD_FONT}`;
+        ctx.fillText(item.cn, sx + 12, statY + 24);
+        ctx.fillStyle = item.accent ? pal.accent : pal.fg;
+        ctx.font = `700 28px ${CARD_FONT}`;
+        ctx.fillText(item.val, sx + 12, statY + 56);
+      });
+
+      // 7. 底部左右分区：左侧「30 格像素点亮方阵 + 地貌 DNA 色带」，右侧「真实扫码像素二维码」
+      const botY = 802;
+      const qrSize = 180;
+      const qrX = W - 48 - qrSize;
+      const leftW = qrX - 48 - 20;
+
+      // 30 格点亮进度
+      const cellS = 20;
+      const cellGap = 8;
+      for (let i = 0; i < 30; i++) {
+        const col = i % 15;
+        const row = Math.floor(i / 15);
+        const dx = 48 + col * (cellS + cellGap);
+        const dy = botY + 6 + row * (cellS + cellGap);
+        ctx.fillStyle = pal.border;
+        ctx.fillRect(dx, dy, cellS, cellS);
+        ctx.fillStyle = flags[i] ? pal.accent : pal.emptyDot;
+        ctx.fillRect(dx + 2, dy + 2, cellS - 4, cellS - 4);
+        if (flags[i]) {
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillRect(dx + 4, dy + 4, 4, 4);
+        }
+      }
+
+      // 左中：8 地貌像素 DNA 色带
+      const dnaY = botY + 73;
+      const entries = mediumCounts
+        ? (Object.entries(mediumCounts) as Array<[MediumType, number]>).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1])
+        : [[medium, Math.max(1, litDays)] as [MediumType, number]];
+      const totalM = Math.max(1, entries.reduce((acc, [, c]) => acc + c, 0));
+      drawPixelBox(ctx, 48, dnaY, leftW, 18, { fill: pal.insetFill, border: pal.border, borderWidth: 2 });
+      let barX = 50;
+      const innerBarW = leftW - 4;
+      entries.forEach(([m, c], idx) => {
+        const segW =
+          idx === entries.length - 1
+            ? Math.max(2, 50 + innerBarW - barX)
+            : Math.max(4, Math.round((c / totalM) * innerBarW));
+        ctx.fillStyle = MEDIUM_COLORS[m];
+        ctx.fillRect(barX, dnaY + 2, segW, 14);
+        barX += segW;
+      });
+
+      ctx.fillStyle = pal.mute;
+      ctx.font = `400 16px ${CARD_FONT}`;
+      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, 48, dnaY + 48);
+
+      // 右侧：真实像素二维码（扫码直达 3D 星球展馆）
+      drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.mute;
+      ctx.font = `400 16px ${CARD_FONT}`;
+      ctx.fillText('扫码看星球', qrX + qrSize / 2, botY + qrSize + 22);
       ctx.textAlign = 'left';
     } else {
-      // ========== 横版极简策展展卡 1080×600（适合 X / 微博 / 博客 / 周报） ==========
+      // ========== 横版：星际存档卡带 / 像素登机牌 1080×600 ==========
       const W = 1080;
       const H = 600;
       cv.width = W;
       cv.height = H;
+      ctx.imageSmoothingEnabled = false;
 
-      const bg = ctx.createLinearGradient(0, 0, W, H);
-      bg.addColorStop(0, pal.bg0);
-      bg.addColorStop(0.55, pal.bg1);
-      bg.addColorStop(1, pal.bg2);
-      ctx.fillStyle = bg;
+      // 1. 点阵底纹
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
-
-      const rad = ctx.createRadialGradient(270, H / 2, 20, 270, H / 2, 280);
-      rad.addColorStop(0, pal.glow);
-      rad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rad;
-      ctx.fillRect(0, 0, 560, H);
-
-      for (let i = 0; i < 72; i++) {
-        const sx = ((i * 193 + 41) % (W - 48)) + 24;
-        const sy = ((i * 107 + 29) % (H - 48)) + 24;
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 240, 196, 0.35)' : 'rgba(210, 232, 255, 0.22)';
-        ctx.fillRect(sx, sy, 2, 2);
+      ctx.fillStyle = pal.bgDot;
+      for (let py = 12; py < H; py += 16) {
+        for (let px = 12; px < W; px += 16) {
+          ctx.fillRect(px, py, 2, 2);
+        }
       }
 
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(20, 20, W - 40, H - 40);
+      // 2. 主卡壳
+      drawPixelBox(ctx, 22, 22, W - 44, H - 44, {
+        fill: pal.cardFill,
+        border: pal.border,
+        shadow: pal.shadow,
+        shadowOffset: 8,
+        borderWidth: 4,
+      });
 
-      // 左侧轨道环与像素画布
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.beginPath();
-      ctx.arc(270, H / 2 - 8, 196, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+      // 左侧实体微缩观测窗
+      const winX = 46;
+      const winY = 46;
+      const winW = 420;
+      const winH = H - 92;
+      drawPixelBox(ctx, winX, winY, winW, winH, {
+        fill: pal.screenBg,
+        border: pal.border,
+        shadow: isPaper ? '#d4cab0' : '#080c14',
+        shadowOffset: 5,
+        borderWidth: 4,
+      });
+      ctx.fillStyle = pal.screenDot;
+      for (let py = winY + 18; py < winY + winH - 12; py += 20) {
+        for (let px = winX + 18; px < winX + winW - 12; px += 20) {
+          ctx.fillRect(px, py, 2, 2);
+        }
+      }
+      drawViewfinderMarks(ctx, winX + 14, winY + 14, winW - 28, winH - 28, 'rgba(235, 176, 67, 0.55)');
 
       if (src && src.width > 0 && src.height > 0) {
         ctx.imageSmoothingEnabled = false;
@@ -367,77 +636,141 @@ export function ShareCardModal({
         const scale = Math.min(maxBox / src.width, maxBox / src.height);
         const dw = Math.round(src.width * scale);
         const dh = Math.round(src.height * scale);
-        ctx.drawImage(src, Math.round(270 - dw / 2), Math.round(H / 2 - 8 - dh / 2), dw, dh);
-        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(
+          src,
+          Math.round(winX + (winW - dw) / 2),
+          Math.round(winY + (winH - dh) / 2),
+          dw,
+          dh,
+        );
+      }
+      // 中间像素撕票虚线
+      const splitX = 492;
+      ctx.fillStyle = pal.mute;
+      for (let dy = 42; dy < H - 42; dy += 14) {
+        ctx.fillRect(splitX, dy, 3, 8);
       }
 
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
-      ctx.font = '500 13px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(`地貌：${MEDIUM_CN[medium]} · ${landmarkName || tierLabel}`, 270, H - 46);
-      ctx.textAlign = 'left';
+      // 右半区档案面板
+      const rx = 518;
+      const rw = W - rx - 46;
 
-      // 右侧排版区
-      const rx = 524;
-      const rw = 500;
+      // 顶栏编号 + 卡带凹槽
       ctx.fillStyle = pal.accent;
-      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(`LINGYU · TOKEN PIXEL PLANET #${String(planetNumber).padStart(2, '0')}`, rx, 84);
+      ctx.font = `700 18px ${WORDMARK_FONT}`;
+      ctx.fillText('LINGYU', rx, 66);
+      drawCartridgeGrooves(ctx, rx + rw - 110, 48, 110, pal.grooveDark, pal.grooveLight);
 
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 36px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(planetName, rx, 134);
+      // 主标题 + 母题标签
+      ctx.fillStyle = pal.fg;
+      ctx.font = `700 38px ${CARD_FONT}`;
+      ctx.fillText(planetName, rx, 137, rw);
 
       ctx.fillStyle = pal.accent;
-      ctx.font = '600 16px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      ctx.fillText(epilogue.headline, rx, 168);
+      ctx.font = `400 15px ${CARD_FONT}`;
+      ctx.fillText(themeLabel, rx, 173);
 
-      // 星球诗意结语
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.055)';
-      ctx.fillRect(rx, 192, rw, 126);
-      ctx.fillStyle = pal.accent;
-      ctx.fillRect(rx, 192, 3, 126);
-      ctx.fillStyle = 'rgba(241, 245, 249, 0.88)';
-      ctx.font = '400 15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-      drawWrappedText(ctx, epilogue.body, rx + 20, 224, rw - 38, 27, 4);
+      // 三项核心指标
+      const statY = 209;
+      const gap = 10;
+      const statW = Math.floor((rw - gap * 2) / 3);
+      [
+        { cn: '点亮进度', val: `${litDays}/30`, accent: true },
+        { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
+        { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
+      ].forEach((item, idx) => {
+        const sx = rx + idx * (statW + gap);
+        drawPixelBox(ctx, sx, statY, statW, 70, {
+          fill: pal.cardFill,
+          border: pal.border,
+          shadow: pal.shadow,
+          shadowOffset: 3,
+          borderWidth: 2,
+        });
+        ctx.fillStyle = pal.mute;
+        ctx.font = `400 17px ${CARD_FONT}`;
+        ctx.fillText(item.cn, sx + 12, statY + 22);
+        ctx.fillStyle = item.accent ? pal.accent : pal.fg;
+        ctx.font = `700 26px ${CARD_FONT}`;
+        ctx.fillText(item.val, sx + 12, statY + 52);
+      });
 
-      // 核心指标
-      const boxY = 346;
-      const drawStat = (x: number, w: number, label: string, val: string, accent = false) => {
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.fillRect(x, boxY, w, 82);
-        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
-        ctx.strokeRect(x, boxY, w, 82);
-        ctx.fillStyle = 'rgba(203,213,225,0.7)';
-        ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
-        ctx.fillText(label, x + 16, boxY + 28);
-        ctx.fillStyle = accent ? pal.accent : '#ffffff';
-        ctx.font = '700 24px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.fillText(val, x + 16, boxY + 62);
-      };
-      drawStat(rx, 154, '点亮进度', `${litDays}/30`, true);
-      drawStat(rx + 170, 154, '今日 Token', fmtTokens(todayTokens));
-      drawStat(rx + 340, 160, '累计 Token', fmtTokens(totalTokens));
+      // 右下：左侧 30 格像素方阵 + DNA 色带，右侧真实像素二维码
+      const botY = 322;
+      const qrSize = 180;
+      const qrX = rx + rw - qrSize;
+      const matW = qrX - rx - 18;
 
-      // 30 天点阵条
       for (let i = 0; i < 30; i++) {
-        ctx.fillStyle = flags[i] ? pal.accent : 'rgba(255,255,255,0.15)';
-        ctx.fillRect(rx + i * 16.7, 458, 12, 6);
+        const col = i % 15;
+        const row = Math.floor(i / 15);
+        const dx = rx + col * Math.floor(matW / 15);
+        const dy = botY + 24 + row * 22;
+        ctx.fillStyle = pal.border;
+        ctx.fillRect(dx, dy, 17, 17);
+        ctx.fillStyle = flags[i] ? pal.accent : pal.emptyDot;
+        ctx.fillRect(dx + 2, dy + 2, 13, 13);
       }
 
-      ctx.fillStyle = 'rgba(255,255,255,0.48)';
-      ctx.font = '500 12px ui-monospace, SFMono-Regular, Menlo, monospace';
-      ctx.fillText(`✦ 100% Local-First · Zero Prompt Upload · SEED ${planetSeed}`, rx, 514);
-      ctx.fillStyle = 'rgba(255,255,255,0.36)';
-      ctx.fillText(epilogue.signature, rx, 540);
+      // DNA 色带
+      const dnaY = botY + 80;
+      const entries = mediumCounts
+        ? (Object.entries(mediumCounts) as Array<[MediumType, number]>).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1])
+        : [[medium, Math.max(1, litDays)] as [MediumType, number]];
+      const totalM = Math.max(1, entries.reduce((acc, [, c]) => acc + c, 0));
+      drawPixelBox(ctx, rx, dnaY, matW, 16, { fill: pal.insetFill, border: pal.border, borderWidth: 2 });
+      let barX = rx + 2;
+      const innerBarW = matW - 4;
+      entries.forEach(([m, c], idx) => {
+        const segW =
+          idx === entries.length - 1
+            ? Math.max(2, rx + 2 + innerBarW - barX)
+            : Math.max(4, Math.round((c / totalM) * innerBarW));
+        ctx.fillStyle = MEDIUM_COLORS[m];
+        ctx.fillRect(barX, dnaY + 2, segW, 12);
+        barX += segW;
+      });
+
+      ctx.fillStyle = pal.mute;
+      ctx.font = `400 16px ${CARD_FONT}`;
+      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, rx, dnaY + 45);
+
+      drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = pal.mute;
+      ctx.font = `400 16px ${CARD_FONT}`;
+      ctx.fillText('扫码看星球', qrX + qrSize / 2, botY + qrSize + 22);
+      ctx.textAlign = 'left';
     }
 
-    setCardDataUrl(cv.toDataURL('image/png'));
-  }, [open, tab, planetNumber, planetSeed, planetName, theme, litDays, todayTokens, totalTokens, tierLabel, landmarkName, medium, epilogue, litFlags, mediumCounts, sourceCanvasRef]);
+    try {
+      setCardDataUrl(cv.toDataURL('image/png'));
+    } catch {
+      setCardDataUrl('');
+    }
+  }, [
+    open,
+    tab,
+    cardTheme,
+    fontsReady,
+    planetNumber,
+    planetSeed,
+    planetName,
+    theme,
+    litDays,
+    todayTokens,
+    totalTokens,
+    medium,
+    litFlags,
+    mediumCounts,
+    hasManualEntries,
+    effectiveShareUrl,
+    sourceCanvasRef,
+  ]);
 
   if (!open) return null;
 
-  const copyText = async (text: string, kind: 'md' | 'link') => {
+  const copyText = async (text: string, kind: 'md' | 'link' | 'url') => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(kind);
@@ -448,103 +781,181 @@ export function ShareCardModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-md" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0c0e14]/75 p-3 sm:p-5"
+      onClick={onClose}
+    >
       <div
-        className="flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-zinc-700/80 bg-zinc-900 text-zinc-100 shadow-2xl"
+        className="px-paper-surface flex max-h-[94vh] w-full max-w-4xl flex-col overflow-hidden border-[3px] border-[#2c2520] shadow-[8px_8px_0_#14100d]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* 顶栏 */}
-        <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
+        {/* 顶栏：实体卡带印刷所标题 */}
+        <div className="flex items-center justify-between gap-3 border-b-[3px] border-[#2c2520] bg-[#ece4cf] px-4 py-3 sm:px-5">
           <div className="flex items-center gap-2.5">
-            <span className="text-base">✨</span>
+            <span className="flex h-8 w-8 items-center justify-center border-2 border-[#2c2520] bg-[#e89b2d] text-[#1f1712] shadow-[2px_2px_0_#2c2520]">
+              <PixelIcon name="card" size={16} />
+            </span>
             <div>
-              <h2 className="text-sm font-semibold">灵屿 · 博物馆级星球分享海报</h2>
-              <p className="text-[11px] text-zinc-400">内置专属诗意星球结语、30 天星轨点阵与高清无损像素合成</p>
+              <h2 className="text-sm font-bold tracking-wide text-[#241d18]">
+                分享星球
+              </h2>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="cursor-pointer rounded-lg px-2.5 py-1 text-xs text-zinc-400 transition hover:bg-zinc-800 hover:text-white"
+            aria-label="关闭"
+            className="px-btn-paper flex h-8 w-8 cursor-pointer items-center justify-center"
           >
-            ✕
+            <PixelIcon name="close" size={14} />
           </button>
         </div>
 
-        {/* 版式切换 */}
-        <div className="flex flex-wrap gap-2 border-b border-zinc-800 bg-zinc-950/60 px-5 py-2.5 text-xs">
-          <button
-            onClick={() => setTab('poster')}
-            className={`cursor-pointer rounded-full px-3.5 py-1.5 font-medium transition ${tab === 'poster' ? 'bg-amber-500 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'}`}
-          >
-            🌌 竖版星穹海报（小红书 / 朋友圈）
-          </button>
-          <button
-            onClick={() => setTab('wide')}
-            className={`cursor-pointer rounded-full px-3.5 py-1.5 font-medium transition ${tab === 'wide' ? 'bg-amber-500 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'}`}
-          >
-            🖼️ 横版策展展卡（X / 微博 / 周报）
-          </button>
-          <button
-            onClick={() => setTab('badge')}
-            className={`cursor-pointer rounded-full px-3.5 py-1.5 font-medium transition ${tab === 'badge' ? 'bg-amber-500 text-zinc-950 shadow-sm' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'}`}
-          >
-            🏷️ GitHub README 徽章
-          </button>
+        {/* 3D 分享链接直达条 */}
+        {shareUrl && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#2c2520] bg-[#f7ebd1] px-4 py-2.5 text-xs sm:px-5">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <PixelIcon name="link" size={14} className="text-[#b8681f]" />
+              <span className="font-semibold">3D 分享链接</span>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void copyText(shareUrl, 'url')}
+                className="px-btn-stamp flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold"
+              >
+                <PixelIcon name={copied === 'url' ? 'check' : 'copy'} size={12} />
+                {copied === 'url' ? '已复制链接' : '复制 3D 链接'}
+              </button>
+              <a
+                href={shareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-btn-paper flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold"
+              >
+                <PixelIcon name="external" size={12} />
+                打开展馆
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* 版式 Tab + 纸面/星图双主题切换条 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#2c2520] bg-[#f4efe1] px-4 py-2.5 text-xs sm:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setTab('poster')}
+              className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold ${
+                tab === 'poster' ? 'px-btn-stamp' : 'px-btn-paper'
+              }`}
+            >
+              <PixelIcon name="card" size={13} />
+              竖版
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('wide')}
+              className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold ${
+                tab === 'wide' ? 'px-btn-stamp' : 'px-btn-paper'
+              }`}
+            >
+              <PixelIcon name="cassette" size={13} />
+              横版
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('badge')}
+              className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold ${
+                tab === 'badge' ? 'px-btn-stamp' : 'px-btn-paper'
+              }`}
+            >
+              <PixelIcon name="badge" size={13} />
+              GitHub 徽章
+            </button>
+          </div>
+
+          {tab !== 'badge' && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setCardTheme('paper')}
+                className={`flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold ${
+                  cardTheme === 'paper' ? 'px-btn-stamp' : 'px-btn-paper'
+                }`}
+              >
+                <PixelIcon name="sun" size={12} />
+                暖米白
+              </button>
+              <button
+                type="button"
+                onClick={() => setCardTheme('observatory')}
+                className={`flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold ${
+                  cardTheme === 'observatory' ? 'px-btn-stamp' : 'px-btn-paper'
+                }`}
+              >
+                <PixelIcon name="moon" size={12} />
+                深靛蓝
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* 内容区 */}
-        <div className="flex-1 overflow-y-auto p-5">
+        {/* 内容预览区 */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5">
           {tab !== 'badge' ? (
             <div className="space-y-4">
-              <div className="flex justify-center overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 p-3 shadow-inner">
+              <div className="px-paper-inset flex justify-center overflow-hidden p-4">
                 <canvas
                   ref={previewCanvasRef}
-                  className={tab === 'poster' ? 'block max-h-[58vh] w-auto rounded-lg shadow-xl' : 'block h-auto w-full rounded-lg shadow-xl'}
+                  className={
+                    tab === 'poster'
+                      ? 'pixel-canvas block max-h-[56vh] w-auto max-w-full object-contain shadow-[6px_6px_0_rgba(44,37,32,0.35)]'
+                      : 'pixel-canvas block h-auto w-full max-w-[760px] shadow-[6px_6px_0_rgba(44,37,32,0.35)]'
+                  }
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-zinc-400">
-                  {tab === 'poster' ? '720×1040 竖版高清策展海报' : '1080×600 横版高清策展展卡'} · 像素最近邻锐利无损导出
-                </span>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => copyText(`${epilogue.tagline}\n${epilogue.headline}\n${epilogue.body}`, 'link')}
-                    className="cursor-pointer rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-700"
+                    type="button"
+                    onClick={() => void copyText(`${epilogue.tagline}\n${epilogue.headline}\n${epilogue.body}\n${effectiveShareUrl}`, 'link')}
+                    className="px-btn-paper flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
                   >
-                    {copied === 'link' ? '✓ 已复制诗意配文' : '📋 复制星球结语配文'}
+                    <PixelIcon name={copied === 'link' ? 'check' : 'copy'} size={13} />
+                    {copied === 'link' ? '已复制配文与链接' : '复制配文'}
                   </button>
                   <a
                     href={cardDataUrl || '#'}
-                    download={`lingyu-${tab}-planet-${planetNumber}-${planetSeed}.png`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-zinc-950 shadow-sm transition hover:bg-amber-400"
+                    download={`lingyu-${cardTheme}-${tab}-planet-${planetNumber}-${planetSeed}.png`}
+                    className="px-btn-stamp inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold"
                   >
-                    ⬇ 下载高清 PNG 海报
+                    <PixelIcon name="download" size={13} />
+                    保存 PNG
                   </a>
                 </div>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-4 space-y-2.5">
-                <div className="text-[11px] font-medium text-zinc-400">徽章与结语实时预览</div>
+              <div className="px-paper-frame space-y-2.5 p-4">
+                <div className="text-sm font-semibold">徽章预览</div>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={badgeUrl} alt="Lingyu Badge" className="h-7 rounded" />
-                <p className="text-xs font-medium text-amber-300">
-                  🪐 {planetName} {epilogue.headline}
-                </p>
-                <p className="text-xs leading-relaxed text-zinc-300">{epilogue.body}</p>
+                <img src={badgeUrl} alt="Lingyu Pixel Planet Badge" className="h-6" style={{ imageRendering: 'pixelated' }} />
               </div>
               <div>
-                <div className="mb-1.5 flex items-center justify-between text-xs text-zinc-400">
-                  <span>粘贴到你的 GitHub Profile README.md</span>
+                <div className="mb-2 flex items-center justify-between text-xs text-[#6b5e51]">
+                  <span>粘贴到 GitHub README</span>
                   <button
-                    onClick={() => copyText(readmeMarkdown, 'md')}
-                    className="cursor-pointer rounded-md bg-amber-500 px-3 py-1 text-xs font-semibold text-zinc-950 transition hover:bg-amber-400"
+                    type="button"
+                    onClick={() => void copyText(readmeMarkdown, 'md')}
+                    className="px-btn-stamp flex cursor-pointer items-center gap-1.5 px-3 py-1 text-xs font-bold"
                   >
-                    {copied === 'md' ? '✓ 已复制 Markdown' : '📋 一键复制 Markdown'}
+                    <PixelIcon name={copied === 'md' ? 'check' : 'copy'} size={12} />
+                    {copied === 'md' ? '已复制 Markdown' : '复制 Markdown'}
                   </button>
                 </div>
-                <pre className="overflow-x-auto rounded-xl border border-zinc-800 bg-zinc-950 p-3.5 text-[11px] leading-relaxed text-emerald-300">
+                <pre className="overflow-x-auto border-2 border-[#2c2520] bg-[#1b2437] p-3.5 font-mono text-[11px] leading-relaxed text-[#f3ecda] shadow-[3px_3px_0_#2c2520]">
                   {readmeMarkdown}
                 </pre>
               </div>

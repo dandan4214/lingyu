@@ -75,6 +75,7 @@ function buildDemoGalleryPlanets(): ArchivedPlanetRecord[] {
     return {
       id: `demo_${sp.seed}`,
       planetNumber: sp.num,
+      isDemoSample: true,
       planetSeed: sp.seed,
       planetName: planet.name,
       theme: planet.theme,
@@ -198,12 +199,30 @@ function MiniAcrylicPlanetCard({
       >
         <div className="pointer-events-none absolute inset-[5px] rounded-[13px] border border-white/10" />
 
-        {/* 顶部编号与母题 */}
-        <div className="relative z-10 flex items-center justify-between text-[10px]">
-          <span className="font-mono text-white/70">SPECIMEN #{String(record.planetNumber).padStart(2, '0')}</span>
+        {/* 顶部编号、样板角标与母题 */}
+        <div className="relative z-10 flex items-center justify-between gap-1.5 text-[10px]">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="truncate font-mono text-white/70">
+              {record.isDemoSample || record.id.startsWith('demo_')
+                ? `DEMO #${String(record.planetNumber).padStart(2, '0')}`
+                : record.isMemoryPlanet || record.planetNumber === 0
+                  ? `MEMORY #00 · 回忆星 (${record.litDays}天)`
+                  : `SPECIMEN #${String(record.planetNumber).padStart(2, '0')}`}
+            </span>
+            {(record.isDemoSample || record.id.startsWith('demo_')) && (
+              <span className="shrink-0 rounded-full border border-amber-300/50 bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200">
+                样板
+              </span>
+            )}
+            {record.hasManualEntries && !(record.isDemoSample || record.id.startsWith('demo_')) && (
+              <span className="shrink-0 rounded-full border border-sky-300/40 bg-sky-400/15 px-1.5 py-0.5 text-[9px] font-medium text-sky-200">
+                含手动
+              </span>
+            )}
+          </div>
           <span
             style={{ color: pal.accent }}
-            className="rounded-full bg-white/10 px-2 py-0.5 font-medium"
+            className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 font-medium"
           >
             {PLANET_THEME_LABELS[record.theme]}
           </span>
@@ -305,6 +324,15 @@ export function GalaxyView({
   onPreviewArchiveCase: (archived: ArchivedPlanetRecord) => void;
 }) {
   const [showDemoExhibition, setShowDemoExhibition] = useState(isSandboxMode || archivedPlanets.length === 0);
+  const [userToggledDemo, setUserToggledDemo] = useState(false);
+
+  // 真实模式下一旦已有真实封存星球，自动隐藏演示样板避免混淆（用户仍可手动开启对比）
+  useEffect(() => {
+    if (!userToggledDemo && !isSandboxMode && archivedPlanets.length > 0) {
+      setShowDemoExhibition(false);
+    }
+  }, [archivedPlanets.length, isSandboxMode, userToggledDemo]);
+
   const demoPlanets = useMemo(() => buildDemoGalleryPlanets(), []);
   const displayList = showDemoExhibition && archivedPlanets.length === 0 ? demoPlanets : showDemoExhibition ? [...archivedPlanets, ...demoPlanets] : archivedPlanets;
 
@@ -320,7 +348,10 @@ export function GalaxyView({
           </div>
           <button
             type="button"
-            onClick={() => setShowDemoExhibition((v) => !v)}
+            onClick={() => {
+              setUserToggledDemo(true);
+              setShowDemoExhibition((v) => !v);
+            }}
             className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
               showDemoExhibition
                 ? 'border-amber-400/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'

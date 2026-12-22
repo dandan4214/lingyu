@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   aggregateHourlyBuckets,
+  buildSharedPlanetUrl,
   buildTileBlueprint,
   computeRichness,
+  decodeSharedPlanet,
+  encodeSharedPlanet,
   findNearestTile,
   generatePlanet,
   generatePlanetEpilogue,
@@ -210,4 +213,43 @@ test('generatePlanetEpilogue：30 天封存结语与培育期结语确定性生�
   });
   assert.ok(growing.body.includes('7/30'));
   assert.ok(growing.signature.includes('7/30 DAYS LIT'));
+});
+
+test('shareCodec：URL 编码与解码纯前端只读 3D 星球，支持完整还原与畸形输入容错', () => {
+  const url = buildSharedPlanetUrl(
+    {
+      ownerName: '星主Leo',
+      planetNumber: 1,
+      planetSeed: 'LY-2026-SHARE',
+      themeOverride: 'astral_sea',
+      totalTokens: 2_340_000,
+      peakDayTokens: 1_200_000,
+      dominantAmbience: 'night',
+      hasManualEntries: false,
+      tiles: [
+        { tileIndex: 0, tokens: 120_000, ambience: 'morning', landmarkId: 'great-pyramid' },
+        { tileIndex: 5, tokens: 1_200_000, ambience: 'night', landmarkId: 'starlight-whale', easterEggUnlocked: true },
+      ],
+    },
+    'https://lingyu.dandantv.site',
+  );
+  assert.ok(url.startsWith('https://lingyu.dandantv.site/share#p='));
+  assert.ok(url.length < 400, `expected compact share URL, got ${url.length} chars`);
+
+  const decoded = decodeSharedPlanet(url);
+  assert.ok(decoded);
+  assert.equal(decoded.ownerName, '星主Leo');
+  assert.equal(decoded.planetNumber, 1);
+  assert.equal(decoded.planetSeed, 'LY-2026-SHARE');
+  assert.equal(decoded.themeOverride, 'astral_sea');
+  assert.equal(decoded.dominantAmbience, 'night');
+  assert.equal(decoded.tiles.length, 2);
+  assert.equal(decoded.tiles[0]!.landmarkId, 'great-pyramid');
+  assert.equal(decoded.tiles[1]!.easterEggUnlocked, true);
+
+  // 直接传入裸编码串也可解码；非法输入返回 null 不抛错
+  const rawToken = encodeSharedPlanet(decoded);
+  assert.equal(decodeSharedPlanet(rawToken)?.planetSeed, 'LY-2026-SHARE');
+  assert.equal(decodeSharedPlanet(''), null);
+  assert.equal(decodeSharedPlanet('#p=not-valid-base64!!!'), null);
 });

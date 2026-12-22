@@ -1,0 +1,62 @@
+import { NextResponse } from 'next/server';
+import { accountResponse, cloudEnabled, cloudFailure, syncCloudUsage, requireCloudAccount } from '@/server/cloud';
+import { scanLocalUsage } from '@lingyu/collector';
+import { resolveRequestAccount } from '@/server/accounts';
+import { verifyLocalWriteRequest } from '@/server/requestGuard';
+import { ingestHourlyUsage, withAccountWriteLock } from '@/server/store';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * 本地一键扫描本机 Claude Code / Codex 日志并定向写入当前登录账号的星球档案（纯数字、零隐私上传）
+ */
+export async function POST(req: Request) {
+  const guard = verifyLocalWriteRequest(req, { allowSyncToken: !cloudEnabled() });
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+  try {
+    const body = (await req.json().catch(() => ({}))) as { days?: number };
+    const days = typeof body.days === 'number' && Number.isFinite(body.days) ? Math.max(1, Math.min(90, body.days)) : 30;
+    if (cloudEnabled()) {
+      try {
+        await requireCloudAccount();
+        const scan = scanLocalUsage({ days });
+        return accountResponse({
+          claudeFilesScanned: scan.claudeFilesScanned,
+          codexFilesScanned: scan.codexFilesScanned,
+          bucketsScanned: scan.buckets.length,
+          totalEffectiveTokens: scan.totalEffectiveTokens,
+          ...(await syncCloudUsage(scan.buckets)),
+        });
+      } catch (error) {
+        return cloudFailure(error);
+      }
+    }
+    const account = resolveRequestAccount(req);
+    const scan = scanLocalUsage({ days });
+    const ingested = await withAccountWriteLock(
+      () =>
+        ingestHourlyUsage(scan.buckets, {
+          mode: 'set',
+          accountId: account.id,
+          source: 'collector',
+        }),
+      undefined,
+      account.id,
+    );
+    return NextResponse.json({
+      accountId: account.id,
+      claudeFilesScanned: scan.claudeFilesScanned,
+      codexFilesScanned: scan.codexFilesScanned,
+      bucketsScanned: scan.buckets.length,
+      totalEffectiveTokens: scan.totalEffectiveTokens,
+      ...ingested,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : '本地日志扫描同步失败' },
+      { status: 500 },
+    );
+  }
+}

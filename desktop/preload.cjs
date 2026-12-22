@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('lingyuDesktop', {
   togglePet: () => ipcRenderer.send('lingyu:toggle-pet'),
   setAlwaysOnTop: (flag) => ipcRenderer.send('lingyu:set-always-on-top', Boolean(flag)),
   syncNow: () => ipcRenderer.invoke('lingyu:sync-now'),
+  retryStartup: () => ipcRenderer.invoke('lingyu:retry-startup'),
   quitApp: () => ipcRenderer.send('lingyu:quit'),
   setPetSize: (w, h) => ipcRenderer.send('lingyu:set-size', { w, h }),
   onSwitchMode: (cb) => {

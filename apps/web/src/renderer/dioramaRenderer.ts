@@ -14,7 +14,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, blendPixel, hex, MEDIUM_REGISTRY, mix, pack, PALETTES, type RGB } from './palettes.ts';
 import { buildSpriteFromSlot, type PixelSprite } from './sprites.ts';
-import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm } from './companionRobot.ts';
+import { CompanionRobot, type RobotAnimRow, type RobotBiomeForm, type RobotObstacle } from './companionRobot.ts';
 import type { PlanetMiniatureSprite } from './planetRenderer.ts';
 import {
   buildLandmarkPixelSprite,
@@ -790,6 +790,7 @@ export class DioramaRenderer {
   private state: ResolvedTileState | null = null;
   private sandOasis: SandOasisLayout | null = null;
   private robot = new CompanionRobot();
+  private robotObstacles: RobotObstacle[] = [];
   private showGrid = true;
   /** 戴森球式新建筑全息蓝图扫描实体化进度：key 为 species@bx,by，值为开始时间戳 */
   private holoScans = new Map<string, number>();
@@ -877,6 +878,10 @@ export class DioramaRenderer {
   public launchRobotRocket(dirX: number, dirY: number): void {
     this.robot.startRocketLaunch(dirX, dirY);
     this.pendingRocketLand = { dirX, dirY };
+  }
+
+  public startFishing(): void {
+    this.robot.requestFishing();
   }
 
   public getRobotForm(): RobotBiomeForm {
@@ -1050,6 +1055,7 @@ export class DioramaRenderer {
 
     const activeLm = this.activeLandmark;
     const builtSprites: PixelSprite[] = [];
+    const obstacles: RobotObstacle[] = [];
     for (const slot of state.activeSlots) {
       const hasFoundation = Boolean(FOUNDATION_RADIUS[slot.species]);
       const su = hasFoundation ? clamp(slot.u, 0.17, 0.78) : slot.u;
@@ -1083,10 +1089,16 @@ export class DioramaRenderer {
         this.holoScans.set(`${sp.species}@${bx},${by}`, this.curTime);
       }
       builtSprites.push(sp);
+      if (sp.kind !== 'tuft' && slot.species !== 'bigTreeIsland' && slot.species !== 'irregularIsland') {
+        obstacles.push({ u: su, v: sv, r: FOUNDATION_RADIUS[slot.species] ?? (sp.kind === 'building' ? 0.09 : 0.045) });
+      }
     }
 
     if (mountedLandmarkSprite) {
       builtSprites.push(mountedLandmarkSprite);
+      if (activeLm && activeLm.meta.waterLayer !== 'submerged') {
+        obstacles.push({ u: activeLm.u, v: activeLm.v, r: activeLm.meta.footprintRadius });
+      }
     }
 
     // 进阶模块化随机散件（scatterProps）：按 tileSeed 预分配固定坐标（严格遵守生长位置锁定不变量），
@@ -1143,12 +1155,14 @@ export class DioramaRenderer {
             },
           );
           builtSprites.push(propSprite);
+          if (waterTag !== 'submerged') obstacles.push({ u: chosenU, v: chosenV, r: 0.04 });
         }
       }
     }
 
     builtSprites.sort((a, b) => a.depth - b.depth);
     this.sprites = builtSprites;
+    this.robotObstacles = obstacles;
   }
 
   public loadState(state: ResolvedTileState): void {
@@ -1181,7 +1195,7 @@ export class DioramaRenderer {
         [...state.activeSlots].reverse().find((s) => s.role === 'hero' || s.role === 'landmark') ??
         [...state.activeSlots].reverse().find((s) => s.role !== 'tuft');
       if (target) this.robot.dispatchWorkOrder(target);
-    } else if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium || prev.isLit !== state.isLit) {
+    } else if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium) {
       this.robot.resetForTile(state);
       if (this.pendingRocketLand && state.isLit) {
         const { dirX, dirY } = this.pendingRocketLand;
@@ -3946,20 +3960,6 @@ export class DioramaRenderer {
       }
       return true;
     };
-    const obstacles = st.activeSlots
-      .filter((s) => s.role !== 'tuft' && s.species !== 'bigTreeIsland' && s.species !== 'irregularIsland')
-      .map((s) => ({
-        u: s.u,
-        v: s.v,
-        r: FOUNDATION_RADIUS[s.species] ? FOUNDATION_RADIUS[s.species]! * 0.78 : 0.052,
-      }));
-    if (this.activeLandmark) {
-      obstacles.push({
-        u: this.activeLandmark.u,
-        v: this.activeLandmark.v,
-        r: this.activeLandmark.meta.footprintRadius * 0.85,
-      });
-    }
     this.robot.update(
       dt,
       st,
@@ -3969,7 +3969,8 @@ export class DioramaRenderer {
         canDiveSubsurface: MEDIUM_TAXONOMY[st.medium].allowSubsurfaceDive,
         isSubsurfaceWaterAt: isSubWaterAt,
         isInside: (u, v) => isInsideFootprint(u, v, seedNumCur, st.medium),
-        obstacles,
+        isWaterAt,
+        obstacles: this.robotObstacles,
       },
       (u, v) => {
         const p = projectUV(u, v);
