@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -287,7 +287,7 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
                     # 标志性荷叶缺口
                     if dx > 0 and abs(dy) < dx * 0.25:
                         continue
-                    c = PAL["leaf_h"] if (dx < 0 and dy < 0) else (PAL["leaf_l"] if (dx + dy) % 3 != 0 else PAL["leaf_m"])
+                    c = PAL["leaf_h"] if (dx < 0 and dy < 0) else (PAL["leaf_l"] if hash2(dx // 3, dy // 2, 47) > 0.35 else PAL["leaf_m"])
                     put(img, cx + dx, cy + dy, c)
 
     def draw_lotus_lantern(img: Image.Image, cx: int, cy: int) -> None:
@@ -362,8 +362,12 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
     draw_lilypad(s3, CX - 34, CY + 10, 11, 5)
     draw_lilypad(s3, CX + 34, CY + 8, 11, 5)
     draw_ground_shadow(s3, CX + 2, CY + 7, 21, 6, PAL["leaf_m"])
-    sleeper = process_voxel_subject(voxel_dir / "giant-toad-lotus-throne_s3.png", "swamp", target_h=45, max_w=61, chroma="magenta")
-    s3.alpha_composite(sleeper, (CX + 2 - sleeper.width // 2, CY + 11 - sleeper.height))
+    toad_palette = ["#586641", "#788957", "#9da66d"]
+    sleeper = process_voxel_subject(
+        voxel_dir / "giant-toad-lotus-throne_s3.png", "swamp", target_h=45, max_w=56,
+        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s3, sleeper, (CX + 2 - sleeper.width // 2, CY + 11 - sleeper.height))
     draw_lotus_lantern(s3, CX - 34, CY + 10)
     draw_lotus_lantern(s3, CX + 34, CY + 8)
     add_biome_bottom_underglow(s3, "swamp", strength=0.30)
@@ -372,13 +376,16 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s4, "swamp", CX, CY + 8, 63, 28, 4, 470)
     draw_pool(s4, CX, CY + 6, 55, 22, SWAMP_W4)
-    draw_lilypad(s4, CX + 2, CY + 8, 42, 20)
-    draw_lilypad(s4, CX + 2, CY + 3, 38, 18)
+    draw_lilypad(s4, CX + 2, CY + 7, 38, 18)
     draw_lilypad(s4, CX - 44, CY + 12, 13, 6)
     draw_lilypad(s4, CX + 44, CY + 10, 13, 6)
     draw_ground_shadow(s4, CX + 2, CY + 7, 28, 8, PAL["leaf_m"])
-    king = process_voxel_subject(voxel_dir / "giant-toad-lotus-throne_s4.png", "swamp", target_h=69, max_w=79, chroma="magenta")
-    s4.alpha_composite(king, (CX + 2 - king.width // 2, CY + 13 - king.height))
+    king = process_voxel_subject(
+        voxel_dir / "giant-toad-lotus-throne_s4.png", "swamp", target_h=69, max_w=72,
+        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s4, king, (CX + 2 - king.width // 2, CY + 13 - king.height))
+    draw_lilypad(s4, CX + 24, CY + 15, 10, 4)
     for lx, ly in ((-28, 20), (0, 24), (28, 20), (-44, 12), (44, 10)):
         draw_lotus_lantern(s4, CX + lx, CY + ly)
     add_biome_bottom_underglow(s4, "swamp", strength=0.32)
@@ -639,8 +646,12 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
     draw_pool(s3, CX, CY + 6, 47, 19, SWAMP_W4)
     for dx, dy, height in ((-41, 2, 17), (40, 2, 17)):
         draw_cattail_reed(s3, CX + dx, CY + dy, height)
-    gator = process_voxel_subject(voxel_dir / "sunken-gator-totem-altar_s3.png", "swamp", target_h=32, max_w=83, chroma="magenta")
-    s3.alpha_composite(gator, (CX - gator.width // 2, CY + 11 - gator.height))
+    armor_palette = ["#53625a", "#708075", "#8fa192", "#a9b09b"]
+    gator = process_voxel_subject(
+        voxel_dir / "sunken-gator-totem-altar_s3.png", "swamp", target_h=32, max_w=78,
+        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s3, gator, (CX - gator.width // 2, CY + 11 - gator.height), wet_edge=True)
     for dx in range(-32, 34, 4):
         dy = 10 + round(6 * (1 - abs(dx) / 34))
         put(s3, CX + dx, CY + dy, PAL["leaf_h"])
@@ -650,16 +661,22 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
     # S4：巨鳄卧伏在浅泽，香蒲与前景浮萍遮住泥岸。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s4, "swamp", CX, CY + 9, 67, 28, 4, 490)
-    draw_pool(s4, CX, CY + 8, 59, 23, SWAMP_W4)
-    _ellipse(s4, CX + 1, CY + 3, 43, 16, lambda x, y, nx, ny: PAL["leaf_m"] if (x + y) % 4 == 0 else (BARK_L if ny < 0 else BARK_M))
+    draw_pool(s4, CX, CY + 8, 48, 19, SWAMP_W4)
+    _ellipse(
+        s4, CX + 2, CY + 6, 40, 12,
+        lambda x, y, nx, ny: PAL["leaf_m"] if hash2(x // 3, y // 2, 49) > 0.58 else BARK_M,
+    )
     draw_ground_shadow(s4, CX, CY + 7, 40, 9, PAL["pine_d"])
     for rx, ry, rh in ((-50, 1, 19), (43, -5, 21), (51, -2, 16)):
         draw_cattail_reed(s4, CX + rx, CY + ry, rh)
-    gator = process_voxel_subject(voxel_dir / "sunken-gator-totem-altar_s4.png", "swamp", target_h=57, max_w=113, chroma="magenta")
-    s4.alpha_composite(gator, (CX - gator.width // 2, CY + 15 - gator.height))
+    gator = process_voxel_subject(
+        voxel_dir / "sunken-gator-totem-altar_s4.png", "swamp", target_h=57, max_w=103,
+        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s4, gator, (CX - gator.width // 2, CY + 15 - gator.height), wet_edge=True)
     for rx, ry, rh in ((-47, 13, 14), (41, 18, 13), (48, 15, 15)):
         draw_cattail_reed(s4, CX + rx, CY + ry, rh)
-    for lx, ly in ((-16, 17), (-6, 23), (23, 19)):
+    for lx, ly in ((-30, 13), (-13, 16), (-6, 23), (24, 16)):
         _ellipse(s4, CX + lx, CY + ly, 5, 2, lambda x, y, nx, ny: PAL["leaf_h"] if ny < 0 else PAL["leaf_m"])
     add_biome_bottom_underglow(s4, "swamp", strength=0.32)
 

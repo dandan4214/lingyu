@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -662,10 +662,14 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s3, "swamp", CX, CY + 10, 48, 21, 4, 510)
-    draw_iso_box(s3, CX, CY + 7, 34, 17, 3, (MOSS_M, MOSS_D), (ST_M, ST_D), (ST_D, ST_XD), ST_XD, 510)
+    draw_mossy_boulder(s3, CX, CY + 8, 32, 15, seed=510)
     draw_ground_shadow(s3, CX, CY + 8, 25, 7, MOSS_D)
-    sleeper = process_voxel_subject(voxel_dir / "moss-stone-golem_s3.png", "swamp", target_h=55, max_w=82, chroma="magenta")
-    s3.alpha_composite(sleeper, (CX - sleeper.width // 2, CY + 14 - sleeper.height))
+    stone_palette = ["#58595b", "#787b7b", "#a2a4a2"]
+    sleeper = process_voxel_subject(
+        voxel_dir / "moss-stone-golem_s3.png", "swamp", target_h=55, max_w=74,
+        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s3, sleeper, (CX - sleeper.width // 2, CY + 14 - sleeper.height))
     draw_mossy_boulder(s3, CX - 29, CY + 13, 6, 4, 35)
     draw_glow_shroom(s3, CX + 29, CY + 14, 3)
     add_biome_bottom_underglow(s3, "swamp", strength=0.29)
@@ -676,11 +680,14 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     for dx, dy, height in ((-43, 1, 16), (43, -1, 19)):
         draw_iso_box(s4, CX + dx, CY + dy, 6, 3, height, (ST_H, ST_L), (ST_L, ST_M), (ST_M, ST_D), ST_XD, 71)
         put(s4, CX + dx, CY + dy - height // 2, RUNE_C)
-    draw_iso_box(s4, CX, CY + 7, 43, 21, 4, (MOSS_M, MOSS_D), (ST_M, ST_D), (ST_D, ST_XD), ST_XD, 510)
+    draw_mossy_boulder(s4, CX, CY + 9, 43, 17, seed=510)
     draw_ground_shadow(s4, CX, CY + 9, 32, 9, MOSS_D)
-    golem = process_voxel_subject(voxel_dir / "moss-stone-golem_s4.png", "swamp", target_h=84, max_w=102, chroma="magenta")
-    s4.alpha_composite(golem, (CX - golem.width // 2, CY + 17 - golem.height))
-    for dx, dy, seed in ((-40, 16, 35), (37, 18, 37)):
+    golem = process_voxel_subject(
+        voxel_dir / "moss-stone-golem_s4.png", "swamp", target_h=84, max_w=92,
+        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=2,
+    )
+    seat_voxel_subject(s4, golem, (CX - golem.width // 2, CY + 17 - golem.height))
+    for dx, dy, seed in ((-34, 15, 35), (-12, 17, 36), (33, 18, 37)):
         draw_mossy_boulder(s4, CX + dx, CY + dy, 7, 4, seed)
         draw_glow_shroom(s4, CX + dx + 2, CY + dy, 3)
     add_biome_bottom_underglow(s4, "swamp", strength=0.30)

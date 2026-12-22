@@ -14,7 +14,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -450,10 +450,12 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
     draw_glacier_arch(s3, CX + 10, CY - 4, 33, 32)
     draw_ground_shadow(s3, CX, CY + 10, 29, 8, GL_M)
     bear = process_voxel_subject(
-        voxel_dir / "polar-bear-glacier-den_s3.png", "ice", target_h=54, max_w=76,
+        voxel_dir / "polar-bear-glacier-den_s3.png", "ice", target_h=54, max_w=69,
         extra_palette_hex=coal,
+        pixel_step=2,
     )
-    s3.alpha_composite(bear, (CX - bear.width // 2, CY + 17 - bear.height))
+    seat_voxel_subject(s3, bear, (CX - bear.width // 2, CY + 17 - bear.height))
+    _ellipse(s3, CX - 20, CY + 18, 13, 3, lambda x, y, nx, ny: GL_L if ny < 0 else GL_M)
     _draw_snow_pine(s3, CX - 41, CY + 9, 16)
     add_biome_bottom_underglow(s3, "ice", strength=0.26)
 
@@ -464,10 +466,13 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
     draw_crystal(s4, CX + 23, CY - 44, 11, 3, (GL_D, GL_M, GL_L, GL_HI))
     draw_ground_shadow(s4, CX, CY + 10, 38, 10, GL_M)
     family = process_voxel_subject(
-        voxel_dir / "polar-bear-glacier-den_s4.png", "ice", target_h=65, max_w=114,
+        voxel_dir / "polar-bear-glacier-den_s4.png", "ice", target_h=65, max_w=105,
         extra_palette_hex=coal,
+        pixel_step=2,
     )
-    s4.alpha_composite(family, (CX - family.width // 2, CY + 20 - family.height))
+    seat_voxel_subject(s4, family, (CX - family.width // 2, CY + 20 - family.height))
+    for dx, dy, width in ((-31, 17, 11), (0, 20, 17), (24, 16, 10)):
+        _ellipse(s4, CX + dx, CY + dy, width, 3, lambda x, y, nx, ny: GL_L if ny < 0 else GL_M)
     _draw_snow_pine(s4, CX - 52, CY + 10, 18)
     _draw_snow_pine(s4, CX + 52, CY + 8, 17)
     add_biome_bottom_underglow(s4, "ice", strength=0.28)

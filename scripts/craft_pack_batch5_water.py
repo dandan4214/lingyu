@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -890,26 +890,40 @@ def craft_siren_harp_reef(pub: Path) -> dict:
 
     # S3：礁岩上出现独立贝壳竖琴，塞壬尚未现身。
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    def render_harp_subject(stage: int, height: int, width: int, strings: tuple[float, float, float, float]) -> Image.Image:
+        path = voxel_dir / f"siren-harp-reef_s{stage}.png"
+        coarse = process_voxel_subject(path, "water", target_h=height, max_w=width, pixel_step=2)
+        fine = process_voxel_subject(path, "water", target_h=height, max_w=width)
+        left, top, right, bottom = strings
+        bounds = (
+            round(left * fine.width), round(top * fine.height),
+            round(right * fine.width), round(bottom * fine.height),
+        )
+        # 琴弦与弦间透明孔在 1px 网格保留，避免粗采样把竖琴变成实心发光板。
+        coarse.paste(fine.crop(bounds), bounds)
+        return coarse
+
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s3, "water", CX, CY + 10, 49, 21, 4, 650)
-    draw_water_shadow_and_foam(s3, CX, CY + 11, 46, 19, SEA_SHAD)
-    _draw_sea_rock_base(s3, CX, CY + 11, 38, 16, 6, seed=54)
+    _draw_sea_rock_base(s3, CX - 11, CY + 11, 27, 10, 6, seed=54)
+    _draw_sea_rock_base(s3, CX + 20, CY + 12, 13, 6, 4, seed=55)
     draw_ground_shadow(s3, CX - 16, CY + 6, 17, 5, REEF_D)
-    harp = process_voxel_subject(voxel_dir / "siren-harp-reef_s3.png", "water", target_h=58, max_w=48)
-    s3.alpha_composite(harp, (CX - 16 - harp.width // 2, CY + 10 - harp.height))
+    harp = render_harp_subject(3, 58, 43, (0.20, 0.28, 0.82, 0.78))
+    seat_voxel_subject(s3, harp, (CX - 16 - harp.width // 2, CY + 10 - harp.height))
     _ellipse(s3, CX + 29, CY + 9, 3, 3, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
     add_biome_bottom_underglow(s3, "water", strength=0.26)
 
     # S4：塞壬与鎏金贝壳竖琴并坐在水面礁台。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s4, "water", CX, CY + 10, 61, 25, 4, 650)
-    draw_water_shadow_and_foam(s4, CX, CY + 11, 57, 22, SEA_SHAD)
-    _draw_sea_rock_base(s4, CX, CY + 11, 49, 20, 7, seed=54)
+    _draw_sea_rock_base(s4, CX - 21, CY + 11, 23, 11, 7, seed=54)
+    _draw_sea_rock_base(s4, CX + 16, CY + 12, 27, 12, 6, seed=55)
     draw_ground_shadow(s4, CX, CY + 6, 31, 7, REEF_D)
-    siren = process_voxel_subject(voxel_dir / "siren-harp-reef_s4.png", "water", target_h=83, max_w=102)
-    s4.alpha_composite(siren, (CX - siren.width // 2, CY + 11 - siren.height))
-    _ellipse(s4, CX + 40, CY + 13, 6, 3, lambda x, y, nx, ny: PAL["sakura_h"] if ny < 0 else PAL["sakura_d"])
-    _ellipse(s4, CX + 40, CY + 10, 3, 3, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
+    siren = render_harp_subject(4, 83, 94, (0.08, 0.29, 0.34, 0.78))
+    seat_voxel_subject(s4, siren, (CX - siren.width // 2, CY + 11 - siren.height))
+    _draw_sea_rock_base(s4, CX + 4, CY + 16, 11, 5, 3, seed=56)
+    _ellipse(s4, CX + 34, CY + 13, 6, 3, lambda x, y, nx, ny: PAL["sakura_h"] if ny < 0 else PAL["sakura_d"])
+    _ellipse(s4, CX + 34, CY + 10, 3, 3, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
     add_biome_bottom_underglow(s4, "water", strength=0.28)
 
     base = "/assets/landmarks/water/siren-harp-reef"

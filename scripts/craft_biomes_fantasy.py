@@ -13,7 +13,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -1204,11 +1204,12 @@ def craft_tentacle_bog_pit(pub: Path) -> dict:
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s3, "swamp", CX, CY + 8, 58, 24, 4, 430)
-    draw_pool(s3, CX, CY + 6, 49, 19, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_pool(s3, CX, CY + 6, 43, 16, BOG_POOL)
     draw_mossy_log(s3, CX - 52, CY + 2, CX - 37, CY + 11, 3.4)
     draw_mossy_log(s3, CX + 37, CY + 11, CX + 52, CY + 2, 3.2)
-    creature = process_voxel_subject(voxel_dir / "tentacle-bog-pit_s3.png", "swamp", target_h=47, max_w=92)
-    s3.alpha_composite(creature, (CX - creature.width // 2, CY + 11 - creature.height))
+    creature = process_voxel_subject(voxel_dir / "tentacle-bog-pit_s3.png", "swamp", target_h=47, max_w=86, pixel_step=2)
+    seat_voxel_subject(s3, creature, (CX - creature.width // 2, CY + 11 - creature.height), wet_edge=True)
+    draw_mossy_log(s3, CX + 25, CY + 13, CX + 39, CY + 12, 2.6)
     draw_ripple(s3, CX, CY + 12, 38, 7)
     draw_bog_bubbles(s3, [(CX - 28, CY + 15, 2), (CX + 14, CY + 17, 2)])
     add_biome_bottom_underglow(s3, "swamp", strength=0.31)
@@ -1216,13 +1217,14 @@ def craft_tentacle_bog_pit(pub: Path) -> dict:
     # S4：紫色章鱼探出沼心，前缘水纹盖住贴水触腕。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s4, "swamp", CX, CY + 8, 73, 29, 4, 430)
-    draw_pool(s4, CX, CY + 6, 64, 24, BOG_POOL, PAL["pine_d"], OCT_XD)
+    draw_pool(s4, CX, CY + 6, 54, 20, BOG_POOL)
     draw_mossy_log(s4, CX - 66, CY + 1, CX - 50, CY + 13, 4.3)
     draw_mossy_log(s4, CX + 49, CY + 13, CX + 68, CY + 1, 4.1)
     draw_ripple(s4, CX, CY + 13, 54, 11)
-    creature = process_voxel_subject(voxel_dir / "tentacle-bog-pit_s4.png", "swamp", target_h=81, max_w=128)
-    s4.alpha_composite(creature, (CX - creature.width // 2, CY + 19 - creature.height))
+    creature = process_voxel_subject(voxel_dir / "tentacle-bog-pit_s4.png", "swamp", target_h=81, max_w=113, pixel_step=2)
+    seat_voxel_subject(s4, creature, (CX - creature.width // 2, CY + 19 - creature.height), wet_edge=True)
     draw_bog_bubbles(s4, [(CX - 42, CY + 19, 2), (CX + 8, CY + 24, 2), (CX + 30, CY + 20, 2)])
+    draw_mossy_log(s4, CX - 32, CY + 19, CX - 17, CY + 18, 2.7)
     draw_ripple(s4, CX - 32, CY + 16, 12, 4)
     draw_ripple(s4, CX + 32, CY + 15, 12, 4)
     add_biome_bottom_underglow(s4, "swamp", strength=0.32)

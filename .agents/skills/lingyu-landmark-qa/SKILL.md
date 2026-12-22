@@ -40,6 +40,8 @@ description: >-
 3. **脚本自动抠图、锁母色板与 2.5D 景深装配**：
    - 将审核通过的去背无损体素主体归档至 `scripts/assets/voxel_subjects/<landmark_id>_s<stage>.png`，确保 `python3 scripts/build-all-landmarks.py` **100% 本地可复现**；
    - 调用 `scripts/import_ai_landmark.py` 的 `process_voxel_subject(raw_path, medium, target_h, chroma=...)` 自动完成：**色键 Flood-Fill + 内孔清理 + Despill 去溢色 + BOX 降采样 + CIE-Lab 严格锁定 8 大地貌母色板（`BIOME_MASTER_PALETTES[medium]`）**；
+   - 在同一地貌、同一缩放下对照主体与地皮的像素大小。生成图的细纹比地皮密时，先用 `pixel_step=2` 在较粗网格上锁色，再用最近邻恢复逻辑尺寸。重点检查吸盘、琴弦等识别细节在 1× 是否还清楚。
+   - 用 `seat_voxel_subject()` 在已绘制的承托面上按最低轮廓处理接触阴影。沼泥和近水边缘可用 `wet_edge=True` 过渡，再加少量前景水纹、沙坡或积雪遮挡。游动主体交给水层折射。
    - 严格按真实 2.5D 画家顺序分层叠加：**① 地貌有机融合裙边 → ② 后排附属构件 → ③ 严格 2:1 建筑底座 + 底缘环境反光 → ④ 台面落脚接触阴影 → ⑤ 锁色体素生物本体（爪/底稳落台面，尾/翼可自然垂挂前阶）→ ⑥ 前排遮挡构件（火盆/石柱/护栏）**。
 4. **S4 先定型门禁（严禁盲写全套后返工）**：
    - 新增或重做复杂奇观时，**先只跑通 S4 的实机 2.5D 渲染**并和同地貌 2 个标杆地块拼图对照；确认造型与底座融合过关后，再补齐 S1–S3 演化阶（例如 S1 圣火岩座 → S2 阶梯石碑 → S3 收翼沉睡黑曜石体素像 → S4 展翅涅槃巨像），**禁止直接等比缩放 S4 冒充 S1–S3**。

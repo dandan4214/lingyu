@@ -20,6 +20,7 @@ from import_ai_landmark import (
     add_biome_bottom_underglow,
     draw_biome_foundation_skirt,
     process_voxel_subject,
+    seat_voxel_subject,
 )
 
 RGBA = tuple[int, int, int, int]
@@ -778,18 +779,19 @@ def craft_abyssal_octopus_lair(pub: Path) -> dict:
 
     # S3：珊瑚章鱼收拢触腕，从暗礁洞中现身。
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
-    coral_palette = ["#722651", "#a33569", "#d84b86", "#f78aab", "#ffc5aa"]
+    coral_palette = ["#692b50", "#984465", "#b9557a", "#cb7a97", "#e1aa9a"]
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s3, "water", CX, CY + 9, 51, 21, 3, 680)
     draw_reef_arch(s3, CX - 38, CY - 4, 13, 23, seed=71)
     draw_reef_arch(s3, CX + 39, CY - 6, 12, 21, seed=72)
     draw_reef_arch(s3, CX + 4, CY - 6, 23, 25, seed=73)
-    _fill_ellipse(s3, CX, CY + 11, 29, 8, lambda x, y, nx, ny: CAVE_M)
+    _fill_ellipse(s3, CX, CY + 11, 29, 8, lambda x, y, nx, ny: CAVE_M if hash2(x // 3, y // 2, 680) > 0.35 else CAVE_D)
     creature = process_voxel_subject(
-        voxel_dir / "abyssal-octopus-lair_s3.png", "water", target_h=53, max_w=84,
+        voxel_dir / "abyssal-octopus-lair_s3.png", "water", target_h=53, max_w=78,
         extra_palette_hex=coral_palette,
+        pixel_step=2,
     )
-    s3.alpha_composite(creature, (CX + 2 - creature.width // 2, CY + 16 - creature.height))
+    seat_voxel_subject(s3, creature, (CX + 2 - creature.width // 2, CY + 16 - creature.height), wet_edge=True)
     _draw_kelp_strand(s3, CX + 39, CY + 13, 11, 2, teal=True)
     add_biome_bottom_underglow(s3, "water", strength=0.28)
 
@@ -799,13 +801,15 @@ def craft_abyssal_octopus_lair(pub: Path) -> dict:
     draw_reef_arch(s4, CX - 45, CY - 4, 16, 28, seed=71)
     draw_reef_arch(s4, CX + 46, CY - 7, 16, 24, seed=72)
     draw_reef_arch(s4, CX + 4, CY - 6, 29, 27, seed=73)
-    _fill_ellipse(s4, CX, CY + 12, 37, 9, lambda x, y, nx, ny: CAVE_M)
+    _fill_ellipse(s4, CX, CY + 12, 35, 9, lambda x, y, nx, ny: CAVE_M if hash2(x // 3, y // 2, 680) > 0.35 else CAVE_D)
     creature = process_voxel_subject(
-        voxel_dir / "abyssal-octopus-lair_s4.png", "water", target_h=77, max_w=119,
+        voxel_dir / "abyssal-octopus-lair_s4.png", "water", target_h=77, max_w=108,
         extra_palette_hex=coral_palette,
+        pixel_step=2,
     )
-    s4.alpha_composite(creature, (CX + 2 - creature.width // 2, CY + 21 - creature.height))
-    _draw_kelp_strand(s4, CX + 47, CY + 17, 15, 2, teal=True)
+    seat_voxel_subject(s4, creature, (CX + 2 - creature.width // 2, CY + 21 - creature.height), wet_edge=True)
+    _draw_kelp_strand(s4, CX + 37, CY + 17, 12, 2, teal=True)
+    _draw_sea_rock_pillar(s4, CX - 26, CY + 21, 6, 5, 82)
     _draw_coral_tuft(s4, CX - 45, CY + 20, 6, ((168, 66, 116, 255), (226, 108, 162, 255), (252, 178, 212, 255)), 15)
     add_biome_bottom_underglow(s4, "water", strength=0.30)
 
@@ -1032,18 +1036,31 @@ def craft_crystal_manta_school(pub: Path) -> dict:
 
     # S3：成年晶鳐张开宽翼，独自在深水区侧掠。
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    manta_palette = ["#243d63", "#325887", "#3f5382", "#4a79ab", "#5c76a8", "#6da3cf", "#9dd0f2"]
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_sparse_seabed(s3, 3)
-    _fill_ellipse(s3, CX, CY + 20, 27, 6, lambda x, y, nx, ny: (36, 85, 112, 255))
-    ray = process_voxel_subject(voxel_dir / "crystal-manta-school_s3.png", "water", target_h=54, max_w=99)
-    s3.alpha_composite(ray, (CX - ray.width // 2, CY + 11 - ray.height))
+    ray = process_voxel_subject(
+        voxel_dir / "crystal-manta-school_s3.png",
+        "water",
+        target_h=54,
+        max_w=94,
+        extra_palette_hex=manta_palette,
+        pixel_step=2,
+    )
+    s3.alpha_composite(ray, (CX - ray.width // 2, CY + 16 - ray.height))
 
     # S4：一大两小的水晶鳐鱼编队在海床上方游弋。
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_sparse_seabed(s4, 4)
-    _fill_ellipse(s4, CX - 4, CY + 23, 34, 8, lambda x, y, nx, ny: (36, 85, 112, 255))
-    school = process_voxel_subject(voxel_dir / "crystal-manta-school_s4.png", "water", target_h=72, max_w=142)
-    s4.alpha_composite(school, (CX - school.width // 2, CY + 14 - school.height))
+    school = process_voxel_subject(
+        voxel_dir / "crystal-manta-school_s4.png",
+        "water",
+        target_h=72,
+        max_w=125,
+        extra_palette_hex=manta_palette,
+        pixel_step=2,
+    )
+    s4.alpha_composite(school, (CX - school.width // 2, CY + 20 - school.height))
 
     base_url = "/assets/landmarks/water/crystal-manta-school"
     return save_landmark(

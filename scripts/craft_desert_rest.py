@@ -17,7 +17,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_banner,
@@ -430,9 +430,9 @@ def craft_golden_sphinx(pub: Path) -> dict:
         s3, CX, CY + 10, 37, 18, 3, (PAL["sand_h"], PAL["sand_m"]),
         (PAL["sand_m"], PAL["sand_d"]), (PAL["sand_d"], PAL["shad"]), PAL["sand_d"], 440,
     )
-    draw_soft_root(s3, CX, CY + 8, 27, 8, PAL["sand_d"], PAL["sand_m"])
-    statue = process_voxel_subject(voxel_dir / "starlight-saltflat_s3.png", "sand", target_h=58, max_w=77)
-    s3.alpha_composite(statue, (CX - statue.width // 2, CY + 16 - statue.height))
+    draw_soft_root(s3, CX - 8, CY + 9, 27, 8, PAL["sand_d"], PAL["sand_m"])
+    statue = process_voxel_subject(voxel_dir / "starlight-saltflat_s3.png", "sand", target_h=58, max_w=73, pixel_step=2)
+    seat_voxel_subject(s3, statue, (CX - statue.width // 2, CY + 16 - statue.height))
     add_biome_bottom_underglow(s3, "sand", strength=0.25)
 
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -444,10 +444,12 @@ def craft_golden_sphinx(pub: Path) -> dict:
     draw_soft_root(s4, CX, CY + 8, 34, 10, PAL["sand_d"], PAL["sand_m"])
     lapis = ["#273776", "#354b99", "#5470b0"]
     statue = process_voxel_subject(
-        voxel_dir / "starlight-saltflat_s4.png", "sand", target_h=72, max_w=93,
+        voxel_dir / "starlight-saltflat_s4.png", "sand", target_h=72, max_w=86,
         extra_palette_hex=lapis,
+        pixel_step=2,
     )
-    s4.alpha_composite(statue, (CX - statue.width // 2, CY + 17 - statue.height))
+    seat_voxel_subject(s4, statue, (CX - statue.width // 2, CY + 17 - statue.height))
+    draw_soft_root(s4, CX + 22, CY + 16, 17, 4, PAL["sand_m"], PAL["sand_h"])
     draw_brazier(s4, CX - 33, CY + 15, lit=True)
     draw_brazier(s4, CX + 25, CY + 19, lit=True)
     add_biome_bottom_underglow(s4, "sand", strength=0.28)
@@ -909,8 +911,9 @@ def craft_amber_leviathan(pub: Path) -> dict:
     draw_biome_foundation_skirt(s3, "sand", CX - 9, CY + 6, 49, 17, 3, 450)
     draw_soft_root(s3, CX - 20, CY + 10, 26, 8, PAL["sand_d"], PAL["sand_m"])
     draw_rib_arch(s3, CX + 30, CY + 3, 11, 12)
-    skull = process_voxel_subject(voxel_dir / "amber-leviathan_s3.png", "sand", target_h=56, max_w=77)
-    s3.alpha_composite(skull, (CX - 20 - skull.width // 2, CY + 14 - skull.height))
+    skull = process_voxel_subject(voxel_dir / "amber-leviathan_s3.png", "sand", target_h=56, max_w=70, pixel_step=2)
+    seat_voxel_subject(s3, skull, (CX - 20 - skull.width // 2, CY + 14 - skull.height))
+    draw_soft_root(s3, CX - 27, CY + 13, 17, 4, PAL["sand_m"], PAL["sand_h"])
     for bx, by in ((-34, 13), (-14, 16), (25, 10)):
         draw_scattered_bone(s3, CX + bx, CY + by, 6, 0.3)
     add_biome_bottom_underglow(s3, "sand", strength=0.23)
@@ -918,8 +921,10 @@ def craft_amber_leviathan(pub: Path) -> dict:
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_biome_foundation_skirt(s4, "sand", CX, CY + 5, 68, 21, 3, 450)
     draw_soft_root(s4, CX - 21, CY + 9, 37, 9, PAL["sand_d"], PAL["sand_m"])
-    fossil = process_voxel_subject(voxel_dir / "amber-leviathan_s4.png", "sand", target_h=71, max_w=126)
-    s4.alpha_composite(fossil, (CX - fossil.width // 2, CY + 15 - fossil.height))
+    fossil = process_voxel_subject(voxel_dir / "amber-leviathan_s4.png", "sand", target_h=71, max_w=116, pixel_step=2)
+    seat_voxel_subject(s4, fossil, (CX - fossil.width // 2, CY + 15 - fossil.height))
+    draw_soft_root(s4, CX - 31, CY + 15, 19, 4, PAL["sand_m"], PAL["sand_h"])
+    draw_soft_root(s4, CX + 10, CY + 13, 20, 4, PAL["sand_m"], PAL["sand_h"])
     for bx, by, size in ((-43, 13, 8), (3, 14, 10), (37, 9, 9)):
         draw_crystal(s4, CX + bx, CY + by, size, 3, GOLD4)
     add_biome_bottom_underglow(s4, "sand", strength=0.27)

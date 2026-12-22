@@ -369,6 +369,8 @@ def process_voxel_subject(
     max_w: int | None = None,
     extra_palette_hex: list[str] | None = None,
     alpha_thresh: int = 145,
+    *,
+    pixel_step: int = 1,
 ) -> Image.Image:
     """
     一步处理单张无描边体素主体原图（支持已去背透明 PNG 或带色键背景的原图）-> 锁色板透明精灵。
@@ -393,14 +395,66 @@ def process_voxel_subject(
         ratio = max_w / max(1, cw)
     tw = max(12, int(round(cw * ratio)))
     th = max(12, int(round(ch * ratio)))
-    return pixelize_and_lock_palette(
+    # 先按地皮的颗粒尺度采样，再用最近邻恢复逻辑尺寸。
+    # 保留主体的占地与脚底锚点，避免只缩小精灵来掩盖过细纹理。
+    subject = pixelize_and_lock_palette(
         cropped,
-        tw,
-        th,
+        math.ceil(tw / pixel_step),
+        math.ceil(th / pixel_step),
         medium=medium,
         extra_palette_hex=extra_palette_hex,
         alpha_thresh=alpha_thresh,
     )
+    return subject.resize((tw, th), Image.Resampling.NEAREST)
+
+
+def seat_voxel_subject(
+    ground: Image.Image,
+    subject: Image.Image,
+    dest: tuple[int, int],
+    *,
+    wet_edge: bool = False,
+) -> None:
+    """以主体的低处轮廓定位接触点，沿真实底色压暗地皮并染合脚底。"""
+    ox, oy = dest
+    gw, gh = ground.size
+    sw, sh = subject.size
+    ground_px = ground.load()
+    subject = subject.copy()
+    body = subject.load()
+    shade: dict[tuple[int, int], float] = {}
+    for sx in range(sw):
+        gx = ox + sx
+        if not 0 <= gx < gw:
+            continue
+        sy = next((y for y in range(sh - 1, sh * 2 // 3 - 1, -1) if body[sx, y][3]), None)
+        if sy is None:
+            continue
+        gy = oy + sy
+        if not 0 <= gy < gh:
+            continue
+        # 只使用已经绘制的承重点。透明处交给地块渲染器处理，
+        # 避免给游动生物补出浮在水面的实心阴影。
+        sample_y = min(gh - 1, gy + 1)
+        land = ground_px[gx, sample_y]
+        if not land[3]:
+            continue
+        depth = 2 + (sx // 3) % 3 if wet_edge else 2
+        for d in range(depth):
+            red, green, blue, alpha = body[sx, sy - d]
+            if alpha:
+                mix = (0.56 if wet_edge else 0.30) * (1 - d / depth)
+                rgb = tuple(round(a + (b - a) * mix) for a, b in zip((red, green, blue), land[:3]))
+                body[sx, sy - d] = (*rgb, alpha)
+        for dx, dy, strength in ((-1, 1, 0.21), (0, 1, 0.31), (1, 1, 0.21), (0, 2, 0.15)):
+            x, y = gx + dx, gy + dy
+            if 0 <= x < gw and 0 <= y < gh:
+                shade[x, y] = max(shade.get((x, y), 0), strength)
+    for point, strength in shade.items():
+        red, green, blue, alpha = ground_px[point]
+        if alpha:
+            ground_px[point] = (round(red * (1 - strength)), round(green * (1 - strength)), round(blue * (1 - strength)), alpha)
+    ground.alpha_composite(subject, dest)
 
 
 # =============================================================================
