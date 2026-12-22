@@ -365,7 +365,7 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
     toad_palette = ["#586641", "#788957", "#9da66d"]
     sleeper = process_voxel_subject(
         voxel_dir / "giant-toad-lotus-throne_s3.png", "swamp", target_h=45, max_w=56,
-        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=1,
     )
     seat_voxel_subject(s3, sleeper, (CX + 2 - sleeper.width // 2, CY + 11 - sleeper.height))
     draw_lotus_lantern(s3, CX - 34, CY + 10)
@@ -382,7 +382,7 @@ def craft_giant_toad_lotus_throne(pub: Path) -> dict:
     draw_ground_shadow(s4, CX + 2, CY + 7, 28, 8, PAL["leaf_m"])
     king = process_voxel_subject(
         voxel_dir / "giant-toad-lotus-throne_s4.png", "swamp", target_h=69, max_w=72,
-        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=toad_palette, pixel_step=1,
     )
     seat_voxel_subject(s4, king, (CX + 2 - king.width // 2, CY + 13 - king.height))
     draw_lilypad(s4, CX + 24, CY + 15, 10, 4)
@@ -649,7 +649,7 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
     armor_palette = ["#53625a", "#708075", "#8fa192", "#a9b09b"]
     gator = process_voxel_subject(
         voxel_dir / "sunken-gator-totem-altar_s3.png", "swamp", target_h=32, max_w=78,
-        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=1,
     )
     seat_voxel_subject(s3, gator, (CX - gator.width // 2, CY + 11 - gator.height), wet_edge=True)
     for dx in range(-32, 34, 4):
@@ -671,7 +671,7 @@ def craft_sunken_gator_totem_altar(pub: Path) -> dict:
         draw_cattail_reed(s4, CX + rx, CY + ry, rh)
     gator = process_voxel_subject(
         voxel_dir / "sunken-gator-totem-altar_s4.png", "swamp", target_h=57, max_w=103,
-        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=armor_palette, pixel_step=1,
     )
     seat_voxel_subject(s4, gator, (CX - gator.width // 2, CY + 15 - gator.height), wet_edge=True)
     for rx, ry, rh in ((-47, 13, 14), (41, 18, 13), (48, 15, 15)):

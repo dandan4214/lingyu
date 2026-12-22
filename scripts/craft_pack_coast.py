@@ -455,7 +455,7 @@ def craft_sea_turtle_lagoon(pub: Path) -> dict:
     _palm(s3, CX + 32, CY - 17, 1, 19)
     draw_beach_rock(s3, CX + 33, CY - 10, 7, 8)
     draw_ground_shadow(s3, CX + 4, CY + 6, 22, 6, (142, 121, 87, 255))
-    turtle = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s3.png", "coast", target_h=51, max_w=75, chroma="magenta", pixel_step=2)
+    turtle = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s3.png", "coast", target_h=51, max_w=75, chroma="magenta", pixel_step=1)
     seat_voxel_subject(s3, turtle, (CX + 5 - turtle.width // 2, CY + 9 - turtle.height))
     draw_beach_rock(s3, CX + 27, CY + 8, 4, 3)
     add_biome_bottom_underglow(s3, "coast", strength=0.24)
@@ -470,7 +470,7 @@ def craft_sea_turtle_lagoon(pub: Path) -> dict:
     draw_beach_rock(s4, CX + 37, CY - 10, 9, 10)
     draw_water_shadow_and_foam(s4, CX - 16, CY + 13, 18, 6, SEA_SHAD)
     draw_water_shadow_and_foam(s4, CX + 16, CY + 13, 18, 6, SEA_SHAD)
-    turtles = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s4.png", "coast", target_h=66, max_w=106, chroma="magenta", pixel_step=2)
+    turtles = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s4.png", "coast", target_h=66, max_w=106, chroma="magenta", pixel_step=1)
     seat_voxel_subject(s4, turtles, (CX + 3 - turtles.width // 2, CY + 19 - turtles.height), wet_edge=True)
     draw_beach_rock(s4, CX + 37, CY + 8, 5, 4)
     add_biome_bottom_underglow(s4, "coast", strength=0.26)
@@ -1024,7 +1024,7 @@ def craft_whale_fall_rib_cove(pub: Path) -> dict:
     draw_ground_shadow(s3, CX - 19, CY + 10, 30, 7, SAND_SHAD)
     for dx, dy in ((-38, 14), (-4, 15), (23, 11)):
         draw_water_shadow_and_foam(s3, CX + dx, CY + dy, 8, 3)
-    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s3.png", "coast", target_h=47, max_w=89, pixel_step=2)
+    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s3.png", "coast", target_h=47, max_w=89, pixel_step=1)
     seat_voxel_subject(s3, fossil, (CX - 3 - fossil.width // 2, CY + 11 - fossil.height), wet_edge=True)
     add_biome_bottom_underglow(s3, "coast", strength=0.24)
 
@@ -1034,7 +1034,7 @@ def craft_whale_fall_rib_cove(pub: Path) -> dict:
     draw_ground_shadow(s4, CX - 18, CY + 13, 36, 9, SAND_SHAD)
     for dx, dy in ((-49, 18), (-17, 19), (20, 11), (45, 6)):
         draw_water_shadow_and_foam(s4, CX + dx, CY + dy, 9, 3)
-    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s4.png", "coast", target_h=65, max_w=119, pixel_step=2)
+    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s4.png", "coast", target_h=65, max_w=119, pixel_step=1)
     seat_voxel_subject(s4, fossil, (CX + 7 - fossil.width // 2, CY + 15 - fossil.height), wet_edge=True)
     for dx, dy in ((-35, 15), (-11, 13), (24, 10)):
         draw_line(s4, CX + dx, CY + dy, CX + dx + 4, CY + dy + 1, PAL["water_h"])

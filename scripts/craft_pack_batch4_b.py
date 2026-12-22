@@ -452,7 +452,7 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
     bear = process_voxel_subject(
         voxel_dir / "polar-bear-glacier-den_s3.png", "ice", target_h=54, max_w=69,
         extra_palette_hex=coal,
-        pixel_step=2,
+        pixel_step=1,
     )
     seat_voxel_subject(s3, bear, (CX - bear.width // 2, CY + 17 - bear.height))
     _ellipse(s3, CX - 20, CY + 18, 13, 3, lambda x, y, nx, ny: GL_L if ny < 0 else GL_M)
@@ -468,7 +468,7 @@ def craft_polar_bear_glacier_den(pub: Path) -> dict:
     family = process_voxel_subject(
         voxel_dir / "polar-bear-glacier-den_s4.png", "ice", target_h=65, max_w=105,
         extra_palette_hex=coal,
-        pixel_step=2,
+        pixel_step=1,
     )
     seat_voxel_subject(s4, family, (CX - family.width // 2, CY + 20 - family.height))
     for dx, dy, width in ((-31, 17, 11), (0, 20, 17), (24, 16, 10)):

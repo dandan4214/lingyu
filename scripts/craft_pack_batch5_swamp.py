@@ -667,7 +667,7 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     stone_palette = ["#58595b", "#787b7b", "#a2a4a2"]
     sleeper = process_voxel_subject(
         voxel_dir / "moss-stone-golem_s3.png", "swamp", target_h=55, max_w=74,
-        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=1,
     )
     seat_voxel_subject(s3, sleeper, (CX - sleeper.width // 2, CY + 14 - sleeper.height))
     draw_mossy_boulder(s3, CX - 29, CY + 13, 6, 4, 35)
@@ -684,7 +684,7 @@ def craft_moss_stone_golem(pub: Path) -> dict:
     draw_ground_shadow(s4, CX, CY + 9, 32, 9, MOSS_D)
     golem = process_voxel_subject(
         voxel_dir / "moss-stone-golem_s4.png", "swamp", target_h=84, max_w=92,
-        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=2,
+        chroma="magenta", extra_palette_hex=stone_palette, pixel_step=1,
     )
     seat_voxel_subject(s4, golem, (CX - golem.width // 2, CY + 17 - golem.height))
     for dx, dy, seed in ((-34, 15, 35), (-12, 17, 36), (33, 18, 37)):

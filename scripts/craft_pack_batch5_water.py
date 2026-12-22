@@ -892,7 +892,7 @@ def craft_siren_harp_reef(pub: Path) -> dict:
     voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
     def render_harp_subject(stage: int, height: int, width: int, strings: tuple[float, float, float, float]) -> Image.Image:
         path = voxel_dir / f"siren-harp-reef_s{stage}.png"
-        coarse = process_voxel_subject(path, "water", target_h=height, max_w=width, pixel_step=2)
+        coarse = process_voxel_subject(path, "water", target_h=height, max_w=width, pixel_step=1)
         fine = process_voxel_subject(path, "water", target_h=height, max_w=width)
         left, top, right, bottom = strings
         bounds = (

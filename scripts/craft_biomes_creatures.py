@@ -789,7 +789,7 @@ def craft_abyssal_octopus_lair(pub: Path) -> dict:
     creature = process_voxel_subject(
         voxel_dir / "abyssal-octopus-lair_s3.png", "water", target_h=53, max_w=78,
         extra_palette_hex=coral_palette,
-        pixel_step=2,
+        pixel_step=1,
     )
     seat_voxel_subject(s3, creature, (CX + 2 - creature.width // 2, CY + 16 - creature.height), wet_edge=True)
     _draw_kelp_strand(s3, CX + 39, CY + 13, 11, 2, teal=True)
@@ -805,7 +805,7 @@ def craft_abyssal_octopus_lair(pub: Path) -> dict:
     creature = process_voxel_subject(
         voxel_dir / "abyssal-octopus-lair_s4.png", "water", target_h=77, max_w=108,
         extra_palette_hex=coral_palette,
-        pixel_step=2,
+        pixel_step=1,
     )
     seat_voxel_subject(s4, creature, (CX + 2 - creature.width // 2, CY + 21 - creature.height), wet_edge=True)
     _draw_kelp_strand(s4, CX + 37, CY + 17, 12, 2, teal=True)
@@ -1045,7 +1045,7 @@ def craft_crystal_manta_school(pub: Path) -> dict:
         target_h=54,
         max_w=94,
         extra_palette_hex=manta_palette,
-        pixel_step=2,
+        pixel_step=1,
     )
     s3.alpha_composite(ray, (CX - ray.width // 2, CY + 16 - ray.height))
 
@@ -1058,7 +1058,7 @@ def craft_crystal_manta_school(pub: Path) -> dict:
         target_h=72,
         max_w=125,
         extra_palette_hex=manta_palette,
-        pixel_step=2,
+        pixel_step=1,
     )
     s4.alpha_composite(school, (CX - school.width // 2, CY + 20 - school.height))
 
