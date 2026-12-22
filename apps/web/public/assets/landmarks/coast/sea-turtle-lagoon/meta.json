@@ -1,7 +1,7 @@
 {
   "id": "sea-turtle-lagoon",
   "name": "海龟产卵碧蓝湾",
-  "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 成年海龟登岸 → 海龟携幼归湾",
+  "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾",
   "theme": "coast",
   "medium": "coast",
   "category": "nature",
@@ -37,7 +37,7 @@
     },
     {
       "stage": 3,
-      "label": "成年海龟登岸",
+      "label": "椰影双龟湾",
       "minRichness": 0.58,
       "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_3.png",
       "animFx": [
@@ -54,7 +54,7 @@
     },
     {
       "stage": 4,
-      "label": "海龟携幼归湾",
+      "label": "珊瑚巨龟圣湾",
       "minRichness": 0.82,
       "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_4.png",
       "glows": [

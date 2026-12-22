@@ -14,7 +14,7 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
+from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt
 from landmark_engine import (
     IsoGrid21,
     PAL,
@@ -313,7 +313,7 @@ def craft_hermit_crab_shell_town(pub: Path) -> dict:
 # 2. 海龟产卵湾（彻底取消假封闭水洼！沙滩产卵区自然衔接真实大海 + 3/4 立体雕塑绿海龟！）
 # =============================================================================
 def craft_sea_turtle_lagoon(pub: Path) -> dict:
-    """滨海 06：海龟产卵碧蓝湾：沙滩龟蛋窝 → 幼龟入海 → 成年海龟登岸 → 海龟携幼归湾"""
+    """滨海 06：海龟产卵碧蓝湾：沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾"""
     W, H = 184, 140
     CX, CY = 92, 88
 
@@ -446,34 +446,30 @@ def craft_sea_turtle_lagoon(pub: Path) -> dict:
     draw_3d_sea_turtle(s2, CX + 8, CY + 10, 0.45, facing=-1, in_water=True)
     draw_3d_sea_turtle(s2, CX - 16, CY + 14, 0.48, facing=-1, in_water=True)
 
-    # S3：成年海龟爬上沙岸，龟巢和椰林留在后方。
-    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    # --- S3：海岸椰林礁石 + 2 只成年绿海龟直接在真实海面畅游 + 沙滩幼龟 ---
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s3, "coast", CX + 6, CY - 8, 39, 16, 3, 460)
     draw_sand_nest(s3, CX + 14, CY - 18)
-    _palm(s3, CX - 33, CY - 14, -1, 21)
-    _palm(s3, CX + 32, CY - 17, 1, 19)
-    draw_beach_rock(s3, CX + 33, CY - 10, 7, 8)
-    draw_ground_shadow(s3, CX + 4, CY + 6, 22, 6, (142, 121, 87, 255))
-    turtle = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s3.png", "coast", target_h=51, max_w=75, chroma="magenta", pixel_step=1)
-    seat_voxel_subject(s3, turtle, (CX + 5 - turtle.width // 2, CY + 9 - turtle.height))
-    draw_beach_rock(s3, CX + 27, CY + 8, 4, 3)
-    add_biome_bottom_underglow(s3, "coast", strength=0.24)
+    _palm(s3, CX - 34, CY - 14, -1, 21)
+    _palm(s3, CX + 34, CY - 18, 1, 19)
+    draw_beach_rock(s3, CX - 24, CY - 10, 8, 9)
+    draw_beach_rock(s3, CX + 30, CY - 10, 7, 8)
+    draw_3d_sea_turtle(s3, CX - 12, CY + 10, 0.96, facing=-1, in_water=True)
+    draw_3d_sea_turtle(s3, CX + 18, CY + 16, 0.85, facing=-1, in_water=True)
+    draw_3d_sea_turtle(s3, CX + 6, CY - 6, 0.42, facing=-1, in_water=False)
 
-    # S4：母龟与两只幼龟在真实岸线前回游。
+    # --- S4：远古珊瑚背巨龟直接洄游至真实海湾岸边 + 3 只伴游绿海龟 + 海岸椰林珊瑚礁 ---
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s4, "coast", CX + 6, CY - 8, 46, 18, 3, 460)
+    # 上半部（真实沙滩侧）：椰林、苔藓礁石、沙滩龟蛋窝与海岸珊瑚
     draw_sand_nest(s4, CX + 16, CY - 20)
-    _palm(s4, CX - 39, CY - 15, -1, 23)
-    _palm(s4, CX + 38, CY - 17, 1, 20)
-    draw_beach_rock(s4, CX - 34, CY - 8, 9, 11)
-    draw_beach_rock(s4, CX + 37, CY - 10, 9, 10)
-    draw_water_shadow_and_foam(s4, CX - 16, CY + 13, 18, 6, SEA_SHAD)
-    draw_water_shadow_and_foam(s4, CX + 16, CY + 13, 18, 6, SEA_SHAD)
-    turtles = process_voxel_subject(voxel_dir / "sea-turtle-lagoon_s4.png", "coast", target_h=66, max_w=106, chroma="magenta", pixel_step=1)
-    seat_voxel_subject(s4, turtles, (CX + 3 - turtles.width // 2, CY + 19 - turtles.height), wet_edge=True)
-    draw_beach_rock(s4, CX + 37, CY + 8, 5, 4)
-    add_biome_bottom_underglow(s4, "coast", strength=0.26)
+    for px, py, ln, ph in ((-46, -14, -1, 23), (-32, -22, -1, 18), (34, -22, 1, 21), (48, -14, 1, 18)):
+        _palm(s4, CX + px, CY + py, ln, ph)
+    draw_beach_rock(s4, CX - 36, CY - 8, 9, 11)
+    draw_beach_rock(s4, CX + 40, CY - 10, 9, 10)
+    # 下半部（真实海面侧）：远古珊瑚背巨龟 + 3 只伴游小海龟，直接游弋在真实海水中！
+    draw_3d_sea_turtle(s4, CX + 2, CY + 10, 1.58, facing=-1, in_water=True, coral_back=True)
+    draw_3d_sea_turtle(s4, CX - 32, CY + 14, 0.72, facing=1, in_water=True)
+    draw_3d_sea_turtle(s4, CX - 16, CY + 26, 0.65, facing=-1, in_water=True)
+    draw_3d_sea_turtle(s4, CX + 34, CY + 16, 0.58, facing=-1, in_water=True)
 
     base = "/assets/landmarks/coast/sea-turtle-lagoon"
     return save_landmark(
@@ -482,7 +478,7 @@ def craft_sea_turtle_lagoon(pub: Path) -> dict:
         {
             "id": "sea-turtle-lagoon",
             "name": "海龟产卵碧蓝湾",
-            "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 成年海龟登岸 → 海龟携幼归湾",
+            "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾",
             "theme": "coast",
             "medium": "coast",
             "category": "nature",
@@ -496,11 +492,11 @@ def craft_sea_turtle_lagoon(pub: Path) -> dict:
                 {"stage": 1, "label": "沙滩龟蛋窝", "minRichness": 0.0, "src": f"{base}/stage_1.png"},
                 {"stage": 2, "label": "幼龟入海", "minRichness": 0.28, "src": f"{base}/stage_2.png",
                  "animFx": [{"type": "swimming_fish", "dx": 0, "dy": 14, "rx": 26, "ry": 9, "count": 4, "color": "#a8ecff"}]},
-                {"stage": 3, "label": "成年海龟登岸", "minRichness": 0.58, "src": f"{base}/stage_3.png",
+                {"stage": 3, "label": "椰影双龟湾", "minRichness": 0.58, "src": f"{base}/stage_3.png",
                  "animFx": [{"type": "swimming_fish", "dx": 0, "dy": 14, "rx": 38, "ry": 12, "count": 6, "color": "#a8ecff"}]},
                 {
                     "stage": 4,
-                    "label": "海龟携幼归湾",
+                    "label": "珊瑚巨龟圣湾",
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [{"dx": 2, "dy": 0, "color": "#ffe8be"}, {"dx": -32, "dy": 14, "color": "#ccf8ff"}],
@@ -1013,32 +1009,35 @@ def craft_whale_fall_rib_cove(pub: Path) -> dict:
 
     # S2：半埋巨鲸头骨（真实沙滩侧）+ 三道肋骨伸入真实海面
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_whale_skull(s2, CX - 28, CY + 4, 0.95)
-    for ox, oy, sx, sh, iw in ((21, -8, 9, 11, False), (9, -3, 11, 14, False), (-4, 2, 12, 16, True)):
+    draw_whale_skull(s2, CX + 22, CY - 8, 0.95)
+    for ox, oy, sx, sh, iw in ((6, -2, 11, 14, False), (-8, 4, 12, 16, True), (-22, 10, 9, 11, True)):
         draw_rib_arch(s2, CX + ox, CY + oy, sx, sh, in_water=iw)
 
-    # S3：鲸颅与前段肋骨露出，脊尾仍埋在沙岸下。
-    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
+    # S3：弯曲 3D 脊柱与 5 道肋骨拱廊跨海滩伸向真实大海 + 荧光珊瑚
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s3, "coast", CX - 8, CY + 5, 46, 18, 3, 440)
-    draw_ground_shadow(s3, CX - 19, CY + 10, 30, 7, SAND_SHAD)
-    for dx, dy in ((-38, 14), (-4, 15), (23, 11)):
-        draw_water_shadow_and_foam(s3, CX + dx, CY + dy, 8, 3)
-    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s3.png", "coast", target_h=47, max_w=89, pixel_step=1)
-    seat_voxel_subject(s3, fossil, (CX - 3 - fossil.width // 2, CY + 11 - fossil.height), wet_edge=True)
-    add_biome_bottom_underglow(s3, "coast", strength=0.24)
+    draw_3d_tapered_tube(img=s3, pts=[(CX + 30, CY - 10, 3.2), (CX + 4, CY - 2, 2.8), (CX - 30, CY + 12, 2.0)], pal5=BONE5)
+    draw_whale_skull(s3, CX + 34, CY - 12, 1.15)
+    for ox, oy, sx, sh, iw in ((16, -6, 13, 18, False), (2, -1, 16, 24, False), (-12, 5, 15, 22, True), (-26, 11, 12, 16, True)):
+        draw_rib_arch(s3, CX + ox, CY + oy, sx, sh, in_water=iw)
+    for cx_o, cy_o, cc in ((-22, 16, PAL["cloth_h"]), (6, 8, PAL["sakura_h"]), (26, -2, PAL["tech_m"])):
+        _ellipse(s3, CX + cx_o, CY + cy_o, 4, 3, lambda x, y, nx, ny, col=cc: col)
 
-    # S4：整段珊瑚鲸骨自沙岸延伸至真实潮水。
+    # S4：宏伟荧光珊瑚鲸落圣湾（零假水洼！巨鲸头骨搁浅真实沙滩，3D 脊柱+6道立体肋骨拱门探入真实大海+发光珊瑚丛）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s4, "coast", CX - 8, CY + 5, 60, 22, 4, 440)
-    draw_ground_shadow(s4, CX - 18, CY + 13, 36, 9, SAND_SHAD)
-    for dx, dy in ((-49, 18), (-17, 19), (20, 11), (45, 6)):
-        draw_water_shadow_and_foam(s4, CX + dx, CY + dy, 9, 3)
-    fossil = process_voxel_subject(voxel_dir / "whale-fall-rib-cove_s4.png", "coast", target_h=65, max_w=119, pixel_step=1)
-    seat_voxel_subject(s4, fossil, (CX + 7 - fossil.width // 2, CY + 15 - fossil.height), wet_edge=True)
-    for dx, dy in ((-35, 15), (-11, 13), (24, 10)):
-        draw_line(s4, CX + dx, CY + dy, CX + dx + 4, CY + dy + 1, PAL["water_h"])
-    add_biome_bottom_underglow(s4, "coast", strength=0.27)
+    draw_3d_tapered_tube(s4, [(CX + 40, CY - 14, 3.8), (CX + 6, CY - 3, 3.4), (CX - 38, CY + 14, 2.2)], BONE5, ring_freq=9.0)
+    draw_whale_skull(s4, CX + 44, CY - 14, 1.4)
+    for ox, oy, sx, sh, iw in [
+        (24, -8, 15, 21, False),
+        (10, -3, 19, 29, False),
+        (-6, 3, 20, 31, True),
+        (-22, 9, 17, 25, True),
+        (-36, 14, 13, 18, True),
+    ]:
+        draw_rib_arch(s4, CX + ox, CY + oy, sx, sh, in_water=iw)
+    coral_cols = [PAL["sakura_h"], PAL["tech_m"], PAL["gold_l"], PAL["cloth_h"], PAL["leaf_h"]]
+    for idx, (cx_o, cy_o) in enumerate([(-36, 20), (-18, 16), (-2, 10), (16, 4), (32, -4), (-14, -4)]):
+        cc = coral_cols[idx % len(coral_cols)]
+        _ellipse(s4, CX + cx_o, CY + cy_o, 5, 3.5, lambda x, y, nx, ny, col=cc: col if ny < 0.2 else BONE_D)
 
     base = "/assets/landmarks/coast/whale-fall-rib-cove"
     return save_landmark(

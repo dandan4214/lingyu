@@ -18,7 +18,7 @@ import json
 import math
 from collections import deque
 from pathlib import Path
-from PIL import Image
+from PIL import Image, ImageEnhance
 
 RGB = tuple[int, int, int]
 RGBA = tuple[int, int, int, int]
@@ -289,19 +289,24 @@ def pixelize_and_lock_palette(
     target_h: int,
     medium: str,
     extra_palette_hex: list[str] | None = None,
-    alpha_thresh: int = 145,
+    alpha_thresh: int = 165,
+    sat_boost: float = 1.08,
 ) -> Image.Image:
     """
-    将无描边体素原图干净降采样并强制锁定到对应地貌母色板（CIE-Lab 感知最近邻）：
-    - BOX 降采样保留硬朗体素块面，零 Lanczos 亮环振铃；
-    - 边缘反预乘避免降采样变黑；
+    将无描边体素原图按清透 NEAREST 采样并强制锁定到对应地貌母色板（CIE-Lab 感知最近邻）：
+    - NEAREST 零均值模糊采样，彻底杜绝 BOX 降采样造成的“磨皮/发灰/糊感”，保持体素亮暗切面清透锐利；
+    - 轻度色彩提纯（sat_boost=1.08）保住像素清透质感，避免锁定母色板后发闷；
     - 强制映射到 BIOME_MASTER_PALETTES[medium]，100% 与 DioramaRenderer 同源色温。
     """
     pal_hex = list(BIOME_MASTER_PALETTES[medium])
     if extra_palette_hex:
         pal_hex.extend(extra_palette_hex)
 
-    small = cropped.resize((max(1, target_w), max(1, target_h)), Image.Resampling.BOX)
+    small = cropped.resize((max(1, target_w), max(1, target_h)), Image.Resampling.NEAREST)
+    if sat_boost != 1.0:
+        r_ch, g_ch, b_ch, a_ch = small.split()
+        rgb_boost = ImageEnhance.Color(Image.merge("RGB", (r_ch, g_ch, b_ch))).enhance(sat_boost)
+        small = Image.merge("RGBA", (*rgb_boost.split(), a_ch))
     sw, sh = small.size
     px = small.load()
 

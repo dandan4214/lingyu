@@ -39,7 +39,7 @@ description: >-
         - `land` / `swamp` / `coast` 等含绿色植被主体 → 纯品红幕 **`#FF00FF`**（`chroma="magenta"`）。
 3. **脚本自动抠图、锁母色板与 2.5D 景深装配**：
    - 将审核通过的去背无损体素主体归档至 `scripts/assets/voxel_subjects/<landmark_id>_s<stage>.png`，确保 `python3 scripts/build-all-landmarks.py` **100% 本地可复现**；
-   - 调用 `scripts/import_ai_landmark.py` 的 `process_voxel_subject(raw_path, medium, target_h, chroma=...)` 自动完成：**色键 Flood-Fill + 内孔清理 + Despill 去溢色 + BOX 降采样 + CIE-Lab 严格锁定 8 大地貌母色板（`BIOME_MASTER_PALETTES[medium]`）**；
+   - 调用 `scripts/import_ai_landmark.py` 的 `process_voxel_subject(raw_path, medium, target_h, chroma=...)` 自动完成：**色键 Flood-Fill + 内孔清理 + Despill 去溢色 + `NEAREST` 清透零模糊采样（严禁用 `BOX` 均值糊边）+ CIE-Lab 严格锁定 8 大地貌母色板（`BIOME_MASTER_PALETTES[medium]`）**；
    - **严禁后期用 `pixel_step=2` 强行降像素糊成 2×2 马赛克**（会直接毁掉五官、琴弦、爪趾与高对比度）；必须保持原生 `1px` 清晰像素网格（`pixel_step=1`）。若主体显得过于“精细/3D插画感”，应回到**生图 Prompt 源头**约束为**低体素数粗颗粒 MagicaVoxel（整体约 20–28 块大立方体高、强三面明暗切面对比、少碎纹）**，而不是后期糊像素。
    - 用 `seat_voxel_subject()` 在已绘制的承托面上按最低轮廓处理接触阴影。沼泥和近水边缘可用 `wet_edge=True` 过渡，再加少量前景水纹、沙坡或积雪遮挡。游动主体交给水层折射。
    - 严格按真实 2.5D 画家顺序分层叠加：**① 地貌有机融合裙边 → ② 后排附属构件 → ③ 严格 2:1 建筑底座 + 底缘环境反光 → ④ 台面落脚接触阴影 → ⑤ 锁色体素生物本体（爪/底稳落台面，尾/翼可自然垂挂前阶）→ ⑥ 前排遮挡构件（火盆/石柱/护栏）**。

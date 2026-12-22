@@ -119,7 +119,7 @@
       "script": "scripts/craft_pack_batch5_water.py",
       "chroma": "green",
       "batch": 3,
-      "status": "done",
+      "status": "reverted_to_pure_code",
       "s4Ready": true,
       "s3Ready": true,
       "designBrief": "S4: 无描边 MagicaVoxel 3D 等距体素深海塞壬海妖雕像与珍珠竖琴（优雅珍珠白与海蓝渐变鱼尾海妖倚坐大型鎏金贝壳竖琴旁，零绿色零底座），稳坐于程序化海礁裙边与白色拍岸浪花上；S3: 独立珊瑚珍珠大竖琴体素雕塑。"
@@ -131,7 +131,7 @@
       "script": "scripts/craft_pack_coast.py",
       "chroma": "magenta",
       "batch": 4,
-      "status": "done",
+      "status": "reverted_to_pure_code",
       "s4Ready": true,
       "s3Ready": true,
       "designBrief": "S4: 无描边 MagicaVoxel 3D 等距体素立体大海龟与幼龟（厚实六边形琥珀棕绿龟甲 + 划水大鳍肢 + 温润昂起龟首，品红幕 #FF00FF 零底座），落位于程序化滨海沙滩蛋窝与浅海白浪裙边上；S3: 刚爬上沙滩的大海龟体素主体。"
@@ -143,7 +143,7 @@
       "script": "scripts/craft_pack_coast.py",
       "chroma": "green",
       "batch": 4,
-      "status": "done",
+      "status": "reverted_to_pure_code",
       "s4Ready": true,
       "s3Ready": true,
       "designBrief": "S4: 无描边 MagicaVoxel 3D 等距体素远古巨鲸骸骨（象牙白大型鲸颅骨 + 自然弧度半埋沙中的立体巨鲸肋骨拱廊 + 骨骼上绽放粉橙珊瑚簇，零绿色零底座），嵌于滨海沙滩礁石与拍岸浪花裙边上；S3: 仅露鲸颅与前段肋骨的半埋骸骨体素主体。"
@@ -179,7 +179,7 @@
       "script": "scripts/craft_pack_batch4_b.py",
       "chroma": "green",
       "batch": 4,
-      "status": "done",
+      "status": "reverted_to_pure_code",
       "s4Ready": true,
       "s3Ready": true,
       "designBrief": "S4: 无描边 MagicaVoxel 3D 等距体素北极熊母子雕塑（圆润厚实雪白母北极熊站立/俯身护着两只毛茸小北极熊，带冰蓝背光阴影与黑鼻眼，零绿色零底座），稳立于程序化极地蓝冰洞与积雪坡裙之上；S3: 单只巡逻大北极熊体素主体。"

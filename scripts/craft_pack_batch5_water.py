@@ -15,7 +15,6 @@ import math
 from pathlib import Path
 from PIL import Image
 
-from import_ai_landmark import add_biome_bottom_underglow, draw_biome_foundation_skirt, process_voxel_subject, seat_voxel_subject
 from landmark_engine import (
     PAL,
     draw_3d_tapered_tube,
@@ -853,11 +852,24 @@ def craft_seahorse_seagrass_meadow(pub: Path) -> dict:
 # 5. WATER: 塞壬竖琴礁
 # =============================================================================
 def craft_siren_harp_reef(pub: Path) -> dict:
-    """纯水域：塞壬竖琴礁：海面礁石 → 竖琴礁石 → 珍珠竖琴 → 塞壬月光音乐礁"""
+    """纯水域：塞壬竖琴礁：海面礁石 → 竖琴礁石 → 月光塞壬礁 → 塞壬月光音乐礁"""
     W, H = 172, 142
     CX, CY = 86, 98
 
     ROCK_5 = (REEF_D, REEF_D, REEF_M, REEF_L, REEF_H)
+    DARK_ROCK_5 = ((36, 52, 68, 255), (48, 68, 86, 255), (72, 94, 112, 255), (104, 126, 144, 255), (140, 160, 174, 255))
+    PEARL_CORAL = ((146, 86, 128, 255), (196, 124, 168, 255), (236, 174, 206, 255), (255, 224, 238, 255), (255, 248, 252, 255))
+
+    SKIN_D = (212, 166, 154, 255)
+    SKIN_M = (242, 204, 188, 255)
+    SKIN_L = (255, 228, 214, 255)
+    SKIN_H = (255, 244, 236, 255)
+    HAIR_D = (128, 198, 224, 255)
+    HAIR_M = (182, 236, 248, 255)
+    HAIR_GOLD = (255, 238, 184, 255)
+    HAIR_H = (244, 254, 255, 255)
+    TAIL_5 = ((20, 108, 132, 255), (38, 162, 182, 255), (86, 218, 230, 255), (168, 248, 252, 255), (240, 255, 255, 255))
+
     def draw_harp_arch(img: Image.Image, cx: int, cy: int, rx: int, h: int, strings: int = 6, pal5=ROCK_5) -> None:
         """天然新月海蚀竖琴拱礁 + 闪耀金珠光弦！"""
         pts = [
@@ -877,6 +889,92 @@ def craft_siren_harp_reef(pub: Path) -> dict:
                 draw_line(img, sx, top_y, sx, cy + 1, PAL["gold_h"] if i % 2 == 0 else PAL["tech_h"])
                 put(img, sx, top_y, PAL["snow"])
 
+    def draw_siren(img: Image.Image, sx: int, sy: int, harp_x: int, scale: float = 1.0) -> None:
+        """
+        清晰优雅、一眼认出的像素美人鱼/塞壬（栖坐斜倚在竖琴旁的深色礁岩台座上）：
+        - 虹彩碧青鳞光大鱼尾优雅弯垂入海，半透分叉大尾鳍拍起洁白浪花飞沫！
+        - 清晰温润象牙粉白上身剪影（纤腰、贝壳胸衣、双肩与优雅前伸轻拨琴弦的双臂！）
+        - 清晰圆润头部 + 珍珠发饰 + 飘逸柔长冰青银金长发随海风向后飘洒！
+        """
+        s = scale
+
+        # 1. 飘逸冰青银金长发后层（随海风向左后方优雅飞扬，形成超高辨识度剪影！）
+        hair_back = [
+            (sx + 1 * s, sy - 16.5 * s, 3.6 * s),
+            (sx - 4.5 * s, sy - 15.5 * s, 3.4 * s),
+            (sx - 10.5 * s, sy - 12.0 * s, 2.8 * s),
+            (sx - 16.0 * s, sy - 7.5 * s, 2.0 * s),
+            (sx - 20.0 * s, sy - 4.0 * s, 1.2 * s),
+        ]
+        draw_3d_tapered_tube(img, hair_back, (HAIR_D, HAIR_D, HAIR_M, HAIR_GOLD, HAIR_H))
+        # 几缕银金色飘散发梢
+        draw_line(img, int(round(sx - 10 * s)), int(round(sy - 13 * s)), int(round(sx - 21 * s)), int(round(sy - 9 * s)), HAIR_GOLD)
+        draw_line(img, int(round(sx - 12 * s)), int(round(sy - 9 * s)), int(round(sx - 22 * s)), int(round(sy - 5 * s)), HAIR_H)
+
+        # 2. 虹彩碧青发光大鱼尾（从腰际优雅弧形垂入海面，带闪亮鱼鳞反光！）
+        tail_pts = [
+            (sx + 1.0 * s, sy - 2.0 * s, 3.6 * s),     # 腰臀衔接
+            (sx - 3.5 * s, sy + 4.5 * s, 3.8 * s),     # 饱满鱼尾上段
+            (sx - 11.0 * s, sy + 10.5 * s, 3.1 * s),   # 弯曲中段
+            (sx - 19.5 * s, sy + 11.8 * s, 2.2 * s),   # 尾柄
+            (sx - 24.5 * s, sy + 8.5 * s, 1.6 * s),    # 翘起尾尖
+        ]
+        draw_3d_tapered_tube(img, tail_pts, TAIL_5, ring_freq=7.0)
+        # 宽大优雅的半透虹彩分叉鱼尾鳍！
+        fx, fy = sx - 24.5 * s, sy + 8.5 * s
+        for lobe_dy, lobe_dx in ((-7.5, -8.0), (5.5, -9.0)):
+            steps = max(7, int(round(10 * s)))
+            for i in range(steps):
+                u = i / max(1, steps - 1)
+                px = int(round(fx + u * lobe_dx * s))
+                py = int(round(fy + u * lobe_dy * s))
+                w = max(1, int(round(math.sin(u * math.pi) * 3.0 * s)))
+                for d in range(-w, w + 1):
+                    c = TAIL_5[4] if (abs(d) == w or u > 0.72) else (TAIL_5[3] if d < 0 else TAIL_5[2])
+                    put(img, px, py + d, c)
+        # 鱼尾拍击海面溅起的洁白浪花与水珠！
+        for wx, wy in ((-29, 13), (-25, 15), (-20, 16), (-14, 15), (-32, 9), (-27, 4), (-33, 14)):
+            px_w = int(round(sx + wx * s))
+            py_w = int(round(sy + wy * s))
+            put(img, px_w, py_w, PAL["snow"])
+            put(img, px_w + 1, py_w, PAL["water_p"])
+
+        # 3. 优雅清晰的温润上身剪影（纤细腰身 -> 挺拔胸肩 -> 修长脖颈）
+        draw_thick_seg(img, sx + 1.0 * s, sy - 2.0 * s, sx + 2.5 * s, sy - 11.5 * s, 3.0 * s, 2.5 * s, (SKIN_D, SKIN_M, SKIN_L, SKIN_H))
+        # 珍珠贝壳胸衣点缀（一眼增强美人鱼古典气质）
+        _ellipse(img, sx + 2.8 * s, sy - 8.2 * s, 2.6 * s, 1.8 * s, lambda x, y, nx, ny: PAL["sakura_p"] if ny < 0 else PAL["sakura_h"])
+        # 脖颈
+        draw_line(img, int(round(sx + 2.5 * s)), int(round(sy - 11.5 * s)), int(round(sx + 2.8 * s)), int(round(sy - 14.0 * s)), SKIN_L)
+
+        # 4. 双臂优雅伸向右方，纤手轻拨发光竖琴琴弦！
+        sh_x, sh_y = sx + 3.2 * s, sy - 10.5 * s
+        reach_x = min(harp_x, int(round(sx + 15.5 * s)))
+        # 上抬拨弦右手臂
+        draw_thick_seg(img, sh_x, sh_y, (sh_x + reach_x) * 0.5, sh_y - 2.8 * s, 1.2 * s, 1.0 * s, (SKIN_D, SKIN_M, SKIN_L, SKIN_H))
+        draw_thick_seg(img, (sh_x + reach_x) * 0.5, sh_y - 2.8 * s, reach_x, sh_y - 1.5 * s, 1.0 * s, 0.85 * s, (SKIN_D, SKIN_M, SKIN_L, SKIN_H))
+        # 轻抚低音弦左手臂
+        draw_thick_seg(img, sh_x, sh_y + 1.5 * s, reach_x - 2, sh_y + 3.0 * s, 1.1 * s, 0.85 * s, (SKIN_D, SKIN_M, SKIN_L, SKIN_H))
+        # 拨弦指尖闪出微光
+        put(img, int(round(reach_x)), int(round(sh_y - 1.5 * s)), PAL["snow"])
+
+        # 5. 清晰精致美人鱼头部 + 侧脸 + 银金冰青刘海与珍珠发冠
+        head_x = sx + 2.8 * s
+        head_y = sy - 16.5 * s
+        hr = max(2.6, 3.3 * s)
+        _ellipse(img, head_x, head_y, hr, hr * 1.05, lambda x, y, nx, ny: SKIN_H if (nx > 0 and ny < 0) else (SKIN_L if nx > -0.2 else SKIN_M))
+        # 精致黑瞳（望向竖琴）
+        put(img, int(round(head_x + 1.6 * s)), int(round(head_y - 0.3 * s)), (44, 52, 74, 255))
+        # 额前银金冰青秀发覆顶 + 珍珠发冠高光
+        _ellipse(img, head_x - 0.8 * s, head_y - 1.8 * s, hr * 1.05, hr * 0.62, lambda x, y, nx, ny: HAIR_H if ny < -0.2 else (HAIR_GOLD if nx > 0 else HAIR_M))
+        put(img, int(round(head_x + 0.8 * s)), int(round(head_y - 3.2 * s)), PAL["snow"])
+
+    def draw_note(img: Image.Image, nx: int, ny: int, col: RGBA) -> None:
+        put(img, nx, ny, col)
+        put(img, nx + 1, ny, col)
+        for dz in range(1, 6):
+            put(img, nx + 1, ny - dz, col)
+        put(img, nx + 2, ny - 5, col)
+
     # S1: 海面礁石（白浪拍打的天然海蚀礁石）
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_water_shadow_and_foam(s1, CX, CY + 8, 28, 12, SEA_SHAD)
@@ -888,43 +986,35 @@ def craft_siren_harp_reef(pub: Path) -> dict:
     _draw_sea_rock_base(s2, CX + 4, CY + 8, 28, 11, 14, seed=52)
     draw_harp_arch(s2, CX + 6, CY + 4, rx=22, h=30, strings=5, pal5=ROCK_5)
 
-    # S3：礁岩上出现独立贝壳竖琴，塞壬尚未现身。
-    voxel_dir = Path(__file__).resolve().parent / "assets" / "voxel_subjects"
-    def render_harp_subject(stage: int, height: int, width: int, strings: tuple[float, float, float, float]) -> Image.Image:
-        path = voxel_dir / f"siren-harp-reef_s{stage}.png"
-        coarse = process_voxel_subject(path, "water", target_h=height, max_w=width, pixel_step=1)
-        fine = process_voxel_subject(path, "water", target_h=height, max_w=width)
-        left, top, right, bottom = strings
-        bounds = (
-            round(left * fine.width), round(top * fine.height),
-            round(right * fine.width), round(bottom * fine.height),
-        )
-        # 琴弦与弦间透明孔在 1px 网格保留，避免粗采样把竖琴变成实心发光板。
-        coarse.paste(fine.crop(bounds), bounds)
-        return coarse
-
+    # S3: 月光塞壬礁（海竖琴礁石 + 清晰优雅栖坐抚琴的月光塞壬 + 发光珍珠！）
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s3, "water", CX, CY + 10, 49, 21, 4, 650)
-    _draw_sea_rock_base(s3, CX - 11, CY + 11, 27, 10, 6, seed=54)
-    _draw_sea_rock_base(s3, CX + 20, CY + 12, 13, 6, 4, seed=55)
-    draw_ground_shadow(s3, CX - 16, CY + 6, 17, 5, REEF_D)
-    harp = render_harp_subject(3, 58, 43, (0.20, 0.28, 0.82, 0.78))
-    seat_voxel_subject(s3, harp, (CX - 16 - harp.width // 2, CY + 10 - harp.height))
-    _ellipse(s3, CX + 29, CY + 9, 3, 3, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
-    add_biome_bottom_underglow(s3, "water", strength=0.26)
+    draw_water_shadow_and_foam(s3, CX, CY + 10, 48, 18, SEA_SHAD)
+    _draw_sea_rock_base(s3, CX + 10, CY + 8, 32, 13, 14, seed=53)
+    # 左侧专属深色美人鱼礁石坐台（让亮色塞壬剪影清晰跃出！）
+    _draw_sea_rock_base(s3, CX - 18, CY + 12, 18, 9, 10, seed=55)
+    draw_harp_arch(s3, CX + 14, CY + 2, rx=26, h=38, strings=6, pal5=ROCK_5)
+    draw_siren(s3, CX - 14, CY + 4, harp_x=CX + 2, scale=1.08)
+    _ellipse(s3, CX + 34, CY + 8, 3.8, 3.8, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
 
-    # S4：塞壬与鎏金贝壳竖琴并坐在水面礁台。
+    # S4: 塞壬月光音乐礁（雄伟珍珠珊瑚竖琴圣礁 + 清晰高对比虹彩月光塞壬抚琴拍浪 + 月光巨珠贝座 + 漂浮发光音符！）
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_biome_foundation_skirt(s4, "water", CX, CY + 10, 61, 25, 4, 650)
-    _draw_sea_rock_base(s4, CX - 21, CY + 11, 23, 11, 7, seed=54)
-    _draw_sea_rock_base(s4, CX + 16, CY + 12, 27, 12, 6, seed=55)
-    draw_ground_shadow(s4, CX, CY + 6, 31, 7, REEF_D)
-    siren = render_harp_subject(4, 83, 94, (0.08, 0.29, 0.34, 0.78))
-    seat_voxel_subject(s4, siren, (CX - siren.width // 2, CY + 11 - siren.height))
-    _draw_sea_rock_base(s4, CX + 4, CY + 16, 11, 5, 3, seed=56)
-    _ellipse(s4, CX + 34, CY + 13, 6, 3, lambda x, y, nx, ny: PAL["sakura_h"] if ny < 0 else PAL["sakura_d"])
-    _ellipse(s4, CX + 34, CY + 10, 3, 3, lambda x, y, nx, ny: PAL["snow"] if ny < 0 else PAL["gold_h"])
-    add_biome_bottom_underglow(s4, "water", strength=0.28)
+    draw_water_shadow_and_foam(s4, CX, CY + 12, 60, 22, SEA_SHAD)
+    _draw_sea_rock_base(s4, CX + 12, CY + 10, 40, 15, 16, seed=54)
+    # 左侧专属美人鱼礁石坐台（身后留出干净海空背景，绝不拿杂乱背景遮挡塞壬！）
+    _draw_sea_rock_base(s4, CX - 20, CY + 13, 22, 10, 11, seed=56)
+    # 右后方点缀精巧粉珍珠珊瑚副拱 + 中右宏伟主竖琴海拱
+    draw_harp_arch(s4, CX + 34, CY + 4, rx=16, h=26, strings=4, pal5=PEARL_CORAL)
+    draw_harp_arch(s4, CX + 14, CY, rx=32, h=48, strings=8, pal5=DARK_ROCK_5)
+    # 清晰优雅的虹彩月光塞壬栖坐左侧礁台，纤手轻拨主竖琴金弦，虹彩碧青鱼尾拍起洁白浪花！
+    draw_siren(s4, CX - 14, CY + 5, harp_x=CX + 2, scale=1.24)
+    # 右前侧发光月光巨珠贝座
+    _ellipse(s4, CX + 44, CY + 12, 8, 5, lambda x, y, nx, ny: PAL["sakura_h"] if ny < 0 else PAL["sakura_d"])
+    _ellipse(s4, CX + 44, CY + 8, 5, 5, lambda x, y, nx, ny: PAL["snow"] if (nx * nx + ny * ny) < 0.45 else PAL["gold_h"])
+    # 环绕竖琴拱飞舞的发光音符与星辉（全部落在拱顶垂直范围内，0 断层！）
+    draw_note(s4, CX - 4, CY - 34, PAL["tech_h"])
+    draw_note(s4, CX + 22, CY - 38, PAL["gold_h"])
+    draw_note(s4, CX + 40, CY - 24, PAL["sakura_h"])
+    draw_sparkle(s4, CX + 10, CY - 46, PAL["snow"], PAL["gold_h"])
 
     base = "/assets/landmarks/water/siren-harp-reef"
     return save_landmark(
@@ -933,7 +1023,7 @@ def craft_siren_harp_reef(pub: Path) -> dict:
         {
             "id": "siren-harp-reef",
             "name": "塞壬竖琴礁",
-            "subtitle": "海面礁石 → 竖琴礁石 → 珍珠竖琴 → 塞壬月光音乐礁",
+            "subtitle": "海面礁石 → 竖琴礁石 → 月光塞壬礁 → 塞壬月光音乐礁",
             "theme": "water",
             "medium": "water",
             "category": "sanctuary",
@@ -948,10 +1038,10 @@ def craft_siren_harp_reef(pub: Path) -> dict:
                 {"stage": 2, "label": "竖琴礁石", "minRichness": 0.28, "src": f"{base}/stage_2.png", "glows": [{"dx": 6, "dy": -16, "color": "#ffe89a"}]},
                 {
                     "stage": 3,
-                    "label": "珍珠竖琴",
+                    "label": "月光塞壬礁",
                     "minRichness": 0.58,
                     "src": f"{base}/stage_3.png",
-                    "glows": [{"dx": -16, "dy": -20, "color": "#fff4b8"}, {"dx": 29, "dy": 9, "color": "#fff4b8"}],
+                    "glows": [{"dx": 14, "dy": -20, "color": "#9cf4ff"}, {"dx": 34, "dy": 8, "color": "#fff4b8"}],
                     "animFx": [
                         {"type": "musical_notes", "dx": 0, "dy": -34, "rx": 36, "height": 34, "count": 7, "color": "#a8f2ff"},
                     ],
@@ -962,8 +1052,8 @@ def craft_siren_harp_reef(pub: Path) -> dict:
                     "minRichness": 0.82,
                     "src": f"{base}/stage_4.png",
                     "glows": [
-                        {"dx": -32, "dy": -44, "color": "#fff8d6"},
-                        {"dx": 40, "dy": 10, "color": "#fff4b8"},
+                        {"dx": 10, "dy": -44, "color": "#fff8d6"},
+                        {"dx": 44, "dy": 8, "color": "#fff4b8"},
                         {"dx": -14, "dy": -8, "color": "#a8f2ff"},
                     ],
                     "animFx": [

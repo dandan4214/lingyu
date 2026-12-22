@@ -4413,7 +4413,7 @@
     {
       "id": "sea-turtle-lagoon",
       "name": "海龟产卵碧蓝湾",
-      "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 成年海龟登岸 → 海龟携幼归湾",
+      "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾",
       "theme": "coast",
       "medium": "coast",
       "category": "nature",
@@ -4449,7 +4449,7 @@
         },
         {
           "stage": 3,
-          "label": "成年海龟登岸",
+          "label": "椰影双龟湾",
           "minRichness": 0.58,
           "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_3.png",
           "animFx": [
@@ -4475,7 +4475,7 @@
         },
         {
           "stage": 4,
-          "label": "海龟携幼归湾",
+          "label": "珊瑚巨龟圣湾",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/sea-turtle-lagoon/stage_4.png",
           "glows": [
@@ -10396,7 +10396,7 @@
     {
       "id": "polar-bear-glacier-den",
       "name": "北极熊冰川浮冰之家",
-      "subtitle": "雪洞冰块 → 探头幼熊 → 成年熊巡游 → 北极熊冰川浮冰温馨之家",
+      "subtitle": "雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家",
       "theme": "ice",
       "medium": "ice",
       "category": "sanctuary",
@@ -10421,7 +10421,7 @@
         },
         {
           "stage": 3,
-          "label": "成年熊巡游",
+          "label": "母子冰窟",
           "minRichness": 0.58,
           "src": "/assets/landmarks/ice/polar-bear-glacier-den/stage_3.png"
         },
@@ -13916,7 +13916,7 @@
     {
       "id": "siren-harp-reef",
       "name": "塞壬竖琴礁",
-      "subtitle": "海面礁石 → 竖琴礁石 → 珍珠竖琴 → 塞壬月光音乐礁",
+      "subtitle": "海面礁石 → 竖琴礁石 → 月光塞壬礁 → 塞壬月光音乐礁",
       "theme": "water",
       "medium": "water",
       "category": "sanctuary",
@@ -13948,18 +13948,18 @@
         },
         {
           "stage": 3,
-          "label": "珍珠竖琴",
+          "label": "月光塞壬礁",
           "minRichness": 0.58,
           "src": "/assets/landmarks/water/siren-harp-reef/stage_3.png",
           "glows": [
             {
-              "dx": -16,
+              "dx": 14,
               "dy": -20,
-              "color": "#fff4b8"
+              "color": "#9cf4ff"
             },
             {
-              "dx": 29,
-              "dy": 9,
+              "dx": 34,
+              "dy": 8,
               "color": "#fff4b8"
             }
           ],
@@ -13989,13 +13989,13 @@
           "src": "/assets/landmarks/water/siren-harp-reef/stage_4.png",
           "glows": [
             {
-              "dx": -32,
+              "dx": 10,
               "dy": -44,
               "color": "#fff8d6"
             },
             {
-              "dx": 40,
-              "dy": 10,
+              "dx": 44,
+              "dy": 8,
               "color": "#fff4b8"
             },
             {
