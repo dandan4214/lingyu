@@ -53,13 +53,12 @@ function main() {
   // 2. Next.js 静态 JS / CSS 资源
   copyDir(staticDir, path.join(PUBLIC_OUT, '_next/static'));
 
-  // 3. 136 套奇观素材与 registry.json（严格排除未使用的 landmarks-3d 与隐藏文件）
+  // 3. 136 套奇观素材、四幕引导短片、扭蛋机贴图与图标（自动拷贝 public/assets，仅排除未使用的 landmarks-3d 与隐藏文件）
   copyDir(
-    landmarksDir,
-    path.join(PUBLIC_OUT, 'assets/landmarks'),
-    (_srcPath, ent) => !ent.name.startsWith('.') && ent.name !== '__pycache__',
+    path.join(WEB_DIR, 'public/assets'),
+    path.join(PUBLIC_OUT, 'assets'),
+    (_srcPath, ent) => !ent.name.startsWith('.') && ent.name !== '__pycache__' && ent.name !== 'landmarks-3d',
   );
-  fs.copyFileSync(path.join(WEB_DIR, 'public/assets/lingyu-icon.png'), path.join(PUBLIC_OUT, 'assets/lingyu-icon.png'));
 
   // 4. 校验奇观注册表完整性
   const registryPath = path.join(PUBLIC_OUT, 'assets/landmarks/registry.json');
