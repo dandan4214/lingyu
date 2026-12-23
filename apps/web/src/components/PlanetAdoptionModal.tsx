@@ -359,11 +359,10 @@ export function PlanetAdoptionModal({
     return () => window.cancelAnimationFrame(rafId);
   }, [open, phase]);
 
-  // 干脆利落的 1.2 秒物理抽卡节奏：点击旋钮 → 短促搅拌 (450ms) → 出蛋口滚落并直接放大成正中大星球 (750ms) → 授名台
+  // 舒展自然的 2.6 秒物理抽卡节奏：点击旋钮 → 真实物理搅拌 (1.4s) → 出蛋口滚落并平滑放大成正中大星球 (1.2s) → 授名台
   const handleTurnGacha = () => {
     if (phase !== 'gacha') return;
     clearTimers();
-    // 给所有球体一个干脆的瞬时向上冲量
     for (const b of bodiesRef.current) {
       b.vx += (Math.random() - 0.5) * 260;
       b.vy -= 260 + Math.random() * 140;
@@ -372,10 +371,10 @@ export function PlanetAdoptionModal({
     setPhase('rolling');
     const t1 = window.setTimeout(() => {
       setPhase('dispensing');
-    }, 450);
+    }, 1400);
     const t2 = window.setTimeout(() => {
       setPhase('naming');
-    }, 1200);
+    }, 2600);
     timersRef.current.push(t1, t2);
   };
 
@@ -580,7 +579,7 @@ export function PlanetAdoptionModal({
               {/* 阶段 2（dispensing）：出蛋口滚落并直接平滑放大成最终大星球 */}
               {phase === 'dispensing' && (
                 <div
-                  style={{ animation: 'lyDropAndExpand 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+                  style={{ animation: 'lyDropAndExpand 1120ms cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
                   className="absolute inset-0 z-30 flex items-center justify-center"
                 >
                   <canvas
