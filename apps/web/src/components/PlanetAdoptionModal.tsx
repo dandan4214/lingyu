@@ -19,6 +19,7 @@ interface PlanetAdoptionModalProps {
   planetNumber: number;
   planet: PlanetConfig;
   isDemoMode?: boolean;
+  readOnlyPreview?: boolean;
   onConfirmName: (name: string) => Promise<void> | void;
   onDismiss?: () => void;
 }
@@ -146,6 +147,7 @@ export function PlanetAdoptionModal({
   planetNumber,
   planet,
   isDemoMode = false,
+  readOnlyPreview = false,
   onConfirmName,
   onDismiss,
 }: PlanetAdoptionModalProps) {
@@ -675,9 +677,11 @@ export function PlanetAdoptionModal({
                 autoFocus
                 className="w-full border-2 border-[var(--console-ink)] bg-[var(--card)] px-3 py-2 text-sm font-bold text-[var(--fg)] outline-none focus:border-[#ebb043]"
               />
-              {isDemoMode && (
+              {readOnlyPreview ? (
                 <div className="text-[11px] opacity-70">当前为体验/预览模式，不会修改已锁定的正式星名。</div>
-              )}
+              ) : isDemoMode ? (
+                <div className="text-[11px] opacity-70">当前为公开体验模式，星名会保存在本机浏览器中。</div>
+              ) : null}
             </div>
 
             {errorMsg && (
@@ -691,7 +695,7 @@ export function PlanetAdoptionModal({
               disabled={submitting}
               className="px-console-btn-amber w-full cursor-pointer py-2.5 text-sm font-bold disabled:opacity-60"
             >
-              {submitting ? '正在铭刻星名…' : isDemoMode ? '完成扭蛋体验' : '确认领养 · 铭刻星名并启程'}
+              {submitting ? '正在铭刻星名…' : readOnlyPreview ? '完成扭蛋体验' : '确认领养 · 铭刻星名并启程'}
             </button>
           </form>
         )}

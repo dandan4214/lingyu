@@ -420,6 +420,28 @@ export default function LingyuStudio({
     }
   }, []);
 
+  // 公开体验态：恢复本机保存的体验星名与种子，首次访问自动弹出四幕互动短片引导 → 扭蛋机抽星
+  useEffect(() => {
+    if (!publicDemo || labMode || typeof window === 'undefined') return;
+    try {
+      const savedRaw = window.localStorage.getItem('lingyu_public_demo_planet_v1');
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw) as { name?: string; seed?: string };
+        if (parsed.seed && typeof parsed.seed === 'string') {
+          setPlanetSeed(parsed.seed);
+        }
+        if (parsed.name && typeof parsed.name === 'string') {
+          setDemoPlanetName(parsed.name);
+        }
+      }
+      if (!window.localStorage.getItem('lingyu_public_onboarded_v1')) {
+        setOnboardingOpen(true);
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [publicDemo, labMode]);
+
   // 首次访问真实模式且尚无点亮记录时，自动弹出 3 步新手隐私引导（记录在 localStorage，只弹一次）
   useEffect(() => {
     if (publicDemo || !realSnapshot) return;
@@ -437,7 +459,7 @@ export default function LingyuStudio({
   const closeOnboarding = () => {
     setOnboardingOpen(false);
     try {
-      window.localStorage.setItem('lingyu_onboarded_v1', '1');
+      window.localStorage.setItem(publicDemo ? 'lingyu_public_onboarded_v1' : 'lingyu_onboarded_v1', '1');
     } catch {
       // ignore
     }
@@ -987,6 +1009,16 @@ export default function LingyuStudio({
     if (dataMode !== 'real' || publicDemo) {
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
+      if (publicDemo && typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(
+            'lingyu_public_demo_planet_v1',
+            JSON.stringify({ name: cleaned, seed: planetSeed }),
+          );
+        } catch {
+          // ignore
+        }
+      }
       setSyncNotice({ text: `✨ 已为这颗星球铭刻专属星名「${cleaned}」` });
       return;
     }
@@ -1874,6 +1906,21 @@ export default function LingyuStudio({
                       <span>CRT 扫描线</span>
                       <span className="font-pixel-en text-[10px] text-[#ebb043]">{scanlinesOn ? 'ON' : 'OFF'}</span>
                     </button>
+                    {publicDemo && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false);
+                          const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+                          setPlanetSeed(`LY-2026-${rand}`);
+                          setAdoptionOpen(true);
+                        }}
+                        className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
+                      >
+                        <PixelIcon name="dice" size={13} />
+                        <span>星核扭蛋抽星</span>
+                      </button>
+                    )}
                     {publicDemo && (
                       <Link
                         href="/companion"
@@ -3434,9 +3481,10 @@ export default function LingyuStudio({
         open={adoptionOpen}
         planetNumber={realSnapshot?.planetNumber ?? 1}
         planet={planet}
-        isDemoMode={dataMode !== 'real' || publicDemo || planetNameLocked}
+        isDemoMode={dataMode !== 'real' || publicDemo}
+        readOnlyPreview={!publicDemo && planetNameLocked}
         onConfirmName={async (name) => {
-          if (planetNameLocked) {
+          if (!publicDemo && planetNameLocked) {
             setAdoptionOpen(false);
             return;
           }
@@ -3496,10 +3544,23 @@ export default function LingyuStudio({
       {/* v5：C 端新手隐私与采集引导弹窗 */}
       <OnboardingModal
         open={onboardingOpen}
-        onClose={closeOnboarding}
-        onStart={() => { closeOnboarding(); openTile(selectedIdx); }}
+        onClose={() => {
+          closeOnboarding();
+          if (publicDemo && !labMode && !demoPlanetName && adoptionDismissedSeed !== planet.seed) {
+            setAdoptionOpen(true);
+          }
+        }}
+        onStart={() => {
+          closeOnboarding();
+          if (publicDemo && !labMode && !demoPlanetName) {
+            setAdoptionOpen(true);
+          } else {
+            openTile(selectedIdx);
+          }
+        }}
         publicDemo={publicDemo}
         desktop={isDesktopApp}
+        finishLabel={publicDemo && !demoPlanetName ? '进入星核扭蛋 · 抽取我的星球' : undefined}
       />
     </main>
   );

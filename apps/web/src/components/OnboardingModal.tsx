@@ -9,9 +9,10 @@ interface Props {
   onStart: () => void;
   publicDemo: boolean;
   desktop: boolean;
+  finishLabel?: string;
 }
 
-export function OnboardingModal({ open, onClose, onStart, publicDemo, desktop }: Props) {
+export function OnboardingModal({ open, onClose, onStart, publicDemo, desktop, finishLabel }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [openSeq, setOpenSeq] = useState(0);
 
@@ -56,7 +57,7 @@ export function OnboardingModal({ open, onClose, onStart, publicDemo, desktop }:
       {open && (
         <GrowthStoryStage
           variant="modal"
-          finishLabel="开始种下第一块地皮"
+          finishLabel={finishLabel ?? '开始种下第一块地皮'}
           onFinish={onStart}
           onSkip={onClose}
           dailyModeNote={dailyModeNote}
