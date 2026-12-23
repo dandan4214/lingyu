@@ -22,6 +22,8 @@ export interface SharedTileCompact {
 
 export interface SharedPlanetPayload {
   ownerName?: string;
+  planetName?: string;
+  notesSummary?: string;
   planetNumber: number;
   planetSeed: string;
   themeOverride?: PlanetTheme | 'auto';
@@ -35,6 +37,8 @@ export interface SharedPlanetPayload {
 interface WireSharedPlanetV1 {
   v: 1;
   o?: string;
+  pn?: string;
+  ns?: string;
   no: number;
   s: string;
   th?: string;
@@ -100,6 +104,12 @@ export function encodeSharedPlanet(payload: SharedPlanetPayload): string {
   };
   if (payload.ownerName && payload.ownerName.trim()) {
     wire.o = payload.ownerName.trim().slice(0, 24);
+  }
+  if (payload.planetName && payload.planetName.trim()) {
+    wire.pn = payload.planetName.trim().slice(0, 28);
+  }
+  if (payload.notesSummary && payload.notesSummary.trim()) {
+    wire.ns = payload.notesSummary.trim().slice(0, 96);
   }
   if (payload.themeOverride && payload.themeOverride !== 'auto' && VALID_THEMES.has(payload.themeOverride)) {
     wire.th = payload.themeOverride;
@@ -172,6 +182,8 @@ export function decodeSharedPlanet(rawInput: string | null | undefined): SharedP
 
     return {
       ownerName: typeof parsed.o === 'string' && parsed.o.trim() ? parsed.o.trim().slice(0, 24) : undefined,
+      planetName: typeof parsed.pn === 'string' && parsed.pn.trim() ? parsed.pn.trim().slice(0, 28) : undefined,
+      notesSummary: typeof parsed.ns === 'string' && parsed.ns.trim() ? parsed.ns.trim().slice(0, 96) : undefined,
       planetNumber: Math.max(0, Math.round(Number(parsed.no) || 0)),
       planetSeed: seed,
       themeOverride,

@@ -448,15 +448,57 @@ function rawSurfaceHeight(
  * 在每座建筑/金字塔/宫殿/楼阁脚下自动整平出一块平坦台基，四周平滑过渡到自然斜坡，
  * 彻底消除建筑一角悬空、像贴纸漂浮在山坡上的违和感！
  */
-/** 规则同心圆/圆角梯田统一分层函数：同时驱动 3D 地形高度与色彩纹理，确保 100% 像素级对齐！ */
-function evalConcentricTerrace(u: number, v: number, terraceStage: number): { inside: boolean; band: number; totalBands: number } {
-  const maxRad = 0.36 + terraceStage * 0.032;
-  const d = Math.hypot(u - 0.5, v - 0.5);
-  const totalBands = Math.min(5, 2 + terraceStage);
+/**
+ * 梯田最高点（山顶 / 房屋中心）确定性随机分布：
+ * 同一 tileSeed 在 S1–S4 严格锁定不变；不同地皮自然呈现「中心山峰」或「后/左/右角落山坡逐层倾泻」四种格局！
+ */
+function computeTerracePeakUV(seedNum: number): { u: number; v: number } {
+  const mode = Math.abs(seedNum >> 3) % 4;
+  const jRng = createRng(seedNum ^ 0x47a9c123);
+  const j = () => (jRng() * 2 - 1) * 0.035;
+  if (mode === 0) {
+    // 中心最高点：向四周逐层同心降落成山
+    return { u: clamp(0.5 + j(), 0.44, 0.56), v: clamp(0.5 + j(), 0.44, 0.56) };
+  }
+  if (mode === 1) {
+    // 后角（北角）最高点：沿对角线一层一层向正前方低处倾泻
+    return { u: clamp(0.26 + j(), 0.22, 0.31), v: clamp(0.26 + j(), 0.22, 0.31) };
+  }
+  if (mode === 2) {
+    // 左角（西角）最高点：向右侧逐层降低
+    return { u: clamp(0.26 + j(), 0.22, 0.31), v: clamp(0.68 + j(), 0.62, 0.74) };
+  }
+  // 右角（东角）最高点：向左侧逐层降低
+  return { u: clamp(0.68 + j(), 0.62, 0.74), v: clamp(0.26 + j(), 0.22, 0.31) };
+}
+
+/**
+ * 梯田山体统一分层函数：同时驱动 3D 阶梯高度与色彩纹理，确保 100% 像素级对齐！
+ * - 以 (peakU, peakV) 为最高点（房子所在山顶冠心），向外一层一层逐阶降低；
+ * - 顶峰在中心时呈四面环降的阶梯山，顶峰在角落时自动扩大半径跨过整块地皮向对角逐层倾斜。
+ */
+function evalConcentricTerrace(
+  u: number,
+  v: number,
+  terraceStage: number,
+  peakU = 0.5,
+  peakV = 0.5,
+): { inside: boolean; band: number; totalBands: number } {
+  const peakOffset = Math.hypot(peakU - 0.5, peakV - 0.5);
+  const baseSpan = 0.36 + peakOffset * 0.92;
+  const maxRad = baseSpan + terraceStage * 0.036;
+  const d = Math.hypot(u - peakU, v - peakV);
+  // 2 -> 3 -> 4 -> 5 层清晰阶梯随 S1..S4 逐阶长高、向外延展
+  const totalBands = Math.min(5, Math.max(2, 1 + terraceStage));
   if (d > maxRad) return { inside: false, band: 0, totalBands };
-  const nr = clamp(d / maxRad, 0, 1);
-  // 规则平滑同心圆阶梯（外圈最底 0 阶为实心青草土坡，向内逐圈抬升 1..totalBands）
-  const band = Math.floor((1 - nr) * totalBands) + 1;
+  // 保证山顶冠心平台留出足够承托房屋的平顶半径（约 0.145），外围均匀划分为 totalBands-1 层下阶梯田
+  const crownRad = Math.min(0.145, maxRad * 0.34);
+  if (d <= crownRad) {
+    return { inside: true, band: totalBands, totalBands };
+  }
+  const outerT = clamp((d - crownRad) / Math.max(0.01, maxRad - crownRad), 0, 0.9999);
+  const outerSteps = Math.max(1, totalBands - 1);
+  const band = Math.max(1, outerSteps - Math.floor(outerT * outerSteps));
   return { inside: true, band, totalBands };
 }
 
@@ -506,14 +548,11 @@ function surfaceHeight(
   landmarkFlat?: { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null,
 ): number {
   let h = rawSurfaceHeight(medium, u, v, seedNum, slots, sandOasis);
-  // 规则同心圆阶梯梯田山：3~5 层整圈阶梯与色彩纹路 100% 严格重合，最外围永远是真实青草泥土！
+  // 阶梯梯田山：每层抬升 5.0px 形成真正立体山体轮廓，最高层平顶稳托山顶房屋，外围为肥沃草地山脚！
+  // 直接 return，严禁被后续 hidden procedural slots 或 rawSurfaceHeight 整平逻辑在山体/山顶挖出凹坑！
   if (landmarkFlat?.terraceStage && medium === 'land') {
-    const tInfo = evalConcentricTerrace(u, v, landmarkFlat.terraceStage);
-    if (tInfo.inside) {
-      h = 1.6 + tInfo.band * 2.1;
-    } else {
-      h = Math.min(h, 2.0);
-    }
+    const tInfo = evalConcentricTerrace(u, v, landmarkFlat.terraceStage, landmarkFlat.u, landmarkFlat.v);
+    return tInfo.inside ? 2.0 + tInfo.band * 5.0 : Math.min(h, 2.2);
   }
   // 火山玄武岩化石台地：地皮自身顺应化石床轮廓自然抬升冷却，化石仿佛直接从火山玄武岩中析出！
   if (landmarkFlat?.fossilStage && medium === 'lava') {
@@ -603,41 +642,194 @@ export interface TileSurfaceThumb {
   height: Uint8Array;
 }
 
+const AMBIENCE_WORDS_MAP: Record<ResolvedTileState['ambience'], string> = {
+  morning: '晨雾',
+  noon: '晴日',
+  dusk: '暮色',
+  night: '夜灯',
+};
+
+export interface LandmarkFlatSpec {
+  u: number;
+  v: number;
+  r: number;
+  terraceStage?: number;
+  fossilStage?: number;
+}
+
+/** 与 2.5D 地皮渲染器共享单一数据源：计算奇观地基整平与地形改造规格 */
+export function buildLandmarkFlatSpec(
+  meta: LandmarkMeta,
+  stage: LandmarkStageSpec,
+  anchorUV: { u: number; v: number },
+): LandmarkFlatSpec {
+  const isTerrace = meta.terrainOverlay === 'rice_terraces';
+  const isFossil = meta.terrainOverlay === 'volcanic_fossil_bed';
+  return {
+    u: anchorUV.u,
+    v: anchorUV.v,
+    r: isTerrace || isFossil ? 0 : meta.footprintRadius,
+    terraceStage: isTerrace ? stage.stage : undefined,
+    fossilStage: isFossil ? stage.stage : undefined,
+  };
+}
+
+/** 与 2.5D 地皮渲染器共享单一数据源：按地貌与地形计算奇观真实落位 (u, v) */
+export function computeLandmarkAnchorUV(
+  meta: LandmarkMeta,
+  medium: MediumType,
+  seedNum: number,
+): { u: number; v: number } {
+  if (medium === 'coast') {
+    const wantsShallowWater = meta.id === 'stilt-fishing-village';
+    const wantsShoreEdge =
+      meta.id === 'harbor-wooden-crane-pier' ||
+      meta.id === 'sea-stack-natural-arch' ||
+      meta.id === 'hermit-crab-shell-town' ||
+      meta.id === 'sea-turtle-lagoon' ||
+      meta.id === 'cliffside-tidal-watermill' ||
+      meta.id === 'whale-fall-rib-cove' ||
+      meta.id === 'mangrove-stilt-houses' ||
+      meta.id === 'surf-shack-barrel-wave';
+    let bestU = 0.5;
+    let bestV = 0.5;
+    let bestScore = -1e9;
+    for (let gv = 0.28; gv <= 0.72; gv += 0.06) {
+      for (let gu = 0.28; gu <= 0.72; gu += 0.06) {
+        if (!isInsideFootprint(gu, gv, seedNum, medium)) continue;
+        const sd = coastSeaSigned(gu, gv, seedNum);
+        const centerBonus = -Math.hypot(gu - 0.5, gv - 0.5) * 1.4;
+        const score = wantsShallowWater
+          ? -Math.abs(sd - 0.06) * 4.0 + centerBonus
+          : wantsShoreEdge
+            ? -Math.abs(sd + 0.01) * 10.0 + centerBonus
+            : (sd < -0.14 ? 2.5 : -Math.abs(sd + 0.18) * 9.0) + centerBonus;
+        if (score > bestScore) {
+          bestScore = score;
+          bestU = gu;
+          bestV = gv;
+        }
+      }
+    }
+    return { u: bestU, v: bestV };
+  }
+  if (meta.terrainOverlay === 'rice_terraces') {
+    return computeTerracePeakUV(seedNum);
+  }
+  if (!meta.terrainOverlay) {
+    const jitter = meta.anchorJitter ?? (meta.category === 'nature' ? 0.08 : 0.055);
+    if (jitter > 0) {
+      const rng = createRng(seedNum ^ 0x51a7b3d1);
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const cu = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
+        const cv = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
+        if (isInsideFootprint(cu, cv, seedNum, medium)) {
+          return { u: cu, v: cv };
+        }
+      }
+    }
+  }
+  return { u: 0.5, v: 0.5 };
+}
+
 /**
- * 为指定地皮实时生成 48×48 纯净像素地形贴图 + 高度图（Bump Map）
+ * 为指定地皮实时生成 48×48 像素地形贴图 + 高度图：
+ * - 严格锁定 2.5D 地皮自身的 MEDIUM_REGISTRY 母色板（top[0..2]）与真实 surfaceHeight 坡面明暗，
+ *   确保 3D 星球外观与点进去看到的 2.5D 地皮色调、地貌起伏、海岸线/梯田/绿洲 100% 表里一致；
+ * - 通过每块地皮独立的 TerrainDNA 山脊/沙丘走向、坡面受光与轻度时段色偏自然呈现个体差异，绝不凭空造色。
  */
-export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfaceThumb {
+export function renderTileSurfaceThumbnail(
+  state: ResolvedTileState,
+  options?: {
+    effectiveOasis?: SandOasisLayout | null;
+    landmarkFlat?: LandmarkFlatSpec | null;
+  },
+): TileSurfaceThumb {
   const color = new Uint32Array(THUMB_SIZE * THUMB_SIZE);
   const height = new Uint8Array(THUMB_SIZE * THUMB_SIZE);
   const m = MEDIUM_REGISTRY[state.medium];
   const seedNum = hashString(state.tileSeed);
-  const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
-  const topA = hex(m.top[0]), topB = hex(m.top[1]), topC = hex(m.top[2]);
+  const sandOasis =
+    options && 'effectiveOasis' in options
+      ? (options.effectiveOasis ?? null)
+      : state.medium === 'sand' && state.hasOasis
+        ? getSandOasisLayout(state.tileSeed)
+        : null;
+  const lmFlat = options?.landmarkFlat ?? null;
+  const terraceStage = lmFlat?.terraceStage ?? 0;
+
+  const ambTint = hex(AMBIENCE_REGISTRY[state.ambience].tint);
+  const ambAmt = state.ambience === 'noon' ? 0.03 : 0.12;
+  const topA = hex(m.top[0]);
+  const topB = hex(m.top[1]);
+  const topC = hex(m.top[2]);
+
+  // 单遍预计算 48×48 地形高度图，坡面光照直接邻域差分，砍掉 66% 重复 surfaceHeight 计算
+  const hGrid = new Float32Array(THUMB_SIZE * THUMB_SIZE);
+  if (state.isLit) {
+    for (let py = 0; py < THUMB_SIZE; py++) {
+      const v = (py + 0.5) / THUMB_SIZE;
+      const row = py * THUMB_SIZE;
+      for (let px = 0; px < THUMB_SIZE; px++) {
+        const u = (px + 0.5) / THUMB_SIZE;
+        hGrid[row + px] = surfaceHeight(state.medium, u, v, seedNum, state.activeSlots, sandOasis, lmFlat);
+      }
+    }
+  }
 
   for (let py = 0; py < THUMB_SIZE; py++) {
     const v = (py + 0.5) / THUMB_SIZE;
+    const row = py * THUMB_SIZE;
+    const nextRow = Math.min(THUMB_SIZE - 1, py + 1) * THUMB_SIZE;
     for (let px = 0; px < THUMB_SIZE; px++) {
       const u = (px + 0.5) / THUMB_SIZE;
-      const n = valueNoise2(px, py, seedNum);
-      const hVal = state.isLit ? surfaceHeight(state.medium, u, v, seedNum, state.activeSlots, sandOasis) : 0;
+      const idx = row + px;
+      const hVal = hGrid[idx]!;
+      const turfN = fbm2(u * 4.2 + 3.1, v * 4.2 + 1.7, seedNum + 88);
+
       let col: RGB;
       if (!state.isLit) {
-        col = mix(hex(m.sleep), topA, 0.16 + n * 0.08);
+        col = mix(hex(m.sleep), topA, 0.14 + turfN * 0.1);
+      } else if (state.medium === 'land' && terraceStage > 0) {
+        const cur = evalConcentricTerrace(u, v, terraceStage, lmFlat?.u ?? 0.5, lmFlat?.v ?? 0.5);
+        col = cur.inside ? (cur.band === cur.totalBands ? topA : cur.band % 2 === 0 ? topB : hex('#5ba3a8')) : topA;
       } else if (state.medium === 'coast') {
         const sd = coastSeaSigned(u, v, seedNum);
-        col = sd < -0.085 ? topA : sd < 0 ? topB : topC;
+        col = sd < -0.09 ? topA : sd < 0 ? topB : sd < 0.04 ? mix(topC, [235, 248, 252], 0.45) : topC;
       } else if (state.medium === 'lava') {
         const lv = warpedFbm2(u * 3.6, v * 3.6, seedNum);
-        col = lv > 0.64 ? hex('#fff099') : lv > 0.57 ? hex('#f57424') : lv > 0.51 ? hex('#9e2518') : hex('#2c252b');
+        col = lv > 0.65 ? hex('#fff099') : lv > 0.58 ? hex('#f57424') : lv > 0.52 ? hex('#9e2518') : topA;
       } else if (state.medium === 'water' && hVal > 0.5) {
         col = hVal > 4.5 ? hex('#6c9e52') : hVal > 2 ? PALETTES.sandB[2]! : hex('#bce8f5');
+      } else if (state.medium === 'starlight') {
+        // 严格沿用液态星光母色板（蓝紫星海 + 柔和涟漪微光 + 稀疏星点）
+        const ripple = warpedFbm2(u * 3.2, v * 3.2, seedNum + 37);
+        col = ripple > 0.62 ? topB : ripple < 0.36 ? topC : topA;
+        if (valueNoise2(px, py, seedNum + 131) > 0.985) {
+          col = mix(topB, [245, 248, 255], 0.72);
+        }
       } else {
-        col = n > 0.66 ? topB : n < 0.28 ? topC : topA;
+        // 陆地 / 流沙 / 冰海 / 毒沼 / 纯水域：严格使用对应地貌 3 阶母色板 + 自然拼布纹理
+        col = turfN > 0.58 ? topB : turfN < 0.38 ? topC : topA;
       }
+
       if (sandOasis && sandOasisNormDist(sandOasis, u, v, 0) < 1.0) {
         col = hex('#4cb5cf');
       }
-      const idx = py * THUMB_SIZE + px;
+
+      // 与 2.5D 地皮 bakeBlockBase 同步：按真实地形高度坡度赋予左上受光 / 右下背阴立体起伏感
+      if (state.isLit && state.medium !== 'lava') {
+        const hu = hGrid[row + Math.min(THUMB_SIZE - 1, px + 1)]!;
+        const hv = hGrid[nextRow + px]!;
+        const slopeLight = clamp((hVal - hu) * 0.09 + (hVal - hv) * 0.08, -0.18, 0.2);
+        col = [
+          clamp(col[0] * (1 + slopeLight), 0, 255),
+          clamp(col[1] * (1 + slopeLight), 0, 255),
+          clamp(col[2] * (1 + slopeLight), 0, 255),
+        ];
+        col = mix(col, ambTint, ambAmt);
+      }
+
       color[idx] = pack(col);
       height[idx] = clamp(Math.round((hVal / 16) * 210), 0, 255);
     }
@@ -647,7 +839,9 @@ export function renderTileSurfaceThumbnail(state: ResolvedTileState): TileSurfac
 }
 
 /**
- * 将奇观高清位图微缩为精致小巧的 12–18px 独立立体精灵（底座嵌入球面，绝不庞大抢戏）
+ * 将奇观高清位图提取为「无描边真 3D 体素微缩模型」（供 PlanetRenderer 在 3D 局部坐标系 (T1, T2, N) 中立体渲染）：
+ * - 彻底去除 2D 黑边卡通贴纸感，保留干净建筑主体与发光窗灯；
+ * - 渲染时赋予真实 3D 厚度与地表色融合，真正“长”在星球表面。
  */
 export function buildPlanetMiniatureSprite(
   bitmap: DecodedLandmarkBitmap,
@@ -663,22 +857,30 @@ export function buildPlanetMiniatureSprite(
   }
   const spanX = Math.max(1, maxX - minX + 1);
   const spanY = Math.max(1, maxY - minY + 1);
-  // 微微缩小至 12..18px，精致克制，视觉和谐且极难穿帮
-  const targetMax = Math.round(12 + clamp(richness, 0, 1) * 6);
+  // 1×1 精细像素微 3D 体素尺寸：13..19px，精致清晰、无马赛克、无黑框贴纸感
+  const targetMax = Math.round(13 + clamp(richness, 0, 1) * 6);
   const scale = Math.min(targetMax / spanX, targetMax / spanY, 0.28);
-  const width = Math.max(5, Math.round(spanX * scale));
-  const height = Math.max(5, Math.round(spanY * scale));
+  const width = Math.max(7, Math.round(spanX * scale));
+  const height = Math.max(7, Math.round(spanY * scale));
 
   const color = new Uint32Array(width * height);
   const emissive = new Uint8Array(width * height);
-  const bestY = new Int16Array(width * height).fill(-32768);
+  const scoreBuf = new Float32Array(width * height).fill(-1e9);
 
   for (const p of bitmap.pixels) {
     const tx = Math.min(width - 1, Math.floor(((p.dx - minX) / spanX) * width));
     const ty = Math.min(height - 1, Math.floor(((p.dy - minY) / spanY) * height));
     const idx = ty * width + tx;
-    if (p.dy >= bestY[idx]! || p.emissive) {
-      bestY[idx] = p.dy;
+    const [r, g, b] = p.rgb;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+    const luma = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
+    // 剔除极暗外轮廓黑像素，彻底告别卡通黑框贴纸感
+    if (luma < 0.13 && !p.emissive) continue;
+    const score = (p.emissive ? 1000 : 0) + sat * 100 + luma * 50 + (p.dy - minY) * 0.12;
+    if (score >= scoreBuf[idx]!) {
+      scoreBuf[idx] = score;
       color[idx] = pack(p.rgb);
       emissive[idx] = p.emissive ? 1 : 0;
     }
@@ -697,6 +899,12 @@ export function buildPlanetMiniatureSprite(
 export interface PlanetTileVisualResult {
   thumb: TileSurfaceThumb;
   miniature: PlanetMiniatureSprite | null;
+  /** 奇观在当前地皮上的真实锚点 (u, v) 与水平镜像标记，与 2.5D 地皮 100% 对齐 */
+  miniatureAnchor?: { u: number; v: number; flipX: boolean } | null;
+  /** 对齐后的真实奇观展示名（如「晴日沙漠马戏大帐篷」），彻底消除内外名称不一致 */
+  displayTitle: string;
+  /** 实际挂载的奇观名称（未挂载时为 null） */
+  landmarkName: string | null;
   glowAnchors: Array<{
     u: number;
     v: number;
@@ -708,6 +916,26 @@ export interface PlanetTileVisualResult {
   }>;
 }
 
+const MAX_TILE_VISUAL_CACHE = 160;
+const TILE_VISUAL_CACHE = new Map<string, PlanetTileVisualResult>();
+
+function readTileVisualCache(key: string): PlanetTileVisualResult | null {
+  const hit = TILE_VISUAL_CACHE.get(key);
+  if (!hit) return null;
+  TILE_VISUAL_CACHE.delete(key);
+  TILE_VISUAL_CACHE.set(key, hit);
+  return hit;
+}
+
+function writeTileVisualCache(key: string, val: PlanetTileVisualResult): PlanetTileVisualResult {
+  if (TILE_VISUAL_CACHE.size >= MAX_TILE_VISUAL_CACHE) {
+    const oldest = TILE_VISUAL_CACHE.keys().next().value;
+    if (oldest) TILE_VISUAL_CACHE.delete(oldest);
+  }
+  TILE_VISUAL_CACHE.set(key, val);
+  return val;
+}
+
 export function resolvePlanetTileVisual(
   state: ResolvedTileState,
   options?: {
@@ -716,48 +944,100 @@ export function resolvePlanetTileVisual(
     stageOverride?: 1 | 2 | 3 | 4 | null;
   },
 ): PlanetTileVisualResult {
-  const thumb = renderTileSurfaceThumbnail(state);
   if (!state.isLit) {
-    return { thumb, miniature: null, glowAnchors: [] };
+    const sleepKey = `sleep:${state.tileSeed}:${state.medium}:${state.ambience}`;
+    const cachedSleep = readTileVisualCache(sleepKey);
+    if (cachedSleep) return cachedSleep;
+    return writeTileVisualCache(sleepKey, {
+      thumb: renderTileSurfaceThumbnail(state, { effectiveOasis: null, landmarkFlat: null }),
+      miniature: null,
+      miniatureAnchor: null,
+      displayTitle: state.title,
+      landmarkName: null,
+      glowAnchors: [],
+    });
   }
+  const seedNum = hashString(state.tileSeed);
   const reg = landmarkStore.getRegistry();
+  const picked = reg
+    ? selectLandmarkForTile(
+        reg,
+        state.medium,
+        state.tileSeed,
+        options?.landmarkOverride ?? 'auto',
+        { persistedId: options?.persistedLandmarkId ?? null },
+      )
+    : null;
+  const stage = picked ? pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null) : null;
+  const bmp = picked && stage ? landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY) : null;
+
+  const cacheKey = `${state.tileSeed}|${state.medium}|${state.ambience}|${state.richness.toFixed(2)}|${state.hasOasis ? 1 : 0}|${state.hiddenDiscovery ?? ''}|${picked?.id ?? 'none'}|${stage?.stage ?? 0}|${bmp ? bmp.src : 'nobmp'}`;
+  const cached = readTileVisualCache(cacheKey);
+  if (cached) return cached;
+
   let miniature: PlanetMiniatureSprite | null = null;
+  let miniatureAnchor: { u: number; v: number; flipX: boolean } | null = null;
+  let landmarkFlat: LandmarkFlatSpec | null = null;
+  let hasMountedLandmark = false;
+  let landmarkName: string | null = null;
   const glowAnchors: PlanetTileVisualResult['glowAnchors'] = [];
 
-  if (reg) {
-    const picked = selectLandmarkForTile(
-      reg,
-      state.medium,
-      state.tileSeed,
-      options?.landmarkOverride ?? 'auto',
-      { persistedId: options?.persistedLandmarkId ?? null },
-    );
-    if (picked) {
-      const stage = pickLandmarkStage(picked, state.richness, options?.stageOverride ?? null);
-      const bmp = landmarkStore.getBitmap(stage.src, picked.anchorX, picked.anchorY);
-      if (bmp) {
-        miniature = buildPlanetMiniatureSprite(bmp, state.richness);
-      }
-      const glows = stage.glows ?? [];
-      for (let i = 0; i < Math.min(2, glows.length); i++) {
-        const g = glows[i]!;
-        const u = clamp(0.5 + g.dx / Math.max(80, picked.logicalWidth * 1.15), 0.28, 0.72);
-        const v = clamp(0.5 + g.dy / Math.max(80, picked.logicalHeight * 1.15), 0.28, 0.72);
-        const tipCol = hex(g.color);
-        glowAnchors.push({
-          u,
-          v,
-          baseCol: mix(tipCol, [40, 44, 58], 0.55),
-          tipCol,
-          emissiveTip: true,
-          height: 2 + (stage.stage >= 4 ? 1 : 0),
-          radius: 1,
-        });
+  if (picked && stage) {
+    hasMountedLandmark = true;
+    landmarkName = picked.name;
+    const anchorUV = computeLandmarkAnchorUV(picked, state.medium, seedNum);
+    const flipX = Boolean(picked.allowFlip) && ((hashString(`${state.tileSeed}:lmFlip`) & 1) === 1);
+    miniatureAnchor = { u: anchorUV.u, v: anchorUV.v, flipX };
+    landmarkFlat = buildLandmarkFlatSpec(picked, stage, anchorUV);
+
+    if (bmp) {
+      miniature = buildPlanetMiniatureSprite(bmp, state.richness);
+    }
+
+    // 将避开主奇观占位半径的真实周边配件（树/岩/灯笼等，最多 3 处）同步映射到 3D 星球地皮上！
+    const avoidR = Math.max(0.14, picked.footprintRadius * 0.95);
+    for (const sl of state.activeSlots) {
+      if (sl.role === 'tuft' || sl.role === 'building' || sl.role === 'landmark') continue;
+      if (Math.hypot(sl.u - anchorUV.u, sl.v - anchorUV.v) < avoidR) continue;
+      const propStyle: { baseCol: RGB; tipCol: RGB; emissiveTip: boolean; height: number } | null =
+        sl.species === 'sakura'
+          ? { baseCol: PALETTES.bark[1]!, tipCol: PALETTES.sakura[3]!, emissiveTip: false, height: 3 }
+          : sl.species === 'oak' || sl.species === 'pine' || sl.species === 'maple' || sl.species === 'palm'
+            ? { baseCol: PALETTES.bark[1]!, tipCol: PALETTES.oak[3]!, emissiveTip: false, height: 3 }
+            : sl.species === 'cactus'
+              ? { baseCol: hex('#3f7a44'), tipCol: hex('#68b058'), emissiveTip: false, height: 3 }
+              : sl.species === 'stoneLantern' || sl.species === 'buoy' || sl.species === 'fireCrystal' || sl.species === 'starCrystal'
+                ? { baseCol: hex('#6e707d'), tipCol: hex('#ffe68a'), emissiveTip: true, height: 3 }
+                : sl.species === 'iceberg' || sl.species === 'iceSpire'
+                  ? { baseCol: PALETTES.iceCrys[2]!, tipCol: hex('#e8faff'), emissiveTip: false, height: 3 }
+                  : sl.species === 'giantShroom'
+                    ? { baseCol: hex('#4f3668'), tipCol: hex('#cf8bf5'), emissiveTip: true, height: 3 }
+                    : null;
+      if (propStyle) {
+        glowAnchors.push({ u: sl.u, v: sl.v, ...propStyle, radius: 1 });
+        if (glowAnchors.length >= 3) break;
       }
     }
   }
 
-  return { thumb, miniature, glowAnchors };
+  // 与 2.5D 地皮渲染 100% 同步：挂载了奇观的流沙地皮绝不再画随机蓝水坑！
+  const effectiveOasis = hasMountedLandmark
+    ? null
+    : state.medium === 'sand' && state.hasOasis
+      ? getSandOasisLayout(state.tileSeed)
+      : null;
+
+  const thumb = renderTileSurfaceThumbnail(state, { effectiveOasis, landmarkFlat });
+  const displayTitle = landmarkName ? landmarkName : state.title.replace(/^「|」$/g, '');
+
+  return writeTileVisualCache(cacheKey, {
+    thumb,
+    miniature,
+    miniatureAnchor,
+    displayTitle,
+    landmarkName,
+    glowAnchors,
+  });
 }
 
 /**
@@ -888,73 +1168,17 @@ export class DioramaRenderer {
     return this.robot.form;
   }
 
-  private getLandmarkFlat(): { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null {
+  private getLandmarkFlat(): LandmarkFlatSpec | null {
     if (!this.activeLandmark) return null;
-    const isTerrace = this.activeLandmark.meta.terrainOverlay === 'rice_terraces';
-    const isFossil = this.activeLandmark.meta.terrainOverlay === 'volcanic_fossil_bed';
-    return {
-      u: this.activeLandmark.u,
-      v: this.activeLandmark.v,
-      // 梯田奇观仅在青瓦水房脚下留极小局部平盘；火山化石床由 evalVolcanicFossilCrust 自身平滑抬升玄武岩台地，不再用方形硬平盘！
-      r: isTerrace ? 0.08 : isFossil ? 0 : this.activeLandmark.meta.footprintRadius,
-      terraceStage: isTerrace ? this.activeLandmark.stage.stage : undefined,
-      fossilStage: isFossil ? this.activeLandmark.stage.stage : undefined,
-    };
+    return buildLandmarkFlatSpec(
+      this.activeLandmark.meta,
+      this.activeLandmark.stage,
+      { u: this.activeLandmark.u, v: this.activeLandmark.v },
+    );
   }
 
-  /**
-   * 按地貌与真实地形起伏智能选定奇观落位 (u, v)：
-   * 滨海自动识别岸线，把灯塔/剧场/沉船稳妥落在内陆或沙滩平坡，把水上渔村落在浅海滩，彻底避免半边悬在海崖上！
-   */
   private resolveLandmarkAnchorUV(meta: LandmarkMeta, medium: MediumType, seedNum: number): { u: number; v: number } {
-    if (medium === 'coast') {
-      const wantsShallowWater = meta.id === 'stilt-fishing-village';
-      const wantsShoreEdge =
-        meta.id === 'harbor-wooden-crane-pier' ||
-        meta.id === 'sea-stack-natural-arch' ||
-        meta.id === 'hermit-crab-shell-town' ||
-        meta.id === 'sea-turtle-lagoon' ||
-        meta.id === 'cliffside-tidal-watermill' ||
-        meta.id === 'whale-fall-rib-cove' ||
-        meta.id === 'mangrove-stilt-houses' ||
-        meta.id === 'surf-shack-barrel-wave';
-      let bestU = 0.5;
-      let bestV = 0.5;
-      let bestScore = -1e9;
-      for (let gv = 0.28; gv <= 0.72; gv += 0.06) {
-        for (let gu = 0.28; gu <= 0.72; gu += 0.06) {
-          if (!isInsideFootprint(gu, gv, seedNum, medium)) continue;
-          const sd = coastSeaSigned(gu, gv, seedNum);
-          const centerBonus = -Math.hypot(gu - 0.5, gv - 0.5) * 1.4;
-          const score = wantsShallowWater
-            ? -Math.abs(sd - 0.06) * 4.0 + centerBonus
-            : wantsShoreEdge
-              ? -Math.abs(sd + 0.01) * 10.0 + centerBonus
-              : (sd < -0.14 ? 2.5 : -Math.abs(sd + 0.18) * 9.0) + centerBonus;
-          if (score > bestScore) {
-            bestScore = score;
-            bestU = gu;
-            bestV = gv;
-          }
-        }
-      }
-      return { u: bestU, v: bestV };
-    }
-    // 非地形绑定奇观按 tileSeed 给予安全范围内的轻微随机偏移，彻底打破每块地皮死锁正中心的呆板感！
-    if (!meta.terrainOverlay) {
-      const jitter = meta.anchorJitter ?? (meta.category === 'nature' ? 0.08 : 0.055);
-      if (jitter > 0) {
-        const rng = createRng(seedNum ^ 0x51a7b3d1);
-        for (let attempt = 0; attempt < 8; attempt++) {
-          const cu = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
-          const cv = clamp(0.5 + (rng() * 2 - 1) * jitter, 0.36, 0.64);
-          if (isInsideFootprint(cu, cv, seedNum, medium)) {
-            return { u: cu, v: cv };
-          }
-        }
-      }
-    }
-    return { u: 0.5, v: 0.5 };
+    return computeLandmarkAnchorUV(meta, medium, seedNum);
   }
 
   private rebuildSprites(sameTileTokenChanged: boolean, prevSlotIds: Set<number>): void {
@@ -1064,10 +1288,10 @@ export class DioramaRenderer {
         // 当外部 C 位奇观挂载时，自动清空中心区、镜头前向遮挡区与重复程序化建筑，仅保留外围自然生态陪衬！
         if (slot.role === 'hero' || slot.role === 'landmark') continue;
         if (FOUNDATION_RADIUS[slot.species]) continue;
-        // 梯田水化模式：水田内不长违和的灰石柱/零散建筑，仅在外围田埂保留自然樱花/乔木！
+        // 梯田水化模式：水田内不长违和的灰石柱/零散建筑，仅在远离山顶的外围山脚保留自然樱花/乔木！
         if (activeLm.meta.terrainOverlay === 'rice_terraces') {
-          const dC = Math.hypot(su - 0.5, sv - 0.5);
-          if (dC < 0.34) continue;
+          const dPeak = Math.hypot(su - activeLm.u, sv - activeLm.v);
+          if (dPeak < 0.38) continue;
           if (!['oak', 'sakura', 'maple', 'pine', 'bamboo'].includes(slot.species)) continue;
         }
         const du = su - activeLm.u;
@@ -1486,20 +1710,25 @@ export class DioramaRenderer {
         const turfN = fbm2(u * 4.4 + 3.1, v * 4.4 + 1.7, seedNum + 88) + (valueNoise2(px, py, seedNum + 19) - 0.5) * 0.14;
 
         if (medium === 'land' && terraceStage > 0) {
-          // 🌾 规则同心圆大片梯田：与 surfaceHeight 共享同一套 evalConcentricTerrace，地形与花纹 100% 严丝合缝！
-          const cur = evalConcentricTerrace(u, v, terraceStage);
+          // 🌾 立体阶梯梯田山：与 surfaceHeight 共享同一套 evalConcentricTerrace(peakU, peakV)，每层高度与色彩 100% 严丝合缝！
+          const pU = lmFlat?.u ?? 0.5;
+          const pV = lmFlat?.v ?? 0.5;
+          const cur = evalConcentricTerrace(u, v, terraceStage, pU, pV);
           if (cur.inside) {
-            const b1 = evalConcentricTerrace(clamp(u + 0.012, 0, 1), v, terraceStage).band;
-            const b2 = evalConcentricTerrace(u, clamp(v + 0.012, 0, 1), terraceStage).band;
-            const b3 = evalConcentricTerrace(clamp(u - 0.012, 0, 1), v, terraceStage).band;
-            const b4 = evalConcentricTerrace(u, clamp(v - 0.012, 0, 1), terraceStage).band;
+            const b1 = evalConcentricTerrace(clamp(u + 0.012, 0, 1), v, terraceStage, pU, pV).band;
+            const b2 = evalConcentricTerrace(u, clamp(v + 0.012, 0, 1), terraceStage, pU, pV).band;
+            const b3 = evalConcentricTerrace(clamp(u - 0.012, 0, 1), v, terraceStage, pU, pV).band;
+            const b4 = evalConcentricTerrace(u, clamp(v - 0.012, 0, 1), terraceStage, pU, pV).band;
             const isDike = cur.band !== b1 || cur.band !== b2 || cur.band !== b3 || cur.band !== b4;
             if (isDike) {
-              // 整圈清晰泥土+草边田埂
+              // 整圈清晰泥土+草边田埂（外沿泥埂、内沿青草边）
               col = (cur.band > b1 || cur.band > b2) ? hex('#6c4e2e') : hex('#588638');
+            } else if (cur.band === cur.totalBands) {
+              // 山顶最高层：肥沃平顶绿草台面，专门承托正中心的哈尼木屋！
+              col = n > 0.62 ? hex('#82b858') : n < 0.3 ? hex('#629642') : hex('#6fa04e');
             } else {
-              // 每一整圈统一主题：顶圈清澈水田 → 次圈金黄麦浪 → 再下圈清澈水田 → 外圈翠绿青草稻田
-              const layerTheme = (cur.totalBands - cur.band) % 3;
+              // 自山顶逐层向下交替：清澈水田 → 金黄麦浪 → 翠绿稻田，层次分明！
+              const layerTheme = (cur.totalBands - 1 - cur.band) % 3;
               if (layerTheme === 0) {
                 const skyRef = fbm2(u * 4.2, v * 4.2, seedNum + 29);
                 col = skyRef > 0.58 ? hex('#a8dfec') : skyRef < 0.34 ? hex('#60adc9') : hex('#82cae0');
@@ -1604,9 +1833,9 @@ export class DioramaRenderer {
           else col = n > 0.68 ? topB : n < 0.28 ? topC : topA;
         }
 
-        // 建筑脚下自然压实台基（彻底去除横平竖直的 px%4/py%3 方格网，改为与当地生态融合的柔和压实地面）
+        // 建筑脚下自然压实台基（梯田水化模式跳过隐藏的程序化建筑灰石台基，避免在稻田上印出杂色圆斑）
         let inFoundationPad = false;
-        if (wave !== 1 && wave !== 2 && activeSlots.length > 0) {
+        if (wave !== 1 && wave !== 2 && terraceStage === 0 && activeSlots.length > 0) {
           for (const sl of activeSlots) {
             const rf = FOUNDATION_RADIUS[sl.species];
             if (!rf) continue;
@@ -4156,9 +4385,14 @@ export class DioramaRenderer {
       const isSnowglobe = o.species.startsWith('landmark:nordic-snowglobe-village');
       const isSpiderCave = o.species.startsWith('landmark:spider-silk-canopy-web');
       // 原生多帧像素精灵动画：在完全相同的像素色板与等距投影下按 4~5 fps 切换原生像素帧
+      const frameLen = this.landmarkFrameSprites.length;
+      const safeFrameIdx =
+        frameLen > 1 && Number.isFinite(time)
+          ? ((Math.floor(Math.max(0, time) * this.landmarkFrameFps) % frameLen) + frameLen) % frameLen
+          : 0;
       const drawSrc =
-        isMainLandmark && this.landmarkFrameSprites.length > 1
-          ? this.landmarkFrameSprites[Math.floor(time * this.landmarkFrameFps) % this.landmarkFrameSprites.length]!
+        isMainLandmark && frameLen > 1
+          ? (this.landmarkFrameSprites[safeFrameIdx] ?? o)
           : o;
       for (let i = 0; i < drawSrc.n; i++) {
         if (!drawSrc.alive[i]) {

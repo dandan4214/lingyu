@@ -1,0 +1,42 @@
+name: 问题反馈（Bug Report）
+description: 报告界面、渲染、3D 分享或本机 Token 采集异常
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请勿粘贴个人源代码、API Key 或隐私对话原文。
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 运行环境
+      options:
+        - 公开 Web Demo（桌面浏览器）
+        - 公开 Web Demo（手机浏览器）
+        - 本地运行（pnpm dev:web）
+        - macOS Apple Silicon 内测包（DMG）
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统与浏览器 / Node 版本
+      placeholder: 例如：macOS 15 / Safari 18 / Node 24
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 打开 ...
+        2. 点击 ...
+        3. 看到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果与实际结果
+      placeholder: 简述你期望发生什么、实际发生了什么（可附截图）
+    validations:
+      required: true

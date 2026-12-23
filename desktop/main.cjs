@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, net, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, net, shell, powerMonitor } = require('electron');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
@@ -25,6 +25,7 @@ let studioWindow = null;
 let tray = null;
 let webServerProc = null;
 let collectorTimer = null;
+let resumeSyncTimer = null;
 let alwaysOnTop = true;
 let lastSyncText = '尚未同步';
 let syncingNow = false;
@@ -423,10 +424,30 @@ async function startDesktopApp() {
   return bootResult;
 }
 
-if (app.isPackaged && !app.requestSingleInstanceLock()) app.quit();
+function scheduleResumeSync() {
+  if (!serverReady) return;
+  if (resumeSyncTimer) clearTimeout(resumeSyncTimer);
+  // 休眠或锁屏唤醒后延迟 5 秒自动补采一次，无需干等 3 分钟定时周期
+  resumeSyncTimer = setTimeout(() => {
+    resumeSyncTimer = null;
+    void runSilentCollector();
+  }, 5000);
+}
+
+// 除显式设置 LINGYU_ALLOW_MULTI_INSTANCE=1（多实例测试）外，默认启用单实例锁防止多进程抢端口
+const allowMultiInstance = process.env.LINGYU_ALLOW_MULTI_INSTANCE === '1';
+if (!allowMultiInstance && !app.requestSingleInstanceLock()) {
+  app.quit();
+}
 
 app.on('second-instance', () => {
-  if (serverReady) createStudioWindow();
+  if (!serverReady) return;
+  createStudioWindow();
+  if (studioWindow && !studioWindow.isDestroyed()) {
+    if (studioWindow.isMinimized()) studioWindow.restore();
+    studioWindow.show();
+    studioWindow.focus();
+  }
 });
 
 app.on('web-contents-created', (_event, contents) => {
@@ -465,6 +486,9 @@ app.whenReady().then(async () => {
       petWindow.show();
     }
   });
+
+  powerMonitor.on('resume', scheduleResumeSync);
+  powerMonitor.on('unlock-screen', scheduleResumeSync);
 
   await bootDesktopApp();
 });
@@ -522,6 +546,7 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
   if (collectorTimer) clearInterval(collectorTimer);
+  if (resumeSyncTimer) clearTimeout(resumeSyncTimer);
   stopManagedWebServer();
 });
 

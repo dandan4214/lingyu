@@ -12,7 +12,14 @@ type Action = 'login' | 'register' | 'resend' | 'logout';
 const fields = 'h-11 w-full rounded-lg border border-[#d7d0c5] bg-white px-3 text-base text-[#201e2b] outline-none focus-visible:border-[#4b4377] focus-visible:ring-2 focus-visible:ring-[#4b4377]/25';
 const secondary = 'min-h-11 cursor-pointer text-sm font-medium text-[#4b4377] underline decoration-[#4b4377]/40 underline-offset-4 disabled:cursor-default disabled:text-[#706a77]';
 
-export function CloudAccountGate({ children }: { children: (cloud: boolean) => ReactNode }) {
+export interface CloudSessionInfo {
+  enabled: boolean;
+  email?: string;
+  logoutBusy?: boolean;
+  onLogout?: () => void;
+}
+
+export function CloudAccountGate({ children }: { children: (cloud: CloudSessionInfo) => ReactNode }) {
   const [account, setAccount] = useState<AccountStatus>({ mode: 'loading' });
   const [view, setView] = useState<View>('intro');
   const [email, setEmail] = useState('');
@@ -112,16 +119,16 @@ export function CloudAccountGate({ children }: { children: (cloud: boolean) => R
     void submit(view === 'register' ? 'register' : 'login', form.get('password'));
   }
 
-  if (account.mode === 'local') return children(false);
+  if (account.mode === 'local') return children({ enabled: false });
   if (account.mode === 'signed-in') {
     return (
       <>
-        {children(true)}
-        <div className="lingyu-no-drag fixed bottom-2 left-3 z-30 flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--card)] px-3 py-1 text-xs text-[var(--fg)]">
-          <span>{account.email}</span>
-          <button type="button" disabled={busy} className="cursor-pointer underline" onClick={() => void submit('logout')}>退出</button>
-          {error && <span role="alert">{error}</span>}
-        </div>
+        {children({
+          enabled: true,
+          email: account.email,
+          logoutBusy: busy,
+          onLogout: () => void submit('logout'),
+        })}
       </>
     );
   }

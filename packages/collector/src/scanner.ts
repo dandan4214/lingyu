@@ -18,11 +18,41 @@ export interface ScanResult {
   codexFilesScanned: number;
   rawEntriesFound: number;
   totalEffectiveTokens: number;
+  /** 命中 mtime + size 增量缓存而跳过磁盘重读的文件数 */
+  cacheHits: number;
 }
 
-function collectJsonlFiles(rootDir: string, cutoffMs: number): string[] {
+interface JsonlFileMeta {
+  filePath: string;
+  mtimeMs: number;
+  size: number;
+}
+
+interface ClaudeCachedFile {
+  mtimeMs: number;
+  size: number;
+  anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
+  byMsgId: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
+}
+
+interface CodexCachedFile {
+  mtimeMs: number;
+  size: number;
+  entries: Array<{ ms: number; entry: RawUsageEntry }>;
+}
+
+const claudeFileCache = new Map<string, ClaudeCachedFile>();
+const codexFileCache = new Map<string, CodexCachedFile>();
+
+/** 清空增量扫描缓存（主要用于测试隔离或手动强制全量重扫） */
+export function clearScanCache(): void {
+  claudeFileCache.clear();
+  codexFileCache.clear();
+}
+
+function collectJsonlFiles(rootDir: string, cutoffMs: number): JsonlFileMeta[] {
   if (!fs.existsSync(rootDir)) return [];
-  const results: string[] = [];
+  const results: JsonlFileMeta[] = [];
   const stack: string[] = [rootDir];
   while (stack.length > 0) {
     const cur = stack.pop()!;
@@ -39,7 +69,9 @@ function collectJsonlFiles(rootDir: string, cutoffMs: number): string[] {
       } else if (ent.isFile() && ent.name.endsWith('.jsonl')) {
         try {
           const st = fs.statSync(full);
-          if (st.mtimeMs >= cutoffMs) results.push(full);
+          if (st.mtimeMs >= cutoffMs) {
+            results.push({ filePath: full, mtimeMs: st.mtimeMs, size: st.size });
+          }
         } catch {
           // ignore unreadable file
         }
@@ -49,17 +81,14 @@ function collectJsonlFiles(rootDir: string, cutoffMs: number): string[] {
   return results;
 }
 
-function parseClaudeJsonlFile(
-  filePath: string,
-  cutoffMs: number,
-  sharedByMsgId: Map<string, RawUsageEntry>,
-): RawUsageEntry[] {
-  const anonymousEntries: RawUsageEntry[] = [];
+function parseClaudeFileForCache(meta: JsonlFileMeta): ClaudeCachedFile {
+  const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  const localByMsgId = new Map<string, { ms: number; entry: RawUsageEntry }>();
   let content: string;
   try {
-    content = fs.readFileSync(filePath, 'utf8');
+    content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return [];
+    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byMsgId: [] };
   }
 
   for (const line of content.split('\n')) {
@@ -73,7 +102,7 @@ function parseClaudeJsonlFile(
     const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null;
     if (!ts) continue;
     const ms = Date.parse(ts);
-    if (!Number.isFinite(ms) || ms < cutoffMs) continue;
+    if (!Number.isFinite(ms)) continue;
 
     const msg = obj.message as Record<string, unknown> | undefined;
     const usage = (msg?.usage ?? obj.usage) as Record<string, unknown> | undefined;
@@ -89,31 +118,34 @@ function parseClaudeJsonlFile(
       cacheReadTokens: Number(usage.cache_read_input_tokens ?? 0) || 0,
     };
 
-    // P1-2：跨文件全局按 message.id / requestId 去重，避免 --resume 与分叉会话重复计数
     const msgId = typeof msg?.id === 'string' ? msg.id : null;
     const reqId = typeof obj.requestId === 'string' ? obj.requestId : null;
     const dedupKey = msgId ? `msg:${msgId}` : reqId ? `req:${reqId}` : null;
     if (dedupKey) {
-      // 同一次回复（无论同文件流式或跨文件复制）只保留最终最大有效计数
-      const prev = sharedByMsgId.get(dedupKey);
-      const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
+      const prev = localByMsgId.get(dedupKey);
+      const prevSum = (prev?.entry.inputTokens ?? 0) + (prev?.entry.outputTokens ?? 0) + (prev?.entry.cacheCreationTokens ?? 0);
       const curSum = (entry.inputTokens ?? 0) + (entry.outputTokens ?? 0) + (entry.cacheCreationTokens ?? 0);
-      if (!prev || curSum >= prevSum) sharedByMsgId.set(dedupKey, entry);
+      if (!prev || curSum >= prevSum) localByMsgId.set(dedupKey, { ms, entry });
     } else {
-      anonymousEntries.push(entry);
+      anonymousEntries.push({ ms, entry });
     }
   }
 
-  return anonymousEntries;
+  return {
+    mtimeMs: meta.mtimeMs,
+    size: meta.size,
+    anonymousEntries,
+    byMsgId: Array.from(localByMsgId.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
+  };
 }
 
-function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[] {
-  const out: RawUsageEntry[] = [];
+function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
+  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
   let content: string;
   try {
-    content = fs.readFileSync(filePath, 'utf8');
+    content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return [];
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
   }
 
   // P1-1：跟踪上一条 total_token_usage，过滤 Codex 重复广播的相同 token_count 事件
@@ -130,7 +162,7 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
     const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null;
     if (!ts) continue;
     const ms = Date.parse(ts);
-    if (!Number.isFinite(ms) || ms < cutoffMs) continue;
+    if (!Number.isFinite(ms)) continue;
 
     const payload = obj.payload as Record<string, unknown> | undefined;
     const info = payload?.info as Record<string, unknown> | undefined;
@@ -145,7 +177,6 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
         total: Number(totalUsage.total_tokens ?? 0) || 0,
       };
 
-      // 与上一条累计值完全一致 → 属于 Codex 重复状态广播，直接跳过
       if (
         prevTotal &&
         curTotal.input === prevTotal.input &&
@@ -156,7 +187,6 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
         continue;
       }
 
-      // 优先使用相邻 total_token_usage 的单调增量；若出现会话重置则回退到 last_token_usage
       let rawInput: number;
       let cachedInput: number;
       let output: number;
@@ -184,18 +214,20 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
       if (effectiveInput + output <= 0) continue;
 
       out.push({
-        timestamp: ts,
-        source: 'codex',
-        inputTokens: effectiveInput,
-        outputTokens: output,
-        cacheReadTokens: cachedInput,
+        ms,
+        entry: {
+          timestamp: ts,
+          source: 'codex',
+          inputTokens: effectiveInput,
+          outputTokens: output,
+          cacheReadTokens: cachedInput,
+        },
       });
       continue;
     }
 
     if (!lastUsage || typeof lastUsage !== 'object') continue;
 
-    // 兼容仅含 last_token_usage / usage 的旧格式日志
     const rawInput = Number(lastUsage.input_tokens ?? 0) || 0;
     const cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
     const effectiveInput = Math.max(0, rawInput - cachedInput);
@@ -203,19 +235,23 @@ function parseCodexJsonlFile(filePath: string, cutoffMs: number): RawUsageEntry[
     if (effectiveInput + output <= 0) continue;
 
     out.push({
-      timestamp: ts,
-      source: 'codex',
-      inputTokens: effectiveInput,
-      outputTokens: output,
-      cacheReadTokens: cachedInput,
+      ms,
+      entry: {
+        timestamp: ts,
+        source: 'codex',
+        inputTokens: effectiveInput,
+        outputTokens: output,
+        cacheReadTokens: cachedInput,
+      },
     });
   }
 
-  return out;
+  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
 }
 
 /**
  * 本地扫描 Claude Code 与 Codex 日志并聚合为纯匿名小时桶（绝不读取/上传任何提示词或路径）
+ * 支持按文件 mtimeMs + size 自动增量缓存，未变更日志零磁盘重读。
  */
 export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const days = Math.max(1, Math.min(90, options.days ?? 30));
@@ -228,14 +264,60 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const codexFiles = collectJsonlFiles(codexDir, cutoffMs);
   const allEntries: RawUsageEntry[] = [];
   const claudeByMsgId = new Map<string, RawUsageEntry>();
+  let cacheHits = 0;
 
-  for (const f of claudeFiles) {
-    allEntries.push(...parseClaudeJsonlFile(f, cutoffMs, claudeByMsgId));
+  // 1. 增量解析并跨文件全局去重 Claude Code 日志
+  const activeClaudePaths = new Set<string>();
+  for (const meta of claudeFiles) {
+    activeClaudePaths.add(meta.filePath);
+    let parsed = claudeFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseClaudeFileForCache(meta);
+      claudeFileCache.set(meta.filePath, parsed);
+    }
+
+    for (const item of parsed.anonymousEntries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+    for (const item of parsed.byMsgId) {
+      if (item.ms < cutoffMs) continue;
+      const prev = claudeByMsgId.get(item.key);
+      const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
+      const curSum = (item.entry.inputTokens ?? 0) + (item.entry.outputTokens ?? 0) + (item.entry.cacheCreationTokens ?? 0);
+      if (!prev || curSum >= prevSum) claudeByMsgId.set(item.key, item.entry);
+    }
   }
   allEntries.push(...claudeByMsgId.values());
 
-  for (const f of codexFiles) {
-    allEntries.push(...parseCodexJsonlFile(f, cutoffMs));
+  // 清理已过期/已删除文件的缓存条目，防止常驻内存增长
+  for (const key of claudeFileCache.keys()) {
+    if (key.startsWith(claudeDir) && !activeClaudePaths.has(key)) {
+      claudeFileCache.delete(key);
+    }
+  }
+
+  // 2. 增量解析 Codex 日志
+  const activeCodexPaths = new Set<string>();
+  for (const meta of codexFiles) {
+    activeCodexPaths.add(meta.filePath);
+    let parsed = codexFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseCodexFileForCache(meta);
+      codexFileCache.set(meta.filePath, parsed);
+    }
+    for (const item of parsed.entries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+  }
+
+  for (const key of codexFileCache.keys()) {
+    if (key.startsWith(codexDir) && !activeCodexPaths.has(key)) {
+      codexFileCache.delete(key);
+    }
   }
 
   const buckets = aggregateUsageEntries(allEntries);
@@ -247,5 +329,6 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     codexFilesScanned: codexFiles.length,
     rawEntriesFound: allEntries.length,
     totalEffectiveTokens,
+    cacheHits,
   };
 }

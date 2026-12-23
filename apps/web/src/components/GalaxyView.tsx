@@ -149,7 +149,7 @@ function MiniAcrylicPlanetCard({
         const st = resolveTileState(bp, lit ? (tRec?.tokens ?? 0) : 0, meta.revealOrder + 1, tRec?.ambience ?? 'noon', {
           forceEasterEgg: Boolean(tRec?.easterEggUnlocked),
         });
-        const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: tRec?.landmarkId ?? null });
+        const { thumb, miniature, miniatureAnchor, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: tRec?.landmarkId ?? null });
         return {
           index: meta.index,
           lit: lit && st.isLit,
@@ -158,6 +158,7 @@ function MiniAcrylicPlanetCard({
           phase: (hashString(meta.seed) % 628) / 100,
           thumb,
           miniature,
+          miniatureAnchor,
           landmarks: glowAnchors,
         };
       });
@@ -302,6 +303,7 @@ export function GalaxyView({
   archivedPlanets,
   viewingArchiveId,
   isSandboxMode,
+  allowDemoExhibition,
   onContinueCurrent,
   onOpenSealCeremony,
   onInspectArchive,
@@ -318,65 +320,86 @@ export function GalaxyView({
   archivedPlanets: ArchivedPlanetRecord[];
   viewingArchiveId: string | null;
   isSandboxMode: boolean;
+  allowDemoExhibition?: boolean;
   onContinueCurrent: () => void;
   onOpenSealCeremony: () => void;
   onInspectArchive: (archived: ArchivedPlanetRecord) => void;
   onPreviewArchiveCase: (archived: ArchivedPlanetRecord) => void;
 }) {
-  const [showDemoExhibition, setShowDemoExhibition] = useState(isSandboxMode || archivedPlanets.length === 0);
+  const canShowDemo = allowDemoExhibition ?? isSandboxMode;
+  const formalArchived = useMemo(
+    () => archivedPlanets.filter((p) => !p.isMemoryPlanet),
+    [archivedPlanets],
+  );
+  const memoryPlanets = useMemo(
+    () => archivedPlanets.filter((p) => Boolean(p.isMemoryPlanet)),
+    [archivedPlanets],
+  );
+  const [showDemoExhibition, setShowDemoExhibition] = useState(canShowDemo && (isSandboxMode || formalArchived.length === 0));
   const [userToggledDemo, setUserToggledDemo] = useState(false);
+  const [showMemoryPlanets, setShowMemoryPlanets] = useState(false);
 
-  // 真实模式下一旦已有真实封存星球，自动隐藏演示样板避免混淆（用户仍可手动开启对比）
+  // 真实模式下一旦已有正式封存星球，自动隐藏演示样板避免混淆
   useEffect(() => {
-    if (!userToggledDemo && !isSandboxMode && archivedPlanets.length > 0) {
+    if (!canShowDemo) {
+      setShowDemoExhibition(false);
+      return;
+    }
+    if (!userToggledDemo && !isSandboxMode && formalArchived.length > 0) {
       setShowDemoExhibition(false);
     }
-  }, [archivedPlanets.length, isSandboxMode, userToggledDemo]);
+  }, [formalArchived.length, canShowDemo, isSandboxMode, userToggledDemo]);
 
-  const demoPlanets = useMemo(() => buildDemoGalleryPlanets(), []);
-  const displayList = showDemoExhibition && archivedPlanets.length === 0 ? demoPlanets : showDemoExhibition ? [...archivedPlanets, ...demoPlanets] : archivedPlanets;
+  const demoPlanets = useMemo(() => (canShowDemo ? buildDemoGalleryPlanets() : []), [canShowDemo]);
+  const displayList = showDemoExhibition && canShowDemo && formalArchived.length === 0
+    ? demoPlanets
+    : showDemoExhibition && canShowDemo
+      ? [...formalArchived, ...demoPlanets]
+      : formalArchived;
 
   return (
     <div className="flex h-full w-full flex-col items-center overflow-y-auto px-6 pt-20 pb-12">
       <div className="flex w-full max-w-5xl flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold">🌌 个人星系 · 多星球亚克力标本馆</h1>
+            <h1 className="text-xl font-bold">🌌 个人星系</h1>
             <p className="text-xs text-[var(--mute)]">
-              每 30 个有效使用日封存一颗专属灵屿 · 鼠标悬停任意标本卡即可 3D 赏玩，点击可打开大号亚克力展柜或进入星体回看
+              每点亮 30 块地皮即可封存一颗专属星球并归档进星系；点击任意已封存星球可重新回看
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setUserToggledDemo(true);
-              setShowDemoExhibition((v) => !v);
-            }}
-            className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
-              showDemoExhibition
-                ? 'border-amber-400/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                : 'border-[var(--line)] bg-[var(--card)] text-[var(--mute)] hover:text-[var(--fg)]'
-            }`}
-          >
-            {showDemoExhibition ? '✨ 正在预览 6 颗多星球样板展' : '✨ 开启 6 颗多星球展览预览'}
-          </button>
+          {canShowDemo && (
+            <button
+              type="button"
+              onClick={() => {
+                setUserToggledDemo(true);
+                setShowDemoExhibition((v) => !v);
+              }}
+              className={`cursor-pointer rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+                showDemoExhibition
+                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-[var(--line)] bg-[var(--card)] text-[var(--mute)] hover:text-[var(--fg)]'
+              }`}
+            >
+              {showDemoExhibition ? '✨ 正在预览 6 颗多星球样板展' : '✨ 开启 6 颗多星球展览预览'}
+            </button>
+          )}
         </div>
 
         {/* 当前正在培育的星球卡片 */}
-        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--line)] bg-[var(--card)]/90 p-5 shadow-sm backdrop-blur">
+        <div className="px-lcd-panel flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-sky-500/15 text-2xl">
+              <div className="flex h-11 w-11 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-2xl">
                 🪐
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-base font-bold">{currentPlanet.planetName}</span>
-                  <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="text-base font-bold text-[#f3ecda]">{currentPlanet.planetName}</span>
+                  <span className="border-2 border-[#080b12] bg-[#5be37d] px-2 py-0.5 text-[10px] font-bold text-[#0e1a12]">
                     第 {currentPlanet.planetNumber} 颗 · 培育中
                   </span>
                 </div>
-                <div className="font-mono text-xs text-[var(--mute)]">
+                <div className="font-mono text-xs text-[#9eb0cf]">
                   {currentPlanet.planetSeed} · {PLANET_THEME_LABELS[currentPlanet.theme]} · 累计{' '}
                   {fmtTokens(currentPlanet.totalTokens)} Token
                 </div>
@@ -386,48 +409,56 @@ export function GalaxyView({
               {(currentPlanet.litDays >= 30 || isSandboxMode) && (
                 <button
                   onClick={onOpenSealCeremony}
-                  className="cursor-pointer rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-amber-600"
+                  className="px-console-btn-amber cursor-pointer px-3.5 py-1.5 text-xs font-bold"
                 >
                   ✨ 打开 2.5D 亚克力展柜
                 </button>
               )}
               <button
                 onClick={onContinueCurrent}
-                className="cursor-pointer rounded-full bg-[var(--fg)] px-4 py-1.5 text-xs font-medium text-[var(--bg)] hover:opacity-90"
+                className="px-btn-deck cursor-pointer px-4 py-1.5 text-xs font-bold"
               >
                 继续培育 →
               </button>
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
-            <div className="flex justify-between text-[11px] text-[var(--mute)]">
+          <div className="flex flex-col gap-1.5">
+            <div className="flex justify-between text-[11px] text-[#9eb0cf]">
               <span>培育进度</span>
-              <span className="font-mono font-semibold text-[var(--fg)]">{currentPlanet.litDays} / 30 天</span>
+              <span className="font-pixel-en font-bold text-[#ffcb70]">{currentPlanet.litDays} / 30 天</span>
             </div>
-            <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--pill)]">
-              <div
-                style={{ width: `${Math.min(100, (currentPlanet.litDays / 30) * 100)}%` }}
-                className="h-full rounded-full bg-[var(--fg)] transition-all duration-300"
-              />
+            <div className="grid grid-cols-10 gap-1">
+              {Array.from({ length: 10 }, (_, idx) => (
+                <span
+                  key={idx}
+                  className={`h-2.5 border-2 border-[#080b12] ${
+                    idx < Math.round((currentPlanet.litDays / 30) * 10)
+                      ? 'bg-[#5be37d] shadow-[inset_0_2px_0_#a9f5bc]'
+                      : 'bg-[#1f2b42]'
+                  }`}
+                />
+              ))}
             </div>
           </div>
         </div>
 
         {/* 多星球亚克力标本展览墙（3 列陈列） */}
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between text-xs font-semibold text-[var(--mute)]">
+          <div className="flex items-center justify-between text-xs font-bold text-[var(--mute)]">
             <span>
-              ✨ 星球亚克力标本展柜墙（共 {displayList.length} 颗
-              {showDemoExhibition && archivedPlanets.length === 0 ? ' · 样板展览预览' : ''}）
+              ✦ 星系卡带槽（已封存 {displayList.length} 颗
+              {showDemoExhibition && formalArchived.length === 0 ? ' · 样板展览预览' : ''}）
             </span>
           </div>
           {displayList.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--card)]/40 py-12 text-center">
-              <div className="text-3xl opacity-60">✨</div>
-              <div className="text-sm font-medium">还没有已封存的星球</div>
+            <div className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--line)] bg-[var(--card)]/30 py-12 text-center">
+              <div className="text-2xl opacity-60">✦</div>
+              <div className="text-sm font-bold">空星位 · 尚未封存星球</div>
               <p className="max-w-sm text-xs text-[var(--mute)]">
-                点亮 30 块地皮即可正式封存，或点击右上角「✨ 开启 6 颗多星球展览预览」提前感受多星球陈列效果！
+                {canShowDemo
+                  ? '点亮 30 块地皮即可正式封存，或点击右上角开启多星球样板展预览效果。'
+                  : '每天写代码点亮一块像素地皮，集满 30 块即可封存你的第一颗专属星球。'}
               </p>
             </div>
           ) : (
@@ -444,6 +475,35 @@ export function GalaxyView({
             </div>
           )}
         </div>
+
+        {/* 历史旧日志凝结的 0 号回忆星：单独折叠收容，不混入正式 30 天封存计数 */}
+        {memoryPlanets.length > 0 && (
+          <div className="px-deck-well flex flex-col gap-3 p-3.5">
+            <button
+              type="button"
+              onClick={() => setShowMemoryPlanets((v) => !v)}
+              className="flex w-full cursor-pointer items-center justify-between text-xs font-bold"
+            >
+              <span>
+                📼 历史写码回忆星（首次同步本机旧日志自动凝结，不计入正式 30 天封存 · {memoryPlanets.length} 颗）
+              </span>
+              <span>{showMemoryPlanets ? '收起 ▴' : '展开查看 ▾'}</span>
+            </button>
+            {showMemoryPlanets && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {memoryPlanets.map((pl) => (
+                  <MiniAcrylicPlanetCard
+                    key={pl.id}
+                    record={pl}
+                    isViewing={viewingArchiveId === pl.id}
+                    onInspect={() => onInspectArchive(pl)}
+                    onOpenCase={() => onPreviewArchiveCase(pl)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

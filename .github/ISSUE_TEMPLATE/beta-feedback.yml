@@ -1,0 +1,40 @@
+name: 体验与内测反馈
+description: 分享你在公开 Demo、本地采集或 macOS 内测包中的体验建议
+title: "[反馈] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢体验灵屿！填写以下任意一项即可，帮助我们判断下一步最该打磨哪里。
+  - type: dropdown
+    id: entry
+    attributes:
+      label: 你体验的是哪个入口？
+      options:
+        - 公开 Web Demo（lingyu.dandantv.site）
+        - 本地运行（pnpm dev:web + 本机日志采集）
+        - macOS Apple Silicon 内测包（DMG）
+        - 3D 分享页 / 手机浏览器
+    validations:
+      required: true
+  - type: textarea
+    id: first-impression
+    attributes:
+      label: 首次打开知道该做什么吗？
+      placeholder: 例如：首屏引导是否清楚、哪里让你犹豫或没看懂
+  - type: textarea
+    id: first-tile
+    attributes:
+      label: 用自己的日志点亮第一块地皮时，有没有卡在哪一步？
+      placeholder: 例如：Claude Code / Codex 日志采集、刷新同步、或安装打开过程
+  - type: textarea
+    id: share-moment
+    attributes:
+      label: 你愿意把哪颗星球或哪块奇观分享给朋友？为什么？
+      placeholder: 分享卡片、3D 展馆、地貌或小机器人互动都可以聊
+  - type: textarea
+    id: extra
+    attributes:
+      label: 其他想法或期待的功能
+      placeholder: 欢迎补充任何建议

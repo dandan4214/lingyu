@@ -5,5 +5,16 @@ import { CloudAccountGate } from './CloudAccountGate';
 
 export default function StudioEntry({ publicDemo }: { publicDemo: boolean }) {
   if (publicDemo) return <LingyuStudio publicDemo />;
-  return <CloudAccountGate>{(cloud) => <LingyuStudio cloud={cloud} />}</CloudAccountGate>;
+  return (
+    <CloudAccountGate>
+      {(session) => (
+        <LingyuStudio
+          cloud={session.enabled}
+          cloudEmail={session.email}
+          cloudLogoutBusy={session.logoutBusy}
+          onCloudLogout={session.onLogout}
+        />
+      )}
+    </CloudAccountGate>
+  );
 }

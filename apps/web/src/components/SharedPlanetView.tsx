@@ -142,12 +142,16 @@ export function SharedPlanetView() {
 
   const litDays = useMemo(() => resolvedAll.filter((r) => r.lit).length, [resolvedAll]);
 
-  const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
+  const runtimeVisuals = useMemo(() => {
     void registryTick;
-    return resolvedAll.map(({ st, lit, landmarkId }, idx) => {
-      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st, {
-        persistedLandmarkId: landmarkId ?? null,
-      });
+    return resolvedAll.map(({ st, landmarkId }) =>
+      resolvePlanetTileVisual(st, { persistedLandmarkId: landmarkId ?? null }),
+    );
+  }, [resolvedAll, registryTick]);
+
+  const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
+    return resolvedAll.map(({ st, lit }, idx) => {
+      const { thumb, miniature, miniatureAnchor, glowAnchors } = runtimeVisuals[idx]!;
       return {
         index: idx,
         lit,
@@ -156,10 +160,11 @@ export function SharedPlanetView() {
         phase: (idx * 0.7) % 6.28,
         thumb,
         miniature,
+        miniatureAnchor,
         landmarks: glowAnchors,
       };
     });
-  }, [resolvedAll, registryTick]);
+  }, [resolvedAll, runtimeVisuals]);
 
   // 3D 星球主循环
   useEffect(() => {
@@ -177,9 +182,17 @@ export function SharedPlanetView() {
 
     let raf = 0;
     let last = performance.now();
+    let lastDraw = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (document.hidden) {
+        last = now;
+        return;
+      }
+      const minInterval = rotRef.current.dragging ? 33 : 50;
+      if (now - lastDraw < minInterval) return;
+      lastDraw = now;
+      const dt = Math.max(0, Math.min(0.08, (now - last) / 1000));
       last = now;
       if (!rotRef.current.dragging) rotRef.current.y += dt * 0.22;
       planetRendererRef.current?.renderFrame(
@@ -221,9 +234,16 @@ export function SharedPlanetView() {
 
     let raf = 0;
     let last = performance.now();
+    let lastDraw = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - last) / 1000);
+      if (document.hidden) {
+        last = now;
+        return;
+      }
+      if (now - lastDraw < 41) return; // 24fps 像素节拍
+      lastDraw = now;
+      const dt = Math.max(0, Math.min(0.08, (now - last) / 1000));
       last = now;
       renderer.renderFrame(ctx, img, now / 1000, dt, 'breezy', 1);
     };
@@ -347,7 +367,7 @@ export function SharedPlanetView() {
                 <span>
                   {view === 'planet'
                     ? '拖动星球，点击地皮查看'
-                    : curEntry.st.title}
+                    : (runtimeVisuals[selectedIdx]?.displayTitle ?? curEntry.st.title)}
                 </span>
               </div>
             </div>
@@ -402,12 +422,19 @@ export function SharedPlanetView() {
           <aside className="px-paper-frame flex flex-col justify-between gap-3.5 p-4 text-[#241d18] sm:p-5">
             <div className="flex flex-col gap-3">
               <div className="border-b-2 border-[#2c2520] pb-3">
-                <h1 className="text-2xl font-bold text-[#241d18]">{planet.name}</h1>
+                <h1 className="text-2xl font-bold text-[#241d18]">{payload.planetName || planet.name}</h1>
                 <p className="mt-1 text-sm text-[#6b5e51]">
                   {payload.planetNumber === 0 && '回忆星球 · '}
                   {PLANET_THEME_LABELS[planet.theme]}
                 </p>
               </div>
+
+              {payload.notesSummary && (
+                <div className="border-2 border-[#2c2520] bg-[#f4efe1] p-2.5 text-xs leading-relaxed text-[#3a3027]">
+                  <p className="font-bold text-[#805028]">星球足迹总结</p>
+                  <p className="mt-1">{payload.notesSummary}</p>
+                </div>
+              )}
 
               <dl className="grid grid-cols-2 gap-2">
                 <div className="border-2 border-[#2c2520] bg-[#fffdf6] p-2.5">

@@ -6,6 +6,7 @@ import {
   generatePlanetEpilogue,
   PLANET_THEME_LABELS,
   type AmbienceType,
+  type DailyNoteEntry,
   type MediumType,
   type PlanetTheme,
 } from '@lingyu/engine';
@@ -32,6 +33,10 @@ export interface ShareCardProps {
   mediumCounts?: Partial<Record<MediumType, number>>;
   /** 是否包含手动录入数据（真实模式透明标注） */
   hasManualEntries?: boolean;
+  /** 本颗星球各已点亮地皮的每日一句话记录（用于自动生成卡片总结） */
+  dailyNotes?: DailyNoteEntry[];
+  /** 当前选中地皮的一句话记录（单日视角补充展示） */
+  currentTileNote?: string | null;
   /** 纯前端编码的可点击 3D 星球分享链接（零后端直达 /share#p=...） */
   shareUrl?: string;
   /** 实时画布（星球或今日地皮）引用，用于高清晰度无损合成海报 */
@@ -300,6 +305,8 @@ export function ShareCardModal({
   litFlags,
   mediumCounts,
   hasManualEntries = false,
+  dailyNotes,
+  currentTileNote,
   shareUrl,
   sourceCanvasRef,
 }: ShareCardProps) {
@@ -333,8 +340,9 @@ export function ShareCardModal({
         totalTokens,
         peakDayTokens,
         mediumCounts,
+        dailyNotes,
       }),
-    [planetNumber, planetSeed, planetName, theme, ambience, litDays, totalTokens, peakDayTokens, mediumCounts],
+    [planetNumber, planetSeed, planetName, theme, ambience, litDays, totalTokens, peakDayTokens, mediumCounts, dailyNotes],
   );
 
   const effectiveShareUrl = shareUrl || 'https://lingyu.dandantv.site/share';
@@ -574,7 +582,30 @@ export function ShareCardModal({
 
       ctx.fillStyle = pal.mute;
       ctx.font = `400 16px ${CARD_FONT}`;
-      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, 48, dnaY + 48);
+      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, 48, dnaY + 42);
+
+      // 每日一句话自动卡片总结（有记录时优雅呈现，不抢占二维码）
+      const cardNoteLine =
+        epilogue.notesSummary?.summaryLine ||
+        (currentTileNote?.trim() ? `「${currentTileNote.trim()}」` : '');
+      if (cardNoteLine) {
+        drawPixelBox(ctx, 48, dnaY + 58, leftW, 64, {
+          fill: pal.insetFill,
+          border: pal.border,
+          borderWidth: 2,
+        });
+        ctx.fillStyle = pal.accent;
+        ctx.font = `700 13px ${CARD_FONT}`;
+        const tagPrefix =
+          epilogue.notesSummary && epilogue.notesSummary.focusTags.length > 0
+            ? `足迹总结 · ${epilogue.notesSummary.focusTags.join(' / ')}`
+            : '足迹手记';
+        ctx.fillText(tagPrefix, 58, dnaY + 78, leftW - 20);
+        ctx.fillStyle = pal.fg;
+        ctx.font = `400 14px ${CARD_FONT}`;
+        const clipped = cardNoteLine.length > 34 ? `${cardNoteLine.slice(0, 33)}…` : cardNoteLine;
+        ctx.fillText(clipped, 58, dnaY + 104, leftW - 20);
+      }
 
       // 右侧：真实像素二维码（扫码直达 3D 星球展馆）
       drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
@@ -733,7 +764,25 @@ export function ShareCardModal({
 
       ctx.fillStyle = pal.mute;
       ctx.font = `400 16px ${CARD_FONT}`;
-      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, rx, dnaY + 45);
+      ctx.fillText(hasManualEntries ? '含手动补录' : specimenCode, rx, dnaY + 42);
+
+      const wideNoteLine =
+        epilogue.notesSummary?.summaryLine ||
+        (currentTileNote?.trim() ? `「${currentTileNote.trim()}」` : '');
+      if (wideNoteLine) {
+        drawPixelBox(ctx, rx, dnaY + 54, matW, 50, {
+          fill: pal.insetFill,
+          border: pal.border,
+          borderWidth: 2,
+        });
+        ctx.fillStyle = pal.accent;
+        ctx.font = `700 12px ${CARD_FONT}`;
+        ctx.fillText('足迹总结', rx + 10, dnaY + 72);
+        ctx.fillStyle = pal.fg;
+        ctx.font = `400 13px ${CARD_FONT}`;
+        const clippedWide = wideNoteLine.length > 26 ? `${wideNoteLine.slice(0, 25)}…` : wideNoteLine;
+        ctx.fillText(clippedWide, rx + 10, dnaY + 93, matW - 20);
+      }
 
       drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
       ctx.textAlign = 'center';
@@ -764,6 +813,8 @@ export function ShareCardModal({
     litFlags,
     mediumCounts,
     hasManualEntries,
+    epilogue,
+    currentTileNote,
     effectiveShareUrl,
     sourceCanvasRef,
   ]);

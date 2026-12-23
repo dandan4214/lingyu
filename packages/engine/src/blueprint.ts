@@ -427,7 +427,7 @@ export function resolveTileState(
 
   const heroSpecies = heroSlot?.species ?? blueprint.slots[0]?.species ?? 'oak';
   const heroLabel = heroSlot ? (SPECIES_LABELS[heroSlot.species] ?? heroSlot.species) : '';
-  const title = isLit ? `「${AMBIENCE_WORDS[ambience]}${heroLabel}」` : '「未破土」';
+  const title = isLit ? heroLabel : '未破土';
   const tierIdx = Number(tier.code.slice(1));
 
   return {

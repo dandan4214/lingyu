@@ -95,7 +95,7 @@ export function getAccountSummary(account: AccountRecord, customDir?: string, no
     ...account,
     planetNumber: snap.planetNumber,
     planetSeed: snap.planetSeed,
-    planetName: planet.name,
+    planetName: snap.planetName || planet.name,
     theme: planet.theme,
     themeOverride: snap.themeOverride,
     litDays: snap.litDays,

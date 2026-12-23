@@ -484,40 +484,62 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
         draw_line(img, x0, y0 + 1, x1, y1 + 1, PAL["wood_m"])
         draw_line(img, x0, y0 - 1, x1, y1 - 1, PAL["water_p"])
 
-    # ① 初阶：山泉石碑标记（小草裙 + 青石泉碑 + 竹筒引泉）
+    THATCH_H = (224, 194, 118, 255)         # 初垦茅草屋顶高光
+    THATCH_M = (192, 156, 84, 255)          # 初垦茅草屋顶中调
+    THATCH_D = (146, 114, 58, 255)          # 初垦茅草屋顶暗面
+
+    def draw_deck_foundation(img: Image.Image, full_railing: bool = False) -> None:
+        """山顶木构吊脚台基（S1→S4 原地锁定，S3/S4 扩展出悬挑木护栏观景露台）"""
+        if full_railing:
+            draw_iso_box(img, CX + 2, CY + 5, 16, 8, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 134)
+            for rx_r in range(-14, 17, 4):
+                ry_r = 5 + int(round(8 * (1 - abs(rx_r) / 16.0)))
+                for dz in range(4):
+                    put(img, CX + 2 + rx_r, CY + ry_r - 4 - dz, PAL["wood_h"] if dz == 3 else PAL["wood_m"])
+            draw_line(img, CX - 12, CY + 3, CX + 2, CY + 10, PAL["wood_h"])
+            draw_line(img, CX + 2, CY + 10, CX + 18, CY + 3, PAL["wood_h"])
+        else:
+            draw_iso_box(img, CX + 2, CY + 4, 12, 6, 3, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 131)
+
+    # ① 初阶（山顶茅草木屋）：原地建起木构台基 + 朴素原木茅草小屋 + 一盏暖灯 + 新栽翠竹，与 S2–S4 同一座屋舍一脉相承！
     s1 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_crown_skirt(s1, CX, CY + 2, 13, 6)
-    draw_iso_box(s1, CX, CY + 1, 5, 3, 10, STONE_TOP, STONE_L, STONE_R, PAL["stone_d"], 131)
-    put(s1, CX, CY - 5, PAL["water_p"])
-    put(s1, CX, CY - 4, PAL["water_h"])
-    # 碑旁引水小竹筒与清泉
-    draw_line(s1, CX + 4, CY - 3, CX + 10, CY, PAL["leaf_h"])
-    put(s1, CX + 11, CY + 1, PAL["water_p"])
-    put(s1, CX + 10, CY + 2, PAL["water_h"])
-    draw_bamboo_stalk(s1, CX - 8, CY + 1, 11, 1)
+    draw_crown_skirt(s1, CX + 2, CY + 3, 17, 7)
+    draw_bamboo_stalk(s1, CX + 14, CY + 1, 13, 1)
+    draw_deck_foundation(s1, full_railing=False)
+    draw_iso_box(s1, CX + 3, CY + 1, 9, 5, 8, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 132)
+    put(s1, CX, CY - 3, PAL["gold_h"])
+    put(s1, CX + 6, CY - 3, PAL["gold_h"])
+    draw_gable_roof(s1, CX + 3, CY - 7, 12, 6, 6, THATCH_M, THATCH_D, THATCH_H, upturn=False)
 
-    # ② 二阶：竹木水车与引水竹槽
+    # ② 二阶（青瓦小农舍 + 侧挂水车）：原地屋舍翻新为云南青瓦飞檐，左侧接通高架竹槽与木水车！
     s2 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_crown_skirt(s2, CX, CY + 2, 17, 7)
-    draw_iso_box(s2, CX + 4, CY + 1, 7, 4, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 132)
-    draw_bamboo_sluice(s2, CX - 14, CY - 8, CX - 3, CY - 3)
-    draw_waterwheel(s2, CX - 5, CY - 3, r=9)
-    draw_bamboo_stalk(s2, CX + 11, CY + 1, 16, 1)
-    draw_bamboo_stalk(s2, CX + 14, CY + 2, 13, 1)
+    draw_crown_skirt(s2, CX + 1, CY + 3, 20, 8)
+    draw_bamboo_stalk(s2, CX + 16, CY + 1, 17, 1)
+    draw_bamboo_stalk(s2, CX + 19, CY + 3, 13, 1)
+    draw_deck_foundation(s2, full_railing=False)
+    draw_iso_box(s2, CX + 3, CY + 1, 10, 5, 10, IVORY_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 133)
+    put(s2, CX - 1, CY - 4, PAL["gold_h"])
+    put(s2, CX + 6, CY - 4, PAL["gold_h"])
+    draw_gable_roof(s2, CX + 3, CY - 9, 13, 6, 7, TILE_M, TILE_D, TILE_H, upturn=True)
+    draw_bamboo_sluice(s2, CX - 18, CY - 9, CX - 8, CY - 4)
+    draw_waterwheel(s2, CX - 10, CY - 2, r=8)
 
-    # ③ 三阶：温馨青瓦农舍 + 侧挂木水车 + 竹林
+    # ③ 三阶（露台青瓦磨坊）：原地扩建白墙木柱主屋与悬挑木护栏观景露台，竹林更茂、水车加宽！
     s3 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    draw_crown_skirt(s3, CX, CY + 3, 21, 9)
-    draw_bamboo_stalk(s3, CX + 16, CY + 1, 20, 1)
-    draw_bamboo_stalk(s3, CX + 19, CY + 3, 16, 1)
-    draw_iso_box(s3, CX + 3, CY + 1, 10, 5, 10, IVORY_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 133)
-    put(s3, CX - 1, CY - 4, PAL["gold_h"])
-    put(s3, CX + 6, CY - 4, PAL["gold_h"])
-    draw_gable_roof(s3, CX + 3, CY - 9, 13, 6, 7, TILE_M, TILE_D, TILE_H, upturn=True)
-    draw_bamboo_sluice(s3, CX - 18, CY - 9, CX - 8, CY - 4)
-    draw_waterwheel(s3, CX - 10, CY - 2, r=9)
+    draw_crown_skirt(s3, CX, CY + 4, 23, 9)
+    draw_bamboo_stalk(s3, CX + 19, CY + 1, 22, 2)
+    draw_bamboo_stalk(s3, CX + 22, CY + 3, 17, 1)
+    draw_bamboo_stalk(s3, CX - 19, CY + 1, 18, 1)
+    draw_deck_foundation(s3, full_railing=True)
+    draw_iso_box(s3, CX + 3, CY, 12, 6, 11, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_d"], 135)
+    for wx in (-2, 4, 9):
+        put(s3, CX + wx, CY - 5, PAL["gold_h"])
+        put(s3, CX + wx, CY - 6, PAL["snow"])
+    draw_gable_roof(s3, CX + 3, CY - 11, 16, 7, 7, TILE_M, TILE_D, TILE_H, upturn=True)
+    draw_bamboo_sluice(s3, CX - 22, CY - 10, CX - 10, CY - 5)
+    draw_waterwheel(s3, CX - 12, CY - 1, r=10)
 
-    # ④ 四阶：诗意云南哈尼重檐青瓦木屋水车磨坊 + 悬挑木质观景露台 + 暖红灯笼 + 翠竹丛（稳坐 3D 梯田之巅，绝无双层贴图割裂！）
+    # ④ 四阶（重檐青瓦哈尼水车磨坊）：在三阶主屋正顶加建二层重檐阁楼 + 双盏暖红灯笼 + 繁茂翠竹丛！
     s4 = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw_crown_skirt(s4, CX, CY + 4, 25, 10)
     # 屋后摇曳翠竹丛
@@ -525,14 +547,7 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
     draw_bamboo_stalk(s4, CX + 24, CY + 3, 20, 1)
     draw_bamboo_stalk(s4, CX - 20, CY + 1, 22, 1)
     # 吊脚木构底层 + 悬挑前木质观景露台（带木护栏！）
-    draw_iso_box(s4, CX + 2, CY + 5, 16, 8, 4, WOOD_TOP, WOOD_L, WOOD_R, PAL["wood_d"], 134)
-    # 观景露台前缘木护栏
-    for rx_r in range(-14, 17, 4):
-        ry_r = 5 + int(round(8 * (1 - abs(rx_r) / 16.0)))
-        for dz in range(4):
-            put(s4, CX + 2 + rx_r, CY + ry_r - 4 - dz, PAL["wood_h"] if dz == 3 else PAL["wood_m"])
-    draw_line(s4, CX - 12, CY + 3, CX + 2, CY + 10, PAL["wood_h"])
-    draw_line(s4, CX + 2, CY + 10, CX + 18, CY + 3, PAL["wood_h"])
+    draw_deck_foundation(s4, full_railing=True)
     # 一层白墙木柱磨坊主体 + 暖光花格窗
     draw_iso_box(s4, CX + 3, CY, 12, 6, 11, IVORY_TOP, IVORY_L, IVORY_R, PAL["wood_d"], 135)
     for wx in (-2, 4, 9):
@@ -564,7 +579,7 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
         {
             "id": "terraced-rice-mill",
             "name": "元阳水化梯田",
-            "subtitle": "山泉石碑 → 竹槽水车 → 青瓦农舍 → 哈尼青瓦水车磨坊",
+            "subtitle": "山顶茅草屋 → 青瓦水车舍 → 露台青瓦磨坊 → 哈尼重檐水车磨坊",
             "theme": "land",
             "medium": "land",
             "category": "nature",
@@ -576,9 +591,9 @@ def craft_terraced_rice_mill(pub: Path) -> dict:
             "groundShadow": "none",
             "terrainOverlay": "rice_terraces",
             "stages": [
-                {"stage": 1, "label": "山泉石碑", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
-                {"stage": 2, "label": "竹槽水车", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
-                {"stage": 3, "label": "青瓦农舍", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "animFx": [{"type": "chimney_smoke", "dx": 8, "dy": -18, "seed": 2}]},
+                {"stage": 1, "label": "山顶茅草屋", "minRichness": 0.0, "src": f"{base_url}/stage_1.png"},
+                {"stage": 2, "label": "青瓦水车舍", "minRichness": 0.28, "src": f"{base_url}/stage_2.png"},
+                {"stage": 3, "label": "露台青瓦磨坊", "minRichness": 0.58, "src": f"{base_url}/stage_3.png", "animFx": [{"type": "chimney_smoke", "dx": 8, "dy": -18, "seed": 2}]},
                 {
                     "stage": 4,
                     "label": "青瓦水车磨坊",

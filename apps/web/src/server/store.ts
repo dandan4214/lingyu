@@ -58,6 +58,14 @@ export class PlanetSettingsLockedError extends Error {
   }
 }
 
+export class PlanetNameLockedError extends Error {
+  readonly statusCode = 409;
+  constructor(message = '这颗星球的专属星名已定格锁定，不可再次更改') {
+    super(message);
+    this.name = 'PlanetNameLockedError';
+  }
+}
+
 export interface DailyTileUsage {
   /** 逻辑日 YYYY-MM-DD（凌晨 04:00 切日） */
   logicalDate: string;
@@ -69,6 +77,8 @@ export interface DailyTileUsage {
   hourly: Record<string, number>;
   /** 当日是否包含手动录入数据（用于在真实模式及分享卡上透明标注） */
   hasManualEntry?: boolean;
+  /** 用户当日选填的一句话足迹记录（记录今天干了什么、Token 主要用在哪些方面，最多 120 字） */
+  dailyNote?: string | null;
   /** 后台判定并锁定的隐藏彩蛋 */
   easterEggUnlocked: boolean;
   /** 是否已在次日 04:00 定格 */
@@ -102,6 +112,10 @@ export interface StoredPlanetProfile {
   deviceId: string;
   planetSeed: string;
   themeOverride: PlanetTheme | 'auto';
+  /** 首次领养星球时用户自定义的专属名称（命名后锁定） */
+  customPlanetName?: string | null;
+  /** 星球名称是否已锁定（首次领养命名完成后置为 true） */
+  planetNameLocked?: boolean;
   createdAt: string;
   /** 当前星球起始水位线（YYYY-MM-DD），早于此逻辑日的同步桶直接丢弃 */
   planetStartDate?: string | null;
@@ -123,6 +137,8 @@ export interface HydratedTileRecord {
   easterEggUnlocked: boolean;
   /** 该地皮当日是否包含手动录入数据 */
   hasManualEntry?: boolean;
+  /** 用户选填的当日一句话记录（今天干了什么、Token 用在哪） */
+  dailyNote?: string | null;
   /** 首次点亮时锁定的奇观主景 ID（历史旧数据可能为空，渲染端自动走 HRW 兜底） */
   landmarkId?: string | null;
   hourly: Record<string, number>;
@@ -132,6 +148,12 @@ export interface PlanetSnapshotResponse {
   deviceId: string;
   planetNumber: number;
   planetSeed: string;
+  /** 当前星球生效名称（优先用户自定义名，否则为引擎生成默认名） */
+  planetName: string;
+  /** 用户自定义的专属星名（未命名时为 null） */
+  customPlanetName: string | null;
+  /** 当前星球名称是否已定格锁定（首次领养命名后锁定不可改） */
+  planetNameLocked: boolean;
   themeOverride: PlanetTheme | 'auto';
   planetStartDate: string | null;
   /** 当前星球是否已破土（破土后真实模式锁定种子与母题，防止换芯） */
@@ -248,6 +270,8 @@ export function createDefaultProfile(): StoredPlanetProfile {
     deviceId: `dev_${crypto.randomBytes(8).toString('hex')}`,
     planetSeed: `LY-2026-${randSuffix}`,
     themeOverride: 'auto',
+    customPlanetName: null,
+    planetNameLocked: false,
     createdAt: new Date().toISOString(),
     planetStartDate: null,
     archivedDates: [],
@@ -276,6 +300,11 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
       deviceId: parsed.deviceId || `dev_${crypto.randomBytes(8).toString('hex')}`,
       planetSeed: parsed.planetSeed,
       themeOverride: parsed.themeOverride ?? 'auto',
+      customPlanetName:
+        typeof parsed.customPlanetName === 'string' && parsed.customPlanetName.trim()
+          ? parsed.customPlanetName.trim().slice(0, 24)
+          : null,
+      planetNameLocked: Boolean(parsed.planetNameLocked),
       createdAt: parsed.createdAt ?? new Date().toISOString(),
       planetStartDate:
         typeof parsed.planetStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.planetStartDate)
@@ -700,6 +729,72 @@ export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetS
 }
 
 /**
+ * 首次领养星球时定格专属星名（命名完成后即永久锁定，不可再改）
+ */
+export function applyPlanetName(
+  profile: StoredPlanetProfile,
+  rawName: string,
+  now = new Date(),
+): PlanetSnapshotResponse {
+  if (profile.planetNameLocked) {
+    throw new PlanetNameLockedError();
+  }
+  const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 24);
+  if (!cleaned) {
+    throw new Error('请为你的星球起一个名字（1–24 字）');
+  }
+  profile.customPlanetName = cleaned;
+  profile.planetNameLocked = true;
+  return buildPlanetSnapshot(profile, now);
+}
+
+export function lockPlanetName(
+  rawName: string,
+  options: { customDir?: string; now?: Date; accountId?: string } = {},
+): PlanetSnapshotResponse {
+  const profile = loadProfile(options.customDir, options.accountId);
+  const snap = applyPlanetName(profile, rawName, options.now ?? new Date());
+  saveProfile(profile, options.customDir, options.accountId);
+  return snap;
+}
+
+/**
+ * 为已点亮的某块地皮（或当日地皮）保存/更新一句话记录（今天干了什么、Token 用在哪些方面）
+ */
+export function applyTileDailyNote(
+  profile: StoredPlanetProfile,
+  input: { logicalDate?: string | null; tileIndex?: number | null; note: string },
+  now = new Date(),
+): PlanetSnapshotResponse {
+  const cleanedNote = input.note.trim().replace(/\s+/g, ' ').slice(0, 120);
+  let targetDay: DailyTileUsage | undefined;
+  if (input.logicalDate && profile.days[input.logicalDate]) {
+    targetDay = profile.days[input.logicalDate];
+  } else if (typeof input.tileIndex === 'number' && Number.isInteger(input.tileIndex)) {
+    targetDay = Object.values(profile.days).find((d) => d.tileIndex === input.tileIndex);
+  } else {
+    const today = getLogicalDate(now);
+    targetDay = profile.days[today];
+  }
+  if (!targetDay) {
+    throw new Error('这块地皮还没有点亮记录，等今天破土后再来写一句话吧');
+  }
+  targetDay.dailyNote = cleanedNote || null;
+  targetDay.updatedAt = now.toISOString();
+  return buildPlanetSnapshot(profile, now);
+}
+
+export function saveTileDailyNote(
+  input: { logicalDate?: string | null; tileIndex?: number | null; note: string },
+  options: { customDir?: string; now?: Date; accountId?: string } = {},
+): PlanetSnapshotResponse {
+  const profile = loadProfile(options.customDir, options.accountId);
+  const snap = applyTileDailyNote(profile, input, options.now ?? new Date());
+  saveProfile(profile, options.customDir, options.accountId);
+  return snap;
+}
+
+/**
  * 封存当前星球至个人星系，并生成下一颗全新星球开启新 30 天周期
  */
 type SealOptions = { now?: Date; nextSeed?: string; force?: boolean };
@@ -768,7 +863,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
     planetNumber: getNextFormalPlanetNumber(profile.archivedPlanets),
     hasManualEntries: snap.hasManualEntries,
     planetSeed: profile.planetSeed,
-    planetName: planet.name,
+    planetName: profile.customPlanetName?.trim() || planet.name,
     theme: planet.theme,
     startedAt: dates[0] ?? getLogicalDate(new Date(profile.createdAt)),
     sealedAt: now.toISOString(),
@@ -804,6 +899,8 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
   const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
   profile.planetSeed = options.nextSeed?.trim() || `LY-2026-${randSuffix}`;
   profile.themeOverride = 'auto';
+  profile.customPlanetName = null;
+  profile.planetNameLocked = false;
   profile.createdAt = now.toISOString();
   profile.days = {};
 
@@ -863,6 +960,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
       ambience: inferAmbienceFromHours(buckets),
       easterEggUnlocked: day.easterEggUnlocked,
       hasManualEntry: Boolean(day.hasManualEntry),
+      dailyNote: day.dailyNote ?? null,
       landmarkId: day.landmarkId ?? null,
       hourly: day.hourly,
     };
@@ -881,10 +979,19 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
         ).length
       : 0;
 
+  const generatedPlanet = generatePlanet(
+    profile.planetSeed,
+    profile.themeOverride === 'auto' ? {} : { themeOverride: profile.themeOverride },
+  );
+  const customPlanetName = profile.customPlanetName?.trim() || null;
+
   return {
     deviceId: profile.deviceId,
     planetNumber: getNextFormalPlanetNumber(profile.archivedPlanets),
     planetSeed: profile.planetSeed,
+    planetName: customPlanetName || generatedPlanet.name,
+    customPlanetName,
+    planetNameLocked: Boolean(profile.planetNameLocked),
     themeOverride: profile.themeOverride,
     planetStartDate: profile.planetStartDate ?? null,
     settingsLocked: litDays > 0 || hasAnyLitTiles(profile),

@@ -1271,7 +1271,7 @@ export class CompanionRobot {
       }
       // 底部喷口 + 动态闪烁等离子尾焰
       for (let x = -2; x <= 2; x++) putR(x, -2, hex('#475569'));
-      const flameLen = 4 + (Math.floor(this.animTime * 24) % 4);
+      const flameLen = 4 + (Math.floor(Math.max(0, this.animTime) * 24) % 4);
       for (let fy = 0; fy < flameLen; fy++) {
         const fw = fy < 2 ? 2 : fy < 4 ? 1 : 0;
         for (let fx = -fw; fx <= fw; fx++) {
@@ -1299,7 +1299,7 @@ export class CompanionRobot {
     const sheet = customSheet ?? PROCEDURAL_SHEET;
     const row = this.getAnimRow();
     const fps = row === 5 ? 2 : row === 0 ? 4 : row === 4 ? 6 : 8;
-    const frameIdx = Math.floor(this.animTime * fps) % ROBOT_COLS;
+    const frameIdx = Math.floor(Math.max(0, this.animTime) * fps) % ROBOT_COLS;
     const pixels = sheet[row]?.[frameIdx] ?? PROCEDURAL_SHEET[0]![0]!;
 
     // 脚底投影（水下潜游时不画硬地投影）

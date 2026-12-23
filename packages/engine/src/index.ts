@@ -1,4 +1,5 @@
 export * from './types.ts';
+export * from './archetypes.ts';
 export * from './prng.ts';
 export * from './tiers.ts';
 export * from './planet.ts';

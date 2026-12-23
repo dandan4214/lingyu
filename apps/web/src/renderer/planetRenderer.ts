@@ -5,7 +5,11 @@ import {
   findNearestTile,
   valueNoise2,
   warpedFbm2,
+  type MediumType,
   type PlanetConfig,
+  type PlanetMoon,
+  type PlanetOrbitKind,
+  type PlanetShape,
 } from '@lingyu/engine';
 import { blendPixel, hex, mix, pack, type RGB } from './palettes.ts';
 import { THUMB_SIZE, type TileSurfaceThumb } from './dioramaRenderer.ts';
@@ -41,10 +45,14 @@ export interface PlanetTileRuntime {
   phase: number;
   /** 48×48 实时地皮纯净像素地形贴图 + 高度图 */
   thumb: TileSurfaceThumb;
-  /** 精致小巧（12–18px）的微缩立体奇观精灵，底座微嵌入球面、边缘透视收窄淡出 */
+  /** 1×1 精细无描边微 3D 体素奇观切片，立于星球表面并做 Z-Buffer 遮挡 */
   miniature?: PlanetMiniatureSprite | null;
-  /** 戴森球风格：沿当地真实球面法线垂直生长的立体微缩地标锚点（无奇观精灵时兜底） */
+  /** 奇观在当前地皮内的真实落位 (u, v) 与镜像标记，与 2.5D 地皮 100% 对标 */
+  miniatureAnchor?: { u: number; v: number; flipX: boolean } | null;
+  /** 沿当地真实球面法线垂直生长的立体微缩周边配件（树木/灯笼/岩石等，与 2.5D 地皮同步） */
   landmarks: PlanetLandmarkAnchor[];
+  /** 是否为当日正在培育的地皮（在 3D 星球上显示柔和星辉脉冲信标） */
+  isToday?: boolean;
 }
 
 /**
@@ -70,9 +78,188 @@ const BAYER2 = [
   [0.875, 0.375],
 ] as const;
 
+/** 克制自然的地貌板块海拔差（px）：比初版略微放大起伏层次，保持 1×1 精细轮廓不拉丝 */
+const MEDIUM_BASE_ELEV: Record<MediumType, number> = {
+  water: -2.0,
+  ice: -0.8,
+  coast: 0.4,
+  swamp: 0.9,
+  sand: 1.8,
+  starlight: 2.2,
+  land: 3.0,
+  lava: 4.2,
+};
+
+/** 按星体形态计算球面方向 (sx, sy, sz) 处的精细 2.5D 形态半径倍率 */
+function shapeRadiusFactor(
+  shape: PlanetShape,
+  sx: number,
+  sy: number,
+  sz: number,
+  noiseSeed: number,
+): number {
+  switch (shape) {
+    case 'oblate':
+      return 1.03 - 0.12 * sy * sy;
+    case 'rocky': {
+      const n1 = fbm3(sx * 1.6 + 3.1, sy * 1.6 - 1.7, sz * 1.6 + 2.3, noiseSeed + 31);
+      return 0.92 + n1 * 0.14;
+    }
+    case 'rounded_cube': {
+      const p = 3.2;
+      const lp = Math.pow(
+        Math.pow(Math.abs(sx), p) + Math.pow(Math.abs(sy), p) + Math.pow(Math.abs(sz), p),
+        1 / p,
+      );
+      return clamp(0.96 / Math.max(0.78, lp), 0.92, 1.1);
+    }
+    case 'crystal_poly': {
+      const l1 = Math.abs(sx) + Math.abs(sy) + Math.abs(sz);
+      return clamp(0.93 + (l1 - 1.0) * 0.16, 0.91, 1.09);
+    }
+    case 'terrace_belt': {
+      const beltBump = Math.exp(-Math.pow(sy / 0.38, 4)) * 0.065;
+      const polarTaper = Math.pow(Math.abs(sy), 2.2) * 0.05;
+      return 0.99 + beltBump - polarTaper;
+    }
+    case 'sphere':
+    default:
+      return 1.0;
+  }
+}
+
+/** 根据恒星光色返回主光染色、暗面冷色偏色与双星补光配置 */
+function resolveStarLightConfig(planet: PlanetConfig): {
+  lightTint: RGB;
+  shadowTint: RGB;
+  rimTint: RGB;
+  binaryBackLight: RGB | null;
+} {
+  const themeShadow: RGB = hex(
+    planet.theme === 'volcanic'
+      ? '#2d1219'
+      : planet.theme === 'desert_oasis'
+        ? '#4a292c'
+        : planet.theme === 'toxic_mire'
+          ? '#1a2d2b'
+          : '#1b2247',
+  );
+  switch (planet.starLight) {
+    case 'red':
+      return {
+        lightTint: [1.12, 0.94, 0.87],
+        shadowTint: mix(themeShadow, hex('#3d1528'), 0.42),
+        rimTint: hex('#ffad7a'),
+        binaryBackLight: null,
+      };
+    case 'blue':
+      return {
+        lightTint: [0.93, 1.03, 1.14],
+        shadowTint: mix(themeShadow, hex('#131d47'), 0.48),
+        rimTint: hex('#9de6ff'),
+        binaryBackLight: null,
+      };
+    case 'white':
+      return {
+        lightTint: [1.05, 1.05, 1.07],
+        shadowTint: mix(themeShadow, hex('#20263b'), 0.32),
+        rimTint: hex('#f2f8ff'),
+        binaryBackLight: null,
+      };
+    case 'binary':
+      return {
+        lightTint: [1.08, 1.02, 0.95],
+        shadowTint: mix(themeShadow, hex('#1d204a'), 0.42),
+        rimTint: hex('#ffe6a3'),
+        binaryBackLight: hex('#7ce0ff'),
+      };
+    case 'yellow':
+    default:
+      return {
+        lightTint: [1.05, 1.01, 0.95],
+        shadowTint: themeShadow,
+        rimTint: hex('#fff4d6'),
+        binaryBackLight: null,
+      };
+  }
+}
+
 export class PlanetRenderer {
   private buf = new Uint32Array(PLANET_W * PLANET_H);
+  /** 1×1 精细深度缓冲（让微 3D 建筑、行星环与星球本体精确遮挡） */
+  private zBuf = new Float32Array(PLANET_W * PLANET_H);
+  private darkBackdropCache: Uint32Array | null = null;
+  private lightBackdropCache: Uint32Array | null = null;
   public hitMap = new Int8Array(PLANET_W * PLANET_H).fill(-1);
+
+  private ensureDarkBackdrop(bgRgb: RGB): Uint32Array {
+    if (this.darkBackdropCache) return this.darkBackdropCache;
+    const cache = new Uint32Array(PLANET_W * PLANET_H);
+    cache.fill(pack(bgRgb));
+    const nebA = hex('#242b52');
+    const nebB = hex('#3b2854');
+    const nebC = hex('#1d3a54');
+    for (let gy = 0; gy < PLANET_H; gy += 3) {
+      for (let gx = 0; gx < PLANET_W; gx += 3) {
+        const u = gx / PLANET_W;
+        const v = gy / PLANET_H;
+        const bandDist = Math.abs(v - (0.78 - u * 0.56));
+        if (bandDist > 0.34) continue;
+        const n = valueNoise2(gx * 0.025, gy * 0.025, 41);
+        const n2 = valueNoise2(gx * 0.055, gy * 0.055, 73);
+        const density = (1 - bandDist / 0.34) * (n * 0.65 + n2 * 0.35);
+        if (density < 0.28) continue;
+        const nebCol = n2 > 0.58 ? nebB : n > 0.52 ? nebC : nebA;
+        const alpha = clamp((density - 0.28) * 0.55, 0.05, 0.32);
+        for (let dy = 0; dy < 3 && gy + dy < PLANET_H; dy++) {
+          for (let dx = 0; dx < 3 && gx + dx < PLANET_W; dx++) {
+            if (((gx + dx + gy + dy) & 1) === 0 || density > 0.48) {
+              blendPixel(cache, (gy + dy) * PLANET_W + (gx + dx), nebCol, alpha);
+            }
+          }
+        }
+      }
+    }
+    const galaxies: ReadonlyArray<{ x: number; y: number; rx: number; col: RGB }> = [
+      { x: 54, y: 66, rx: 10, col: hex('#b8c8ff') },
+      { x: 304, y: 92, rx: 8, col: hex('#f6d2ff') },
+      { x: 288, y: 294, rx: 11, col: hex('#a8e4ff') },
+    ];
+    for (const g of galaxies) {
+      blendPixel(cache, g.y * PLANET_W + g.x, [255, 252, 240], 0.72);
+      for (let k = -g.rx; k <= g.rx; k++) {
+        const fade = 1 - Math.abs(k) / (g.rx + 1);
+        const px = g.x + k;
+        const py = g.y + Math.round(k * 0.38);
+        if (px >= 0 && px < PLANET_W && py >= 0 && py < PLANET_H) {
+          blendPixel(cache, py * PLANET_W + px, g.col, fade * 0.36);
+          if (Math.abs(k) <= Math.floor(g.rx * 0.5) && py + 1 < PLANET_H) {
+            blendPixel(cache, (py + 1) * PLANET_W + px, g.col, fade * 0.22);
+          }
+        }
+      }
+    }
+    this.darkBackdropCache = cache;
+    return cache;
+  }
+
+  private ensureLightBackdrop(bgRgb: RGB): Uint32Array {
+    if (this.lightBackdropCache) return this.lightBackdropCache;
+    const cache = new Uint32Array(PLANET_W * PLANET_H);
+    cache.fill(pack(bgRgb));
+    const sunX = 48;
+    const sunY = 44;
+    for (let gy = 0; gy < 110; gy += 2) {
+      for (let gx = 0; gx < 120; gx += 2) {
+        const d = Math.hypot(gx - sunX, gy - sunY);
+        if (d > 56) continue;
+        const a = (1 - d / 56) * 0.14;
+        blendPixel(cache, gy * PLANET_W + gx, [255, 236, 196], a);
+      }
+    }
+    this.lightBackdropCache = cache;
+    return cache;
+  }
 
   private setPx(x: number, y: number, c: RGB): void {
     if (x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H) {
@@ -83,6 +270,211 @@ export class PlanetRenderer {
   private blendPx(x: number, y: number, c: RGB, a: number): void {
     if (x >= 0 && x < PLANET_W && y >= 0 && y < PLANET_H) {
       blendPixel(this.buf, y * PLANET_W + x, c, a);
+    }
+  }
+
+  private drawOrbitSprite(
+    kind: PlanetOrbitKind,
+    sx: number,
+    sy: number,
+    m: PlanetMoon,
+    frontPass: boolean,
+    time: number,
+    shadowTint: RGB,
+  ): void {
+    const dim = frontPass ? 1.0 : 0.72;
+    const tint = (c: RGB): RGB => [c[0] * dim, c[1] * dim, c[2] * dim];
+    const outline = tint([28, 26, 40]);
+
+    switch (kind) {
+      case 'floating_isle': {
+        const bob = Math.round(Math.sin(time * 2.2 + m.phase) * 1.5);
+        const y0 = sy + bob;
+        const grassHi = tint(hex('#8be072'));
+        const grassMd = tint(hex('#5bb85d'));
+        const dirt = tint(hex('#9c6b49'));
+        const rock = tint(hex('#6d5c68'));
+        const rockDark = tint(hex('#493d4a'));
+        const trunk = tint(hex('#7d4f32'));
+        const leafHi = tint(hex('#b5f279'));
+        const leafMd = tint(hex('#58b86a'));
+
+        for (let dx = -6; dx <= 6; dx++) this.setPx(sx + dx, y0, Math.abs(dx) <= 3 ? grassHi : grassMd);
+        for (let dx = -7; dx <= 7; dx++) this.setPx(sx + dx, y0 + 1, dx < 0 ? grassHi : grassMd);
+        for (let dy = 2; dy <= 6; dy++) {
+          const halfW = Math.max(1, 7 - dy * 1.25);
+          for (let dx = -Math.floor(halfW); dx <= Math.floor(halfW); dx++) {
+            this.setPx(sx + dx, y0 + dy, dy === 2 ? dirt : dx > 0 ? rockDark : rock);
+          }
+        }
+        this.setPx(sx - 1, y0 - 1, trunk);
+        this.setPx(sx - 1, y0 - 2, trunk);
+        for (let dy = -5; dy <= -2; dy++) {
+          const hw = dy === -5 || dy === -2 ? 1 : 2;
+          for (let dx = -hw; dx <= hw; dx++) {
+            this.setPx(sx - 1 + dx, y0 + dy, dx <= 0 && dy <= -4 ? leafHi : leafMd);
+          }
+        }
+        this.setPx(sx + 3, y0 - 1, tint(hex('#ffe68a')));
+        this.blendPx(sx - 2, y0 + 8, rock, 0.7);
+        this.blendPx(sx + 1, y0 + 9, hex('#b8e6ff'), 0.65);
+        return;
+      }
+
+      case 'airship': {
+        const bob = Math.round(Math.sin(time * 2.6 + m.phase) * 1.2);
+        const y0 = sy + bob;
+        const hullHi = tint(hex('#f8e4c8'));
+        const hullMd = tint(hex('#df9668'));
+        const hullDk = tint(hex('#9e4e44'));
+        const stripe = tint(hex('#4e87b8'));
+        const wood = tint(hex('#6e4835'));
+        const lamp = hex('#ffe98a');
+
+        for (let dy = -3; dy <= 2; dy++) {
+          const halfW = dy === -3 || dy === 2 ? 4 : dy === -2 || dy === 1 ? 6 : 7;
+          for (let dx = -halfW; dx <= halfW; dx++) {
+            let col = dy <= -2 ? hullHi : dy <= 0 ? hullMd : hullDk;
+            if (Math.abs(dx) === 2) col = stripe;
+            this.setPx(sx + dx, y0 + dy, col);
+          }
+        }
+        this.setPx(sx - 8, y0 - 2, hullDk);
+        this.setPx(sx - 8, y0 + 1, hullDk);
+        this.setPx(sx - 7, y0 - 1, stripe);
+        this.setPx(sx - 7, y0, stripe);
+        for (let dx = -2; dx <= 2; dx++) this.setPx(sx + dx, y0 + 4, wood);
+        this.setPx(sx - 1, y0 + 3, wood);
+        this.setPx(sx + 1, y0 + 3, wood);
+        this.setPx(sx, y0 + 4, lamp);
+        return;
+      }
+
+      case 'balloon': {
+        const bob = Math.round(Math.sin(time * 1.9 + m.phase) * 2);
+        const y0 = sy + bob;
+        const c1 = tint(hex('#ff7b7b'));
+        const c2 = tint(hex('#ffd770'));
+        const c3 = tint(hex('#6ec9e8'));
+        const basket = tint(hex('#8f5e3b'));
+        for (let dy = -5; dy <= 1; dy++) {
+          const hw = dy === -5 ? 2 : dy === -4 ? 4 : dy <= -1 ? 5 : dy === 0 ? 4 : 2;
+          for (let dx = -hw; dx <= hw; dx++) {
+            const band = (dx + 6) % 3;
+            const raw = band === 0 ? c1 : band === 1 ? c2 : c3;
+            const shade = dx > 1 ? 0.78 : dx < -1 ? 1.08 : 1.0;
+            this.setPx(sx + dx, y0 + dy, [raw[0] * shade, raw[1] * shade, raw[2] * shade]);
+          }
+        }
+        this.setPx(sx, y0 + 2, hex('#fff099'));
+        this.setPx(sx - 1, y0 + 3, outline);
+        this.setPx(sx + 1, y0 + 3, outline);
+        for (let dx = -1; dx <= 1; dx++) {
+          this.setPx(sx + dx, y0 + 4, basket);
+          this.setPx(sx + dx, y0 + 5, basket);
+        }
+        return;
+      }
+
+      case 'observatory': {
+        const metalHi = tint(hex('#e2e9f2'));
+        const metalDk = tint(hex('#8c9cb0'));
+        const panelHi = tint(hex('#5f9be0'));
+        const panelDk = tint(hex('#375d94'));
+        const blink = 0.55 + 0.45 * Math.sin(time * 5 + m.phase);
+        const beacon = hex('#ffe680');
+
+        for (let dx = -8; dx <= 8; dx++) this.setPx(sx + dx, sy, dx < 0 ? metalHi : metalDk);
+        for (let dy = -4; dy <= 4; dy++) {
+          if (dy === 0) continue;
+          const col = dy < 0 ? panelHi : panelDk;
+          this.setPx(sx - 6, sy + dy, col);
+          this.setPx(sx - 7, sy + dy, col);
+          this.setPx(sx + 6, sy + dy, col);
+          this.setPx(sx + 7, sy + dy, col);
+        }
+        for (let dy = -2; dy <= 2; dy++) {
+          const hw = Math.abs(dy) === 2 ? 1 : 2;
+          for (let dx = -hw; dx <= hw; dx++) this.setPx(sx + dx, sy + dy, dy < 0 ? metalHi : metalDk);
+        }
+        this.setPx(sx, sy - 3, metalHi);
+        this.blendPx(sx, sy - 4, beacon, blink);
+        this.setPx(sx, sy, beacon);
+        return;
+      }
+
+      case 'comet': {
+        const core = hex('#ffffff');
+        const aura = tint(hex('#99e9ff'));
+        const tailCol = tint(hex('#6ec4f0'));
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (dx * dx + dy * dy > 4) continue;
+            this.setPx(sx + dx, sy + dy, dx * dx + dy * dy <= 1 ? core : aura);
+          }
+        }
+        const dir = Math.cos(time * m.speed + m.phase) >= 0 ? -1 : 1;
+        for (let t = 1; t <= 11; t++) {
+          const spread = Math.round(Math.sin(time * 4 + t * 1.1) * (t * 0.18));
+          const alpha = (1 - t / 12) * (frontPass ? 0.85 : 0.45);
+          this.blendPx(sx + dir * t * 1.3, sy - t * 0.35 + spread, t < 4 ? aura : tailCol, alpha);
+        }
+        return;
+      }
+
+      case 'ice_shard': {
+        const hi = tint(hex('#e8fbff'));
+        const md = tint(hex('#8cd8f5'));
+        const dk = tint(hex('#4e8ec4'));
+        for (let dy = -5; dy <= 5; dy++) {
+          const hw = Math.max(0, 3 - Math.floor(Math.abs(dy) * 0.65));
+          for (let dx = -hw; dx <= hw; dx++) {
+            this.setPx(sx + dx, sy + dy, dx < 0 && dy < 0 ? hi : dx > 0 ? dk : md);
+          }
+        }
+        return;
+      }
+
+      case 'beacon_buoy': {
+        const bob = Math.round(Math.sin(time * 2.8 + m.phase) * 1.3);
+        const y0 = sy + bob;
+        const bodyHi = tint(hex('#f0d8a8'));
+        const bodyDk = tint(hex('#9c7954'));
+        const pulse = 0.55 + 0.45 * Math.sin(time * 4.2 + m.phase);
+        const gold = hex('#ffe680');
+        for (let dy = -4; dy <= 4; dy++) {
+          const hw = Math.abs(dy) <= 1 ? 2 : Math.abs(dy) === 2 ? 1 : 0;
+          for (let dx = -hw; dx <= hw; dx++) this.setPx(sx + dx, y0 + dy, dx <= 0 ? bodyHi : bodyDk);
+        }
+        this.setPx(sx, y0, gold);
+        this.blendPx(sx + 3, y0, gold, pulse * 0.7);
+        this.blendPx(sx - 3, y0, gold, pulse * 0.7);
+        return;
+      }
+
+      case 'crater_moon':
+      default: {
+        const mc = tint(hex(m.colorHex));
+        const mr = Math.max(4.2, m.radius * 1.35);
+        const rInt = Math.ceil(mr);
+        for (let dy = -rInt; dy <= rInt; dy++) {
+          for (let dx = -rInt; dx <= rInt; dx++) {
+            const d2 = dx * dx + dy * dy;
+            if (d2 > mr * mr) continue;
+            const nDot = (-dx * 0.65 - dy * 0.58 + Math.sqrt(Math.max(0, mr * mr - d2)) * 0.48) / mr;
+            let col: RGB =
+              nDot > 0.35
+                ? [mc[0] * 1.15, mc[1] * 1.15, mc[2] * 1.15]
+                : nDot > -0.08
+                  ? mc
+                  : mix(mc, shadowTint, 0.58);
+            if ((dx + 1) * (dx + 1) + (dy + 1) * (dy + 1) <= 1.2 || (dx - 2) * (dx - 2) + (dy - 1) * (dy - 1) <= 1.0) {
+              col = mix(col, shadowTint, 0.38);
+            }
+            this.setPx(sx + dx, sy + dy, col);
+          }
+        }
+      }
     }
   }
 
@@ -101,12 +493,19 @@ export class PlanetRenderer {
   ): void {
     const out = new Uint32Array(imgData.data.buffer);
     const bgRgb = hex(darkBg ? '#141414' : '#F4F4F5');
-    this.buf.fill(transparentBg ? 0 : pack(bgRgb));
+    if (transparentBg) {
+      this.buf.fill(0);
+    } else if (darkBg) {
+      this.buf.set(this.ensureDarkBackdrop(bgRgb));
+    } else {
+      this.buf.set(this.ensureLightBackdrop(bgRgb));
+    }
+    this.zBuf.fill(-1e9);
     this.hitMap.fill(-1);
 
     const cx = PLANET_W >> 1;
     const cy = PLANET_H >> 1;
-    const R = 110;
+    const R = 108;
     const S = R / 64;
     const cosY = Math.cos(rotY);
     const sinY = Math.sin(rotY);
@@ -122,389 +521,43 @@ export class PlanetRenderer {
           this.blendPx(sx, sy, [242, 248, 255], tw * 0.48);
         } else {
           this.buf[sy * PLANET_W + sx] = pack(mix(bgRgb, [235, 240, 255], tw * 0.6));
+          if (i < 8 && tw > 0.75) {
+            this.blendPx(sx - 1, sy, [215, 232, 255], 0.32);
+            this.blendPx(sx + 1, sy, [215, 232, 255], 0.32);
+            this.blendPx(sx, sy - 1, [215, 232, 255], 0.32);
+            this.blendPx(sx, sy + 1, [215, 232, 255], 0.32);
+          }
+        }
+      }
+    } else if (!transparentBg) {
+      const rockLight = hex('#c9c5bc');
+      const rockMid = hex('#aba79e');
+      const rockDark = hex('#8b8882');
+      for (let i = 0; i < 18; i++) {
+        const speed = 1.6 + (i % 4) * 0.55;
+        const baseX = valueNoise2(i, 11, 29) * PLANET_W;
+        const mx = Math.floor((baseX + time * speed) % (PLANET_W + 24)) - 12;
+        const laneY = 34 + valueNoise2(i, 17, 53) * (PLANET_H - 68);
+        const my = Math.floor(laneY + Math.sin(time * 0.18 + i) * 2.5);
+        const sz = i % 5 === 0 ? 3 : i % 2 === 0 ? 2 : 1;
+        for (let dy = 0; dy < sz; dy++) {
+          for (let dx = 0; dx < sz; dx++) {
+            const col = dx === 0 && dy === 0 ? rockLight : dx === sz - 1 && dy === sz - 1 ? rockDark : rockMid;
+            this.blendPx(mx + dx, my + dy, col, sz === 1 ? 0.34 : 0.48);
+          }
+        }
+        if (sz >= 2) {
+          this.blendPx(mx - 2, my + 1, rockMid, 0.2);
+          this.blendPx(mx - 4, my + 1, rockLight, 0.12);
         }
       }
     }
 
-    const rotPts = planet.tiles.map((t) => {
-      const { x, y, z } = t.center;
-      const x1 = x * cosY + z * sinY;
-      const z1 = -x * sinY + z * cosY;
-      return { x: x1, y: y * cosX - z1 * sinX, z: y * sinX + z1 * cosX };
-    });
+    const { lightTint, shadowTint, rimTint, binaryBackLight } = resolveStarLightConfig(planet);
+    const tileCount = planet.tiles.length;
 
-    // 戴森球计划风格：随 30 天点亮进度逐步编织的「微缩戴森云光环（Dyson Swarm）」！
-    const litTotal = runtimeTiles.reduce((acc, t) => acc + (t.lit ? 1 : 0), 0);
-    const swarmFrac = litTotal / 30;
-    const dysonCore: RGB =
-      planet.theme === 'volcanic'
-        ? hex('#ffb85c')
-        : planet.theme === 'astral_sea'
-          ? hex('#b8ccff')
-          : hex('#8ce8ff');
-    const dysonGold: RGB = hex('#ffe68a');
-
-    const drawRing = (frontPass: boolean) => {
-      if (litTotal <= 0 && planet.ring === 'none') return;
-      const shells = [
-        { rad: R * 1.32, tiltX: 0.32, tiltZ: -0.26, speed: 0.24, count: Math.max(4, litTotal), col: dysonCore },
-        { rad: R * 1.45, tiltX: -0.28, tiltZ: 0.34, speed: -0.17, count: Math.max(0, Math.floor(litTotal * 0.65)), col: dysonGold },
-      ];
-
-      for (const sh of shells) {
-        const cosTx = Math.cos(sh.tiltX), sinTx = Math.sin(sh.tiltX);
-        const cosTz = Math.cos(sh.tiltZ), sinTz = Math.sin(sh.tiltZ);
-        const projectOrbit = (ang: number, rOff = 0) => {
-          const r = sh.rad + rOff;
-          const ox = Math.cos(ang) * r;
-          const oz0 = Math.sin(ang) * r;
-          // 绕 X 轴倾角 -> 绕 Z 轴倾角
-          const oy1 = -oz0 * sinTx;
-          const oz1 = oz0 * cosTx;
-          const px = ox * cosTz - oy1 * sinTz;
-          const py = ox * sinTz + oy1 * cosTz;
-          return { x: Math.round(cx + px), y: Math.round(cy + py), z: oz1 };
-        };
-
-        // 1. 极精致的 1px 戴森轨道能量纤环（随点亮天数 1→30 逐步合拢成完整光环！）
-        const arcSteps = 180;
-        const maxArc = Math.PI * 2 * clamp(0.18 + swarmFrac * 0.82, 0.18, 1);
-        const arcBase = time * sh.speed * 0.6;
-        for (let s = 0; s < arcSteps; s++) {
-          const frac = s / arcSteps;
-          const ang = arcBase + frac * maxArc;
-          const pt = projectOrbit(ang);
-          if ((pt.z > 0) !== frontPass) continue;
-          if (!frontPass && (pt.x - cx) * (pt.x - cx) + (pt.y - cy) * (pt.y - cy) < R * R) continue;
-          const alpha = (frontPass ? 0.34 : 0.18) * (swarmFrac >= 1 ? 1.25 : 0.9);
-          this.blendPx(pt.x, pt.y, sh.col, alpha);
-        }
-
-        // 2. 戴森太阳帆发光节点（每点亮 1 块地皮就多 1 组环绕轨道的像素太阳帆！）
-        for (let i = 0; i < sh.count; i++) {
-          const ang = time * sh.speed + (i / Math.max(1, sh.count)) * Math.PI * 2;
-          const rJitter = ((i % 3) - 1) * 2.2;
-          const pt = projectOrbit(ang, rJitter);
-          if ((pt.z > 0) !== frontPass) continue;
-          if (!frontPass && (pt.x - cx) * (pt.x - cx) + (pt.y - cy) * (pt.y - cy) < R * R) continue;
-          const glint = 0.65 + 0.35 * Math.sin(time * 4.5 + i * 1.9);
-          const nodeCol = i % 3 === 0 ? dysonGold : sh.col;
-          this.blendPx(pt.x, pt.y, [255, 255, 255], glint * (frontPass ? 0.95 : 0.55));
-          this.blendPx(pt.x + 1, pt.y, nodeCol, glint * (frontPass ? 0.78 : 0.4));
-          this.blendPx(pt.x - 1, pt.y, nodeCol, glint * (frontPass ? 0.45 : 0.25));
-        }
-      }
-    };
-
-    const drawMoons = (frontPass: boolean) => {
-      for (const m of planet.moons) {
-        const a = time * m.speed + m.phase;
-        const dist = m.distance * S;
-        const mx = Math.cos(a) * dist;
-        const mz = Math.sin(a) * dist;
-        const my = Math.sin(a) * dist * m.tilt * 0.45;
-        if ((mz > 0) !== frontPass) continue;
-        const sx = Math.round(cx + mx), sy = Math.round(cy + my);
-        if (m.isStation) {
-          // 高清像素轨道空间站（参考 Helianthus Pixel Art Planets）
-          const metal = hex('#cfd6e0'), panel = hex('#4b79b8'), light = hex('#ffe47a');
-          for (let dx = -7; dx <= 7; dx++) this.setPx(sx + dx, sy, metal);
-          for (let dy = -3; dy <= 3; dy++) {
-            this.setPx(sx - 5, sy + dy, panel);
-            this.setPx(sx - 6, sy + dy, panel);
-            this.setPx(sx + 5, sy + dy, panel);
-            this.setPx(sx + 6, sy + dy, panel);
-          }
-          this.setPx(sx, sy - 1, metal); this.setPx(sx, sy + 1, metal);
-          this.setPx(sx, sy, light);
-          continue;
-        }
-        const mc = hex(m.colorHex);
-        const mr = m.radius * 1.45;
-        for (let dy = -Math.ceil(mr); dy <= Math.ceil(mr); dy++) {
-          for (let dx = -Math.ceil(mr); dx <= Math.ceil(mr); dx++) {
-            if (dx * dx + dy * dy > mr * mr) continue;
-            const l = clamp(0.6 + (dx - dy) / (mr * 2.2), 0.35, 1.15);
-            this.setPx(sx + dx, sy + dy, [mc[0] * l, mc[1] * l, mc[2] * l]);
-          }
-        }
-      }
-    };
-
-    drawMoons(false);
-    drawRing(false);
-
-    const atmoCol = hex(planet.theme === 'volcanic' ? '#f08a5d' : planet.theme === 'astral_sea' ? '#7c8fe8' : '#7ec8e8');
-    // Helianthus 风格冷色阴影偏色（暗面偏深靛蓝/紫褐，不发脏灰）
-    const shadowTint = hex(
-      planet.theme === 'volcanic' ? '#2c1218' : planet.theme === 'desert_oasis' ? '#4a282b' : '#1b2247',
-    );
-    const maxBumpR = R + 6.5;
-    const maxBumpR2 = maxBumpR * maxBumpR;
-    const haloR2 = (R + 13) * (R + 13);
-    // Helianthus 经典 10-11 点钟左上主光源
-    const lx = -0.58;
-    const ly = -0.56;
-    const lz = 0.59;
-    const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
-
-    // 预计算全部已点亮地皮的旋转 3D 法线，供微缩奇观双阶段渲染复用
-    const rotatedLitTiles: Array<{
-      meta: PlanetConfig['tiles'][number];
-      rt: PlanetTileRuntime;
-      rx: number;
-      ry: number;
-      rz: number;
-    }> = [];
-    for (let i = 0; i < planet.tiles.length; i++) {
-      const rt = runtimeTiles[i];
-      if (!rt || !rt.lit) continue;
-      const meta = planet.tiles[i]!;
-      const p = meta.center;
-      const x1 = p.x * cosY + p.z * sinY;
-      const z1 = -p.x * sinY + p.z * cosY;
-      const y2 = p.y * cosX - z1 * sinX;
-      const z2 = p.y * sinX + z1 * cosX;
-      rotatedLitTiles.push({ meta, rt, rx: x1, ry: y2, rz: z2 });
-    }
-
-    const planetScaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
-
-    /**
-     * 精致小巧版（12–18px）球面微缩奇观绘制器：
-     * - 底座微微嵌入球面（R - 4.0），严丝合缝坐落在地皮表面；
-     * - 尺寸更克制精致，转往左右边缘时自然透视收窄并柔和隐入大气层，极大幅降低边缘穿帮概率；
-     * - 仅顶部地平线处允许屋顶/塔尖自然探出一点轮廓。
-     */
-    const drawCompactMiniature = (
-      mini: PlanetMiniatureSprite,
-      rx: number,
-      ry: number,
-      rz: number,
-      drawShadow: boolean,
-    ) => {
-      const isTopCrest = ry < -0.6;
-      const fadeAlpha = isTopCrest
-        ? clamp((rz + 0.12) / 0.24, 0, 1)
-        : clamp((rz - 0.1) / 0.22, 0, 1);
-      if (fadeAlpha <= 0.04) return;
-
-      // 底座微微低于/嵌入球面 4px，坐实于对应地皮中央
-      const baseR = R - 4.0;
-      const ax = Math.round(cx + rx * baseR);
-      const ay = Math.round(cy + ry * baseR * planetScaleY);
-
-      const zVis = clamp(rz, 0, 1);
-      const scaleX = isTopCrest ? 0.88 + 0.12 * zVis : 0.48 + 0.52 * zVis;
-      const scaleY = 0.8 + 0.2 * zVis;
-      const dstW = Math.max(4, Math.round(mini.width * scaleX));
-      const dstH = Math.max(4, Math.round(mini.height * scaleY));
-      const dstAnchorX = Math.floor(dstW / 2);
-      const dstAnchorY = dstH - 1;
-
-      if (drawShadow && rz >= 0.1) {
-        const srx = Math.max(2, Math.round(dstW * 0.36));
-        const sry = Math.max(1, Math.round(srx * 0.48));
-        for (let dy = -sry; dy <= sry; dy++) {
-          for (let dx = -srx; dx <= srx; dx++) {
-            if ((dx * dx) / (srx * srx) + (dy * dy) / (sry * sry) > 1) continue;
-            this.blendPx(ax + dx, ay + dy, shadowTint, 0.34 * fadeAlpha);
-          }
-        }
-      }
-
-      const ndotl = rx * lx + ry * ly + rz * lz;
-      const inShadow = ndotl < -0.06;
-      const shade = clamp((ndotl + 0.48) / 1.48, 0.44, 1.14);
-
-      const startX = ax - dstAnchorX;
-      const startY = ay - dstAnchorY;
-      for (let dy = 0; dy < dstH; dy++) {
-        const py = startY + dy;
-        if (py < 0 || py >= PLANET_H) continue;
-        const sy = Math.min(mini.height - 1, Math.floor((dy / dstH) * mini.height));
-        const rowOff = sy * mini.width;
-        for (let dx = 0; dx < dstW; dx++) {
-          const px = startX + dx;
-          if (px < 0 || px >= PLANET_W) continue;
-          const sx = Math.min(mini.width - 1, Math.floor((dx / dstW) * mini.width));
-          const idx = rowOff + sx;
-          const packed = mini.color[idx]!;
-          if (packed === 0) continue;
-          const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
-          const isEmissive = mini.emissive[idx] === 1;
-          const col: RGB = isEmissive
-            ? raw
-            : inShadow
-              ? mix(raw, shadowTint, 0.5)
-              : [raw[0] * shade, raw[1] * shade, raw[2] * shade];
-          if (fadeAlpha >= 0.96) {
-            this.setPx(px, py, col);
-          } else {
-            this.blendPx(px, py, col, fadeAlpha);
-          }
-        }
-      }
-    };
-
-    // Pass 1：仅顶部地平线允许屋顶/尖塔自然探出球体边缘
-    const backRimTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.ry < -0.6 && t.rz >= -0.12 && t.rz < 0.08)
-      .sort((a, b) => a.rz - b.rz);
-    for (const t of backRimTiles) {
-      drawCompactMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, false);
-    }
-
-    for (let py = cy - R - 14; py <= cy + R + 14; py++) {
-      if (py < 0 || py >= PLANET_H) continue;
-      for (let px = cx - R - 14; px <= cx + R + 14; px++) {
-        if (px < 0 || px >= PLANET_W) continue;
-        const dx = px - cx;
-        let dy = py - cy;
-        if (planet.shape === 'oblate') dy *= 1.16;
-        const d2 = dx * dx + dy * dy;
-        if (d2 > haloR2) continue;
-
-        const dist = Math.sqrt(d2);
-        if (d2 > maxBumpR2) {
-          const distOut = dist - R;
-          const stepA = distOut < 4.0 ? 0.36 : distOut < 8.0 ? 0.2 : 0.1;
-          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
-          continue;
-        }
-
-        // 将边缘略超 R 的像素钳位到球面切线方向，采样该处真实地皮高度以实现“凹凸不平的星球外轮廓”！
-        const invR = dist > R ? 1 / dist : 1 / R;
-        const nx = dx * invR;
-        const ny = dy * invR;
-        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-        const y1 = ny * cosX + nz * sinX;
-        const z1 = -ny * sinX + nz * cosX;
-        const sx = nx * cosY - z1 * sinY;
-        const sz = nx * sinY + z1 * cosY;
-        const sy = y1;
-
-        const { index: bestI, edgeGap } = findNearestTile(planet.tiles, { x: sx, y: sy, z: sz });
-        const meta = planet.tiles[bestI]!;
-        const rt = runtimeTiles[bestI]!;
-
-        // 将球面点投影到该 Voronoi 块中心的局部切平面 (lu, lv) ∈ [0, 1]²，采样真实 48×48 地皮贴图 + 高度图！
-        const c = meta.center;
-        const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
-        const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
-        let t1x = upY * c.z;
-        let t1y = -upX * c.z;
-        let t1z = upX * c.y - upY * c.x;
-        const t1Len = Math.hypot(t1x, t1y, t1z) || 1;
-        t1x /= t1Len; t1y /= t1Len; t1z /= t1Len;
-        const t2x = c.y * t1z - c.z * t1y;
-        const t2y = c.z * t1x - c.x * t1z;
-        const t2z = c.x * t1y - c.y * t1x;
-        const rx = sx - c.x, ry = sy - c.y, rz = sz - c.z;
-        const lu = clamp(0.5 + (rx * t1x + ry * t1y + rz * t1z) * 1.45, 0, 0.999);
-        const lv = clamp(0.5 + (rx * t2x + ry * t2y + rz * t2z) * 1.45, 0, 0.999);
-        const tx = Math.floor(lu * THUMB_SIZE);
-        const ty = Math.floor(lv * THUMB_SIZE);
-
-        // 根据该处真实地皮高度计算星球边缘起伏半径：高山/火山/大沙丘向外凸出，深海/平地内收！
-        const hC = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
-        const effR = R - 1.8 + (rt.lit ? (hC / 255) * 7.2 : 0.8);
-        if (dist > effR) {
-          const distOut = dist - effR;
-          const stepA = distOut < 3.6 ? 0.36 : distOut < 7.2 ? 0.2 : 0.1;
-          this.buf[py * PLANET_W + px] = pack(mix(bgRgb, atmoCol, stepA * (darkBg ? 1.15 : 0.78)));
-          continue;
-        }
-
-        this.hitMap[py * PLANET_W + px] = bestI;
-        const packedThumb = rt.thumb.color[ty * THUMB_SIZE + tx] ?? 0;
-        let baseCol: RGB = [packedThumb & 255, (packedThumb >> 8) & 255, (packedThumb >> 16) & 255];
-        let selfLit = false;
-
-        // 强化球面像素凹凸法线扰动（Pixel Bump Mapping）+ 海拔微明暗
-        const hR = rt.thumb.height[ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tx + 1)] ?? hC;
-        const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, ty + 1) * THUMB_SIZE + tx] ?? hC;
-        const bumpScale = rt.lit ? 0.024 : 0.005;
-        const dhU = (hC - hR) * bumpScale;
-        const dhV = (hC - hD) * bumpScale;
-        const ox = sx + t1x * dhU + t2x * dhV;
-        const oy = sy + t1y * dhU + t2y * dhV;
-        const oz = sz + t1z * dhU + t2z * dhV;
-        const bx1 = ox * cosY + oz * sinY;
-        const bz1 = -ox * sinY + oz * cosY;
-        let bnx = bx1;
-        let bny = oy * cosX - bz1 * sinX;
-        let bnz = oy * sinX + bz1 * cosX;
-        const bLen = Math.hypot(bnx, bny, bnz) || 1;
-        bnx /= bLen; bny /= bLen; bnz /= bLen;
-
-        if (rt.lit) {
-          const elevBoost = (hC / 255 - 0.32) * 0.22;
-          baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
-        }
-
-        if (rt.lit && meta.medium === 'lava') {
-          const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
-          if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
-          else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
-        }
-
-        if (hasClouds && rt.lit) {
-          const cl = fbm3(sx * 2.2 + time * 0.04, sy * 2.8, sz * 2.2, planet.noiseSeed + 99);
-          if (cl > 0.64) {
-            baseCol = cl > 0.69 ? hex('#f5f9ff') : hex('#c8d8ed');
-          }
-        }
-
-        // Helianthus 2×2 棋盘格抖动弯月阴影 + 真实凹凸法线受光 + 冷色暗面偏移 + 1px 亮面高光
-        let col: RGB;
-        if (selfLit) {
-          col = baseCol;
-        } else {
-          const ndotl = bnx * lx + bny * ly + bnz * lz;
-          const bayer = BAYER2[py & 1]![px & 1]!;
-          const litLevel = clamp((ndotl + 0.42) / 1.42, 0, 0.999) * 3.6 + (bayer - 0.5) * 0.65;
-          const band = clamp(Math.floor(litLevel), 0, 3);
-          if (band === 3) col = [baseCol[0] * 1.14, baseCol[1] * 1.14, baseCol[2] * 1.14];
-          else if (band === 2) col = baseCol;
-          else if (band === 1) col = mix(baseCol, shadowTint, 0.36);
-          else col = mix(baseCol, shadowTint, 0.68);
-
-          if (nz < 0.34 && ndotl > 0.25) {
-            col = mix(col, [245, 252, 255], 0.45);
-          }
-        }
-
-        // 戴森球计划风格：极柔和的球面经纬建筑网格（在悬停/选中或未点亮规划地皮上浮现，增强球体空间感）
-        const lat = Math.asin(clamp(sy, -1, 1));
-        const lon = Math.atan2(sx, sz);
-        const latStep = Math.abs(((lat * 12) / Math.PI) - Math.round((lat * 12) / Math.PI));
-        const lonStep = Math.abs(((lon * 12) / Math.PI) - Math.round((lon * 12) / Math.PI));
-        const onGrid = latStep < 0.045 || (lonStep < 0.045 && Math.abs(sy) < 0.92);
-        if (onGrid) {
-          if (bestI === hoverTile) col = mix(col, [160, 240, 255], 0.34);
-          else if (bestI === selectedTile) col = mix(col, [255, 236, 150], 0.28);
-          else if (!rt.lit) col = mix(col, [130, 185, 210], 0.14);
-        }
-
-        if (bestI === hoverTile && edgeGap < 0.055) col = mix(col, [185, 245, 255], 0.88);
-        else if (bestI === selectedTile && edgeGap < 0.048) col = mix(col, [255, 232, 130], 0.85);
-        else if (edgeGap < 0.02) col = mix(col, rt.lit ? [255, 255, 255] : [30, 35, 45], rt.lit ? 0.1 : 0.16);
-
-        this.buf[py * PLANET_W + px] = pack(col);
-      }
-    }
-
-    const scaleY = planet.shape === 'oblate' ? 1 / 1.16 : 1;
-    // 戴森球风格：沿真实球面法线垂直向外挤出的立体微缩地标（含地平线剪影 & 暗面城市灯火！）
-    const visibleAll = planet.tiles
-      .map((meta, idx) => ({ meta, rt: runtimeTiles[idx]!, rp: rotPts[idx]! }))
-      .filter((x) => x.rt.lit && x.rp.z >= -0.18)
-      .sort((a, b) => a.rp.z - b.rp.z);
-
-    for (const { meta, rt } of visibleAll) {
-      if (rt.miniature) continue;
-      if (rt.landmarks.length === 0) continue;
+    // 预计算每块地皮的局部切平面正交基与旋转中心
+    const bases = planet.tiles.map((meta, idx) => {
       const c = meta.center;
       const upX = Math.abs(c.y) > 0.9 ? 1 : 0;
       const upY = Math.abs(c.y) > 0.9 ? 0 : 1;
@@ -516,151 +569,660 @@ export class PlanetRenderer {
       const t2x = c.y * t1z - c.z * t1y;
       const t2y = c.z * t1x - c.x * t1z;
       const t2z = c.x * t1y - c.y * t1x;
+      const rt = runtimeTiles[idx];
+      const lit = Boolean(rt?.lit);
+      const rv = lit ? computeRichness(rt!.tokens) : 0;
+      const baseElev = lit ? MEDIUM_BASE_ELEV[meta.medium] + rv * 1.8 : -0.6;
+      return { cx: c.x, cy: c.y, cz: c.z, t1x, t1y, t1z, t2x, t2y, t2z, lit, rv, baseElev };
+    });
 
-      for (const lm of rt.landmarks) {
-        // 将地皮内 (u, v) 精准映射到球面 3D 单位向量 P（同时即为当地垂直向上的法线！）
-        const du = (lm.u - 0.5) * 0.56;
-        const dv = (lm.v - 0.5) * 0.56;
-        let px3 = c.x + t1x * du + t2x * dv;
-        let py3 = c.y + t1y * du + t2y * dv;
-        let pz3 = c.z + t1z * du + t2z * dv;
-        const pLen = Math.hypot(px3, py3, pz3) || 1;
-        px3 /= pLen; py3 /= pLen; pz3 /= pLen;
+    const rotPts = bases.map((b) => {
+      const x1 = b.cx * cosY + b.cz * sinY;
+      const z1 = -b.cx * sinY + b.cz * cosY;
+      return { x: x1, y: b.cy * cosX - z1 * sinX, z: b.cy * sinX + z1 * cosX };
+    });
 
-        // 用与球体完全一致的旋转矩阵投影到屏幕空间
-        const rx1 = px3 * cosY + pz3 * sinY;
-        const rz1 = -px3 * sinY + pz3 * cosY;
-        const nx = rx1;
-        const ny = py3 * cosX - rz1 * sinX;
-        const nz = py3 * sinX + rz1 * cosX;
-        if (nz < -0.12) continue;
+    const litTotal = runtimeTiles.reduce((acc, t) => acc + (t.lit ? 1 : 0), 0);
+    const swarmFrac = litTotal / 30;
+    const dysonCore: RGB =
+      planet.theme === 'volcanic'
+        ? hex('#ffb85c')
+        : planet.theme === 'astral_sea'
+          ? hex('#b8ccff')
+          : hex('#8ce8ff');
+    const dysonGold: RGB = hex('#ffe68a');
 
-        const ndotl = nx * lx + ny * ly + nz * lz;
-        const inShadow = ndotl < -0.05;
-        const shade = clamp((ndotl + 0.45) / 1.45, 0.35, 1.15);
+    // 行星环平面参数（同时用于星环与真实环影）
+    const ringTiltX = 0.34;
+    const ringTiltZ = -0.24;
+    const cosRTx = Math.cos(ringTiltX);
+    const sinRTx = Math.sin(ringTiltX);
+    const cosRTz = Math.cos(ringTiltZ);
+    const sinRTz = Math.sin(ringTiltZ);
+    const ringNx = -sinRTz * sinRTx;
+    const ringNy = cosRTz * sinRTx;
+    const ringNz = cosRTx;
 
-        // 逐层沿真实法线 (nx, ny) 向外挤出体素建筑/地标，方位与自转 100% 物理一致！
-        for (let step = 0; step <= lm.height; step++) {
-          const frac = step / Math.max(1, lm.height);
-          const rad = R + 0.5 + step * 0.95;
-          const sxp = Math.round(cx + nx * rad);
-          const syp = Math.round(cy + ny * rad * scaleY);
-          const isTip = step >= lm.height - 1;
-          const rawCol = isTip ? lm.tipCol : mix(lm.baseCol, lm.tipCol, frac * 0.45);
-          const col: RGB =
-            isTip && lm.emissiveTip
-              ? rawCol
-              : inShadow
-                ? mix(rawCol, shadowTint, 0.55)
-                : [rawCol[0] * shade, rawCol[1] * shade, rawCol[2] * shade];
-          const wPx = frac > 0.65 ? 0 : lm.radius - 1;
-          for (let oy = -wPx; oy <= wPx; oy++) {
-            for (let ox = -wPx; ox <= wPx; ox++) {
-              if (Math.abs(ox) + Math.abs(oy) > wPx + 1) continue;
-              this.setPx(sxp + ox, syp + oy, col);
+    const projectRingOrbit = (ang: number, r: number, yOff = 0) => {
+      const ox = Math.cos(ang) * r;
+      const oz0 = Math.sin(ang) * r;
+      const oy1 = yOff - oz0 * sinRTx;
+      const oz1 = oz0 * cosRTx;
+      const px = ox * cosRTz - oy1 * sinRTz;
+      const py = ox * sinRTz + oy1 * cosRTz;
+      return { x: Math.round(cx + px), y: Math.round(cy + py), z: oz1 };
+    };
+
+    const drawRing = (frontPass: boolean) => {
+      if (planet.ring === 'single' || planet.ring === 'double') {
+        const ringBase: RGB =
+          planet.theme === 'volcanic'
+            ? hex('#f0a27a')
+            : planet.theme === 'frost_tundra'
+              ? hex('#b8e6ff')
+              : planet.theme === 'astral_sea'
+                ? hex('#c9b8ff')
+                : hex('#edd8b4');
+        const ringAccent: RGB = planet.theme === 'astral_sea' ? hex('#8ee4ff') : hex('#fff3d4');
+        const bands =
+          planet.ring === 'double'
+            ? [
+                { rIn: R * 1.24, rOut: R * 1.4 },
+                { rIn: R * 1.46, rOut: R * 1.6 },
+              ]
+            : [{ rIn: R * 1.26, rOut: R * 1.48 }];
+
+        for (const band of bands) {
+          const steps = 240;
+          for (let ri = band.rIn; ri <= band.rOut; ri += 1.6) {
+            const bandFrac = (ri - band.rIn) / Math.max(1, band.rOut - band.rIn);
+            const isEdge = bandFrac < 0.14 || bandFrac > 0.86;
+            const ringCol = isEdge ? ringAccent : mix(ringBase, ringAccent, (Math.sin(ri * 0.9) + 1) * 0.25);
+            for (let s = 0; s < steps; s++) {
+              const ang = (s / steps) * Math.PI * 2 + time * 0.04;
+              const pt = projectRingOrbit(ang, ri);
+              if ((pt.z > 0) !== frontPass) continue;
+              if (frontPass && pt.x >= 0 && pt.x < PLANET_W && pt.y >= 0 && pt.y < PLANET_H) {
+                if (pt.z < this.zBuf[pt.y * PLANET_W + pt.x]!) continue;
+              }
+              const noise = valueNoise2(Math.floor(ri), s, planet.noiseSeed + 5);
+              if (noise < 0.24) continue;
+              const inPlanetShadow = !frontPass && pt.x > cx + R * 0.18 && pt.y > cy - R * 0.35;
+              const col = inPlanetShadow ? mix(ringCol, shadowTint, 0.58) : ringCol;
+              const alpha = (frontPass ? 0.68 : 0.42) * (isEdge ? 1.0 : 0.72 + noise * 0.28);
+              this.blendPx(pt.x, pt.y, col, alpha);
             }
           }
-          // 戴森球经典暗面灯火：背光面建筑/灯塔/熔岩顶端散发出精致暖光点！
-          if (isTip && lm.emissiveTip && inShadow) {
-            const pulse = 0.65 + 0.35 * Math.sin(time * 3.2 + rt.phase + lm.u * 9);
-            this.blendPx(sxp + 1, syp, lm.tipCol, 0.42 * pulse);
-            this.blendPx(sxp - 1, syp, lm.tipCol, 0.42 * pulse);
-            this.blendPx(sxp, syp + 1, lm.tipCol, 0.35 * pulse);
-            this.blendPx(sxp, syp - 1, lm.tipCol, 0.35 * pulse);
+        }
+      } else if (planet.ring === 'asteroid_belt') {
+        const rockHi = hex('#d8cec4');
+        const rockMd = hex('#9a8f8a');
+        const rockDk = hex('#524b52');
+        const rockCount = 46;
+        for (let i = 0; i < rockCount; i++) {
+          const rBase = R * (1.28 + valueNoise2(i, 3, planet.noiseSeed) * 0.28);
+          const yOff = (valueNoise2(i, 7, planet.noiseSeed) - 0.5) * 14;
+          const speed = 0.09 + (i % 5) * 0.015;
+          const ang = (i / rockCount) * Math.PI * 2 + time * speed;
+          const pt = projectRingOrbit(ang, rBase, yOff);
+          if ((pt.z > 0) !== frontPass) continue;
+          if (frontPass && pt.x >= 0 && pt.x < PLANET_W && pt.y >= 0 && pt.y < PLANET_H) {
+            if (pt.z < this.zBuf[pt.y * PLANET_W + pt.x]!) continue;
+          }
+          const size = i % 5 === 0 ? 2 : 1;
+          for (let dy = -size; dy <= size; dy++) {
+            for (let dx = -size; dx <= size; dx++) {
+              if (Math.abs(dx) + Math.abs(dy) > size + 1) continue;
+              const c = dx < 0 && dy <= 0 ? rockHi : dx > 0 && dy >= 0 ? rockDk : rockMd;
+              this.blendPx(pt.x + dx, pt.y + dy, c, frontPass ? 0.92 : 0.58);
+            }
           }
         }
+      } else if (planet.ring === 'cloud_ribbon') {
+        const cloudHi = hex('#fff8f2');
+        const cloudPink = planet.theme === 'astral_sea' ? hex('#d9b8ff') : hex('#ffd4df');
+        const cloudBlue = hex('#b8e6ff');
+        const puffCount = 26;
+        for (let i = 0; i < puffCount; i++) {
+          const ang = (i / puffCount) * Math.PI * 2 + time * 0.08;
+          const r = R * (1.28 + Math.sin(i * 1.7) * 0.08);
+          const yOff = Math.cos(i * 2.1) * 5;
+          const pt = projectRingOrbit(ang, r, yOff);
+          if ((pt.z > 0) !== frontPass) continue;
+          if (frontPass && pt.x >= 0 && pt.x < PLANET_W && pt.y >= 0 && pt.y < PLANET_H) {
+            if (pt.z < this.zBuf[pt.y * PLANET_W + pt.x]!) continue;
+          }
+          const puffR = i % 3 === 0 ? 4 : 3;
+          const tintCol = i % 2 === 0 ? cloudPink : cloudBlue;
+          for (let dy = -puffR; dy <= puffR; dy++) {
+            for (let dx = -puffR - 1; dx <= puffR + 1; dx++) {
+              const d = (dx * dx) / ((puffR + 1) * (puffR + 1)) + (dy * dy) / (puffR * puffR);
+              if (d > 1) continue;
+              this.blendPx(pt.x + dx, pt.y + dy, dy < 0 ? cloudHi : tintCol, (frontPass ? 0.72 : 0.36) * (1 - d * 0.45));
+            }
+          }
+          if (i % 2 === 0) {
+            const glint = 0.5 + 0.5 * Math.sin(time * 4 + i);
+            this.blendPx(pt.x + puffR + 2, pt.y - 2, [255, 250, 210], glint * (frontPass ? 0.9 : 0.4));
+          }
+        }
+      }
+
+      if (litTotal <= 0) return;
+      const sh = {
+        rad: R * (planet.ring === 'none' ? 1.32 : 1.54),
+        tiltX: -0.26,
+        tiltZ: 0.32,
+        speed: 0.22,
+        count: Math.max(4, Math.min(30, litTotal)),
+        col: dysonCore,
+      };
+      const cosTx = Math.cos(sh.tiltX);
+      const sinTx = Math.sin(sh.tiltX);
+      const cosTz = Math.cos(sh.tiltZ);
+      const sinTz = Math.sin(sh.tiltZ);
+      const projectDyson = (ang: number, rOff = 0) => {
+        const r = sh.rad + rOff;
+        const ox = Math.cos(ang) * r;
+        const oz0 = Math.sin(ang) * r;
+        const oy1 = -oz0 * sinTx;
+        const oz1 = oz0 * cosTx;
+        return {
+          x: Math.round(cx + ox * cosTz - oy1 * sinTz),
+          y: Math.round(cy + ox * sinTz + oy1 * cosTz),
+          z: oz1,
+        };
+      };
+      const arcSteps = 160;
+      const maxArc = Math.PI * 2 * clamp(0.18 + swarmFrac * 0.82, 0.18, 1);
+      const arcBase = time * sh.speed * 0.6;
+      for (let s = 0; s < arcSteps; s++) {
+        const ang = arcBase + (s / arcSteps) * maxArc;
+        const pt = projectDyson(ang);
+        if ((pt.z > 0) !== frontPass) continue;
+        if (frontPass && pt.x >= 0 && pt.x < PLANET_W && pt.y >= 0 && pt.y < PLANET_H) {
+          if (pt.z < this.zBuf[pt.y * PLANET_W + pt.x]!) continue;
+        }
+        this.blendPx(pt.x, pt.y, sh.col, (frontPass ? 0.26 : 0.12) * (swarmFrac >= 1 ? 1.25 : 0.9));
+      }
+      for (let i = 0; i < sh.count; i++) {
+        const ang = time * sh.speed + (i / Math.max(1, sh.count)) * Math.PI * 2;
+        const pt = projectDyson(ang, ((i % 3) - 1) * 2.0);
+        if ((pt.z > 0) !== frontPass) continue;
+        if (frontPass && pt.x >= 0 && pt.x < PLANET_W && pt.y >= 0 && pt.y < PLANET_H) {
+          if (pt.z < this.zBuf[pt.y * PLANET_W + pt.x]!) continue;
+        }
+        const glint = 0.65 + 0.35 * Math.sin(time * 4.5 + i * 1.9);
+        const nodeCol = i % 3 === 0 ? dysonGold : sh.col;
+        this.blendPx(pt.x, pt.y, [255, 255, 255], glint * (frontPass ? 0.92 : 0.5));
+        this.blendPx(pt.x + 1, pt.y, nodeCol, glint * (frontPass ? 0.72 : 0.35));
+      }
+    };
+
+    const drawMoons = (frontPass: boolean) => {
+      for (const m of planet.moons) {
+        const a = time * m.speed + m.phase;
+        const dist = m.distance * S * 1.06;
+        const mx = Math.cos(a) * dist;
+        const mz = Math.sin(a) * dist;
+        const my = Math.sin(a) * dist * m.tilt * 0.48;
+        if ((mz > 0) !== frontPass) continue;
+        const sx = Math.round(cx + mx);
+        const sy = Math.round(cy + my);
+        const kind: PlanetOrbitKind = m.kind ?? (m.isStation ? 'observatory' : 'crater_moon');
+        this.drawOrbitSprite(kind, sx, sy, m, frontPass, time, shadowTint);
+      }
+    };
+
+    drawMoons(false);
+    drawRing(false);
+
+    // =========================================================================
+    // 1×1 精细高清像素球面渲染：
+    // 1. 严格按真实有效半径 effR 做等比例球面映射（彻底根除边缘放射状拉丝毛刺带！）；
+    // 2. 3D 噪声有机边界 + 相邻两块地皮颜色与海拔平滑衔接，彻底告别生硬补丁切缝！
+    // =========================================================================
+    const lx = -0.58;
+    const ly = -0.56;
+    const lz = 0.59;
+    const hasClouds = planet.theme === 'terran' || planet.theme === 'archipelago' || planet.theme === 'toxic_mire';
+    const hasRingShadow = planet.ring === 'single' || planet.ring === 'double';
+
+    /** 查找最近与次近两块地皮（用于相邻地皮边缘自然衔接与海拔过渡） */
+    const findTwoNearest = (ux: number, uy: number, uz: number) => {
+      let bestI = 0;
+      let secondI = 0;
+      let bestD2 = 1e9;
+      let secondD2 = 1e9;
+      for (let i = 0; i < tileCount; i++) {
+        const b = bases[i]!;
+        const dx = ux - b.cx;
+        const dy = uy - b.cy;
+        const dz = uz - b.cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < bestD2) {
+          secondD2 = bestD2;
+          secondI = bestI;
+          bestD2 = d2;
+          bestI = i;
+        } else if (d2 < secondD2) {
+          secondD2 = d2;
+          secondI = i;
+        }
+      }
+      return { bestI, secondI, edgeGap: Math.sqrt(secondD2) - Math.sqrt(bestD2) };
+    };
+
+    /** 采样指定地皮在球面本地点 (sx, sy, sz) 的贴图颜色与高度 */
+    const sampleTileTex = (tileIndex: number, sx: number, sy: number, sz: number) => {
+      const b = bases[tileIndex]!;
+      const rt = runtimeTiles[tileIndex]!;
+      const rx = sx - b.cx;
+      const ry = sy - b.cy;
+      const rz = sz - b.cz;
+      const lu = clamp(0.5 + (rx * b.t1x + ry * b.t1y + rz * b.t1z) * 1.45, 0, 0.999);
+      const lv = clamp(0.5 + (rx * b.t2x + ry * b.t2y + rz * b.t2z) * 1.45, 0, 0.999);
+      const tx = Math.floor(lu * THUMB_SIZE);
+      const ty = Math.floor(lv * THUMB_SIZE);
+      const packed = rt.thumb.color[ty * THUMB_SIZE + tx] ?? 0;
+      const col: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
+      const h = rt.thumb.height[ty * THUMB_SIZE + tx] ?? 0;
+      return { col, h, tx, ty };
+    };
+
+    const maxBumpR = R * 1.1 + 7;
+    const maxBumpR2 = maxBumpR * maxBumpR;
+    const scanBnd = Math.ceil(maxBumpR);
+
+    for (let py = Math.max(0, cy - scanBnd); py <= Math.min(PLANET_H - 1, cy + scanBnd); py++) {
+      const dy = py - cy;
+      const dy2 = dy * dy;
+      for (let px = Math.max(0, cx - scanBnd); px <= Math.min(PLANET_W - 1, cx + scanBnd); px++) {
+        const dx = px - cx;
+        const d2 = dx * dx + dy2;
+        if (d2 > maxBumpR2) continue;
+
+        const dist = Math.sqrt(d2);
+        // Step 1：先用安全外包半径 R_ref 估算方向，算出该方向的真实形态 + 地皮平滑海拔 effR
+        const rRef = Math.max(R, dist);
+        const nx0 = dx / rRef;
+        const ny0 = dy / rRef;
+        const nz0 = Math.sqrt(Math.max(0, 1 - nx0 * nx0 - ny0 * ny0));
+        const y0 = ny0 * cosX + nz0 * sinX;
+        const z0 = -ny0 * sinX + nz0 * cosX;
+        const sx0 = nx0 * cosY - z0 * sinY;
+        const sz0 = nx0 * sinY + z0 * cosY;
+        const sy0 = y0;
+
+        const shapeMul = shapeRadiusFactor(planet.shape, sx0, sy0, sz0, planet.noiseSeed);
+        // 用柔和低频 3D 噪声微扰 Voronoi 边界，让 30 块地皮交界像自然大陆/海岸线而非僵硬直线
+        const warpN = (fbm3(sx0 * 3.1 + 1.2, sy0 * 3.1 - 0.8, sz0 * 3.1 + 2.4, planet.noiseSeed + 41) - 0.5) * 0.085;
+        const nInfo0 = findTwoNearest(sx0 + warpN, sy0 - warpN * 0.7, sz0 + warpN * 0.6);
+        const b1Elev = bases[nInfo0.bestI]!.baseElev;
+        const b2Elev = bases[nInfo0.secondI]!.baseElev;
+        const blendSpan = 0.095;
+        const edgeT = clamp(nInfo0.edgeGap / blendSpan, 0, 1);
+        const smoothBlend = 0.5 + 0.5 * (edgeT * edgeT * (3 - 2 * edgeT));
+        const smoothBaseElev = b2Elev + (b1Elev - b2Elev) * smoothBlend;
+
+        const effR = R * shapeMul + smoothBaseElev;
+        if (dist > effR) continue;
+
+        // Step 2：严格按真实有效半径 effR 做等比例球面映射！
+        // nz 在整个星体内部恒 > 0，彻底根除旧版 dist > R 时 nz=0 导致的边缘放射状拉丝毛刺！
+        const nx = dx / effR;
+        const ny = dy / effR;
+        const nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
+        const y1 = ny * cosX + nz * sinX;
+        const z1 = -ny * sinX + nz * cosX;
+        const sx = nx * cosY - z1 * sinY;
+        const sz = nx * sinY + z1 * cosY;
+        const sy = y1;
+
+        // 点击命中测试用精确未扭曲 Voronoi（保证点击与悬停高亮精确对应），渲染用有机扭曲边界自然衔接
+        const exactHit = findNearestTile(planet.tiles, { x: sx, y: sy, z: sz });
+        const pIdx = py * PLANET_W + px;
+        this.hitMap[pIdx] = exactHit.index;
+        this.zBuf[pIdx] = nz * effR;
+
+        const wFinal = (fbm3(sx * 3.1 + 1.2, sy * 3.1 - 0.8, sz * 3.1 + 2.4, planet.noiseSeed + 41) - 0.5) * 0.085;
+        const { bestI, secondI, edgeGap } = findTwoNearest(sx + wFinal, sy - wFinal * 0.7, sz + wFinal * 0.6);
+        const meta = planet.tiles[bestI]!;
+        const rt = runtimeTiles[bestI]!;
+        const b = bases[bestI]!;
+
+        const tex1 = sampleTileTex(bestI, sx, sy, sz);
+        let baseCol: RGB = tex1.col;
+        let hC = tex1.h;
+        let selfLit = false;
+
+        // 相邻两块地皮边缘自然衔接：颜色与高度在边界带内平滑渐变融合，告别突兀拼接感！
+        if (edgeGap < 0.095 && secondI !== bestI) {
+          const tex2 = sampleTileTex(secondI, sx, sy, sz);
+          const t = clamp(edgeGap / 0.095, 0, 1);
+          const w1 = 0.5 + 0.5 * (t * t * (3 - 2 * t));
+          baseCol = mix(tex2.col, tex1.col, w1);
+          hC = Math.round(tex2.h + (tex1.h - tex2.h) * w1);
+        }
+
+        // 1×1 精细像素凹凸法线扰动（Pixel Bump Mapping）
+        const hR = rt.thumb.height[tex1.ty * THUMB_SIZE + Math.min(THUMB_SIZE - 1, tex1.tx + 1)] ?? hC;
+        const hD = rt.thumb.height[Math.min(THUMB_SIZE - 1, tex1.ty + 1) * THUMB_SIZE + tex1.tx] ?? hC;
+        const bumpScale = rt.lit ? 0.026 : 0.005;
+        const dhU = (hC - hR) * bumpScale;
+        const dhV = (hC - hD) * bumpScale;
+        let ox = sx + b.t1x * dhU + b.t2x * dhV;
+        let oy = sy + b.t1y * dhU + b.t2y * dhV;
+        let oz = sz + b.t1z * dhU + b.t2z * dhV;
+        if (planet.shape === 'rounded_cube') {
+          ox = Math.sign(ox) * Math.pow(Math.abs(ox), 0.76);
+          oy = Math.sign(oy) * Math.pow(Math.abs(oy), 0.76);
+          oz = Math.sign(oz) * Math.pow(Math.abs(oz), 0.76);
+        } else if (planet.shape === 'crystal_poly') {
+          ox = Math.round(ox * 3) / 3 + ox * 0.35;
+          oy = Math.round(oy * 3) / 3 + oy * 0.35;
+          oz = Math.round(oz * 3) / 3 + oz * 0.35;
+        }
+        const bx1 = ox * cosY + oz * sinY;
+        const bz1 = -ox * sinY + oz * cosY;
+        let bnx = bx1;
+        let bny = oy * cosX - bz1 * sinX;
+        let bnz = oy * sinX + bz1 * cosX;
+        const bLen = Math.hypot(bnx, bny, bnz) || 1;
+        bnx /= bLen; bny /= bLen; bnz /= bLen;
+
+        if (rt.lit) {
+          const elevBoost = (smoothBaseElev / 10 - 0.1) * 0.16;
+          baseCol = [baseCol[0] * (1 + elevBoost), baseCol[1] * (1 + elevBoost), baseCol[2] * (1 + elevBoost)];
+        }
+
+        if (rt.lit && meta.medium === 'lava') {
+          const lvVal = warpedFbm2(sx * 3.8 + time * 0.04, sy * 3.8 + sz * 2.1, planet.noiseSeed);
+          if (lvVal > 0.62) { baseCol = hex('#ffe07a'); selfLit = true; }
+          else if (lvVal > 0.55) { baseCol = hex('#f06224'); selfLit = true; }
+        }
+
+        if (hasClouds && rt.lit) {
+          const cl = fbm3(sx * 2.2 + time * 0.04, sy * 2.8, sz * 2.2, planet.noiseSeed + 99);
+          if (cl > 0.65) baseCol = cl > 0.7 ? hex('#f5f9ff') : hex('#c8d8ed');
+        }
+
+        // Helianthus 2×2 棋盘格抖动弯月阴影 + 恒星光色着色
+        let col: RGB;
+        if (selfLit) {
+          col = baseCol;
+        } else {
+          const ndotl = bnx * lx + bny * ly + bnz * lz;
+          const bayer = BAYER2[py & 1]![px & 1]!;
+          const litLevel = clamp((ndotl + 0.42) / 1.42, 0, 0.999) * 3.6 + (bayer - 0.5) * 0.65;
+          const band = clamp(Math.floor(litLevel), 0, 3);
+          if (band === 3) {
+            col = [
+              baseCol[0] * 1.14 * lightTint[0],
+              baseCol[1] * 1.14 * lightTint[1],
+              baseCol[2] * 1.14 * lightTint[2],
+            ];
+          } else if (band === 2) {
+            col = [baseCol[0] * lightTint[0], baseCol[1] * lightTint[1], baseCol[2] * lightTint[2]];
+          } else if (band === 1) {
+            col = mix(baseCol, shadowTint, 0.36);
+          } else {
+            col = mix(baseCol, shadowTint, 0.68);
+          }
+
+          if (binaryBackLight) {
+            const ndotl2 = bnx * 0.62 + bny * 0.54 + bnz * 0.42;
+            if (ndotl2 > 0.28) {
+              col = mix(col, binaryBackLight, clamp((ndotl2 - 0.28) * 0.6, 0, 0.38));
+            }
+          }
+
+          // 亮面极薄 1px 内缘高光（绝不外溢成光晕）
+          if (nz < 0.24 && ndotl > 0.3) {
+            col = mix(col, rimTint, 0.3);
+          }
+        }
+
+        // 行星环投射在星球表面的真实环影
+        if (hasRingShadow && !selfLit) {
+          const zSurf = nz * effR;
+          const denom = -lx * ringNx - ly * ringNy - lz * ringNz;
+          if (Math.abs(denom) > 0.05) {
+            const tHit = -(dx * ringNx + dy * ringNy + zSurf * ringNz) / denom;
+            if (tHit > 0) {
+              const hx = dx - lx * tHit;
+              const hy = dy - ly * tHit;
+              const hz = zSurf - lz * tHit;
+              const hr = Math.hypot(hx, hy, hz);
+              const inSingle = planet.ring === 'single' && hr >= R * 1.26 && hr <= R * 1.48;
+              const inDouble =
+                planet.ring === 'double' &&
+                ((hr >= R * 1.24 && hr <= R * 1.4) || (hr >= R * 1.46 && hr <= R * 1.6));
+              if (inSingle || inDouble) col = mix(col, shadowTint, 0.32);
+            }
+          }
+        }
+
+        // 柔和球面经纬网格（仅悬停/选中或未点亮规划地皮浮现）
+        const lat = Math.asin(clamp(sy, -1, 1));
+        const lon = Math.atan2(sx, sz);
+        const latStep = Math.abs(((lat * 12) / Math.PI) - Math.round((lat * 12) / Math.PI));
+        const lonStep = Math.abs(((lon * 12) / Math.PI) - Math.round((lon * 12) / Math.PI));
+        const onGrid = latStep < 0.045 || (lonStep < 0.045 && Math.abs(sy) < 0.92);
+        if (onGrid) {
+          if (exactHit.index === hoverTile) col = mix(col, [160, 240, 255], 0.34);
+          else if (exactHit.index === selectedTile) col = mix(col, [255, 236, 150], 0.28);
+          else if (!rt.lit) col = mix(col, [130, 185, 210], 0.14);
+        }
+
+        if (exactHit.index === hoverTile && exactHit.edgeGap < 0.052) col = mix(col, [185, 245, 255], 0.88);
+        else if (exactHit.index === selectedTile && exactHit.edgeGap < 0.048) col = mix(col, [255, 232, 130], 0.88);
+
+        this.buf[pIdx] = pack(col);
       }
     }
 
-    const visible = visibleAll.filter((x) => x.rp.z >= 0.08);
+    // =========================================================================
+    // 1×1 精细像素微 3D 体素建筑渲染器（共享 zBuf，无描边、真立体、底座融地表！）
+    // =========================================================================
+    const voxelScale = 1.0;
+    for (let i = 0; i < tileCount; i++) {
+      const rt = runtimeTiles[i];
+      if (!rt || !rt.lit) continue;
+      const b = bases[i]!;
+      const rp = rotPts[i]!;
+      if (rp.z < -0.3) continue;
 
-    for (const { meta, rt, rp } of visible) {
-      const sx = Math.round(cx + rp.x * R);
-      const sy = Math.round(cy + rp.y * R * scaleY);
-      const rv = computeRichness(rt.tokens);
+      const meta = planet.tiles[i]!;
+      const centerH = rt.thumb.height[(THUMB_SIZE >> 1) * THUMB_SIZE + (THUMB_SIZE >> 1)] ?? 90;
+      const shapeMul = shapeRadiusFactor(planet.shape, b.cx, b.cy, b.cz, planet.noiseSeed);
+      const centerSurfR = R * shapeMul + b.baseElev + (centerH / 255) * 5.2;
+      const bounce = i === selectedTile ? Math.abs(Math.sin(time * 5.0)) * 2.0 : 0;
+      const anchorR = centerSurfR - 1.4 + bounce;
 
-      if (rv >= 0.55) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 3.0 + rt.phase);
-        const glowCol: RGB =
-          meta.medium === 'lava'
-            ? [255, 145, 70]
-            : meta.medium === 'water'
-              ? [140, 230, 255]
-              : meta.medium === 'starlight'
-                ? [185, 205, 255]
-                : rt.heroSpecies === 'sakura'
-                  ? [255, 195, 215]
-                  : [255, 238, 155];
-        const gr = Math.round(5 + rv * 4 + pulse * 2);
-        for (let dy = -gr; dy <= gr; dy++) {
-          for (let dx = -gr; dx <= gr; dx++) {
-            const dist = Math.hypot(dx, dy);
-            if (dist > gr) continue;
-            this.blendPx(sx + dx, sy - 2 + dy, glowCol, (1 - dist / gr) * (0.28 + pulse * 0.22));
+      const centerPacked = rt.thumb.color[(THUMB_SIZE >> 1) * THUMB_SIZE + (THUMB_SIZE >> 1)] ?? 0;
+      const groundCol: RGB = [centerPacked & 255, (centerPacked >> 8) & 255, (centerPacked >> 16) & 255];
+
+      const rotVec = (vx: number, vy: number, vz: number) => {
+        const x1 = vx * cosY + vz * sinY;
+        const z1 = -vx * sinY + vz * cosY;
+        return { x: x1, y: vy * cosX - z1 * sinX, z: vy * sinX + z1 * cosX };
+      };
+      const nScr = rp;
+      const t1Scr = rotVec(b.t1x, b.t1y, b.t1z);
+      const t2Scr = rotVec(b.t2x, b.t2y, b.t2z);
+
+      const baseX = nScr.x * anchorR;
+      const baseY = nScr.y * anchorR;
+      const baseZ = nScr.z * anchorR;
+
+      const ndotl = nScr.x * lx + nScr.y * ly + nScr.z * lz;
+      const inShadow = ndotl < -0.06;
+      const baseShade = clamp((ndotl + 0.45) / 1.45, 0.42, 1.14);
+
+      if (rt.miniature) {
+        const mini = rt.miniature;
+        const mw = mini.width;
+        const mh = mini.height;
+        const halfW = mini.anchorX;
+        const anchorU = rt.miniatureAnchor?.u ?? 0.5;
+        const anchorV = rt.miniatureAnchor?.v ?? 0.5;
+        const flipSign = rt.miniatureAnchor?.flipX ? -1 : 1;
+        const offU = (anchorU - 0.5) * 18;
+        const offV = (anchorV - 0.5) * 18;
+
+        for (let sy = mh - 1; sy >= 0; sy--) {
+          const dh = (mh - 1 - sy) * voxelScale;
+          const rowOff = sy * mw;
+          let rowMinX = mw;
+          let rowMaxX = -1;
+          for (let sx = 0; sx < mw; sx++) {
+            if (mini.color[rowOff + sx] !== 0) {
+              if (sx < rowMinX) rowMinX = sx;
+              if (sx > rowMaxX) rowMaxX = sx;
+            }
+          }
+          if (rowMaxX < rowMinX) continue;
+          const rowHalfSpan = Math.max(1, (rowMaxX - rowMinX) * 0.5);
+          const maxDepth = Math.min(3.5, Math.max(1.0, rowHalfSpan * 0.5));
+
+          for (let sx = rowMinX; sx <= rowMaxX; sx++) {
+            const packed = mini.color[rowOff + sx]!;
+            if (packed === 0) continue;
+            const raw: RGB = [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
+            const isEmissive = mini.emissive[rowOff + sx] === 1;
+            const du = offU + (sx - halfW) * flipSign * voxelScale;
+
+            const normX = clamp((sx - (rowMinX + rowMaxX) * 0.5) / (rowHalfSpan + 0.5), -1, 1);
+            const sliceHalfD = Math.max(0.5, Math.sqrt(Math.max(0, 1 - normX * normX)) * maxDepth);
+            const dSteps = Math.max(1, Math.round(sliceHalfD));
+
+            for (let di = -dSteps; di <= dSteps; di++) {
+              const dv = offV + di * 0.78 * voxelScale;
+              const wx = baseX + t1Scr.x * du + t2Scr.x * dv + nScr.x * dh;
+              const wy = baseY + t1Scr.y * du + t2Scr.y * dv + nScr.y * dh;
+              const wz = baseZ + t1Scr.z * du + t2Scr.z * dv + nScr.z * dh;
+
+              const px = Math.round(cx + wx);
+              const py = Math.round(cy + wy);
+              if (px < 0 || px >= PLANET_W || py < 0 || py >= PLANET_H) continue;
+              const pIdx = py * PLANET_W + px;
+              if (wz <= this.zBuf[pIdx]!) continue;
+
+              const voxelNormX = nScr.x + t1Scr.x * normX * 0.45 + t2Scr.x * (di / (dSteps + 0.5)) * 0.45;
+              const voxelNormY = nScr.y + t1Scr.y * normX * 0.45 + t2Scr.y * (di / (dSteps + 0.5)) * 0.45;
+              const voxelNormZ = nScr.z + t1Scr.z * normX * 0.45 + t2Scr.z * (di / (dSteps + 0.5)) * 0.45;
+              const vDot = voxelNormX * lx + voxelNormY * ly + voxelNormZ * lz;
+              const vShade = clamp((vDot + 0.48) / 1.48, 0.44, 1.18);
+
+              let col: RGB;
+              if (isEmissive) {
+                col = raw;
+              } else {
+                const baseBlend = dh <= 1.2 ? 0.32 : dh <= 2.4 ? 0.14 : 0;
+                const fused = baseBlend > 0 ? mix(raw, groundCol, baseBlend) : raw;
+                col = inShadow
+                  ? mix(fused, shadowTint, 0.54)
+                  : [
+                      fused[0] * vShade * lightTint[0],
+                      fused[1] * vShade * lightTint[1],
+                      fused[2] * vShade * lightTint[2],
+                    ];
+              }
+
+              // 1×1 精细像素写入（绝不做 2×2 马赛克放大）
+              this.zBuf[pIdx] = wz;
+              this.buf[pIdx] = pack(col);
+
+              if (isEmissive && inShadow && di === 0) {
+                const pulse = 0.6 + 0.4 * Math.sin(time * 3.1 + rt.phase + sx);
+                this.blendPx(px + 1, py, raw, 0.38 * pulse);
+                this.blendPx(px - 1, py, raw, 0.38 * pulse);
+                this.blendPx(px, py + 1, raw, 0.32 * pulse);
+                this.blendPx(px, py - 1, raw, 0.32 * pulse);
+              }
+            }
           }
         }
-        if (rv >= 0.8) {
-          const rr = 4 + ((time * 4 + rt.phase) % 6);
-          for (let k = 0; k < 12; k++) {
-            const ang = (k / 12) * Math.PI * 2;
-            this.blendPx(Math.round(sx + Math.cos(ang) * rr), Math.round(sy - 2 + Math.sin(ang) * rr * 0.7), glowCol, (1 - (rr - 4) / 6) * 0.75);
+      }
+      // 同步绘制该地皮周边的真实微缩配件（树木/仙人掌/灯笼/冰棱/菌菇等，与 2.5D 地皮布局一一对应！）
+      if (rt.landmarks.length > 0) {
+        for (const lm of rt.landmarks) {
+          const du = (lm.u - 0.5) * 20;
+          const dv = (lm.v - 0.5) * 20;
+          for (let step = 0; step <= lm.height; step++) {
+            const dh = step * 1.0;
+            const wx = baseX + t1Scr.x * du + t2Scr.x * dv + nScr.x * dh;
+            const wy = baseY + t1Scr.y * du + t2Scr.y * dv + nScr.y * dh;
+            const wz = baseZ + t1Scr.z * du + t2Scr.z * dv + nScr.z * dh;
+            const px = Math.round(cx + wx);
+            const py = Math.round(cy + wy);
+            if (px < 0 || px >= PLANET_W || py < 0 || py >= PLANET_H) continue;
+            const pIdx = py * PLANET_W + px;
+            if (wz <= this.zBuf[pIdx]!) continue;
+            const isTip = step >= lm.height - 1;
+            const rawCol = isTip ? lm.tipCol : mix(lm.baseCol, lm.tipCol, (step / Math.max(1, lm.height)) * 0.45);
+            const col: RGB =
+              isTip && lm.emissiveTip
+                ? rawCol
+                : inShadow
+                  ? mix(rawCol, shadowTint, 0.55)
+                  : [rawCol[0] * baseShade, rawCol[1] * baseShade, rawCol[2] * baseShade];
+            this.zBuf[pIdx] = wz;
+            this.buf[pIdx] = pack(col);
           }
         }
       }
 
-      // 已彻底移除违和的 2D 垂直小图标，球面完全由 32×32 真实地皮贴图 + 球面凹凸法线光影构成
-
-      const nPart = rv >= 0.75 ? 3 : rv >= 0.45 ? 1 : 0;
-      const pCol: RGB =
-        meta.medium === 'lava'
-          ? [255, 205, 95]
-          : meta.medium === 'water'
-            ? [220, 248, 255]
-            : rt.heroSpecies === 'sakura'
-              ? [255, 205, 222]
+      if (rp.z > 0.12) {
+        const sx = Math.round(cx + rp.x * (centerSurfR + 2));
+        const sy = Math.round(cy + rp.y * (centerSurfR + 2));
+        if (rt.isToday) {
+          const rr = 5 + ((time * 5.2) % 8);
+          const alpha = (1 - (rr - 5) / 8) * 0.82;
+          for (let k = 0; k < 14; k++) {
+            const ang = (k / 14) * Math.PI * 2;
+            this.blendPx(Math.round(sx + Math.cos(ang) * rr), Math.round(sy + Math.sin(ang) * rr), [255, 240, 145], alpha);
+          }
+        }
+        const nPart = b.rv >= 0.75 ? 2 : b.rv >= 0.45 ? 1 : 0;
+        const pCol: RGB =
+          meta.medium === 'lava'
+            ? [255, 205, 95]
+            : meta.medium === 'water'
+              ? [220, 248, 255]
               : meta.medium === 'starlight'
                 ? [210, 228, 255]
                 : [255, 242, 165];
-      for (let k = 0; k < nPart; k++) {
-        const life = (time * (0.65 + k * 0.15) + rt.phase + k * 1.7) % 1;
-        // 粒子严格沿球面法线 (rp.x, rp.y) 向外飘散，方位与球体自转完全一致
-        const px = Math.round(sx + rp.x * (3 + life * 10));
-        const py = Math.round(sy + rp.y * (3 + life * 10) * scaleY);
-        this.blendPx(px, py, pCol, (1 - life) * 0.85);
+        for (let k = 0; k < nPart; k++) {
+          const life = (time * (0.65 + k * 0.15) + rt.phase + k * 1.7) % 1;
+          this.blendPx(
+            Math.round(sx + rp.x * (4 + life * 10)),
+            Math.round(sy + rp.y * (4 + life * 10)),
+            pCol,
+            (1 - life) * 0.8,
+          );
+        }
       }
     }
 
-    // Pass 2（球体绘制后）：按深度从远到近绘制正面半球的小巧微缩奇观（12–18px，坐实于地皮）
-    const frontTiles = rotatedLitTiles
-      .filter((t) => t.rt.miniature && t.rz >= 0.08)
-      .sort((a, b) => a.rz - b.rz);
-    for (const t of frontTiles) {
-      drawCompactMiniature(t.rt.miniature!, t.rx, t.ry, t.rz, true);
-    }
-
-    // 戴森球风格：已点亮地皮之间往返飞行的「星际轨道物流小飞船」弧线
-    const litFront = visibleAll.filter((x) => x.rp.z > 0.15);
-    if (litFront.length >= 2) {
-      const shuttleCount = Math.min(3, Math.floor(litFront.length / 2));
-      for (let k = 0; k < shuttleCount; k++) {
-        const a = litFront[(k * 2) % litFront.length]!.rp;
-        const b = litFront[(k * 2 + 1) % litFront.length]!.rp;
-        const prog = (time * (0.22 + k * 0.05) + k * 0.37) % 1;
-        // 沿两块地皮间的球面大圆弧线起飞 → 高空滑翔 → 降落
-        for (let tail = 0; tail < 6; tail++) {
-          const tp = clamp(prog - tail * 0.018, 0, 1);
-          let vx = a.x + (b.x - a.x) * tp;
-          let vy = a.y + (b.y - a.y) * tp;
-          let vz = a.z + (b.z - a.z) * tp;
-          const len = Math.hypot(vx, vy, vz) || 1;
-          vx /= len; vy /= len; vz /= len;
-          if (vz < 0.02) continue;
-          const arcLift = Math.sin(tp * Math.PI) * 14;
-          const sx = Math.round(cx + vx * (R + 2 + arcLift));
-          const sy = Math.round(cy + vy * (R + 2 + arcLift) * scaleY);
-          const alpha = (1 - tail / 6) * (tail === 0 ? 1 : 0.65);
-          this.blendPx(sx, sy, tail === 0 ? [255, 255, 255] : k % 2 === 0 ? dysonCore : dysonGold, alpha);
-        }
+    if (selectedTile >= 0 && selectedTile < tileCount) {
+      const rp = rotPts[selectedTile]!;
+      if (rp.z > 0.08) {
+        const b = bases[selectedTile]!;
+        const shapeMul = shapeRadiusFactor(planet.shape, b.cx, b.cy, b.cz, planet.noiseSeed);
+        const floatR = R * shapeMul + b.baseElev + 19 + Math.sin(time * 4.5) * 2;
+        const fx = Math.round(cx + rp.x * floatR);
+        const fy = Math.round(cy + rp.y * floatR);
+        const gold = hex('#ffe98a');
+        const dark = hex('#241d18');
+        this.setPx(fx, fy - 2, gold);
+        this.setPx(fx - 1, fy - 1, gold);
+        this.setPx(fx + 1, fy - 1, gold);
+        this.setPx(fx, fy, [255, 255, 255]);
+        this.setPx(fx - 2, fy - 1, dark);
+        this.setPx(fx + 2, fy - 1, dark);
+        this.setPx(fx, fy + 1, dark);
       }
     }
 

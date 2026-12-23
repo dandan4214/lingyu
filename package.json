@@ -2,6 +2,7 @@
   "name": "lingyu-monorepo",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "packageManager": "pnpm@11.5.2",
   "scripts": {
     "typecheck": "pnpm --filter @lingyu/web typecheck",

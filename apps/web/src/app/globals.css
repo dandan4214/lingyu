@@ -189,3 +189,219 @@ html.lingyu-pet-transparent body {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 #080c14;
 }
+
+/* =====================================================================
+ * 灵屿复古电视游戏机像素框架（日间暖米白 SNES 主机壳 × 夜间深靛蓝观星街机壳）
+ * ===================================================================== */
+:root,
+[data-ambience="noon"],
+[data-ambience="morning"],
+[data-ambience="dusk"] {
+  --console-desk: #222630;
+  --console-shell: #ebe4d1;
+  --console-shell-hi: #faf6eb;
+  --console-shell-lo: #cfc5ab;
+  --console-ink: #241e1a;
+  --console-bezel: #272d3c;
+  --console-bezel-hi: #3e4860;
+  --console-bezel-lo: #121620;
+  --console-lcd: #141c2c;
+  --console-lcd-fg: #f3ecda;
+  --console-lcd-mute: #9eb0cf;
+  --console-btn-bg: #faf6eb;
+  --console-btn-hi: #ffffff;
+  --console-btn-fg: #241e1a;
+  --console-slot: #cfc5ab;
+}
+
+.dark,
+[data-ambience="night"] {
+  --console-desk: #0b0f18;
+  --console-shell: #1b2437;
+  --console-shell-hi: #2f4061;
+  --console-shell-lo: #101624;
+  --console-ink: #070a12;
+  --console-bezel: #111726;
+  --console-bezel-hi: #25334f;
+  --console-bezel-lo: #060910;
+  --console-lcd: #0c121e;
+  --console-lcd-fg: #f3ecda;
+  --console-lcd-mute: #8fa4c8;
+  --console-btn-bg: #25324b;
+  --console-btn-hi: #41567d;
+  --console-btn-fg: #f3ecda;
+  --console-slot: #0d1320;
+}
+
+.px-console-desk {
+  background-color: var(--console-desk);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.px-console-chassis {
+  background-color: var(--console-shell);
+  color: var(--console-btn-fg);
+  border: 4px solid var(--console-ink);
+  box-shadow:
+    inset 4px 4px 0 var(--console-shell-hi),
+    inset -4px -4px 0 var(--console-shell-lo),
+    8px 8px 0 rgba(0, 0, 0, 0.45);
+  transition: background-color 0.35s ease, border-color 0.35s ease;
+}
+
+.px-console-screw {
+  width: 8px;
+  height: 8px;
+  background-color: var(--console-shell-lo);
+  border: 2px solid var(--console-ink);
+  box-shadow: inset 1px 1px 0 var(--console-shell-hi);
+}
+
+.px-console-led {
+  width: 10px;
+  height: 10px;
+  background-color: #5be37d;
+  border: 2px solid var(--console-ink);
+  box-shadow: 0 0 8px rgba(91, 227, 125, 0.75);
+}
+
+.px-console-plate {
+  background-color: var(--console-bezel);
+  color: #f3ecda;
+  border: 2px solid var(--console-ink);
+  box-shadow: inset 1px 1px 0 var(--console-bezel-hi), 2px 2px 0 var(--console-shell-lo);
+}
+
+.px-console-cartridge {
+  background-color: var(--console-bezel);
+  border: 3px solid var(--console-ink);
+  box-shadow: inset 2px 2px 0 var(--console-bezel-lo), 2px 2px 0 var(--console-shell-lo);
+}
+
+.px-console-tab {
+  border: 2px solid transparent;
+  background: transparent;
+  color: #aebcd6;
+  transition: color 80ms linear, background-color 80ms linear;
+}
+.px-console-tab:hover {
+  color: #ffffff;
+}
+.px-console-tab-active {
+  background-color: #ebb043;
+  color: #1e1610;
+  border: 2px solid #090d16;
+  box-shadow: inset 2px 2px 0 #ffe094, inset -2px -2px 0 #b87c19;
+}
+
+.px-console-btn {
+  border: 2px solid var(--console-ink);
+  background-color: var(--console-btn-bg);
+  color: var(--console-btn-fg);
+  box-shadow: inset 1px 1px 0 var(--console-btn-hi), 3px 3px 0 var(--console-ink);
+  transition: transform 60ms steps(2), box-shadow 60ms steps(2), background-color 80ms linear;
+}
+.px-console-btn:hover {
+  filter: brightness(1.04);
+}
+.px-console-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--console-ink);
+}
+
+.px-console-btn-amber {
+  border: 2px solid var(--console-ink);
+  background-color: #ebb043;
+  color: #1e1610;
+  box-shadow: inset 2px 2px 0 #ffe094, 3px 3px 0 var(--console-ink);
+  transition: transform 60ms steps(2), box-shadow 60ms steps(2), background-color 80ms linear;
+}
+.px-console-btn-amber:hover {
+  background-color: #f5be56;
+}
+.px-console-btn-amber:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--console-ink);
+}
+
+.px-console-bezel {
+  background-color: var(--console-bezel);
+  border: 4px solid var(--console-ink);
+  box-shadow:
+    inset 3px 3px 0 var(--console-bezel-hi),
+    inset -3px -3px 0 var(--console-bezel-lo);
+}
+
+.px-console-screen {
+  background-color: var(--bg);
+  border: 4px solid #080b12;
+  box-shadow:
+    inset 4px 4px 0 rgba(0, 0, 0, 0.32),
+    inset -2px -2px 0 rgba(255, 255, 255, 0.14);
+}
+
+.px-console-scanlines::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 25;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.13) 0px,
+    rgba(0, 0, 0, 0.13) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.px-hud-pill {
+  background-color: rgba(14, 20, 32, 0.88);
+  color: #f3ecda;
+  border: 2px solid #080b12;
+  box-shadow: inset 1px 1px 0 #3a4f78, 3px 3px 0 rgba(0, 0, 0, 0.42);
+}
+
+.px-lcd-panel {
+  background-color: var(--console-lcd);
+  background-image: radial-gradient(rgba(125, 165, 224, 0.14) 1px, transparent 1px);
+  background-size: 10px 10px;
+  color: var(--console-lcd-fg);
+  border: 3px solid var(--console-ink);
+  box-shadow:
+    inset 3px 3px 0 rgba(0, 0, 0, 0.58),
+    inset -2px -2px 0 rgba(120, 160, 220, 0.12);
+}
+
+.px-deck-well {
+  border: 2px solid var(--console-shell-lo);
+  background-color: rgba(0, 0, 0, 0.07);
+}
+.dark .px-deck-well,
+[data-ambience="night"] .px-deck-well {
+  border-color: #293856;
+  background-color: rgba(0, 0, 0, 0.24);
+}
+
+.px-zoom-rocker {
+  background-color: var(--console-bezel);
+  color: #f3ecda;
+  border: 2px solid var(--console-ink);
+}
+.px-zoom-rocker button {
+  border: 2px solid #090d16;
+  background-color: #304160;
+  color: #ffffff;
+}
+.px-zoom-rocker button:hover {
+  background-color: #3f557d;
+}
+
+.px-speaker-slot {
+  width: 4px;
+  height: 32px;
+  background-color: var(--console-slot);
+  border: 1px solid var(--console-ink);
+  box-shadow: inset 1px 1px 0 rgba(0, 0, 0, 0.4);
+}

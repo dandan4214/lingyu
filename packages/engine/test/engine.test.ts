@@ -15,6 +15,7 @@ import {
   getTierForTokens,
   HOURLY_HARD_CAP,
   inferAmbienceFromHours,
+  PLANET_ARCHETYPES,
   resolveTileState,
   sandOasisNormDist,
   TILES_PER_PLANET,
@@ -252,4 +253,69 @@ test('shareCodec：URL 编码与解码纯前端只读 3D 星球，支持完整�
   assert.equal(decodeSharedPlanet(rawToken)?.planetSeed, 'LY-2026-SHARE');
   assert.equal(decodeSharedPlanet(''), null);
   assert.equal(decodeSharedPlanet('#p=not-valid-base64!!!'), null);
+});
+
+test('v6：星体形态扩容、环绕物种类随机分布、每日一句话卡片总结与自定义星名编解码', () => {
+  const shapes = new Set<string>();
+  const orbitKinds = new Set<string>();
+  const rings = new Set<string>();
+  for (let i = 0; i < 60; i++) {
+    const p = generatePlanet(`V6-SHAPE-SEED-${i}`);
+    shapes.add(p.shape);
+    rings.add(p.ring);
+    for (const m of p.moons) {
+      if (m.kind) orbitKinds.add(m.kind);
+    }
+  }
+  assert.ok(shapes.has('crystal_poly') || shapes.has('terrace_belt'), `expected new planet shapes, got ${[...shapes].join(',')}`);
+  assert.ok(rings.has('cloud_ribbon'), `expected cloud_ribbon ring, got ${[...rings].join(',')}`);
+  assert.ok(orbitKinds.size >= 5, `expected diverse orbit sprite kinds, got ${[...orbitKinds].join(',')}`);
+
+  const epi = generatePlanetEpilogue({
+    planetNumber: 1,
+    planetSeed: 'V6-NOTE-SEED',
+    planetName: '微光之屿',
+    theme: 'astral_sea',
+    dominantAmbience: 'night',
+    litDays: 5,
+    totalTokens: 1_800_000,
+    dailyNotes: [
+      { logicalDate: '2026-12-20', note: '重构了 3D 星球像素渲染管线，加上了星环投影', tokens: 600_000 },
+      { logicalDate: '2026-12-21', note: '排查并修复了移动端分享卡片布局 bug', tokens: 500_000 },
+      { logicalDate: '2026-12-22', note: '完善像素界面和环绕物动画，跑通全量测试', tokens: 700_000 },
+    ],
+  });
+  assert.ok(epi.notesSummary);
+  assert.equal(epi.notesSummary!.noteCount, 3);
+  assert.ok(epi.notesSummary!.focusTags.length >= 2);
+  assert.ok(epi.body.includes('共写下 3 天创造手记'));
+
+  const encoded = encodeSharedPlanet({
+    planetNumber: 1,
+    planetSeed: 'V6-NOTE-SEED',
+    planetName: '微光之屿',
+    notesSummary: epi.notesSummary!.summaryLine,
+    totalTokens: 1_800_000,
+    dominantAmbience: 'night',
+    tiles: [{ tileIndex: 0, tokens: 600_000, ambience: 'night' }],
+  });
+  const dec = decodeSharedPlanet(encoded);
+  assert.equal(dec?.planetName, '微光之屿');
+  assert.equal(dec?.notesSummary, epi.notesSummary!.summaryLine);
+});
+
+test('8×8 = 64 种主次地貌星球生态种类完整、命名唯一且真实驱动 30 块地皮', () => {
+  assert.equal(PLANET_ARCHETYPES.length, 64);
+  const uniqueNames = new Set(PLANET_ARCHETYPES.map((a) => a.label));
+  assert.equal(uniqueNames.size, 64);
+
+  const pure = generatePlanet('TEST-PURE-SAND', { archetypeId: 'sand_x_sand' });
+  assert.equal(pure.archetype.label, '无垠金漠星');
+  assert.ok(pure.tiles.every((t) => t.medium === 'sand'));
+
+  const dual = generatePlanet('TEST-DUAL-SAND-STAR', { archetypeId: 'sand_x_starlight' });
+  assert.equal(dual.archetype.label, '沙海星尘星');
+  const media = new Set(dual.tiles.map((t) => t.medium));
+  assert.ok(media.has('sand') && media.has('starlight'));
+  assert.equal(media.size, 2);
 });

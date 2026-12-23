@@ -84,6 +84,24 @@
 
 - ✅ **Web 公开体验与 macOS 0.1.4 终版同步覆盖发布（2026-12-22）**：首屏今日地皮、三步引导、成长刻度、滨海钓鱼、Safari 浮窗拖动及 136 套终版清透奇观资产已全部同步覆盖。公网双域名（`https://lingyu.dandantv.site` / `https://lingyu-pi.vercel.app`）已部署并通过 16 项端点逐字节校验；Apple Silicon 安装包 `desktop/dist/Lingyu-0.1.4-arm64.dmg` 已重打覆盖（SHA-256 `6b06d3cd...`）并清理旧版备份。发布包、验收边界和待办见 `docs/上线任务表.md` 与 `docs/DEV_HANDOFF.md`。
 
+- ✅ **四幕互动像素短片引导 + 全局渲染性能优化（2026-12-22）**：
+  - 新增统一互动剧场组件 `apps/web/src/components/GrowthStoryStage.tsx`，接入注册前首屏（`CloudGrowthIntro.tsx` 打开即播第 1 幕）与工作台弹窗（`OnboardingModal.tsx`），全链路支持「观看引导 / 从头观看引导 / 跳过引导」；
+  - 通过 Kettu 官方 `kling-ai` MCP（可灵 4.5 首尾帧）结合灵屿真实渲染帧生成 3 段衔接短片（`apps/web/public/assets/story/act1-drop.mp4`、`act2-grow.mp4`、`act3-planet.mp4`）：**1. 凝滴**（像素键盘敲码 → 液态 Token 数字流凝成水滴坠落点亮 S1）→ **2. 生长**（持续滴灌原地长至 S4 珊瑚白崖灯塔）→ **3. 成星**（近景拉远、30 块多地貌汇流拼成 3D 星球）→ **4. 启程**（30/30 成熟星逐块退化归零为 0/30 空白星，再像谷歌地图般俯冲放大切入第 1 块初始地皮，衔接日常 3 步接收说明）；
+  - 修复全局操作与弹窗卡顿：为 `LingyuStudio.tsx` 与 `SharedPlanetView.tsx` 的 `StageWideIsoGrid`（16fps + 节点降采样）、`DioramaRenderer`（24fps）、`PlanetRenderer`（拖拽 30fps / 静息 20fps + 移除每帧 `syncedPlanet` 重复分配）接入帧率节流，并在任意弹窗打开（`anyModalOpen`）或页面切后台（`document.hidden`）时暂停底层渲染；抽离独立 `FreezeCountdownText` 消除每秒根组件全量重渲染；全仓 `typecheck` 与 `35/35` 单测通过。
+
+- ✅ **v6 星球视觉大升级 + 首次领养命名锁定 + 每日一句话与卡片总结（2026-12-23）**：
+  - **星体形态、光影与高低起伏**：`packages/engine/src/planet.ts` 与 `apps/web/src/renderer/planetRenderer.ts` 实装全部 6 种 2.5D 星体形态（`sphere` / `oblate` / `rocky` / `rounded_cube` / `crystal_poly` / `terrace_belt`）、4 种真实大气层（`none` / `thin` / `thick` / `nebula`）与 5 种恒星光色（含 `binary` 双星双色补光），大幅拉大 8 地貌板块海拔阶梯（`-3.2px ~ +14px` 平滑斜坡收口 + Voronoi 阶梯侧壁暗边）；
+  - **微缩奇观法线旋转贴合 + 夜灯**：升级 `buildPlanetMiniatureSprite`（16–24px 高可读轮廓 + 1px 像素描边）与 `drawAlignedMiniature`（最近邻逆向旋转沿球面法线 `(rx, ry)` 牢牢扎根地表 + 夜半球城市灯火微呼吸光晕 + 选中光标/今日脉冲信标）；
+  - **星布谷地风环绕物库与环影**：实装 5 种行星环（宽颗粒环/双层卡西尼环均带**星球表面真实环影**、小行星碎岩带、星布谷地风飘逸像素云朵星河带、戴森进度纤环）与 8 套像素环绕物精灵（漂浮迷你小岛、环形山月球、冰晶碎月、像素飞艇、彩色热气球、复古天文台、拖尾彗星、星海灯塔浮标）；
+  - **首次领养命名动画（锁定不可改）**：新增 `PlanetAdoptionModal.tsx` 与 `POST /api/planet/name`（`store.ts` 持久化 `customPlanetName` + `planetNameLocked`，已锁定时返回 409，封存开新星自动解锁）；
+  - **每日一句话记录与卡片总结**：新增 `POST /api/tile/note` 与 `summarizeDailyNotes`，接入地皮详情栏、昨日定格回顾卡、分享海报卡片与 3D 分享页（`shareCodec.ts` 向后兼容扩展）；全仓 `typecheck`、`38/38` 单测、Next.js 生产构建、`audit_landmarks_qa.py`（0 Error / 0 Warning）与浏览器实机截图验收全部通过。
+
+- ✅ **v6.1 复古电视游戏机像素 UI 重构 + `/lab` 隔离 + 64 星类 2D 物理扭蛋机 + 性能优化（2026-12-23）**：
+  - **前后端物理隔离与复古游戏机外壳**：输出 `docs/PRD_灵屿前端重构与信息架构_v6.md`，将全部调试/美术验收能力抽离至独立路由 `/lab`；纯净用户端 `/`、`/companion`、`TimelineModal`、`AccountSwitcherModal`、`AccountSettingsDrawer`、`GalaxyView` 全部统一为「日间暖米白 SNES 主机壳 × 夜间深靛蓝街机壳」像素框架（CRT 扫描线默认关，菜单可选；移除人为钓鱼按钮；云端退出登录收进设置抽屉；补录替换为 `POST /api/feedback` 用户反馈提交）；
+  - **8×8 = 64 种星球种类 + 2D 刚体物理圆形像素大扭蛋机**：新增 `packages/engine/src/archetypes.ts`（64 种主次地貌组合与唯一文艺命名，真实驱动 30 块球面地皮），新增程序化圆形像素扭蛋机贴图 `apps/web/public/assets/gacha-machine.png`，在 `PlanetAdoptionModal.tsx` 落地 2D 刚体圆球重力碰撞物理 + 1.2 秒短促搅拌出蛋滚落放大至正中授名台；
+  - **四幕引导去水印与自动连播 + 简洁地皮命名 + 个人星系区分回忆星**：重写 `GrowthStoryStage.tsx` 为自然玩家视角文案并实现 1→2→3 幕自动连播；去除奇观名前缀拼接并将 `潮汐寄居蟹巨壳镇` 简名为 `寄居蟹壳镇`；修复星系未显示自定义星名 Bug，并将 0 号回忆星与正式 30 天封存星分离；
+  - **全面性能优化与回归**：`dioramaRenderer.ts` 落地单遍高度图与 `TILE_VISUAL_CACHE`（160 项 LRU），`planetRenderer.ts` 落地深空星河云雾/远景星系与日间日晕静态 `Uint32Array` 预烘焙（`0.03ms memcpy`）+ 日间缓移陨石带；修复全仓 `rAF` 首帧负 `dt` 越界 Bug；新增 `LICENSE`（MIT）与 `.github/ISSUE_TEMPLATE/`；全仓 `typecheck`、`39/39` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）与 Vercel 公网双域名同步部署全部通过。
+
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
 - ✅ **美术 P0 生物体素与清透像素风终版收口（`53a010c`，2026-12-22）**：

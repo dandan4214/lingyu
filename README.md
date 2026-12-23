@@ -42,6 +42,12 @@ LINGYU_PUBLIC_DEMO=1 pnpm build
 node scripts/stage-public-web.mjs
 ```
 
-公开静态站点位于 `.vercel-public-dist/public`。应用入口包括首页、`/companion` 和 `/share`。在 Apple Silicon Mac 上，用 `npm ci --prefix desktop` 安装桌面打包依赖，再运行 `pnpm build:desktop` 可生成内测 DMG。当前桌面安装包尚未签名公证。
+公开静态站点位于 `.vercel-public-dist/public`。应用入口包括首页、`/companion` 和 `/share`。在 Apple Silicon（M 系列芯片）Mac 上，用 `npm ci --prefix desktop` 安装桌面打包依赖，再运行 `pnpm build:desktop` 可生成内测 DMG。当前桌面安装包仅支持 Apple Silicon 且尚未签名公证。
 
 `apps/web` 提供页面、渲染与本地 API，`packages/engine` 提供星球及地皮规则，`packages/collector` 负责日志汇总，`desktop` 提供 Electron 客户端。托管账号内测使用 Supabase Auth 与按用户隔离的数据库。开放任意邮箱自助注册前还需配置并验证邮件发送服务。
+
+## 开源协议与素材声明
+
+- 项目源代码采用 [MIT License](LICENSE)。
+- 界面像素字体 `@fontsource/fusion-pixel-12px-proportional-sc` 与 `@fontsource/silkscreen` 均采用 `OFL-1.1` 开源字体协议。
+- 136 套像素奇观素材与应用图标均为本项目原创资产。

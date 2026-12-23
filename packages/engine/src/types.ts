@@ -20,7 +20,37 @@ export type PlanetTheme =
   | 'toxic_mire'   // 迷雾菌泽星：毒沼 + 暗林陆地 + 浅水
   | 'astral_sea';  // 星尘秘境星：液态星光 + 水晶冰原 + 少量陆地
 
-export type PlanetShape = 'sphere' | 'oblate' | 'rocky' | 'rounded_cube';
+/** 8 × 8 = 64 种主次地貌组合星球类型 */
+export interface PlanetArchetype {
+  id: string;
+  primaryMedium: MediumType;
+  secondaryMedium: MediumType;
+  label: string;
+  isPure: boolean;
+  theme: PlanetTheme;
+  primaryColor: string;
+  secondaryColor: string;
+}
+
+export type PlanetShape =
+  | 'sphere'
+  | 'oblate'
+  | 'rocky'
+  | 'rounded_cube'
+  | 'crystal_poly'
+  | 'terrace_belt';
+
+export type PlanetRingType = 'none' | 'single' | 'double' | 'asteroid_belt' | 'cloud_ribbon';
+
+export type PlanetOrbitKind =
+  | 'crater_moon'
+  | 'ice_shard'
+  | 'floating_isle'
+  | 'airship'
+  | 'balloon'
+  | 'observatory'
+  | 'comet'
+  | 'beacon_buoy';
 
 export type AmbienceType = 'morning' | 'noon' | 'dusk' | 'night';
 
@@ -53,8 +83,10 @@ export interface PlanetMoon {
   tilt: number;
   radius: number;
   colorHex: string;
-  /** 可选像素空间站（参考 Helianthus Pixel Art Planets） */
+  /** 可选像素空间站（旧版兼容字段） */
   isStation?: boolean;
+  /** 像素环绕物类型（星布谷地风漂浮小岛/飞艇/热气球/天文台/彗星/环形山月等） */
+  kind?: PlanetOrbitKind;
 }
 
 export interface PlanetTileMeta {
@@ -73,11 +105,13 @@ export interface PlanetConfig {
   name: string;
   shape: PlanetShape;
   theme: PlanetTheme;
+  /** 8 × 8 = 64 种主次地貌组合星球种类 */
+  archetype: PlanetArchetype;
   landRatio: number;
   terrainStyle: 'continent' | 'archipelago' | 'shattered' | 'ring_belt' | 'supercontinent';
   polarCap: 'none' | 'small' | 'large';
   atmosphere: 'none' | 'thin' | 'thick' | 'nebula';
-  ring: 'none' | 'single' | 'double' | 'asteroid_belt';
+  ring: PlanetRingType;
   starLight: 'yellow' | 'red' | 'blue' | 'white' | 'binary';
   axialTiltDeg: number;
   rotationSpeed: number;

@@ -56,7 +56,7 @@ export function OnboardingModal({ open, onClose, onStart, publicDemo, desktop }:
       {open && (
         <GrowthStoryStage
           variant="modal"
-          finishLabel="进入今日地皮"
+          finishLabel="开始种下第一块地皮"
           onFinish={onStart}
           onSkip={onClose}
           dailyModeNote={dailyModeNote}

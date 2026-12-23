@@ -1,10 +1,14 @@
+import { getArchetypeForTheme, PLANET_ARCHETYPES } from './archetypes.ts';
 import { createRng, fbm3, hashString, pickWeighted } from './prng.ts';
 import { TILES_PER_PLANET } from './tiers.ts';
 import {
   ENGINE_VERSION,
   type MediumType,
+  type PlanetArchetype,
   type PlanetConfig,
   type PlanetMoon,
+  type PlanetOrbitKind,
+  type PlanetRingType,
   type PlanetShape,
   type PlanetTheme,
   type PlanetTileMeta,
@@ -25,6 +29,15 @@ export const PLANET_THEME_LABELS: Record<PlanetTheme, string> = {
   ice_fire: '冰火双面星',
   toxic_mire: '迷雾菌泽星',
   astral_sea: '星尘秘境星',
+};
+
+export const PLANET_SHAPE_LABELS: Record<PlanetShape, string> = {
+  sphere: '经典球星',
+  oblate: '赤道扁星',
+  rocky: '浮空岩星',
+  rounded_cube: '圆角魔方星',
+  crystal_poly: '多面晶核星',
+  terrace_belt: '赤道浮台星',
 };
 
 function normalize(v: Vec3): Vec3 {
@@ -71,30 +84,45 @@ function generateSphereTileCenters(count: number, rng: () => number): Vec3[] {
 
 export interface GeneratePlanetOptions {
   themeOverride?: PlanetTheme;
+  archetypeId?: string;
 }
 
 export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}): PlanetConfig {
   const rng = createRng(hashString(`PLANET:${ENGINE_VERSION}:${seed}`));
 
   const shape = pickWeighted<PlanetShape>(rng, [
-    { value: 'sphere', weight: 64 },
+    { value: 'sphere', weight: 40 },
     { value: 'oblate', weight: 18 },
-    { value: 'rocky', weight: 10 },
-    { value: 'rounded_cube', weight: 8 },
+    { value: 'rocky', weight: 14 },
+    { value: 'rounded_cube', weight: 12 },
+    { value: 'crystal_poly', weight: 8 },
+    { value: 'terrace_belt', weight: 8 },
   ]);
 
-  const theme: PlanetTheme =
-    options.themeOverride ??
-    pickWeighted<PlanetTheme>(rng, [
-      { value: 'terran', weight: 28 },
-      { value: 'archipelago', weight: 16 },
-      { value: 'desert_oasis', weight: 12 },
-      { value: 'frost_tundra', weight: 12 },
-      { value: 'volcanic', weight: 10 },
-      { value: 'ice_fire', weight: 8 },
-      { value: 'toxic_mire', weight: 7 },
-      { value: 'astral_sea', weight: 7 },
-    ]);
+  // 先消费一次经典母题随机位，保持下游 rng 序列与既有种子完全稳定
+  const legacyTheme = pickWeighted<PlanetTheme>(rng, [
+    { value: 'terran', weight: 28 },
+    { value: 'archipelago', weight: 16 },
+    { value: 'desert_oasis', weight: 12 },
+    { value: 'frost_tundra', weight: 12 },
+    { value: 'volcanic', weight: 10 },
+    { value: 'ice_fire', weight: 8 },
+    { value: 'toxic_mire', weight: 7 },
+    { value: 'astral_sea', weight: 7 },
+  ]);
+
+  const explicitArchetype = options.archetypeId
+    ? PLANET_ARCHETYPES.find((a) => a.id === options.archetypeId) ?? null
+    : null;
+
+  const archetype: PlanetArchetype = explicitArchetype
+    ? explicitArchetype
+    : options.themeOverride
+      ? getArchetypeForTheme(options.themeOverride)
+      : PLANET_ARCHETYPES[hashString(`ARCHETYPE:${ENGINE_VERSION}:${seed}`) % PLANET_ARCHETYPES.length]!;
+
+  const theme: PlanetTheme = options.themeOverride ?? archetype.theme ?? legacyTheme;
+  const useDualArchetypeTiles = !options.themeOverride;
 
   const terrainStyle = pickWeighted<PlanetConfig['terrainStyle']>(rng, [
     { value: 'continent', weight: 40 },
@@ -117,11 +145,12 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
     { value: 'nebula', weight: 15 },
   ]);
 
-  const ring = pickWeighted<PlanetConfig['ring']>(rng, [
-    { value: 'none', weight: 58 },
+  const ring = pickWeighted<PlanetRingType>(rng, [
+    { value: 'none', weight: 32 },
     { value: 'single', weight: 22 },
-    { value: 'double', weight: 8 },
-    { value: 'asteroid_belt', weight: 12 },
+    { value: 'double', weight: 12 },
+    { value: 'asteroid_belt', weight: 16 },
+    { value: 'cloud_ribbon', weight: 18 },
   ]);
 
   const starLight = pickWeighted<PlanetConfig['starLight']>(rng, [
@@ -153,54 +182,71 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   const freq = terrainStyle === 'archipelago' ? 2.1 : terrainStyle === 'shattered' ? 2.8 : 1.45;
   const polarLat = polarCap === 'large' ? 0.72 : polarCap === 'small' ? 0.84 : 1.1;
 
-  // 复合星球生态映射：既统一母题、又保证 30 块地皮按经纬度与海拔有丰富的地貌层次，告别单调！
+  // 复合星球生态映射：默认按 8×8=64 种主次地貌组合铺开 30 块球面地皮，显式 themeOverride 时保持经典映射
   const tiles: PlanetTileMeta[] = centers.map((center, index) => {
     const elev = fbm3(center.x * freq, center.y * freq, center.z * freq, noiseSeed);
     let medium: MediumType;
 
-    switch (theme) {
-      case 'terran':
-        if (Math.abs(center.y) > polarLat) medium = 'ice';
-        else if (elev > 1 - landRatio) medium = Math.abs(center.y) < 0.28 && elev > 0.68 ? 'sand' : 'land';
-        else if (elev > 1 - landRatio - 0.14) medium = 'coast';
-        else medium = 'water';
-        break;
-      case 'archipelago':
-        if (Math.abs(center.y) > 0.86) medium = 'ice';
-        else if (elev > 0.66) medium = 'land';
-        else if (elev > 0.5) medium = 'coast';
-        else medium = 'water';
-        break;
-      case 'desert_oasis':
-        if (elev > 0.68) medium = 'land';
-        else if (elev < 0.28) medium = 'coast';
-        else medium = 'sand';
-        break;
-      case 'frost_tundra':
-        if (elev > 0.66) medium = 'land';
-        else if (elev < 0.3) medium = 'water';
-        else medium = 'ice';
-        break;
-      case 'volcanic':
-        if (elev < 0.28) medium = 'sand';
-        else medium = 'lava';
-        break;
-      case 'ice_fire':
-        // 北半球极寒冰海，赤道焦土/海岸缓冲，南半球火山岩浆！
-        if (center.y < -0.15) medium = elev > 0.65 ? 'land' : 'ice';
-        else if (center.y > 0.15) medium = 'lava';
-        else medium = elev > 0.5 ? 'sand' : 'water';
-        break;
-      case 'toxic_mire':
-        if (elev > 0.64) medium = 'land';
-        else if (elev < 0.28) medium = 'water';
-        else medium = 'swamp';
-        break;
-      case 'astral_sea':
-        if (elev > 0.68) medium = 'ice';
-        else if (elev > 0.58) medium = 'land';
-        else medium = 'starlight';
-        break;
+    if (useDualArchetypeTiles) {
+      if (archetype.isPure) {
+        medium = archetype.primaryMedium;
+      } else if (
+        (archetype.primaryMedium === 'ice' && archetype.secondaryMedium === 'lava') ||
+        (archetype.primaryMedium === 'lava' && archetype.secondaryMedium === 'ice')
+      ) {
+        // 冰火双面组合按南北半球自然分界
+        const northIsPrimary = archetype.primaryMedium === 'ice';
+        const split = center.y + (elev - 0.5) * 0.35;
+        medium = (northIsPrimary ? split < 0 : split > 0) ? archetype.primaryMedium : archetype.secondaryMedium;
+      } else {
+        // 主地貌占约 64%，次地貌按 3D 地形海拔自然穿插约 36%
+        const threshold = 0.38 + (landRatio - 0.52) * 0.16;
+        medium = elev >= threshold ? archetype.primaryMedium : archetype.secondaryMedium;
+      }
+    } else {
+      switch (theme) {
+        case 'terran':
+          if (Math.abs(center.y) > polarLat) medium = 'ice';
+          else if (elev > 1 - landRatio) medium = Math.abs(center.y) < 0.28 && elev > 0.68 ? 'sand' : 'land';
+          else if (elev > 1 - landRatio - 0.14) medium = 'coast';
+          else medium = 'water';
+          break;
+        case 'archipelago':
+          if (Math.abs(center.y) > 0.86) medium = 'ice';
+          else if (elev > 0.66) medium = 'land';
+          else if (elev > 0.5) medium = 'coast';
+          else medium = 'water';
+          break;
+        case 'desert_oasis':
+          if (elev > 0.68) medium = 'land';
+          else if (elev < 0.28) medium = 'coast';
+          else medium = 'sand';
+          break;
+        case 'frost_tundra':
+          if (elev > 0.66) medium = 'land';
+          else if (elev < 0.3) medium = 'water';
+          else medium = 'ice';
+          break;
+        case 'volcanic':
+          if (elev < 0.28) medium = 'sand';
+          else medium = 'lava';
+          break;
+        case 'ice_fire':
+          if (center.y < -0.15) medium = elev > 0.65 ? 'land' : 'ice';
+          else if (center.y > 0.15) medium = 'lava';
+          else medium = elev > 0.5 ? 'sand' : 'water';
+          break;
+        case 'toxic_mire':
+          if (elev > 0.64) medium = 'land';
+          else if (elev < 0.28) medium = 'water';
+          else medium = 'swamp';
+          break;
+        case 'astral_sea':
+          if (elev > 0.68) medium = 'ice';
+          else if (elev > 0.58) medium = 'land';
+          else medium = 'starlight';
+          break;
+      }
     }
 
     return {
@@ -215,23 +261,39 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
   });
 
   const nMoons = pickWeighted<number>(rng, [
-    { value: 0, weight: 30 },
-    { value: 1, weight: 40 },
-    { value: 2, weight: 25 },
-    { value: 3, weight: 5 },
+    { value: 1, weight: 32 },
+    { value: 2, weight: 46 },
+    { value: 3, weight: 22 },
   ]);
-  const moonColors = ['#d8d4cc', '#b8c8d8', '#e2c4a8'];
+  const moonColors = ['#e4dfd4', '#b8d4ec', '#f0cca8', '#c8e8d4', '#d8c2f0'];
+  const orbitPool: Array<{ value: PlanetOrbitKind; weight: number }> = [
+    { value: 'floating_isle', weight: 20 },
+    { value: 'crater_moon', weight: 18 },
+    { value: 'airship', weight: 14 },
+    { value: 'balloon', weight: 14 },
+    { value: 'observatory', weight: 12 },
+    { value: 'comet', weight: 10 },
+    { value: 'ice_shard', weight: 7 },
+    { value: 'beacon_buoy', weight: 5 },
+  ];
   const moons: PlanetMoon[] = [];
+  const usedKinds = new Set<PlanetOrbitKind>();
   for (let i = 0; i < nMoons; i++) {
+    let kind = pickWeighted<PlanetOrbitKind>(rng, orbitPool);
+    if (usedKinds.has(kind)) {
+      const alt = orbitPool.find((o) => !usedKinds.has(o.value));
+      if (alt) kind = alt.value;
+    }
+    usedKinds.add(kind);
     moons.push({
-      distance: 84 + i * 16,
-      speed: Number((0.4 + i * 0.25 + rng() * 0.15).toFixed(2)),
+      distance: 84 + i * 15,
+      speed: Number((0.36 + i * 0.19 + rng() * 0.14).toFixed(2)),
       phase: Number((rng() * Math.PI * 2).toFixed(3)),
-      tilt: Number(((rng() - 0.5) * 0.7).toFixed(3)),
-      radius: 3.5 + i * 1.2,
+      tilt: Number(((rng() - 0.5) * 0.68).toFixed(3)),
+      radius: 4.0 + (i % 2) * 1.2,
       colorHex: moonColors[i % moonColors.length]!,
-      // 35% 概率第一颗轨道物体是像素空间站（参考 Helianthus Pixel Art Planets）
-      isStation: i === 0 && rng() < 0.35,
+      isStation: kind === 'observatory',
+      kind,
     });
   }
 
@@ -241,6 +303,7 @@ export function generatePlanet(seed: string, options: GeneratePlanetOptions = {}
     name,
     shape,
     theme,
+    archetype,
     landRatio: Number(landRatio.toFixed(3)),
     terrainStyle,
     polarCap,

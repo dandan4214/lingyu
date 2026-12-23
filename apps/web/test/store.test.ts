@@ -7,7 +7,10 @@ import {
   getLogicalDate,
   ingestHourlyUsage,
   loadProfile,
+  lockPlanetName,
+  PlanetNameLockedError,
   PlanetSettingsLockedError,
+  saveTileDailyNote,
   sealCurrentPlanetAndStartNext,
   updatePlanetSettings,
   withAccountWriteLock,
@@ -365,6 +368,49 @@ test('P1-4 & P1-7 回归：手动录入打标透传至封存档案，且并发�
     });
     assert.equal(archived.hasManualEntries, true);
     assert.equal(nextSnap.hasManualEntries, false);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('v6 回归：首次领养星球命名后永久锁定，每日一句话持久化并随封存归档', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-v6-name-note-'));
+  try {
+    const now = new Date(2026, 11, 22, 16, 0, 0);
+    // 1. 首次命名成功并锁定
+    const named = lockPlanetName('微光之屿', { customDir: tmpDir, now });
+    assert.equal(named.planetName, '微光之屿');
+    assert.equal(named.planetNameLocked, true);
+
+    // 2. 再次尝试改名必须抛出 409 PlanetNameLockedError
+    assert.throws(
+      () => lockPlanetName('想偷偷改名', { customDir: tmpDir, now }),
+      (err: unknown) => err instanceof PlanetNameLockedError && err.statusCode === 409,
+    );
+
+    // 3. 当日破土后可写入每日一句话记录
+    const ingested = ingestHourlyUsage([{ logicalDate: '2026-12-22', hour: 16, tokens: 150_000 }], {
+      mode: 'set',
+      now,
+      customDir: tmpDir,
+    });
+    const litTileIdx = ingested.snapshot.todayTileIndex!;
+    const withNote = saveTileDailyNote(
+      { logicalDate: '2026-12-22', tileIndex: litTileIdx, note: '完成了 3D 星球法线旋转和环绕物像素升级' },
+      { customDir: tmpDir, now },
+    );
+    assert.equal(withNote.tiles[litTileIdx]?.dailyNote, '完成了 3D 星球法线旋转和环绕物像素升级');
+
+    // 4. 封存后归档保留专属星名与一句话，同时下一颗新星解锁重新命名权限
+    const { archived, snapshot: nextSnap } = sealCurrentPlanetAndStartNext({
+      now,
+      customDir: tmpDir,
+      force: true,
+    });
+    assert.equal(archived.planetName, '微光之屿');
+    assert.equal(archived.tiles[litTileIdx]?.dailyNote, '完成了 3D 星球法线旋转和环绕物像素升级');
+    assert.equal(nextSnap.planetNameLocked, false);
+    assert.equal(nextSnap.customPlanetName, null);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

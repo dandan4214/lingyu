@@ -18,7 +18,13 @@ export type PixelIconName =
   | 'sun'
   | 'moon'
   | 'qr'
-  | 'arrowLeft';
+  | 'arrowLeft'
+  | 'sync'
+  | 'note'
+  | 'pet'
+  | 'menu'
+  | 'sparkle'
+  | 'dice';
 
 export function PixelIcon({
   name,
@@ -211,6 +217,70 @@ export function PixelIcon({
           <rect x="2" y="7" width="12" height="2" />
           <rect x="4" y="9" width="2" height="2" />
           <rect x="6" y="11" width="2" height="2" />
+        </>
+      )}
+      {name === 'sync' && (
+        <>
+          <rect x="5" y="2" width="6" height="2" />
+          <rect x="11" y="4" width="2" height="3" />
+          <rect x="9" y="5" width="2" height="2" />
+          <rect x="3" y="4" width="2" height="3" />
+          <rect x="3" y="9" width="2" height="3" />
+          <rect x="5" y="9" width="2" height="2" />
+          <rect x="5" y="12" width="6" height="2" />
+          <rect x="11" y="9" width="2" height="3" />
+        </>
+      )}
+      {name === 'note' && (
+        <>
+          <rect x="2" y="2" width="10" height="2" />
+          <rect x="2" y="4" width="2" height="10" />
+          <rect x="4" y="12" width="10" height="2" />
+          <rect x="12" y="8" width="2" height="4" />
+          <rect x="10" y="3" width="2" height="2" />
+          <rect x="8" y="5" width="2" height="2" />
+          <rect x="6" y="7" width="2" height="2" />
+          <rect x="5" y="9" width="2" height="1" />
+        </>
+      )}
+      {name === 'pet' && (
+        <>
+          <rect x="7" y="1" width="2" height="2" />
+          <rect x="4" y="3" width="8" height="2" />
+          <rect x="3" y="5" width="10" height="6" />
+          <rect x="5" y="7" width="2" height="2" fill="currentColor" opacity="0.25" />
+          <rect x="9" y="7" width="2" height="2" fill="currentColor" opacity="0.25" />
+          <rect x="5" y="11" width="2" height="3" />
+          <rect x="9" y="11" width="2" height="3" />
+        </>
+      )}
+      {name === 'menu' && (
+        <>
+          <rect x="2" y="7" width="2" height="2" />
+          <rect x="7" y="7" width="2" height="2" />
+          <rect x="12" y="7" width="2" height="2" />
+        </>
+      )}
+      {name === 'sparkle' && (
+        <>
+          <rect x="7" y="1" width="2" height="4" />
+          <rect x="7" y="11" width="2" height="4" />
+          <rect x="1" y="7" width="4" height="2" />
+          <rect x="11" y="7" width="4" height="2" />
+          <rect x="5" y="5" width="6" height="6" />
+        </>
+      )}
+      {name === 'dice' && (
+        <>
+          <rect x="2" y="2" width="12" height="2" />
+          <rect x="2" y="4" width="2" height="8" />
+          <rect x="12" y="4" width="2" height="8" />
+          <rect x="2" y="12" width="12" height="2" />
+          <rect x="5" y="5" width="2" height="2" />
+          <rect x="9" y="5" width="2" height="2" />
+          <rect x="7" y="7" width="2" height="2" />
+          <rect x="5" y="9" width="2" height="2" />
+          <rect x="9" y="9" width="2" height="2" />
         </>
       )}
     </svg>

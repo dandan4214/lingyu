@@ -1760,7 +1760,7 @@
     {
       "id": "terraced-rice-mill",
       "name": "元阳水化梯田",
-      "subtitle": "山泉石碑 → 竹槽水车 → 青瓦农舍 → 哈尼青瓦水车磨坊",
+      "subtitle": "山顶茅草屋 → 青瓦水车舍 → 露台青瓦磨坊 → 哈尼重檐水车磨坊",
       "theme": "land",
       "medium": "land",
       "category": "nature",
@@ -1774,19 +1774,19 @@
       "stages": [
         {
           "stage": 1,
-          "label": "山泉石碑",
+          "label": "山顶茅草屋",
           "minRichness": 0.0,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_1.png"
         },
         {
           "stage": 2,
-          "label": "竹槽水车",
+          "label": "青瓦水车舍",
           "minRichness": 0.28,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_2.png"
         },
         {
           "stage": 3,
-          "label": "青瓦农舍",
+          "label": "露台青瓦磨坊",
           "minRichness": 0.58,
           "src": "/assets/landmarks/land/terraced-rice-mill/stage_3.png",
           "animFx": [
@@ -4280,7 +4280,7 @@
     },
     {
       "id": "hermit-crab-shell-town",
-      "name": "潮汐寄居蟹巨壳镇",
+      "name": "寄居蟹壳镇",
       "subtitle": "海滩螺壳 → 提灯寄居蟹 → 壳顶双渔屋 → 巨壳海螺渔村镇",
       "theme": "coast",
       "medium": "coast",

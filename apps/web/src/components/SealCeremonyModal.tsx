@@ -202,7 +202,7 @@ export function SealCeremonyModal({
     let last = performance.now();
 
     const tick = (now: number) => {
-      const dt = Math.min(50, now - last) / 16.67;
+      const dt = Math.max(0, Math.min(50, now - last)) / 16.67;
       last = now;
       t += dt / 60;
       rotYRef.current += 0.008 * dt;

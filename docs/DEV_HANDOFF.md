@@ -58,3 +58,10 @@
 - 任务表与验收见 `docs/上线任务表.md`，发布文字见 `docs/发布文案.md`。经筛选的源码和静态站分别打包到 `dist/release/Lingyu-0.1.4-source.zip` 与 `dist/release/Lingyu-0.1.4-web.zip`。
 - Apple Silicon DMG 已随 136 套终版清透美术资产（124 纯代码 + 12 套 `NEAREST` 清透体素，`53a010c`）于 2026-12-22 重建并覆盖：`desktop/dist/Lingyu-0.1.4-arm64.dmg`（`122M`，SHA-256 为 `6b06d3cd9ead65eaf9b44fa1c9655b9ebcad2891c684fe1d11dd11e64bbddcde`，已清理 0.1.0–0.1.3 旧安装包与临时备份）。包内 136 套奇观素材与源码逐字节一致；DMG 仍未签名公证。
 - 公网公开 Demo 已于 2026-12-22 同步覆盖部署至 [https://lingyu.dandantv.site](https://lingyu.dandantv.site/) 与 [https://lingyu-pi.vercel.app](https://lingyu-pi.vercel.app/)（Vercel 部署 `lingyu-p21i6kb62-leochens-projects-dd951aa3.vercel.app`），双域名 `/`、`/share`、`/companion`、`registry.json` 及更新后的奇观素材均已核验 HTTP 200 且逐字节一致。托管 SMTP、移动真机和第二台干净 Mac 仍待验收。
+
+## 四幕互动像素短片引导与渲染性能优化（2026-12-22 晚）
+
+- 新增 `apps/web/src/components/GrowthStoryStage.tsx`，统一承载注册前首屏（`CloudGrowthIntro.tsx` 打开直接停在第 1 幕等待点击）与进入工作台后的引导弹窗（`OnboardingModal.tsx`），并在顶栏及登录页统一入口为「观看引导」，全程提供「从头观看引导」与「跳过引导」。
+- 第 1–3 幕采用可灵 4.5 首尾帧生成的像素短片（`apps/web/public/assets/story/act1-drop.mp4`、`act2-grow.mp4`、`act3-planet.mp4` 及对应首帧），每幕播完自动定格由用户点击推进：像素键盘敲码流出的液态 Token 数字流凝滴点亮地皮 → 原地生长至 S4 珊瑚白崖灯塔 → 拉远汇拢 30 块多地貌成星。
+- 第 4 幕（`4. 启程`）由真实 `PlanetRenderer` + `DioramaRenderer` 驱动：先承接 30/30 成熟星球，用户点击后逐块退化归零为 0/30 光秃秃初始星球，锁定第 1 块地皮后以谷歌地图式俯冲放大无缝切入初始地皮，再展示日常 3 步接收说明。
+- 性能优化：为 `LingyuStudio.tsx` 与 `SharedPlanetView.tsx` 的背景声波星尘层（16fps）、2.5D 地皮（24fps）与 3D 星球（拖拽 30fps / 静息 20fps）接入节流，并在打开任意弹窗或页面切后台时暂停底层渲染；将 04:00 倒计时抽离为独立组件 `FreezeCountdownText`，消除每秒整树重渲染。`pnpm typecheck` 与全仓 `35/35` 单测通过；新短片与性能优化待下次重打 `.dmg` 与同步公网部署时一并发布。
