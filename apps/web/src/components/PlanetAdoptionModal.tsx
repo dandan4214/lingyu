@@ -203,9 +203,9 @@ export function PlanetAdoptionModal({
     return () => window.clearInterval(id);
   }, [open, phase]);
 
-  // 2D 刚体圆球物理模拟（参考 Matter.js 扭蛋机：真实重力堆积 + 圆形玻璃仓壁约束 + 球体间弹性碰撞 + 角速度自转）
+  // 2D 刚体圆球物理模拟（仅在 gacha / rolling 阶段运行；进入 dispensing 立即停机，把主线程全让给 3D 星球放大动画）
   useEffect(() => {
-    if (!open || phase === 'naming' || phase === 'sealing') return;
+    if (!open || (phase !== 'gacha' && phase !== 'rolling')) return;
     const cv = globeCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -380,28 +380,63 @@ export function PlanetAdoptionModal({
     timersRef.current.push(t1, t2);
   };
 
-  const previewRuntime = useMemo<PlanetTileRuntime[]>(() => {
-    if (!open || (phase !== 'dispensing' && phase !== 'naming' && phase !== 'sealing')) return [];
-    return planet.tiles.map((t, idx) => {
-      const bp = buildTileBlueprint(t.seed, t.medium);
-      const previewTokens = idx % 3 === 0 ? 220_000 : 60_000;
-      const st = resolveTileState(bp, previewTokens, 1, 'noon');
-      const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st);
-      return {
-        index: idx,
-        lit: st.isLit,
-        tokens: previewTokens,
-        heroSpecies: st.heroSpecies,
-        phase: idx * 0.41,
-        thumb,
-        miniature,
-        landmarks: glowAnchors,
-      };
-    });
-  }, [open, phase, planet]);
+  // 弹窗打开后在后台分片异步预热 30 块地皮贴图（每片 5 块），彻底消除出蛋瞬间主线程同步卡死！
+  const [previewRuntime, setPreviewRuntime] = useState<PlanetTileRuntime[]>([]);
+  const previewBuiltSeedRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!open || (phase !== 'dispensing' && phase !== 'naming' && phase !== 'sealing')) return;
+    if (!open) {
+      previewBuiltSeedRef.current = null;
+      setPreviewRuntime([]);
+      return;
+    }
+    if (previewBuiltSeedRef.current === planet.seed) return;
+
+    let cancelled = false;
+    const built: PlanetTileRuntime[] = new Array(planet.tiles.length);
+    let cursor = 0;
+    let timerId = 0;
+
+    const buildChunk = () => {
+      if (cancelled) return;
+      const end = Math.min(planet.tiles.length, cursor + 5);
+      for (let idx = cursor; idx < end; idx++) {
+        const t = planet.tiles[idx]!;
+        const bp = buildTileBlueprint(t.seed, t.medium);
+        const previewTokens = idx % 3 === 0 ? 220_000 : 60_000;
+        const st = resolveTileState(bp, previewTokens, 1, 'noon');
+        const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st);
+        built[idx] = {
+          index: idx,
+          lit: st.isLit,
+          tokens: previewTokens,
+          heroSpecies: st.heroSpecies,
+          phase: idx * 0.41,
+          thumb,
+          miniature,
+          landmarks: glowAnchors,
+        };
+      }
+      cursor = end;
+      if (cursor < planet.tiles.length) {
+        timerId = window.setTimeout(buildChunk, 16);
+      } else {
+        previewBuiltSeedRef.current = planet.seed;
+        setPreviewRuntime(built);
+      }
+    };
+
+    timerId = window.setTimeout(buildChunk, 40);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [open, planet]);
+
+  const planetCanvasBranch = phase === 'dispensing' ? 'dispensing' : phase === 'naming' || phase === 'sealing' ? 'naming' : 'none';
+
+  useEffect(() => {
+    if (!open || planetCanvasBranch === 'none' || previewRuntime.length === 0) return;
     const canvas = planetCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -415,10 +450,12 @@ export function PlanetAdoptionModal({
 
     const loop = (ts: number) => {
       rafId = window.requestAnimationFrame(loop);
-      if (ts - lastTs < 50) return;
+      if (document.hidden) return;
+      if (ts - lastTs < 42) return; // ~24fps，配合球面 LUT 轻盈丝滑
       lastTs = ts;
       const elapsed = Math.max(0, (ts - startTs) / 1000);
-      const spinSpeed = phase === 'dispensing' ? 1.5 : phase === 'sealing' ? 1.3 : 0.36;
+      const curPhase = phaseRef.current;
+      const spinSpeed = curPhase === 'dispensing' ? 1.5 : curPhase === 'sealing' ? 1.3 : 0.36;
       rendererRef.current!.renderFrame(
         ctx,
         imgData,
@@ -435,7 +472,7 @@ export function PlanetAdoptionModal({
     };
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, planet, previewRuntime, phase]);
+  }, [open, planet, previewRuntime, planetCanvasBranch]);
 
   if (!open) return null;
 
@@ -581,7 +618,10 @@ export function PlanetAdoptionModal({
               {/* 阶段 2（dispensing）：出蛋口滚落并直接平滑放大成最终大星球 */}
               {phase === 'dispensing' && (
                 <div
-                  style={{ animation: 'lyDropAndExpand 1120ms cubic-bezier(0.22, 1, 0.36, 1) forwards' }}
+                  style={{
+                    animation: 'lyDropAndExpand 1120ms cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                    willChange: 'transform, opacity',
+                  }}
                   className="absolute inset-0 z-30 flex items-center justify-center"
                 >
                   <canvas

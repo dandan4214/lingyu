@@ -194,50 +194,77 @@ function StageWideIsoGrid({
     let raf = 0;
     let lastDraw = 0;
     const start = performance.now();
+    // 预分配 ImageData + Uint32Array，彻底告别每帧 1500+ 次 rgba() 字符串拼接与 fillRect draw call！
+    const imgData = ctx.createImageData(cw, ch);
+    const buf = new Uint32Array(imgData.data.buffer);
+    const nodeCount = nodes.length;
+    const nodeSx = new Float32Array(nodeCount);
+    const nodeSy = new Float32Array(nodeCount);
+    const nodeRNorm = new Float32Array(nodeCount);
+    const nodeCosAng = new Float32Array(nodeCount);
+    const nodeFade = new Float32Array(nodeCount);
+    const nodePhase = new Float32Array(nodeCount);
+    for (let i = 0; i < nodeCount; i++) {
+      const n = nodes[i]!;
+      nodeSx[i] = (n.baseX - vbX) * scale;
+      nodeSy[i] = (n.baseY - vbY) * scale;
+      nodeRNorm[i] = n.rNorm;
+      nodeCosAng[i] = Math.cos(n.ang * 4) * 0.35;
+      nodeFade[i] = n.fade * (isDark ? 1 : 0.76);
+      nodePhase[i] = n.phase;
+    }
+
     const render = (now: number) => {
       raf = requestAnimationFrame(render);
       if (paused || document.hidden) return;
-      if (now - lastDraw < 62) return; // 16fps 柔和声波节拍，大幅降低主线程开销
+      if (now - lastDraw < 66) return; // ~15fps 柔和声波节拍，极低主线程开销
       lastDraw = now;
       const t = (now - start) * 0.001;
-      ctx.clearRect(0, 0, cw, ch);
+      buf.fill(0);
 
       // 模拟舒缓音乐节拍包络（中心向外周期性推出细腻的声波振动环）
       const beatPulse = 0.72 + 0.28 * Math.sin(t * 2.1);
+      const t31 = t * 3.1;
+      const t47 = t * 4.7;
+      const t26 = t * 2.6;
 
-      for (let i = 0; i < nodes.length; i++) {
-        const n = nodes[i]!;
-        // 由中心向四周扩散的双谐波音乐振动波：
-        // 主声波环（清晰节奏脉冲）+ 细密高频副谐波（细腻振颤质感）+ 极轻微方位角频谱微调
-        const radial1 = Math.sin(n.rNorm * 17.5 - t * 3.1);
-        const ringCrest = Math.pow(Math.max(0, radial1), 3); // 利落的声波峰顶，非大波浪
-        const harmonic2 = Math.sin(n.rNorm * 31.0 - t * 4.7 + Math.cos(n.ang * 4) * 0.35);
-        const fineVib = Math.max(0, harmonic2) * 0.28;
+      for (let i = 0; i < nodeCount; i++) {
+        const rNorm = nodeRNorm[i]!;
+        const radial1 = Math.sin(rNorm * 17.5 - t31);
+        const rPos = radial1 > 0 ? radial1 : 0;
+        const ringCrest = rPos * rPos * rPos;
+        const harmonic2 = Math.sin(rNorm * 31.0 - t47 + nodeCosAng[i]!);
+        const fineVib = harmonic2 > 0 ? harmonic2 * 0.28 : 0;
 
-        // 随距离柔和衰减，中心附近振动最灵动、外围渐归宁静
-        const env = (1 - n.rNorm * 0.58) * beatPulse;
-        const energy = Math.min(1, (ringCrest * 0.82 + fineVib) * env);
+        const env = (1 - rNorm * 0.58) * beatPulse;
+        let energy = (ringCrest * 0.82 + fineVib) * env;
+        if (energy > 1) energy = 1;
 
-        // 克制精致的垂直振动抬升（最大约 3.8px，呈现声波弹跳而非大浪起伏）
-        const liftY = energy * 3.8 + radial1 * 0.55 * env;
+        const liftY = (energy * 3.8 + radial1 * 0.55 * env) * scale;
+        const px = nodeSx[i]! | 0;
+        const py = (nodeSy[i]! - liftY) | 0;
+        if (px < 1 || px >= cw - 1 || py < 1 || py >= ch - 1) continue;
 
-        const sx = (n.baseX - vbX) * scale;
-        const sy = (n.baseY - liftY - vbY) * scale;
-
-        const twinkle = 0.82 + 0.18 * Math.sin(t * 2.6 + n.phase);
-        const alpha = n.fade * (0.12 + energy * 0.74) * twinkle * (isDark ? 1 : 0.76);
+        const twinkle = 0.82 + 0.18 * Math.sin(t26 + nodePhase[i]!);
+        const alpha = nodeFade[i]! * (0.12 + energy * 0.74) * twinkle;
         if (alpha < 0.025) continue;
 
-        const mixT = Math.min(1, energy * 1.15);
-        const r = Math.round(br + (tr - br) * mixT);
-        const g = Math.round(bg + (tg - bg) * mixT);
-        const b = Math.round(bb + (tb - bb) * mixT);
-
-        // 细密星尘点：静息态 1px 细腻微点，声波环经过瞬间微涨至 1.8px 亮起！
-        const size = energy > 0.52 ? 1.8 : energy > 0.24 ? 1.35 : 1.0;
-        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-        ctx.fillRect(Math.round(sx - size * 0.5), Math.round(sy - size * 0.5), size, size);
+        let mixT = energy * 1.15;
+        if (mixT > 1) mixT = 1;
+        const r = (br + (tr - br) * mixT) | 0;
+        const g = (bg + (tg - bg) * mixT) | 0;
+        const b = (bb + (tb - bb) * mixT) | 0;
+        const aByte = Math.min(255, (alpha * 255) | 0);
+        const packed = (aByte << 24) | (b << 16) | (g << 8) | r;
+        const idx = py * cw + px;
+        buf[idx] = packed;
+        if (energy > 0.45) {
+          buf[idx + 1] = packed;
+          buf[idx + cw] = packed;
+          buf[idx + cw + 1] = packed;
+        }
       }
+      ctx.putImageData(imgData, 0, 0);
     };
 
     raf = requestAnimationFrame(render);
@@ -295,7 +322,7 @@ function PixelCornerNeighborBlock({
     }
 
     let cancelled = false;
-    // 错峰异步烘焙（每块间隔 45ms），确保切换板块瞬间主画布与火箭动画 60fps 零卡顿！
+    // 避开切屏动画前 240ms 黄金帧，错峰异步烘焙，并将边缘径向渐隐直接烘焙进像素 alpha，彻底告别运行时 CSS maskImage + drop-shadow 合成开销！
     const timer = window.setTimeout(() => {
       if (cancelled) return;
       if (!sharedNeighborRenderer) {
@@ -308,20 +335,37 @@ function PixelCornerNeighborBlock({
       sharedNeighborRenderer.renderFrame(ctx, img, 1.2, 0, 'calm', 1);
 
       const d = img.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const a = d[i + 3]!;
-        if (a === 0) continue;
-        const luma = d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114;
-        const norm = Math.max(0, Math.min(1, (luma - 28) / 205));
-        const bw = isDark ? Math.round(38 + norm * 142) : Math.round(112 + norm * 134);
-        d[i] = bw;
-        d[i + 1] = bw;
-        d[i + 2] = Math.min(255, bw + 3);
+      const cx = DIORAMA_W * 0.5;
+      const cy = DIORAMA_H * 0.54;
+      const invRx = 1 / (DIORAMA_W * 0.39);
+      const invRy = 1 / (DIORAMA_H * 0.38);
+      for (let py = 0; py < DIORAMA_H; py++) {
+        const ny = (py - cy) * invRy;
+        const ny2 = ny * ny;
+        const rowOff = py * DIORAMA_W * 4;
+        for (let px = 0; px < DIORAMA_W; px++) {
+          const i = rowOff + px * 4;
+          const a = d[i + 3]!;
+          if (a === 0) continue;
+          const luma = d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114;
+          const norm = Math.max(0, Math.min(1, (luma - 28) / 205));
+          const bw = isDark ? Math.round(38 + norm * 142) : Math.round(112 + norm * 134);
+          d[i] = bw;
+          d[i + 1] = bw;
+          d[i + 2] = Math.min(255, bw + 3);
+          const nx = (px - cx) * invRx;
+          const rDist = Math.sqrt(nx * nx + ny2);
+          if (rDist > 0.48) {
+            const fadeT = Math.min(1, (rDist - 0.48) / 0.52);
+            const maskMul = 0.94 - fadeT * 0.72;
+            d[i + 3] = Math.round(a * maskMul);
+          }
+        }
       }
       if (NEIGHBOR_BW_CACHE.size > 48) NEIGHBOR_BW_CACHE.clear();
       NEIGHBOR_BW_CACHE.set(cacheKey, img);
       if (!cancelled) ctx.putImageData(img, 0, 0);
-    }, 30 + staggerIdx * 45);
+    }, 240 + staggerIdx * 65);
 
     return () => {
       cancelled = true;
@@ -351,13 +395,6 @@ function PixelCornerNeighborBlock({
           ref={cvRef}
           width={DIORAMA_W}
           height={DIORAMA_H}
-          style={{
-            maskImage: 'radial-gradient(ellipse 78% 76% at 50% 54%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.22) 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse 78% 76% at 50% 54%, rgba(0,0,0,0.94) 48%, rgba(0,0,0,0.22) 100%)',
-            filter: isDark
-              ? 'drop-shadow(0 20px 28px rgba(0,0,0,0.5))'
-              : 'drop-shadow(0 20px 28px rgba(15,23,42,0.12))',
-          }}
           className="pixel-canvas h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
         <span className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/60 bg-[var(--card)]/88 px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)] opacity-0 shadow-sm backdrop-blur transition-all duration-200 group-hover:opacity-100">
@@ -1417,15 +1454,10 @@ export default function LingyuStudio({
     if (!ctx) return;
     if (!planetRendererRef.current) planetRendererRef.current = new PlanetRenderer();
     const imgData = ctx.createImageData(PLANET_W, PLANET_H);
-    // 仅在依赖变更时构造一次 syncedPlanet，避免每帧重复分配
-    const syncedPlanet = {
-      ...planet,
-      tiles: planet.tiles.map((m, i) => ({ ...m, medium: tileRecords[i]?.mediumOverride ?? m.medium })),
-    };
     let raf = 0, t = 0, last = performance.now(), lastDraw = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (anyModalOpen || document.hidden) {
+      if (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping') {
         last = now;
         return;
       }
@@ -1464,7 +1496,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [view, planet, tileRecords, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
+  }, [view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
   // 2.5D 深层生态箱渲染循环（24fps 像素黄金节拍；弹窗打开或后台时暂停，彻底释放主线程）
   useEffect(() => {
@@ -1481,7 +1513,7 @@ export default function LingyuStudio({
     let raf = 0, t = 0, last = performance.now(), lastDraw = 0, formTick = 0;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (anyModalOpen || document.hidden) {
+      if (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping') {
         last = now;
         return;
       }
@@ -2157,6 +2189,7 @@ export default function LingyuStudio({
               aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
               transform: `scale(${(tileZoom * stagePan.scaleMul).toFixed(3)}) translate(${stagePan.x}%, ${stagePan.y}%)`,
               opacity: stagePan.opacity,
+              willChange: phase === 'hopping' ? 'transform, opacity' : undefined,
               transition: stagePan.animate
                 ? 'transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out'
                 : phase === 'hopping'
@@ -2165,7 +2198,7 @@ export default function LingyuStudio({
             }}
           >
             {/* 全场唯一等距蓝图底网格：10×10 均匀格距 + 实时介质厚度对齐，直铺到 4 块黑白附属生态箱脚底下 */}
-            <StageWideIsoGrid isDark={isDark} visible={showGrid} paused={anyModalOpen} blockThick={getBlockThick(curState.medium)} medium={curState.medium} />
+            <StageWideIsoGrid isDark={isDark} visible={showGrid} paused={anyModalOpen || phase === 'hopping' || phase === 'wiping'} blockThick={getBlockThick(curState.medium)} medium={curState.medium} />
 
             {/* 4 块外缘「对半封角」真实邻地黑白光影复制品：带缓存与错峰异步烘焙，60fps 零卡顿 */}
             {neighborTiles.map((nb, idx) => {

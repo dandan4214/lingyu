@@ -289,12 +289,43 @@ function tileEdgeBounds(
   return edge === 0 || edge === 2 ? inset : 1 - inset;
 }
 
+interface FootprintEdgeLut {
+  uMin: Float32Array;
+  uMax: Float32Array;
+  vMin: Float32Array;
+  vMax: Float32Array;
+}
+
+const FOOTPRINT_LUT_N = 128;
+const FOOTPRINT_LUT_CACHE = new Map<string, FootprintEdgeLut>();
+
+function getFootprintEdgeLut(seedNum: number, medium: MediumType): FootprintEdgeLut {
+  const key = `${seedNum}|${medium}`;
+  const hit = FOOTPRINT_LUT_CACHE.get(key);
+  if (hit) return hit;
+  const uMin = new Float32Array(FOOTPRINT_LUT_N + 1);
+  const uMax = new Float32Array(FOOTPRINT_LUT_N + 1);
+  const vMin = new Float32Array(FOOTPRINT_LUT_N + 1);
+  const vMax = new Float32Array(FOOTPRINT_LUT_N + 1);
+  for (let i = 0; i <= FOOTPRINT_LUT_N; i++) {
+    const t = i / FOOTPRINT_LUT_N;
+    uMin[i] = tileEdgeBounds(t, 0, seedNum, medium);
+    uMax[i] = tileEdgeBounds(t, 1, seedNum, medium);
+    vMin[i] = tileEdgeBounds(t, 2, seedNum, medium);
+    vMax[i] = tileEdgeBounds(t, 3, seedNum, medium);
+  }
+  const lut = { uMin, uMax, vMin, vMax };
+  if (FOOTPRINT_LUT_CACHE.size > 128) FOOTPRINT_LUT_CACHE.clear();
+  FOOTPRINT_LUT_CACHE.set(key, lut);
+  return lut;
+}
+
 function isInsideFootprint(u: number, v: number, seedNum: number, medium: MediumType): boolean {
-  const uMin = tileEdgeBounds(v, 0, seedNum, medium);
-  const uMax = tileEdgeBounds(v, 1, seedNum, medium);
-  const vMin = tileEdgeBounds(u, 2, seedNum, medium);
-  const vMax = tileEdgeBounds(u, 3, seedNum, medium);
-  return u >= uMin && u <= uMax && v >= vMin && v <= vMax;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+  const lut = getFootprintEdgeLut(seedNum, medium);
+  const iv = Math.round(v * FOOTPRINT_LUT_N);
+  const iu = Math.round(u * FOOTPRINT_LUT_N);
+  return u >= lut.uMin[iv]! && u <= lut.uMax[iv]! && v >= lut.vMin[iu]! && v <= lut.vMax[iu]!;
 }
 
 const FOUNDATION_RADIUS: Record<string, number> = {
@@ -538,6 +569,68 @@ function evalVolcanicFossilCrust(
   return { crustMask, rimFactor: clamp(rimFactor, 0, 1) };
 }
 
+interface PrecomputedFoundation {
+  u: number;
+  v: number;
+  rFlat: number;
+  rBlend: number;
+  baseH: number;
+}
+
+interface PrecomputedHeightCtx {
+  foundations: PrecomputedFoundation[];
+  lmBaseH: number;
+}
+
+function buildHeightCtx(
+  medium: MediumType,
+  seedNum: number,
+  slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
+  sandOasis?: SandOasisLayout | null,
+  landmarkFlat?: { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null,
+): PrecomputedHeightCtx {
+  const foundations: PrecomputedFoundation[] = [];
+  for (const sl of slots) {
+    const rFlat = FOUNDATION_RADIUS[sl.species];
+    if (!rFlat) continue;
+    const hc = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
+    const h1 = rawSurfaceHeight(medium, clamp(sl.u - rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+    const h2 = rawSurfaceHeight(medium, clamp(sl.u + rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+    const h3 = rawSurfaceHeight(medium, sl.u, clamp(sl.v - rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+    const h4 = rawSurfaceHeight(medium, sl.u, clamp(sl.v + rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+    foundations.push({
+      u: sl.u,
+      v: sl.v,
+      rFlat,
+      rBlend: rFlat + 0.075,
+      baseH: Math.min(hc, h1, h2, h3, h4),
+    });
+  }
+
+  let lmBaseH = 0;
+  if (landmarkFlat && landmarkFlat.r > 0) {
+    const rFlat = landmarkFlat.r;
+    const lu = landmarkFlat.u;
+    const lv = landmarkFlat.v;
+    const uL = clamp(lu - rFlat, 0.06, 0.94);
+    const uR = clamp(lu + rFlat, 0.06, 0.94);
+    const vT = clamp(lv - rFlat, 0.06, 0.94);
+    const vB = clamp(lv + rFlat, 0.06, 0.94);
+    lmBaseH = Math.min(
+      rawSurfaceHeight(medium, lu, lv, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uL, lv, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uR, lv, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, lu, vT, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, lu, vB, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uL, vT, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uR, vT, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uL, vB, seedNum, slots, sandOasis),
+      rawSurfaceHeight(medium, uR, vB, seedNum, slots, sandOasis),
+    );
+  }
+  return { foundations, lmBaseH };
+}
+
 function surfaceHeight(
   medium: MediumType,
   u: number,
@@ -546,6 +639,7 @@ function surfaceHeight(
   slots: ReadonlyArray<{ u: number; v: number; species: string; currentSize: number }>,
   sandOasis?: SandOasisLayout | null,
   landmarkFlat?: { u: number; v: number; r: number; terraceStage?: number; fossilStage?: number } | null,
+  precomputed?: PrecomputedHeightCtx | null,
 ): number {
   let h = rawSurfaceHeight(medium, u, v, seedNum, slots, sandOasis);
   // 阶梯梯田山：每层抬升 5.0px 形成真正立体山体轮廓，最高层平顶稳托山顶房屋，外围为肥沃草地山脚！
@@ -563,25 +657,40 @@ function surfaceHeight(
       h = h * (1 - smooth) + Math.max(h, plateauH) * smooth;
     }
   }
-  for (const sl of slots) {
-    const rFlat = FOUNDATION_RADIUS[sl.species];
-    if (!rFlat) continue;
-    const rBlend = rFlat + 0.075;
-    const dist = Math.hypot(u - sl.u, v - sl.v);
-    if (dist >= rBlend) continue;
-    // 取建筑中心与四周 4 个角点的最低海拔作为整平台基，彻底防止斜坡一角悬空！
-    const hc = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
-    const h1 = rawSurfaceHeight(medium, clamp(sl.u - rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
-    const h2 = rawSurfaceHeight(medium, clamp(sl.u + rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
-    const h3 = rawSurfaceHeight(medium, sl.u, clamp(sl.v - rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
-    const h4 = rawSurfaceHeight(medium, sl.u, clamp(sl.v + rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
-    const baseH = Math.min(hc, h1, h2, h3, h4);
-    if (dist <= rFlat) {
-      h = baseH;
-    } else {
-      const t = (dist - rFlat) / (rBlend - rFlat);
-      const smooth = t * t * (3 - 2 * t);
-      h = baseH + (h - baseH) * smooth;
+  if (precomputed) {
+    for (let i = 0; i < precomputed.foundations.length; i++) {
+      const f = precomputed.foundations[i]!;
+      const dist = Math.hypot(u - f.u, v - f.v);
+      if (dist >= f.rBlend) continue;
+      if (dist <= f.rFlat) {
+        h = f.baseH;
+      } else {
+        const t = (dist - f.rFlat) / (f.rBlend - f.rFlat);
+        const smooth = t * t * (3 - 2 * t);
+        h = f.baseH + (h - f.baseH) * smooth;
+      }
+    }
+  } else {
+    for (const sl of slots) {
+      const rFlat = FOUNDATION_RADIUS[sl.species];
+      if (!rFlat) continue;
+      const rBlend = rFlat + 0.075;
+      const dist = Math.hypot(u - sl.u, v - sl.v);
+      if (dist >= rBlend) continue;
+      // 取建筑中心与四周 4 个角点的最低海拔作为整平台基，彻底防止斜坡一角悬空！
+      const hc = rawSurfaceHeight(medium, sl.u, sl.v, seedNum, slots, sandOasis);
+      const h1 = rawSurfaceHeight(medium, clamp(sl.u - rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+      const h2 = rawSurfaceHeight(medium, clamp(sl.u + rFlat * 0.7, 0.05, 0.95), sl.v, seedNum, slots, sandOasis);
+      const h3 = rawSurfaceHeight(medium, sl.u, clamp(sl.v - rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+      const h4 = rawSurfaceHeight(medium, sl.u, clamp(sl.v + rFlat * 0.7, 0.05, 0.95), seedNum, slots, sandOasis);
+      const baseH = Math.min(hc, h1, h2, h3, h4);
+      if (dist <= rFlat) {
+        h = baseH;
+      } else {
+        const t = (dist - rFlat) / (rBlend - rFlat);
+        const smooth = t * t * (3 - 2 * t);
+        h = baseH + (h - baseH) * smooth;
+      }
     }
   }
   if (landmarkFlat && landmarkFlat.r > 0) {
@@ -590,23 +699,28 @@ function surfaceHeight(
     const rBlend = rFlat + 0.11;
     const dist = Math.max(Math.abs(u - landmarkFlat.u), Math.abs(v - landmarkFlat.v));
     if (dist < rBlend) {
-      const lu = landmarkFlat.u;
-      const lv = landmarkFlat.v;
-      const uL = clamp(lu - rFlat, 0.06, 0.94);
-      const uR = clamp(lu + rFlat, 0.06, 0.94);
-      const vT = clamp(lv - rFlat, 0.06, 0.94);
-      const vB = clamp(lv + rFlat, 0.06, 0.94);
-      const baseH = Math.min(
-        rawSurfaceHeight(medium, lu, lv, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uL, lv, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uR, lv, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, lu, vT, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, lu, vB, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uL, vT, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uR, vT, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uL, vB, seedNum, slots, sandOasis),
-        rawSurfaceHeight(medium, uR, vB, seedNum, slots, sandOasis),
-      );
+      let baseH: number;
+      if (precomputed) {
+        baseH = precomputed.lmBaseH;
+      } else {
+        const lu = landmarkFlat.u;
+        const lv = landmarkFlat.v;
+        const uL = clamp(lu - rFlat, 0.06, 0.94);
+        const uR = clamp(lu + rFlat, 0.06, 0.94);
+        const vT = clamp(lv - rFlat, 0.06, 0.94);
+        const vB = clamp(lv + rFlat, 0.06, 0.94);
+        baseH = Math.min(
+          rawSurfaceHeight(medium, lu, lv, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uL, lv, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uR, lv, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, lu, vT, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, lu, vB, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uL, vT, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uR, vT, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uL, vB, seedNum, slots, sandOasis),
+          rawSurfaceHeight(medium, uR, vB, seedNum, slots, sandOasis),
+        );
+      }
       if (dist <= rFlat) {
         h = baseH;
       } else {
@@ -764,15 +878,22 @@ export function renderTileSurfaceThumbnail(
   const topB = hex(m.top[1]);
   const topC = hex(m.top[2]);
 
-  // 单遍预计算 48×48 地形高度图，坡面光照直接邻域差分，砍掉 66% 重复 surfaceHeight 计算
+  // 单遍预计算 48×48 地形高度图（2×2 步进精确采样 + 邻域复用，砍掉 75% 重复高度场噪声且 3D 球面肉眼零差异）
   const hGrid = new Float32Array(THUMB_SIZE * THUMB_SIZE);
   if (state.isLit) {
+    const heightCtx = buildHeightCtx(state.medium, seedNum, state.activeSlots, sandOasis, lmFlat);
+    const exactAll = terraceStage > 0;
     for (let py = 0; py < THUMB_SIZE; py++) {
       const v = (py + 0.5) / THUMB_SIZE;
       const row = py * THUMB_SIZE;
+      const evenY = (py & 1) === 0;
       for (let px = 0; px < THUMB_SIZE; px++) {
-        const u = (px + 0.5) / THUMB_SIZE;
-        hGrid[row + px] = surfaceHeight(state.medium, u, v, seedNum, state.activeSlots, sandOasis, lmFlat);
+        if (exactAll || (evenY && (px & 1) === 0)) {
+          const u = (px + 0.5) / THUMB_SIZE;
+          hGrid[row + px] = surfaceHeight(state.medium, u, v, seedNum, state.activeSlots, sandOasis, lmFlat, heightCtx);
+        } else {
+          hGrid[row + px] = hGrid[(py & ~1) * THUMB_SIZE + (px & ~1)]!;
+        }
       }
     }
   }
@@ -1040,6 +1161,18 @@ export function resolvePlanetTileVisual(
   });
 }
 
+interface BakedBaseCacheEntry {
+  bakedBase: Uint32Array;
+  topSurfaceMask: Uint8Array;
+  animCells: AnimatedCell[];
+}
+
+const MAX_BAKED_BASE_CACHE = 24;
+const BAKED_BASE_CACHE = new Map<string, BakedBaseCacheEntry>();
+
+const WATER_CAUSTIC_PACKED = pack([192, 234, 248]);
+const LAVA_PULSE_PACKED = pack([255, 242, 165]);
+
 /**
  * 产品级 2.5D 深层剖面生态箱渲染器（分层离屏缓存）
  */
@@ -1083,13 +1216,17 @@ export class DioramaRenderer {
   /** 原生多帧精灵动画缓冲（如风车/水车/齿轮/表针的 4 帧原生像素图，零假贴片！） */
   private landmarkFrameSprites: PixelSprite[] = [];
   private landmarkFrameFps = 4;
+  private awaitingLandmarkAssets = true;
   private unsubLandmarks: (() => void) | null = null;
 
   constructor(options?: { enableLandmarks?: boolean }) {
     this.enableLandmarks = options?.enableLandmarks ?? true;
     if (this.enableLandmarks) {
       this.unsubLandmarks = landmarkStore.subscribe(() => {
-        if (this.state) this.rebuildSprites(false, new Set());
+        // 仅当本块地皮仍有待解码的奇观主图/帧动画/散件时才响应，彻底免疫其他 29 块地皮 PNG 加载引发的无效重算！
+        if (this.state && this.awaitingLandmarkAssets) {
+          this.rebuildSprites(false, new Set());
+        }
       });
     }
   }
@@ -1181,7 +1318,7 @@ export class DioramaRenderer {
     return computeLandmarkAnchorUV(meta, medium, seedNum);
   }
 
-  private rebuildSprites(sameTileTokenChanged: boolean, prevSlotIds: Set<number>): void {
+  private rebuildSprites(sameTileTokenChanged: boolean, prevSlotIds: Set<number>, forceRebakeBase = false): void {
     const state = this.state;
     if (!state) return;
     const amb = AMBIENCE_REGISTRY[state.ambience];
@@ -1200,34 +1337,42 @@ export class DioramaRenderer {
     let pendingMeta: LandmarkMeta | null = null;
     let pendingStage: LandmarkStageSpec | null = null;
     let pendingBitmap: ReturnType<typeof landmarkStore.getBitmap> = null;
+    let missingAnyAsset = false;
     if (this.enableLandmarks && state.isLit) {
       void landmarkStore.ensureRegistry();
-      const meta = selectLandmarkForTile(
-        landmarkStore.getRegistry(),
-        state.medium,
-        state.tileSeed,
-        this.landmarkOverride,
-        { persistedId: this.persistedLandmarkId },
-      );
-      if (meta) {
-        const stage = pickLandmarkStage(meta, state.richness, this.landmarkStageOverride);
-        const bitmap = landmarkStore.getBitmap(stage.src, meta.anchorX, meta.anchorY);
-        if (bitmap) {
-          pendingMeta = meta;
-          pendingStage = stage;
-          pendingBitmap = bitmap;
-          const anchorUV = this.resolveLandmarkAnchorUV(meta, state.medium, seedNum);
-          const flipX = Boolean(meta.allowFlip) && ((hashString(`${state.tileSeed}:lmFlip`) & 1) === 1);
-          this.activeLandmark = { meta, stage, u: anchorUV.u, v: anchorUV.v, flipX };
+      const reg = landmarkStore.getRegistry();
+      if (!reg) {
+        missingAnyAsset = true;
+      } else {
+        const meta = selectLandmarkForTile(
+          reg,
+          state.medium,
+          state.tileSeed,
+          this.landmarkOverride,
+          { persistedId: this.persistedLandmarkId },
+        );
+        if (meta) {
+          const stage = pickLandmarkStage(meta, state.richness, this.landmarkStageOverride);
+          const bitmap = landmarkStore.getBitmap(stage.src, meta.anchorX, meta.anchorY);
+          if (bitmap) {
+            pendingMeta = meta;
+            pendingStage = stage;
+            pendingBitmap = bitmap;
+            const anchorUV = this.resolveLandmarkAnchorUV(meta, state.medium, seedNum);
+            const flipX = Boolean(meta.allowFlip) && ((hashString(`${state.tileSeed}:lmFlip`) & 1) === 1);
+            this.activeLandmark = { meta, stage, u: anchorUV.u, v: anchorUV.v, flipX };
+          } else {
+            missingAnyAsset = true;
+          }
         }
       }
     }
 
-    // 奇观挂载或切换时，立即用奇观整平基台重烘焙底盘（同时在挂载奇观时避免随机凹坑绿洲破坏地基平整度）
+    // 奇观挂载或切换时，统一只烘焙 1 次底盘（彻底消除 loadState + rebuildSprites 同步烘焙两遍的浪费！）
     const hasLandmarkNow = this.activeLandmark !== null;
     const effectiveOasis = hasLandmarkNow ? null : (state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null);
     this.sandOasis = effectiveOasis;
-    if (hadLandmark !== hasLandmarkNow || hasLandmarkNow) {
+    if (forceRebakeBase || hadLandmark !== hasLandmarkNow || hasLandmarkNow) {
       this.bakedBase.fill(0);
       this.animCells = [];
       this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, effectiveOasis);
@@ -1269,6 +1414,8 @@ export class DioramaRenderer {
         }
         if (builtFrames.length === pendingStage.frames.length) {
           this.landmarkFrameSprites = builtFrames;
+        } else {
+          missingAnyAsset = true;
         }
       }
       const curLandmarkKey = `${pendingMeta.id}:s${pendingStage.stage}`;
@@ -1335,6 +1482,7 @@ export class DioramaRenderer {
         const count =
           prop.countMin + Math.floor(scatterRng() * Math.max(1, prop.countMax - prop.countMin + 1));
         const propBitmap = landmarkStore.getBitmap(prop.src, prop.anchorX, prop.anchorY);
+        if (!propBitmap && pendingStage.stage >= prop.minStage) missingAnyAsset = true;
         for (let k = 0; k < count; k++) {
           let chosenU: number | null = null;
           let chosenV: number | null = null;
@@ -1387,6 +1535,7 @@ export class DioramaRenderer {
     builtSprites.sort((a, b) => a.depth - b.depth);
     this.sprites = builtSprites;
     this.robotObstacles = obstacles;
+    this.awaitingLandmarkAssets = missingAnyAsset;
   }
 
   public loadState(state: ResolvedTileState): void {
@@ -1400,17 +1549,9 @@ export class DioramaRenderer {
     this.piles.clear();
     this.particles = [];
     this.fxParticles = [];
+    // 1. 准备基础参数（底盘烘焙统一交由下方 rebuildSprites 执行 1 遍，避免同步重烘两遍！）
     const amb = AMBIENCE_REGISTRY[state.ambience];
-    const tint = hex(amb.tint);
-    const ambTone = (c: RGB) => mix(c, tint, amb.tintAmount);
     const seedNum = hashString(state.tileSeed);
-
-    // 1. 一次性烘焙静态 45° 加厚深层地基到 bakedBase（底色保持 100% 透明，绝不裁切周边九宫格邻地）
-    const sandOasis = state.medium === 'sand' && state.hasOasis ? getSandOasisLayout(state.tileSeed) : null;
-    this.sandOasis = sandOasis;
-    this.bakedBase.fill(0);
-    this.animCells = [];
-    this.bakeBlockBase(state.medium, ambTone, seedNum, state.richness, sandOasis);
 
     // 陪伴小机器人同步：同一块地皮拖动 Token 变化时立刻奔赴最新生长的地标施工挥锤；
     // 若刚从邻地以火箭发射切换而来，则在高空以火箭形态反推着陆！
@@ -1428,12 +1569,13 @@ export class DioramaRenderer {
       }
     }
 
-    // 2. 构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位，并对新解锁建筑触发全息蓝图扫描！）
+    // 2. 一次性烘焙地基并构建按等距深度排序的精灵对象（按所在坐标的真实体素海拔精准落位，并对新解锁建筑触发全息蓝图扫描！）
     const prevSlotIds = new Set(prev && prev.tileSeed === state.tileSeed ? prev.activeSlots.map((s) => s.id) : []);
     if (!prev || prev.tileSeed !== state.tileSeed || prev.medium !== state.medium) {
       this.holoScans.clear();
     }
-    this.rebuildSprites(sameTileTokenChanged, prevSlotIds);
+    this.rebuildSprites(sameTileTokenChanged, prevSlotIds, true);
+    const sandOasis = this.sandOasis;
 
     // 3. 初始化深层剖面动态生物与环境粒子
     const rng = createRng(seedNum ^ 0x4219);
@@ -1669,6 +1811,22 @@ export class DioramaRenderer {
     R: number,
     sandOasis: SandOasisLayout | null,
   ): void {
+    const activeSlots = this.state?.activeSlots ?? [];
+    const lmFlat = this.getLandmarkFlat();
+    const lmKey = this.activeLandmark
+      ? `${this.activeLandmark.meta.id}:s${this.activeLandmark.stage.stage}:${this.activeLandmark.u.toFixed(2)},${this.activeLandmark.v.toFixed(2)}`
+      : 'none';
+    const baseCacheKey = `${seedNum}|${medium}|${this.state?.ambience ?? 'noon'}|${this.showGrid ? 1 : 0}|${sandOasis ? 1 : 0}|${lmKey}|${Math.round(R * 20)}|${activeSlots.length}`;
+    const cachedBase = BAKED_BASE_CACHE.get(baseCacheKey);
+    if (cachedBase) {
+      BAKED_BASE_CACHE.delete(baseCacheKey);
+      BAKED_BASE_CACHE.set(baseCacheKey, cachedBase);
+      this.bakedBase.set(cachedBase.bakedBase);
+      this.topSurfaceMask.set(cachedBase.topSurfaceMask);
+      this.animCells = cachedBase.animCells;
+      return;
+    }
+
     const m = MEDIUM_REGISTRY[medium];
     const topA = hex(m.top[0]);
     const topB = hex(m.top[1]);
@@ -1679,28 +1837,75 @@ export class DioramaRenderer {
     const sR1 = hex(m.sideR[1]);
     const blockThick = getBlockThick(medium);
 
-    // 底部外围等距蓝图网格现已统一由 StageWideIsoGrid 单一图层贯通渲染（与 getBlockThick 像素级对齐），
-    // 彻底避免内外两套网格大小不一或错位叠影！
-
-    // 1. 顶面等距体素高度场（随机不规则轮廓 + 从后往前按 py 扫描，画出强立体凹凸山丘、海岛、阶地、火山与沙丘！）
+    // 1. 单遍预计算顶面菱形区域的掩码、高度图与每列最前缘，彻底消除 3× 重复 surfaceHeight 与 5× 重复 isInsideFootprint！
     this.topSurfaceMask.fill(0);
-    const activeSlots = this.state?.activeSlots ?? [];
-    const lmFlat = this.getLandmarkFlat();
     const terraceStage = lmFlat?.terraceStage ?? 0;
-    for (let py = ISO_CY - ISO_RY; py <= ISO_CY + ISO_RY; py++) {
-      for (let px = ISO_CX - ISO_RX; px <= ISO_CX + ISO_RX; px++) {
+    const heightCtx = buildHeightCtx(medium, seedNum, activeSlots, sandOasis, lmFlat);
+    const minPx = ISO_CX - ISO_RX;
+    const maxPx = ISO_CX + ISO_RX;
+    const minPy = ISO_CY - ISO_RY;
+    const maxPy = ISO_CY + ISO_RY;
+    const spanW = maxPx - minPx + 1;
+    const spanH = maxPy - minPy + 1;
+    const hMap = new Float32Array(spanW * spanH);
+    const insideMap = new Uint8Array(spanW * spanH);
+    const colEdgePy = new Int16Array(spanW).fill(-1);
+    const colEdgeH = new Float32Array(spanW);
+
+    const fpLut = getFootprintEdgeLut(seedNum, medium);
+    for (let py = minPy; py <= maxPy; py++) {
+      const gy = py - minPy;
+      const dy = (py - ISO_CY) / ISO_RY;
+      const absDy = Math.abs(dy);
+      const rowOff = gy * spanW;
+      for (let px = minPx; px <= maxPx; px++) {
         const dx = (px - ISO_CX) / ISO_RX;
-        const dy = (py - ISO_CY) / ISO_RY;
-        if (Math.abs(dx) + Math.abs(dy) > 1.0) continue;
+        if (Math.abs(dx) + absDy > 1.0) continue;
         const u = (dx + dy) * 0.5 + 0.5;
         const v = (dy - dx) * 0.5 + 0.5;
-        if (!isInsideFootprint(u, v, seedNum, medium)) continue;
+        if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+        const iv = (v * FOOTPRINT_LUT_N + 0.5) | 0;
+        const iu = (u * FOOTPRINT_LUT_N + 0.5) | 0;
+        if (u < fpLut.uMin[iv]! || u > fpLut.uMax[iv]! || v < fpLut.vMin[iu]! || v > fpLut.vMax[iu]!) continue;
+        const gx = px - minPx;
+        const idx = rowOff + gx;
+        insideMap[idx] = 1;
+        // 偶数格精确计算高度，奇数格在有效邻域内直接复用，减少 75% 的高度场噪声计算同时保持 1px 轮廓锐利
+        let hv: number;
+        if (((gx | gy) & 1) === 0 || terraceStage > 0) {
+          hv = surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis, lmFlat, heightCtx);
+        } else {
+          const refIdx = (gy & ~1) * spanW + (gx & ~1);
+          hv = insideMap[refIdx] ? hMap[refIdx]! : surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis, lmFlat, heightCtx);
+        }
+        hMap[idx] = hv;
+        colEdgePy[gx] = py;
+        colEdgeH[gx] = hv;
+      }
+    }
+
+    for (let py = minPy; py <= maxPy; py++) {
+      const gy = py - minPy;
+      const dy = (py - ISO_CY) / ISO_RY;
+      const rowOff = gy * spanW;
+      for (let px = minPx; px <= maxPx; px++) {
+        const gx = px - minPx;
+        const mIdx = rowOff + gx;
+        if (insideMap[mIdx] === 0) continue;
+        const dx = (px - ISO_CX) / ISO_RX;
+        const u = (dx + dy) * 0.5 + 0.5;
+        const v = (dy - dx) * 0.5 + 0.5;
         const n = valueNoise2(Math.floor(u * 26), Math.floor(v * 26), seedNum);
-        const hFloat = surfaceHeight(medium, u, v, seedNum, activeSlots, sandOasis, lmFlat);
+        const hFloat = hMap[mIdx]!;
         const h = Math.round(hFloat);
-        // 计算坡面斜率光照（左上受光、右下背阴，凹凸立体起伏感强凸显！）
-        const hu = surfaceHeight(medium, Math.min(1, u + 0.03), v, seedNum, activeSlots, sandOasis, lmFlat);
-        const hv = surfaceHeight(medium, u, Math.min(1, v + 0.03), seedNum, activeSlots, sandOasis, lmFlat);
+        // 邻域差分坡面斜率光照（u+ 方向对应 px+4, py+2；v+ 方向对应 px-4, py+2）
+        const gxU = Math.min(spanW - 1, gx + 4);
+        const gyU = Math.min(spanH - 1, gy + 2);
+        const idxU = gyU * spanW + gxU;
+        const hu = insideMap[idxU] ? hMap[idxU]! : hFloat;
+        const gxV = Math.max(0, gx - 4);
+        const idxV = gyU * spanW + gxV;
+        const hv = insideMap[idxV] ? hMap[idxV]! : hFloat;
         const slopeLight = clamp((hFloat - hu) * 0.095 + (hFloat - hv) * 0.085, -0.28, 0.3);
 
         let col: RGB;
@@ -1870,12 +2075,16 @@ export class DioramaRenderer {
             col = mix(col, isLightBase ? [52, 68, 84] : [230, 246, 255], isLightBase ? 0.1 : 0.16);
           }
         }
-        // 轮廓外缘高光描边，突出随机不规则边缘与凹凸台阶
+        // 轮廓外缘高光描边（直接查 insideMap 邻域，零重复 isInsideFootprint 调用！）
         const nearEdge =
-          !isInsideFootprint(u - 0.02, v, seedNum, medium) ||
-          !isInsideFootprint(u, v - 0.02, seedNum, medium) ||
-          !isInsideFootprint(u + 0.02, v, seedNum, medium) ||
-          !isInsideFootprint(u, v + 0.02, seedNum, medium);
+          gx < 3 ||
+          gx >= spanW - 3 ||
+          gy < 2 ||
+          gy >= spanH - 2 ||
+          insideMap[(gy - 1) * spanW + (gx - 2)] === 0 ||
+          insideMap[(gy - 1) * spanW + (gx + 2)] === 0 ||
+          insideMap[(gy + 1) * spanW + (gx - 2)] === 0 ||
+          insideMap[(gy + 1) * spanW + (gx + 2)] === 0;
         if (nearEdge) {
           col = mix(col, [255, 255, 255], medium === 'water' || medium === 'ice' ? 0.32 : 0.16);
         }
@@ -1914,32 +2123,16 @@ export class DioramaRenderer {
       }
     }
 
-    // 2. 双侧 46px 深层剖面（严格沿每块地皮的随机不规则前缘轮廓与高度场无缝下垂！）
+    // 2. 双侧 46px 深层剖面（直接复用单遍预计算好的每列前缘 colEdgePy / colEdgeH，零重复扫描！）
     for (let side = 0; side < 2; side++) {
       const xStart = side === 0 ? ISO_CX - ISO_RX : ISO_CX;
       const xEnd = side === 0 ? ISO_CX : ISO_CX + ISO_RX;
       for (let px = xStart; px <= xEnd; px++) {
         const t = side === 0 ? (px - (ISO_CX - ISO_RX)) / ISO_RX : (px - ISO_CX) / ISO_RX;
-        // 找到该垂直列 px 最靠前（最大 py）的有效顶面边缘点，确保不规则轮廓的剖面严丝合缝！
-        let edgePy = -1;
-        let uEdge = side === 0 ? t : 1;
-        let vEdge = side === 0 ? 1 : 1 - t;
-        for (let scanY = ISO_CY + ISO_RY; scanY >= ISO_CY - ISO_RY; scanY--) {
-          const dxS = (px - ISO_CX) / ISO_RX;
-          const dyS = (scanY - ISO_CY) / ISO_RY;
-          if (Math.abs(dxS) + Math.abs(dyS) > 1.0) continue;
-          const uS = (dxS + dyS) * 0.5 + 0.5;
-          const vS = (dyS - dxS) * 0.5 + 0.5;
-          if (isInsideFootprint(uS, vS, seedNum, medium)) {
-            edgePy = scanY;
-            uEdge = uS;
-            vEdge = vS;
-            break;
-          }
-        }
+        const gx = px - minPx;
+        const edgePy = colEdgePy[gx]!;
         if (edgePy < 0) continue;
-        const blockThick = getBlockThick(medium);
-        const hEdge = Math.round(surfaceHeight(medium, uEdge, vEdge, seedNum, activeSlots, sandOasis, lmFlat));
+        const hEdge = Math.round(colEdgeH[gx]!);
         const yTop = edgePy - hEdge;
         const totalDepth = blockThick + hEdge;
         for (let d = 1; d <= totalDepth; d++) {
@@ -2429,6 +2622,16 @@ export class DioramaRenderer {
         }
       }
     }
+
+    if (BAKED_BASE_CACHE.size >= MAX_BAKED_BASE_CACHE) {
+      const oldest = BAKED_BASE_CACHE.keys().next().value;
+      if (oldest) BAKED_BASE_CACHE.delete(oldest);
+    }
+    BAKED_BASE_CACHE.set(baseCacheKey, {
+      bakedBase: new Uint32Array(this.bakedBase),
+      topSurfaceMask: new Uint8Array(this.topSurfaceMask),
+      animCells: this.animCells,
+    });
   }
 
   /**
@@ -3775,12 +3978,12 @@ export class DioramaRenderer {
       const cell = this.animCells[i]!;
       if (cell.wave === 1) {
         if (((cell.x + tShift + cell.y * 2) % 23) === 0 && valueNoise2(cell.x >> 1, cell.y >> 1, 3) > 0.68) {
-          this.frameBuf[cell.idx] = pack([192, 234, 248]);
+          this.frameBuf[cell.idx] = WATER_CAUSTIC_PACKED;
         }
       } else if (cell.wave === 2) {
         const ph = valueNoise2(cell.x >> 2, cell.y >> 2, 17) * 6.28;
         if (Math.sin(time * 1.8 + ph) > 0.72) {
-          this.frameBuf[cell.idx] = pack([255, 242, 165]);
+          this.frameBuf[cell.idx] = LAVA_PULSE_PACKED;
         }
       }
     }

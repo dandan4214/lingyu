@@ -65,6 +65,7 @@ export function PixelLaneTransition({ runId, medium }: PixelLaneTransitionProps)
     const laneDur = 460; // 黄金节奏单泳道时长（总计 ~580ms，清晰看见像素泳道错落扫屏又不拖沓）
     const totalDur = laneDur + 14 * 8 + 30;
     let raf = 0;
+    let lastDraw = 0;
 
     // 三次缓动
     const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -75,6 +76,11 @@ export function PixelLaneTransition({ runId, medium }: PixelLaneTransitionProps)
         ctx.clearRect(0, 0, WIPE_W, WIPE_H);
         return;
       }
+      if (now - lastDraw < 22) {
+        raf = requestAnimationFrame(render);
+        return;
+      }
+      lastDraw = now;
       buf.fill(0); // 透明清空
 
       for (let lane = 0; lane < LANE_COUNT; lane++) {

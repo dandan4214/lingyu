@@ -200,9 +200,17 @@ export function SealCeremonyModal({
     let raf = 0;
     let t = 0;
     let last = performance.now();
+    let lastDraw = 0;
 
     const tick = (now: number) => {
-      const dt = Math.max(0, Math.min(50, now - last)) / 16.67;
+      raf = requestAnimationFrame(tick);
+      if (document.hidden) {
+        last = now;
+        return;
+      }
+      if (now - lastDraw < 41) return; // ~24fps，与主星球视图一致
+      lastDraw = now;
+      const dt = Math.max(0, Math.min(80, now - last)) / 16.67;
       last = now;
       t += dt / 60;
       rotYRef.current += 0.008 * dt;
@@ -219,7 +227,6 @@ export function SealCeremonyModal({
         t,
         true,
       );
-      raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
