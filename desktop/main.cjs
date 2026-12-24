@@ -66,6 +66,7 @@ function pingServer(url) {
 }
 
 function stopManagedWebServer() {
+  serverReady = false;
   if (!webServerProc) return;
   const proc = webServerProc;
   webServerProc = null;
@@ -134,6 +135,11 @@ async function ensureWebServer() {
     earlyExitCode = code ?? (signal ? -1 : 0);
     if (webServerProc === procRef) {
       webServerProc = null;
+      if (serverReady) {
+        serverReady = false;
+        lastSyncText = '本地服务已中断，点击重连';
+        rebuildTrayMenu();
+      }
     }
   });
 
@@ -259,6 +265,12 @@ function createPetWindow() {
     petWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
   }
 
+  petWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    if (validatedURL && !validatedURL.startsWith(BASE_URL)) return;
+    void handleRendererLoadFailure('pet');
+  });
+
   petWindow.loadURL(PET_URL);
 
   petWindow.on('closed', () => {
@@ -299,6 +311,40 @@ function showStartupErrorWindow(bootResult) {
   studioWindow.focus();
 }
 
+let lastAutoRecoverAt = 0;
+async function handleRendererLoadFailure(source) {
+  const alive = await pingServer(`${BASE_URL}/api/planet`);
+  if (alive) {
+    // 端口实际存活，避免白屏停留在空文档，延时轻重载一次
+    const targetWin = source === 'pet' ? petWindow : studioWindow;
+    const targetUrl = source === 'pet' ? PET_URL : BASE_URL;
+    if (targetWin && !targetWin.isDestroyed()) {
+      setTimeout(() => {
+        if (!targetWin.isDestroyed()) targetWin.loadURL(targetUrl);
+      }, 400);
+    }
+    return;
+  }
+
+  serverReady = false;
+  lastSyncText = '本地服务已中断，正在重连…';
+  rebuildTrayMenu();
+
+  const now = Date.now();
+  if (now - lastAutoRecoverAt < 10_000) {
+    if (source === 'studio') {
+      showStartupErrorWindow({
+        port: PORT,
+        reason: `本地服务连接中断（端口 ${PORT} 无响应），请点击重试或重启灵屿。`,
+        logs: '',
+      });
+    }
+    return;
+  }
+  lastAutoRecoverAt = now;
+  await bootDesktopApp();
+}
+
 function createStudioWindow() {
   if (studioWindow && !studioWindow.isDestroyed()) {
     if (serverReady && !studioWindow.webContents.getURL().startsWith(BASE_URL)) {
@@ -323,6 +369,12 @@ function createStudioWindow() {
       contextIsolation: true,
       nodeIntegration: false,
     },
+  });
+
+  studioWindow.webContents.on('did-fail-load', (_event, errorCode, _errorDescription, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    if (validatedURL && !validatedURL.startsWith(BASE_URL)) return;
+    void handleRendererLoadFailure('studio');
   });
 
   studioWindow.loadURL(BASE_URL);
@@ -461,7 +513,10 @@ if (!allowMultiInstance && !app.requestSingleInstanceLock()) {
 }
 
 app.on('second-instance', () => {
-  if (!serverReady) return;
+  if (!serverReady) {
+    void bootDesktopApp();
+    return;
+  }
   createStudioWindow();
   if (studioWindow && !studioWindow.isDestroyed()) {
     if (studioWindow.isMinimized()) studioWindow.restore();
@@ -479,6 +534,7 @@ app.on('web-contents-created', (_event, contents) => {
     return { action: 'deny' };
   });
   contents.on('will-navigate', (event, url) => {
+    if (url.startsWith('data:text/html')) return;
     if (new URL(url).origin === BASE_URL) return;
     event.preventDefault();
     openExternal(url);
