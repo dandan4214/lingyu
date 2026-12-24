@@ -1421,6 +1421,25 @@ export class DioramaRenderer {
       const curLandmarkKey = `${pendingMeta.id}:s${pendingStage.stage}`;
       if (sameTileTokenChanged && prevLandmarkKey !== curLandmarkKey) {
         this.holoScans.set(`${mountedLandmarkSprite.species}@${bx},${by}`, this.curTime);
+        // 升级破土瞬间从底座轻盈绽放暖金/星辉像素星尘，替代生硬蓝光扫描
+        const sparkCols = [pack([255, 236, 152]), pack([255, 248, 214]), pack([176, 242, 178])];
+        for (let k = 0; k < 14; k++) {
+          const ang = (k / 14) * Math.PI * 2 + (k % 3) * 0.18;
+          const dist = 10 + (k % 4) * 7;
+          this.fxParticles.push({
+            x: bx + Math.cos(ang) * dist,
+            y: by - 4 + Math.sin(ang) * dist * 0.45,
+            vx: Math.cos(ang) * (0.18 + (k % 3) * 0.08),
+            vy: -(0.45 + (k % 4) * 0.16),
+            life: 0,
+            maxLife: 24 + (k % 4) * 6,
+            c: sparkCols[k % sparkCols.length]!,
+            gravity: -0.008,
+            shape: k % 3 === 0 ? 'star' : 'px',
+            wobble: 0.25,
+            phase: k * 0.7,
+          });
+        }
       }
     }
 
@@ -4555,13 +4574,27 @@ export class DioramaRenderer {
       const sway = (wv + Math.sin(time * 2.1 + o.bx * 0.05) * 0.22 * Math.abs(base)) * o.flex + plantSway + o.shakePos;
       const holoKey = `${o.species}@${o.bx},${o.by}`;
       const scanStart = this.holoScans.get(holoKey);
-      let scanFrac = 2; // >1 表示已完成实体化
+      let growFrac = 2; // >1 表示已完成生长过渡
       if (scanStart !== undefined) {
-        scanFrac = (time - scanStart) / 0.85;
-        if (scanFrac >= 1) {
+        growFrac = (time - scanStart) / 0.56;
+        if (growFrac >= 1) {
           this.holoScans.delete(holoKey);
-          scanFrac = 2;
+          growFrac = 2;
         }
+      }
+      // 自然弹性缩放生长曲线：严格限制 scale ∈ [0.62, 1.00]（绝不产生像素放大空洞），叠加轻盈拔节微抬与柔和暖金晨光微闪
+      let growScaleX = 1;
+      let growScaleY = 1;
+      let growLiftY = 0;
+      let growGlowAmt = 0;
+      if (growFrac < 1) {
+        const t = Math.max(0, growFrac);
+        const easeOut = 1 - Math.pow(1 - t, 3);
+        growScaleX = 0.66 + 0.34 * easeOut;
+        growScaleY = 0.58 + 0.42 * easeOut;
+        // 中段轻盈向上拔节 2.5px 后柔和落稳，呈现有生命力的破土舒展感
+        growLiftY = -Math.round(Math.sin(t * Math.PI) * 2.5);
+        growGlowAmt = t < 0.45 ? (1 - t / 0.45) * 0.32 : 0;
       }
       const isPropSprite = o.species.startsWith('landmark_prop:');
       const isMainLandmark = o.species.startsWith('landmark:');
@@ -4623,19 +4656,22 @@ export class DioramaRenderer {
             pyi = Math.round((rx * spinSin + ry * spinCos) * 0.5);
           }
         }
-        const x = o.bx + pxi + Math.round(dx);
-        const y = o.by + pyi + jOff + dyPlant;
-        if (scanFrac < 1) {
-          const hNorm = drawSrc.hf[i]!; // 0 脚底 -> 1 顶部
-          if (Math.abs(hNorm - scanFrac) < 0.08) {
-            this.setPx(x, y, pack([190, 252, 255])); // 亮青色激光扫描线
-          } else if (hNorm > scanFrac) {
-            // 扫描线以上：青蓝全息蓝图虚影
-            if (((x + y) & 1) === 0 && x >= 0 && x < DIORAMA_W && y >= 0 && y < DIORAMA_H) {
-              blendPixel(this.frameBuf, y * DIORAMA_W + x, [90, 220, 255], 0.42);
-            }
+        const scaledX = growFrac < 1 ? Math.round(pxi * growScaleX) : pxi;
+        const scaledY = growFrac < 1 ? Math.round(pyi * growScaleY) : pyi;
+        const x = o.bx + scaledX + Math.round(dx);
+        const y = o.by + scaledY + jOff + dyPlant + growLiftY;
+        if (growFrac < 1) {
+          const basePacked = drawSrc.col[i]!;
+          if (growGlowAmt > 0.02) {
+            const br = basePacked & 255;
+            const bg = (basePacked >> 8) & 255;
+            const bb = (basePacked >> 16) & 255;
+            const r = Math.min(255, Math.round(br + (255 - br) * growGlowAmt));
+            const g = Math.min(255, Math.round(bg + (246 - bg) * growGlowAmt));
+            const b = Math.min(255, Math.round(bb + (214 - bb) * growGlowAmt));
+            this.setPx(x, y, (255 << 24) | (b << 16) | (g << 8) | r);
           } else {
-            this.setPx(x, y, drawSrc.col[i]!);
+            this.setPx(x, y, basePacked);
           }
         } else {
           // 底座轻沉水、主体全彩清晰：水下奇观仅底部底座 (py >= -8) 平滑渐变融进清澈海水，主体 100% 保持鲜明本色绝不被蓝膜糊住！

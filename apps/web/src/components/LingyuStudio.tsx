@@ -22,7 +22,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, resolvePlanetTileVisual, type WindMode } from '@/renderer/dioramaRenderer';
-import { landmarkStore, type LandmarkMeta } from '@/renderer/landmarkLibrary';
+import { landmarkStore, selectLandmarkForTile, type LandmarkMeta } from '@/renderer/landmarkLibrary';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -57,10 +57,10 @@ const DEMO_PLANET_PRESETS: ReadonlyArray<{ seed: string; theme: 'auto' | PlanetT
 ];
 
 const DEMO_GROWTH_STEPS = [
-  { delay: 80, tokens: 6_000, name: '破土' },
-  { delay: 950, tokens: 160_000, name: '萌芽' },
-  { delay: 1850, tokens: 1_400_000, name: '繁荣' },
-  { delay: 2750, tokens: 6_000_000, name: '奇境' },
+  { delay: 120, tokens: 6_000, name: '破土' },
+  { delay: 2000, tokens: 160_000, name: '萌芽' },
+  { delay: 4050, tokens: 1_400_000, name: '繁荣' },
+  { delay: 6150, tokens: 6_000_000, name: '奇境' },
 ] as const;
 
 function fmtTokens(v: number): string {
@@ -655,7 +655,7 @@ export default function LingyuStudio({
     }
   }, [planet, dataMode, publicDemo]);
 
-  /** 5 秒互动钩子：模拟今日写代码暴涨 Token，让访客亲眼看当前地皮从 S1 一路进化到 S4 满阶奇境 */
+  /** 舒展的 4 阶互动成长演示：提前预加载 S1–S4 奇观资产，让访客清清楚楚看完整段破土→奇境演变 */
   const runTokenSurgeDemo = () => {
     for (const t of surgeTimersRef.current) window.clearTimeout(t);
     surgeTimersRef.current = [];
@@ -666,6 +666,29 @@ export default function LingyuStudio({
       planet.tiles.find((t) => t.revealOrder === 0) ??
       planet.tiles[0]!;
     const targetIdx = litTileMeta.index;
+
+    // 提前把目标地皮的 S1–S4 全部奇观 PNG 与帧动画拉入缓存，避免切阶瞬间图片还没下载完就被跳过！
+    const targetMedium = tileRecords[targetIdx]?.mediumOverride ?? litTileMeta.medium;
+    const preloadTargetLandmarkStages = (reg: ReturnType<typeof landmarkStore.getRegistry>) => {
+      const lm = selectLandmarkForTile(reg, targetMedium, litTileMeta.seed, 'auto', {
+        persistedId: resolvedAll[targetIdx]?.landmarkId ?? null,
+      });
+      if (!lm) return;
+      for (const stg of lm.stages) {
+        landmarkStore.getBitmap(stg.src, lm.anchorX, lm.anchorY);
+        if (stg.frames) {
+          for (const fSrc of stg.frames) {
+            landmarkStore.getBitmap(fSrc, lm.anchorX, lm.anchorY);
+          }
+        }
+      }
+    };
+    const cachedReg = landmarkStore.getRegistry();
+    if (cachedReg) {
+      preloadTargetLandmarkStages(cachedReg);
+    } else {
+      void landmarkStore.ensureRegistry().then((reg) => preloadTargetLandmarkStages(reg));
+    }
 
     if (dataMode !== 'sandbox') {
       setDataMode('sandbox');
@@ -685,14 +708,14 @@ export default function LingyuStudio({
     for (const [index, step] of DEMO_GROWTH_STEPS.entries()) {
       const id = window.setTimeout(() => {
         setTileRecords((prev) =>
-          prev.map((rec, i) => (i === targetIdx ? { ...rec, tokens: step.tokens, ambience: 'night' } : rec)),
+          prev.map((rec, i) => (i === targetIdx ? { ...rec, tokens: step.tokens } : rec)),
         );
         setSurgeProgress({ tileIndex: targetIdx, stage: index + 1 });
         if (index === DEMO_GROWTH_STEPS.length - 1) {
           setSurgeRunning(false);
           window.setTimeout(() => {
             dioramaRendererRef.current?.interactAt(DIORAMA_W / 2, DIORAMA_H / 2);
-          }, 120);
+          }, 560);
           setSyncNotice({
             text: '地皮已长到 S4。点「分享」可以生成 3D 星球链接。',
           });
