@@ -34,15 +34,6 @@ function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
 }
 
-function formatCountdown(iso?: string): string {
-  if (!iso) return '04:00 定格';
-  const diff = new Date(iso).getTime() - Date.now();
-  if (diff <= 0) return '即将定格';
-  const hrs = Math.floor(diff / 3600000);
-  const mins = Math.floor((diff % 3600000) / 60000);
-  return `${hrs}h ${String(mins).padStart(2, '0')}m 后定格`;
-}
-
 declare global {
   interface Window {
     lingyuDesktop?: {
@@ -64,12 +55,9 @@ declare global {
 
 export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }) {
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
-  const [pureMode, setPureMode] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
-  const [pinned, setPinned] = useState(true);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [demoBoostTokens, setDemoBoostTokens] = useState<number | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [shareOrigin, setShareOrigin] = useState('https://lingyu.dandantv.site');
@@ -99,7 +87,6 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
   }
 
   const [landmarkLabel, setLandmarkLabel] = useState<string>('');
-  const [countdown, setCountdown] = useState<string>('04:00 定格');
   const [registryReady, setRegistryReady] = useState(0);
 
   const dioramaCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -116,9 +103,6 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('mode') === 'planet') setMode('planet');
     const desktopFlag = sp.get('desktop') === '1' || Boolean(window.lingyuDesktop?.isDesktop);
-    if (sp.get('frameless') === '1' || sp.get('pure') === '1' || desktopFlag) {
-      setPureMode(true);
-    }
     if (desktopFlag) {
       setIsDesktopApp(true);
       document.documentElement.classList.add('lingyu-pet-transparent');
@@ -194,14 +178,6 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
     };
   }, [fetchSnapshot, publicDemo]);
 
-  // 倒计时刷新
-  useEffect(() => {
-    setCountdown(publicDemo ? '在线演示桌宠' : formatCountdown(snapshot?.nextFreezeIso));
-    if (publicDemo) return;
-    const t = setInterval(() => setCountdown(formatCountdown(snapshot?.nextFreezeIso)), 30_000);
-    return () => clearInterval(t);
-  }, [snapshot?.nextFreezeIso, publicDemo]);
-
   // 计算星球与全部 30 块地皮状态（演示态与首页保持完全一致：LY-2026-A7 · 18/30 天，绝不穿帮！）
   const isDemoFallback = publicDemo || !snapshot || snapshot.litDays === 0;
   const planetSeed = !isDemoFallback && snapshot ? snapshot.planetSeed : 'LY-2026-A7';
@@ -237,11 +213,11 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
         });
       }
       const lit = t.revealOrder < 18;
-      const baseTokens = idx === featuredDemoIdx ? (demoBoostTokens ?? 280_000) : Math.round(Math.pow(10, 4.1 + rng() * 2.7));
-      const demoAmb: AmbienceType = idx === featuredDemoIdx && demoBoostTokens ? 'night' : ambs[Math.floor(rng() * ambs.length)]!;
+      const baseTokens = idx === featuredDemoIdx ? 280_000 : Math.round(Math.pow(10, 4.1 + rng() * 2.7));
+      const demoAmb: AmbienceType = ambs[Math.floor(rng() * ambs.length)]!;
       return resolveTileState(bp, lit ? baseTokens : 0, t.revealOrder + 1, demoAmb);
     });
-  }, [planet, snapshot, isDemoFallback, featuredDemoIdx, demoBoostTokens]);
+  }, [planet, snapshot, isDemoFallback, featuredDemoIdx]);
 
   const activeState = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const activeRecord = snapshot?.tiles[selectedIdx];
@@ -453,95 +429,24 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
     );
   }, [resolvedAll, snapshot, planetSeed, themeOverride, totalTokens, activeState.ambience, shareOrigin]);
 
-  const cycleDemoBoost = () => {
-    setMode('tile');
-    setSelectedIdx(featuredDemoIdx);
-    const ladder = [6_000, 160_000, 1_400_000, 6_000_000];
-    const cur = demoBoostTokens ?? 280_000;
-    const next = ladder.find((v) => v > cur) ?? ladder[0]!;
-    setDemoBoostTokens(next);
-    if (next >= 6_000_000) {
-      window.setTimeout(() => dioramaRef.current?.interactAt(DIORAMA_W / 2, DIORAMA_H / 2), 100);
-    }
-  };
-
   return (
     <main
-      className={`group relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden p-3 select-none transition-colors ${
-        pureMode ? 'bg-transparent text-zinc-100' : 'px-console-desk'
+      className={`group relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden p-2 select-none ${
+        isDesktopApp ? 'bg-transparent text-zinc-100' : 'px-console-desk'
       }`}
     >
-      {/* 迷你复古掌机桌宠主容器 */}
+      {/* 纯净无框悬浮桌宠主容器（Web 与桌面端统一无外框） */}
       <div
         ref={panelRef}
         style={isDesktopApp ? undefined : { transform: `translate(${panelOffset.x}px, ${panelOffset.y}px)` }}
-        className={`relative flex w-[460px] max-w-[92vw] flex-col items-center gap-2.5 sm:max-w-[94vw] ${
-          pureMode
-            ? 'border border-transparent bg-transparent p-2 shadow-none'
-            : 'px-console-chassis p-3.5'
-        }`}
+        className="relative flex w-[420px] max-w-[94vw] flex-col items-center gap-2 border border-transparent bg-transparent p-2 shadow-none"
       >
-        {!pureMode && (
-          <>
-            <span className="px-console-screw pointer-events-none absolute top-1.5 left-1.5" aria-hidden="true" />
-            <span className="px-console-screw pointer-events-none absolute top-1.5 right-1.5" aria-hidden="true" />
-            <span className="px-console-screw pointer-events-none absolute bottom-1.5 left-1.5" aria-hidden="true" />
-            <span className="px-console-screw pointer-events-none absolute right-1.5 bottom-1.5" aria-hidden="true" />
-          </>
-        )}
-
-        {!isDesktopApp && (
-          <div className="flex w-full items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-2">
-              <span className="px-console-led shrink-0" />
-              <span className="px-console-plate font-pixel-en px-2 py-0.5 text-[10px]">LINGYU-PET</span>
-            </div>
-            <button
-              type="button"
-              aria-label="拖动陪伴浮窗"
-              title="拖动或用方向键移动"
-              className="px-console-btn min-h-8 touch-none cursor-grab px-2.5 text-[11px] font-bold active:cursor-grabbing"
-              onPointerDown={(event) => {
-                if (!event.isPrimary || event.button !== 0) return;
-                dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: panelOffset.x, dy: panelOffset.y };
-                event.currentTarget.setPointerCapture(event.pointerId);
-              }}
-              onPointerMove={(event) => {
-                const drag = dragRef.current;
-                if (drag?.id === event.pointerId) movePanel(drag.dx + event.clientX - drag.x, drag.dy + event.clientY - drag.y);
-              }}
-              onLostPointerCapture={() => { dragRef.current = null; }}
-              onKeyDown={(event) => {
-                const direction = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
-                if (!direction) return;
-                event.preventDefault();
-                movePanel(panelOffset.x + direction[0]!, panelOffset.y + direction[1]!);
-              }}
-            >
-              拖动浮窗
-            </button>
-          </div>
-        )}
-        {isDesktopApp && (
-          <div className="flex w-full shrink-0 items-stretch gap-1.5">
-            <div
-              className="lingyu-drag-region px-console-plate flex min-h-7 flex-1 cursor-move items-center justify-center text-[11px] font-bold"
-              title="按住这里移动桌宠窗口"
-            >
-              拖动桌宠
-            </div>
-            <button
-              type="button"
-              className="lingyu-no-drag px-btn-deck min-h-7 cursor-pointer px-2.5 text-[11px] font-bold"
-              onClick={() => window.lingyuDesktop?.hidePet()}
-              title="隐藏桌宠，可从菜单栏再次打开"
-            >
-              隐藏桌宠
-            </button>
-          </div>
-        )}
-
-        <div className="flex w-full flex-wrap items-center justify-between gap-2 sm:flex-nowrap">
+        {/* 顶部极简控制条：桌面端悬停浮现，Web 端保持干净无多余徽标 */}
+        <div
+          className={`flex w-full items-center justify-between gap-2 transition-opacity duration-200 ${
+            isDesktopApp ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
+          }`}
+        >
           <div className="lingyu-no-drag px-console-cartridge inline-flex shrink-0 whitespace-nowrap p-0.5 text-[11px] font-bold">
             <button
               type="button"
@@ -565,41 +470,8 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
             </button>
           </div>
 
-          <div className="lingyu-no-drag flex flex-wrap items-center gap-1.5 whitespace-nowrap">
-            {isDesktopApp ? (
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !pinned;
-                  setPinned(next);
-                  window.lingyuDesktop?.setAlwaysOnTop(next);
-                }}
-                title={pinned ? '取消置顶' : '始终置顶于所有窗口之上'}
-                className={`${pinned ? 'px-console-btn-amber' : 'px-btn-deck'} cursor-pointer px-2 py-1 text-[11px] font-bold`}
-              >
-                {pinned ? '已置顶' : '置顶'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setPureMode((p) => !p)}
-                title={pureMode ? '退出纯净悬浮态' : '纯净无框悬浮态（适合桌宠/OBS 挂件）'}
-                className={`${pureMode ? 'px-console-btn-amber' : 'px-console-btn'} cursor-pointer px-2.5 py-1 text-[11px] font-bold`}
-              >
-                {pureMode ? '恢复机身' : '纯净悬浮'}
-              </button>
-            )}
-            {publicDemo ? (
-              <button
-                type="button"
-                onClick={cycleDemoBoost}
-                title="点击模拟写代码暴涨 Token（S1 → S4 逐阶进化）"
-                className="px-console-btn-amber flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold"
-              >
-                <PixelIcon name="sprout" size={12} />
-                <span>涨 Token</span>
-              </button>
-            ) : (
+          <div className="lingyu-no-drag flex items-center gap-1.5 whitespace-nowrap">
+            {!publicDemo && (
               <button
                 type="button"
                 onClick={async () => {
@@ -616,7 +488,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
                   }
                 }}
                 disabled={syncing}
-                title="立即扫描并同步本机 AI Token 数据"
+                title="立即同步 Token 数据"
                 className="px-console-btn flex cursor-pointer items-center justify-center px-2 py-1 text-[11px] disabled:opacity-50"
               >
                 <PixelIcon name="sync" size={12} />
@@ -634,7 +506,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
               <button
                 type="button"
                 onClick={() => window.lingyuDesktop?.openStudio()}
-                title="打开灵屿完整客户端窗口"
+                title="切回灵屿主窗口"
                 className="px-console-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-bold"
               >
                 <PixelIcon name="external" size={12} />
@@ -642,7 +514,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
             ) : (
               <Link
                 href="/"
-                title="返回灵屿主游戏机"
+                title="返回灵屿主屏"
                 className="px-console-btn flex items-center gap-1 px-2 py-1 text-[11px] font-bold"
               >
                 <PixelIcon name="arrowLeft" size={12} />
@@ -652,66 +524,81 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
           </div>
         </div>
 
-        {/* 核心像素渲染屏幕（非纯净态套掌机厚边框，零缩放糊边） */}
-        <div className={pureMode ? 'w-full' : 'px-console-bezel w-full p-1.5'}>
-          <div
-            className={`relative flex w-full items-center justify-center ${
-              pureMode ? '' : 'px-console-screen'
-            } ${isDesktopApp ? 'h-[min(72vw,calc(100dvh-140px),330px)]' : 'h-[min(72vw,330px)] sm:h-[330px]'}`}
-          >
-            {mode === 'tile' ? (
-              <canvas
-                ref={dioramaCanvasRef}
-                onClick={handleDioramaClick}
-                title="点击地皮奇观触发专属像素互动"
-                className="h-auto max-h-[310px] max-w-full cursor-pointer drop-shadow-[0_14px_22px_rgba(0,0,0,0.42)]"
-                style={{ imageRendering: 'pixelated' }}
-              />
-            ) : (
-              <canvas
-                ref={planetCanvasRef}
-                onPointerDown={handlePlanetPointerDown}
-                onPointerMove={handlePlanetPointerMove}
-                onPointerUp={handlePlanetPointerUp}
-                title="拖拽旋转星球 · 点击地皮进入微缩箱"
-                className="aspect-square h-auto w-[310px] max-w-full touch-none cursor-grab active:cursor-grabbing drop-shadow-[0_16px_30px_rgba(0,0,0,0.45)]"
-                style={{ imageRendering: 'pixelated' }}
-              />
-            )}
-          </div>
-        </div>
-
-        {/* 底部 LCD 点阵信息副屏（与主游戏机 100% 统一） */}
+        {/* 核心像素渲染区（完全无框；边缘留白或左上角小点可拖动窗口，星球本体默认拖拽旋转） */}
         <div
-          className={`px-lcd-panel flex w-full flex-col gap-1 px-3 py-2 text-xs transition-opacity duration-200 ${
-            pureMode && isDesktopApp ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
+          className={`relative flex w-full items-center justify-center ${
+            isDesktopApp ? 'lingyu-drag-region h-[min(76vw,calc(100dvh-110px),320px)]' : 'h-[min(76vw,320px)] sm:h-[320px]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 truncate">
-              <span className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
-                {activeState.tier.code}
-              </span>
-              <span className="truncate font-bold text-[#f3ecda]">
-                {mode === 'tile' ? landmarkLabel || `地皮 #${selectedIdx + 1}` : planetName}
-              </span>
+          {/* 左上角小拖动手柄点：桌面端拖动整个悬浮窗口，Web 端拖动悬浮位置 */}
+          {isDesktopApp ? (
+            <div
+              title="按住拖移桌宠位置"
+              className="lingyu-drag-region absolute top-1 left-1 z-20 flex h-5 w-5 cursor-move items-center justify-center rounded-full border border-[#ffcb70]/50 bg-[#141928]/70 opacity-0 transition-opacity duration-200 group-hover:opacity-90"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#ffcb70]" />
             </div>
-            <span className="font-pixel-en shrink-0 text-[11px] text-[#ffcb70]">
-              {litDays}/30 天
+          ) : (
+            <button
+              type="button"
+              aria-label="拖动陪伴浮窗"
+              title="按住拖动浮窗位置"
+              className="absolute top-1 left-1 z-20 flex h-5 w-5 touch-none cursor-grab items-center justify-center rounded-full border border-[#ffcb70]/60 bg-[#141928]/75 opacity-0 transition-opacity duration-200 group-hover:opacity-95 focus-visible:opacity-100 active:cursor-grabbing"
+              onPointerDown={(event) => {
+                if (!event.isPrimary || event.button !== 0) return;
+                dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: panelOffset.x, dy: panelOffset.y };
+                event.currentTarget.setPointerCapture(event.pointerId);
+              }}
+              onPointerMove={(event) => {
+                const drag = dragRef.current;
+                if (drag?.id === event.pointerId) movePanel(drag.dx + event.clientX - drag.x, drag.dy + event.clientY - drag.y);
+              }}
+              onLostPointerCapture={() => { dragRef.current = null; }}
+              onKeyDown={(event) => {
+                const direction = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[event.key];
+                if (!direction) return;
+                event.preventDefault();
+                movePanel(panelOffset.x + direction[0]!, panelOffset.y + direction[1]!);
+              }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[#ffcb70]" />
+            </button>
+          )}
+
+          {mode === 'tile' ? (
+            <canvas
+              ref={dioramaCanvasRef}
+              onClick={handleDioramaClick}
+              title="点击地皮奇观触发专属像素互动"
+              className="lingyu-no-drag h-auto max-h-[305px] max-w-full cursor-pointer drop-shadow-[0_14px_22px_rgba(0,0,0,0.42)]"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          ) : (
+            <canvas
+              ref={planetCanvasRef}
+              onPointerDown={handlePlanetPointerDown}
+              onPointerMove={handlePlanetPointerMove}
+              onPointerUp={handlePlanetPointerUp}
+              title="拖拽旋转星球 · 点击地皮进入微缩箱"
+              className="lingyu-no-drag aspect-square h-auto w-[300px] max-w-full touch-none cursor-grab active:cursor-grabbing drop-shadow-[0_16px_30px_rgba(0,0,0,0.45)]"
+              style={{ imageRendering: 'pixelated' }}
+            />
+          )}
+        </div>
+
+        {/* 底部极简信息条：Web 与桌面端统一默认隐藏，鼠标悬停浮现；只保留名字、天数和 Token */}
+        <div className="px-lcd-panel flex w-full items-center justify-between gap-2 px-3 py-1.5 text-xs opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
+              {activeState.tier.code}
+            </span>
+            <span className="truncate font-bold text-[#f3ecda]">
+              {mode === 'tile' ? landmarkLabel || `地皮 #${selectedIdx + 1}` : planetName}
             </span>
           </div>
-
-          <div className="flex items-center justify-between text-[11px] text-[var(--console-lcd-mute)]">
-            <span className="truncate">
-              {isDemoFallback ? '当前地皮' : '今日'}{' '}
-              <strong className="font-pixel-en text-[#f3ecda]">{fmtTokens(todayTokens)}</strong> Token
-              {publicDemo ? (
-                <span className="ml-1.5 text-[#ffcb70]">（互动演示）</span>
-              ) : (
-                isDemoFallback && <span className="ml-1.5 text-[#ffcb70]">（等待同步）</span>
-              )}
-            </span>
-            <span className="font-pixel-en shrink-0 text-[10px] text-[var(--console-lcd-mute)]">{countdown}</span>
+          <div className="flex shrink-0 items-center gap-2 text-[11px]">
+            <span className="font-pixel-en text-[#ffcb70]">{litDays}/30 天</span>
+            <span className="font-pixel-en text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
           </div>
         </div>
       </div>

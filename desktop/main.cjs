@@ -227,9 +227,14 @@ function createDockIcon() {
 
 function createPetWindow() {
   if (!serverReady) return;
+  // 软件主窗口与悬浮桌宠为二选一互斥关系：切入桌宠时自动隐藏主窗口
+  if (studioWindow && !studioWindow.isDestroyed() && studioWindow.isVisible()) {
+    studioWindow.hide();
+  }
   if (petWindow && !petWindow.isDestroyed()) {
     petWindow.show();
     petWindow.focus();
+    rebuildTrayMenu();
     return;
   }
 
@@ -346,12 +351,17 @@ async function handleRendererLoadFailure(source) {
 }
 
 function createStudioWindow() {
+  // 软件主窗口与悬浮桌宠为二选一互斥关系：打开主窗口时自动隐藏桌宠
+  if (petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {
+    petWindow.hide();
+  }
   if (studioWindow && !studioWindow.isDestroyed()) {
     if (serverReady && !studioWindow.webContents.getURL().startsWith(BASE_URL)) {
       studioWindow.loadURL(BASE_URL);
     }
     studioWindow.show();
     studioWindow.focus();
+    rebuildTrayMenu();
     return;
   }
 
@@ -398,16 +408,10 @@ function rebuildTrayMenu() {
       },
     },
     {
-      label: petWindow && !petWindow.isDestroyed() && petWindow.isVisible() ? '🫧 隐藏悬浮桌宠' : '🫧 唤出悬浮桌宠',
+      label: '🫧 切换为悬浮桌宠',
       enabled: serverReady,
       click: () => {
-        if (!petWindow || petWindow.isDestroyed()) {
-          createPetWindow();
-        } else if (petWindow.isVisible()) {
-          petWindow.hide();
-        } else {
-          petWindow.show();
-        }
+        createPetWindow();
         rebuildTrayMenu();
       },
     },
@@ -484,10 +488,12 @@ async function startDesktopApp() {
   }
 
   lastSyncText = `服务就绪 (${bootResult.mode})`;
-  if (!PET_ONLY) {
+  // 主窗口与悬浮桌宠二选一：正常启动只打开软件主窗口，--pet-only 时只打开桌宠
+  if (PET_ONLY) {
+    createPetWindow();
+  } else {
     createStudioWindow();
   }
-  createPetWindow();
   rebuildTrayMenu();
 
   if (collectorTimer) clearInterval(collectorTimer);
@@ -588,12 +594,10 @@ ipcMain.on('lingyu:hide-pet', () => {
 });
 ipcMain.on('lingyu:toggle-pet', () => {
   if (!serverReady) return;
-  if (!petWindow || petWindow.isDestroyed()) {
-    createPetWindow();
-  } else if (petWindow.isVisible()) {
-    petWindow.hide();
+  if (petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {
+    createStudioWindow();
   } else {
-    petWindow.show();
+    createPetWindow();
   }
   rebuildTrayMenu();
 });

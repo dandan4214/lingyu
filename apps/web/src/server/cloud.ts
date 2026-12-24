@@ -90,7 +90,13 @@ export async function withCloudState<T>(
     if (error) throw new CloudError('无法读取云端星球，请稍后重试', 503);
     const state: CloudState = data
       ? data.state as CloudState
-      : { profile: createDefaultProfile(), zone, devices: {}, manual: {} };
+      : (() => {
+          const profile = createDefaultProfile();
+          // 全新云端账号从创建当天起算，不把同一台电脑过去 30 天的历史日志倒灌进新号
+          profile.planetStartDate = getLogicalDate(new Date());
+          profile.memoryPlanetChecked = true;
+          return { profile, zone, devices: {}, manual: {} };
+        })();
     if (write && options?.requireSameZone && state.zone !== zone) {
       throw new CloudError(`此账号按 ${state.zone} 的凌晨 04:00 切日。请先将这台设备切换到相同时区再同步。`, 409);
     }

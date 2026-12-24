@@ -481,31 +481,37 @@ export default function LingyuStudio({
     }
   }, [publicDemo, labMode]);
 
-  // 首次访问真实模式且尚无点亮记录时，自动弹出 3 步新手隐私引导（记录在 localStorage，只弹一次）
+  const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
+  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [activeAccountId, setActiveAccountId] = useState<string>('default');
+  const accountStorageScope = cloud ? (cloudEmail?.trim().toLowerCase() || 'cloud') : activeAccountId;
+
+  // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接扭蛋抽星
   useEffect(() => {
-    if (publicDemo || !realSnapshot) return;
-    if (realSnapshot.litDays === 0 && typeof window !== 'undefined') {
+    if (publicDemo || !realSnapshot || typeof window === 'undefined') return;
+    if (realSnapshot.litDays === 0 || !realSnapshot.planetNameLocked) {
       try {
-        if (!window.localStorage.getItem('lingyu_onboarded_v1')) {
+        const key = `lingyu_onboarded_v1:${accountStorageScope}`;
+        if (!window.localStorage.getItem(key)) {
           setOnboardingOpen(true);
         }
       } catch {
-        // ignore storage restrictions
+        // ignore
       }
     }
-  }, [publicDemo, realSnapshot]);
+  }, [publicDemo, realSnapshot, accountStorageScope]);
 
   const closeOnboarding = () => {
     setOnboardingOpen(false);
     try {
-      window.localStorage.setItem(publicDemo ? 'lingyu_public_onboarded_v1' : 'lingyu_onboarded_v1', '1');
+      window.localStorage.setItem(
+        publicDemo ? 'lingyu_public_onboarded_v1' : `lingyu_onboarded_v1:${accountStorageScope}`,
+        '1',
+      );
     } catch {
       // ignore
     }
   };
-  const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
-  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
-  const [activeAccountId, setActiveAccountId] = useState<string>('default');
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
@@ -1141,7 +1147,7 @@ export default function LingyuStudio({
     if (!latestFrozenRecapEntry?.logicalDate || !realSnapshot?.currentLogicalDate) return;
     if (typeof window === 'undefined') return;
     try {
-      const storageKey = `lingyu:last-recap:${activeAccountId}`;
+      const storageKey = `lingyu:last-recap:${accountStorageScope}`;
       const seenDate = window.localStorage.getItem(storageKey);
       // 同一逻辑日仅自动弹出一次，不打扰日常使用
       if (seenDate !== latestFrozenRecapEntry.logicalDate) {
@@ -1151,7 +1157,7 @@ export default function LingyuStudio({
     } catch {
       // ignore storage quota / privacy mode
     }
-  }, [latestFrozenRecapEntry?.logicalDate, realSnapshot?.currentLogicalDate, activeAccountId]);
+  }, [latestFrozenRecapEntry?.logicalDate, realSnapshot?.currentLogicalDate, accountStorageScope]);
 
   // 3.2 纯前端 URL 编码的 3D 只读星球分享链接（零后端直达 /share#p=...）
   const liveShareUrl = useMemo(() => {

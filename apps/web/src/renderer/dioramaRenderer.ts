@@ -3781,7 +3781,7 @@ export class DioramaRenderer {
         return true;
       }
 
-      // 🐧🐢🐑🦦🐻 8) 萌宠与动物奇观：稳固底座不把房子/冰川一起震飞，温柔飘出像素爱心 ♥
+      // 🐧🐢🐑🦦🐻 8) 萌宠与动物奇观：稳固底座不把房子/冰川一起震飞，温柔飘出像素爱心 ♥（水生动物叠加水花气泡）
       if (
         lmId === 'emperor-penguin-colony' ||
         lmId === 'polar-bear-glacier-den' ||
@@ -3797,21 +3797,38 @@ export class DioramaRenderer {
         lmId === 'aurora-reindeer-sleigh-post' ||
         lmId === 'celestial-constellation-whale'
       ) {
-        // 绝不对整张奇观大图施加 jumpVel，防止北极熊连着冰屋/企鹅连着冰川一起整块跳起！
-        for (let i = 0; i < 3; i++) {
+        best.shakeVel += dir * 0.55;
+        const heartCount = lmId === 'sea-turtle-lagoon' ? 5 : 3;
+        for (let i = 0; i < heartCount; i++) {
+          const offset = i - (heartCount - 1) / 2;
           spawn({
-            x: cx + (i - 1) * 12,
-            y: topY - i * 4,
-            vx: (i - 1) * 0.14,
-            vy: -(0.34 + i * 0.06),
+            x: cx + offset * 10,
+            y: topY - (i % 2) * 5,
+            vx: offset * 0.12,
+            vy: -(0.36 + (i % 3) * 0.07),
             life: 0,
-            maxLife: 1.25 + i * 0.15,
-            c: pack(i === 1 ? [255, 118, 158] : [255, 168, 198]),
+            maxLife: 1.35 + (i % 2) * 0.2,
+            c: pack(i % 2 === 1 ? [255, 92, 142] : [255, 152, 190]),
             gravity: 0,
             shape: 'heart',
-            wobble: 0.22,
-            phase: i * 1.4,
+            wobble: 0.24,
+            phase: i * 1.2,
           });
+        }
+        if (lmId === 'sea-turtle-lagoon' || lmId === 'sea-otter-shell-raft-cove' || lmId === 'glacial-whale-breach') {
+          for (let i = 0; i < 10; i++) {
+            const ang = (i / 10) * Math.PI * 2;
+            spawn({
+              x: cx + Math.cos(ang) * 14,
+              y: midY + 10 + Math.sin(ang) * 6,
+              vx: Math.cos(ang) * 0.55,
+              vy: Math.sin(ang) * 0.24 - 0.16,
+              life: 0,
+              maxLife: 0.85,
+              c: pack([210, 246, 255]),
+              gravity: 0.008,
+            });
+          }
         }
         return true;
       }
