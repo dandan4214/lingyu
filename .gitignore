@@ -15,3 +15,5 @@ __pycache__/
 # Local-first personal Token usage data
 .lingyu-data/
 .vercel-public-dist/
+.vercel
+.env*

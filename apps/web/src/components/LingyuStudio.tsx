@@ -418,6 +418,7 @@ export default function LingyuStudio({
   cloudEmail,
   cloudLogoutBusy = false,
   onCloudLogout,
+  onCloudLogin,
   labMode = false,
 }: {
   publicDemo?: boolean;
@@ -425,6 +426,7 @@ export default function LingyuStudio({
   cloudEmail?: string;
   cloudLogoutBusy?: boolean;
   onCloudLogout?: () => void;
+  onCloudLogin?: () => void;
   labMode?: boolean;
 }) {
   const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
@@ -1813,6 +1815,18 @@ export default function LingyuStudio({
                   </span>
                 )}
               </button>
+              {publicDemo && onCloudLogin && (
+                <button
+                  type="button"
+                  onClick={onCloudLogin}
+                  title="登录云端账号，同步电脑端养成的真实星球"
+                  className="px-console-btn-amber flex cursor-pointer items-center gap-1 px-2.5 py-1 text-xs font-bold"
+                >
+                  <span>🪐</span>
+                  <span className="sm:hidden">登录</span>
+                  <span className="hidden sm:inline">登录同步</span>
+                </button>
+              )}
               {!publicDemo && (() => {
                 const curAcc = accounts.find((a) => a.id === activeAccountId);
                 const label = cloud ? (cloudEmail?.split('@')[0] || '云端星主') : (curAcc?.displayName ?? '星主');

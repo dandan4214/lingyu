@@ -14,14 +14,23 @@ const secondary = 'min-h-11 cursor-pointer text-sm font-medium text-[#4b4377] un
 
 export interface CloudSessionInfo {
   enabled: boolean;
+  guestDemo?: boolean;
   email?: string;
   logoutBusy?: boolean;
   onLogout?: () => void;
+  onRequestLogin?: () => void;
 }
 
-export function CloudAccountGate({ children }: { children: (cloud: CloudSessionInfo) => ReactNode }) {
+export function CloudAccountGate({
+  allowGuestDemo = false,
+  children,
+}: {
+  allowGuestDemo?: boolean;
+  children: (cloud: CloudSessionInfo) => ReactNode;
+}) {
   const [account, setAccount] = useState<AccountStatus>({ mode: 'loading' });
-  const [view, setView] = useState<View>('intro');
+  const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
+  const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -128,8 +137,10 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
       if (action === 'logout') {
         setEmail('');
         switchView('login');
+        setAuthPromptOpen(false);
         setAccount({ mode: 'signed-out' });
       } else {
+        setAuthPromptOpen(false);
         await fetch('/api/sync', { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
         await loadAccount();
       }
@@ -161,6 +172,23 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
           email: account.email,
           logoutBusy: busy,
           onLogout: () => void submit('logout'),
+        })}
+      </>
+    );
+  }
+
+  // 公网托管模式：未登录或检查中默认直接展示免登录公开 Demo，不阻挡首次访问
+  if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'loading' || account.mode === 'error')) {
+    return (
+      <>
+        {children({
+          enabled: false,
+          guestDemo: true,
+          onRequestLogin: () => {
+            switchView('login');
+            setAuthPromptOpen(true);
+            if (account.mode === 'error') void loadAccount();
+          },
         })}
       </>
     );
@@ -272,7 +300,14 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
                   {registering ? '去登录' : '创建账号'}
                 </button>
               </div>
-              <button type="button" disabled={busy} className={secondary + ' self-start'} onClick={() => switchView('intro')}>观看引导</button>
+              <div className="flex flex-wrap gap-x-4">
+                {allowGuestDemo && (
+                  <button type="button" disabled={busy} className={secondary} onClick={() => setAuthPromptOpen(false)}>
+                    ← 返回体验演示
+                  </button>
+                )}
+                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('intro')}>观看引导</button>
+              </div>
             </>
           ))}
           {notice && <p role="status" className="mt-3 text-sm leading-6 text-[#4b4377]">{notice}</p>}

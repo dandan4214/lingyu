@@ -2,11 +2,22 @@ import { loadAccounts } from './accounts.ts';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 
-function isLocalOrigin(rawUrl: string): boolean {
+function isAllowedOrigin(rawUrl: string, req: Request): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
-    return LOCAL_HOSTS.has(parsed.hostname.toLowerCase());
+    if (LOCAL_HOSTS.has(parsed.hostname.toLowerCase())) return true;
+    // 公网托管部署（如 Vercel）下，仅放行与当前请求 Host 严格同源的 Origin/Referer
+    if (process.env.VERCEL === '1' || process.env.LINGYU_ALLOW_HOST_ORIGIN === '1') {
+      const reqHost = (req.headers.get('x-forwarded-host') || req.headers.get('host') || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      if (reqHost && parsed.host.toLowerCase() === reqHost) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
@@ -47,7 +58,7 @@ export function verifyLocalWriteRequest(
   }
 
   const origin = req.headers.get('origin')?.trim();
-  if (origin && !isLocalOrigin(origin)) {
+  if (origin && !isAllowedOrigin(origin, req)) {
     return {
       ok: false,
       status: 403,
@@ -56,7 +67,7 @@ export function verifyLocalWriteRequest(
   }
 
   const referer = req.headers.get('referer')?.trim();
-  if (!origin && referer && !isLocalOrigin(referer)) {
+  if (!origin && referer && !isAllowedOrigin(referer, req)) {
     return {
       ok: false,
       status: 403,

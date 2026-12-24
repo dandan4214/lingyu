@@ -20,7 +20,18 @@ export async function POST(req: Request) {
     const days = typeof body.days === 'number' && Number.isFinite(body.days) ? Math.max(1, Math.min(90, body.days)) : 30;
     if (cloudEnabled()) {
       try {
-        await requireCloudAccount();
+        const { user } = await requireCloudAccount();
+        // 公网托管网页端没有本机 Claude Code / Codex 日志目录，直接安全返回当前账号即可
+        if (process.env.VERCEL === '1') {
+          return accountResponse({
+            accountId: user.id,
+            cloudWeb: true,
+            claudeFilesScanned: 0,
+            codexFilesScanned: 0,
+            bucketsScanned: 0,
+            totalEffectiveTokens: 0,
+          });
+        }
         const scan = scanLocalUsage({ days });
         return accountResponse({
           claudeFilesScanned: scan.claudeFilesScanned,

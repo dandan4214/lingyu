@@ -1,0 +1,13 @@
+desktop/
+dist/
+docs/
+scripts/
+supabase/
+.lingyu-data/
+.vercel-public-dist/
+apps/web/.next/
+apps/web/.next-build/
+node_modules/
+*.dmg
+*.zip
+*.log

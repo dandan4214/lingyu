@@ -35,7 +35,12 @@ export async function createCloudClient() {
   if (!url || !key) throw new CloudError('云端服务配置不完整', 503);
   const jar = await cookies();
   return createServerClient(url, key, {
-    cookieOptions: { httpOnly: true, sameSite: 'lax', path: '/' },
+    cookieOptions: {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      ...(process.env.VERCEL === '1' ? { secure: true } : {}),
+    },
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (updates) => {
@@ -74,16 +79,19 @@ export async function requireCloudAccount() {
 export async function withCloudState<T>(
   operation: (state: CloudState, accountId: string) => T,
   write = false,
+  options?: { requireSameZone?: boolean },
 ): Promise<T> {
   const { client, user } = await requireCloudAccount();
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const runtimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = process.env.LINGYU_DEFAULT_TIMEZONE
+    || (process.env.VERCEL === '1' && runtimeZone === 'UTC' ? 'Asia/Shanghai' : runtimeZone);
   for (let attempt = 0; attempt < 6; attempt++) {
     const { data, error } = await client.from(table).select('revision,state').eq('user_id', user.id).maybeSingle();
     if (error) throw new CloudError('无法读取云端星球，请稍后重试', 503);
     const state: CloudState = data
       ? data.state as CloudState
       : { profile: createDefaultProfile(), zone, devices: {}, manual: {} };
-    if (write && state.zone !== zone) {
+    if (write && options?.requireSameZone && state.zone !== zone) {
       throw new CloudError(`此账号按 ${state.zone} 的凌晨 04:00 切日。请先将这台设备切换到相同时区再同步。`, 409);
     }
     const result = operation(state, user.id);
@@ -169,5 +177,5 @@ export function syncCloudUsage(buckets: ReadonlyArray<IncomingHourlyBucket>) {
   return withCloudState((state, accountId) => ({
     accountId,
     ...mergeCloudUsage(state, buckets, { installationId: getInstallationId() }, now),
-  }), true);
+  }), true, { requireSameZone: true });
 }
