@@ -27,6 +27,7 @@ import {
 } from '@/renderer/planetRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { ShareCardModal } from '@/components/ShareCardModal';
+import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PixelIcon } from '@/components/PixelIcons';
 import type { PlanetSnapshotResponse } from '@/server/store';
 
@@ -55,6 +56,7 @@ declare global {
 
 export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }) {
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
+  const [petDark, setPetDark] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [selectedIdx, setSelectedIdx] = useState(0);
@@ -335,7 +337,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
               rotRef.current.x,
               -1,
               selectedIdx,
-              true,
+              isDesktopApp ? true : petDark,
               time,
               true,
             );
@@ -346,7 +348,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [mode, planet, runtimeTiles, selectedIdx]);
+  }, [mode, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark]);
 
   // 点击今日地皮触发专属奇观交互
   const handleDioramaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -432,14 +434,17 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
   return (
     <main
       className={`group relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden p-2 select-none ${
-        isDesktopApp ? 'bg-transparent text-zinc-100' : 'px-console-desk'
+        isDesktopApp ? 'bg-transparent text-zinc-100' : petDark ? 'bg-[#0b1022] text-zinc-100' : 'bg-[#f4efe4] text-[#201e2b]'
       }`}
     >
+      {/* Web 端纯净悬浮全屏动态像素昼夜宇宙背景（白天陨石带 / 黑夜流星与星海） */}
+      {!isDesktopApp && <CosmicBackdrop dark={petDark} />}
+
       {/* 纯净无框悬浮桌宠主容器（Web 与桌面端统一无外框） */}
       <div
         ref={panelRef}
         style={isDesktopApp ? undefined : { transform: `translate(${panelOffset.x}px, ${panelOffset.y}px)` }}
-        className="relative flex w-[420px] max-w-[94vw] flex-col items-center gap-2 border border-transparent bg-transparent p-2 shadow-none"
+        className="relative z-10 flex w-[420px] max-w-[94vw] flex-col items-center gap-2 border border-transparent bg-transparent p-2 shadow-none"
       >
         {/* 顶部极简控制条：桌面端悬停浮现，Web 端保持干净无多余徽标 */}
         <div
@@ -471,6 +476,16 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
           </div>
 
           <div className="lingyu-no-drag flex items-center gap-1.5 whitespace-nowrap">
+            {!isDesktopApp && (
+              <button
+                type="button"
+                onClick={() => setPetDark((d) => !d)}
+                title={petDark ? '切换为白昼星域背景' : '切换为深空星夜背景'}
+                className="px-console-btn flex cursor-pointer items-center justify-center px-2 py-1 text-[11px]"
+              >
+                <PixelIcon name={petDark ? 'sun' : 'moon'} size={12} />
+              </button>
+            )}
             {!publicDemo && (
               <button
                 type="button"

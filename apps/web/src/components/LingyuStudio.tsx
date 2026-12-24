@@ -37,6 +37,7 @@ import { TimelineModal } from '@/components/TimelineModal';
 import { SealCeremonyModal } from '@/components/SealCeremonyModal';
 import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
+import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal } from '@/components/PlanetAdoptionModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
@@ -1522,7 +1523,7 @@ export default function LingyuStudio({
       }
       planetRendererRef.current!.renderFrame(
         ctx, imgData, syncedPlanet, runtimeTiles,
-        r.y, r.x, r.hover, selectedIdx, planetDark, t,
+        r.y, r.x, r.hover, selectedIdx, planetDark, t, true,
       );
     };
     raf = requestAnimationFrame(tick);
@@ -2211,22 +2212,25 @@ export default function LingyuStudio({
             }}
           />
         ) : view === 'planet' ? (
-          <canvas
-            ref={planetCanvasRef}
-            width={PLANET_W}
-            height={PLANET_H}
-            style={{
-              width: 'min(78vh, 72vw)',
-              height: 'min(78vh, 72vw)',
-              transform: `scale(${planetZoom})`,
-              transition: 'transform 90ms ease-out',
-            }}
-            className="pixel-canvas cursor-grab active:cursor-grabbing"
-            onPointerDown={handlePlanetPointerDown}
-            onPointerMove={handlePlanetPointerMove}
-            onPointerUp={handlePlanetPointerUp}
-            onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
-          />
+          <>
+            <CosmicBackdrop dark={planetDark} paused={anyModalOpen} />
+            <canvas
+              ref={planetCanvasRef}
+              width={PLANET_W}
+              height={PLANET_H}
+              style={{
+                width: 'min(78vh, 72vw)',
+                height: 'min(78vh, 72vw)',
+                transform: `scale(${planetZoom})`,
+                transition: 'transform 90ms ease-out',
+              }}
+              className="pixel-canvas relative z-10 cursor-grab active:cursor-grabbing"
+              onPointerDown={handlePlanetPointerDown}
+              onPointerMove={handlePlanetPointerMove}
+              onPointerUp={handlePlanetPointerUp}
+              onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
+            />
+          </>
         ) : (
           <div
             className="relative flex items-center justify-center"
@@ -2717,7 +2721,7 @@ export default function LingyuStudio({
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name={planetDark ? 'sun' : 'moon'} size={13} />
-                    <span>{planetDark ? '浅底' : '深空'}</span>
+                    <span>{planetDark ? '白昼星域' : '深空星夜'}</span>
                   </button>
                 </>
               ) : (
