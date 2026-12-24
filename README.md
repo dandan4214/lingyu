@@ -42,9 +42,21 @@ LINGYU_PUBLIC_DEMO=1 pnpm build
 node scripts/stage-public-web.mjs
 ```
 
-公开静态站点位于 `.vercel-public-dist/public`。应用入口包括首页、`/companion` 和 `/share`。在 Apple Silicon（M 系列芯片）Mac 上，用 `npm ci --prefix desktop` 安装桌面打包依赖，再运行 `pnpm build:desktop` 可生成内测 DMG。当前桌面安装包仅支持 Apple Silicon 且尚未签名公证。
+公开静态站点位于 `.vercel-public-dist/public`。应用入口包括首页、`/companion` 和 `/share`。在 Apple Silicon（M 系列芯片）Mac 上，用 `npm ci --prefix desktop` 安装桌面打包依赖，再运行 `pnpm build:desktop` 可生成内测 DMG（打包时若存在云端配置文件，会自动内置客户端公开配置，开箱默认启用邮箱验证码登录与多端同步；如需纯本地离线模式可传 `LINGYU_LOCAL_ONLY=1`）。
 
-`apps/web` 提供页面、渲染与本地 API，`packages/engine` 提供星球及地皮规则，`packages/collector` 负责日志汇总，`desktop` 提供 Electron 客户端。托管账号内测使用 Supabase Auth 与按用户隔离的数据库。开放任意邮箱自助注册前还需配置并验证邮件发送服务。
+### macOS 首次打开提示（未公证内测包）
+
+当前桌面安装包仅支持 Apple Silicon（M 系列芯片），尚未完成 Apple 公证。首次从浏览器下载并拖入「应用程序」后，若 macOS 提示「无法验证开发者」或「已损坏，无法打开」：
+
+1. 打开「终端」，执行以下命令移除下载隔离标记后即可正常双击启动：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Lingyu.app
+```
+
+2. 或在「访达 → 应用程序」中右键点击 `Lingyu.app` → 选择「打开」→ 在弹窗中确认「仍要打开」。
+
+`apps/web` 提供页面、渲染与本地 API，`packages/engine` 提供星球及地皮规则，`packages/collector` 负责日志汇总，`desktop` 提供 Electron 客户端。托管账号内测使用 Supabase Auth（邮箱数字验证码）与按用户隔离的数据库。
 
 ## 开源协议与素材声明
 

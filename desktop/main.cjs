@@ -1,4 +1,5 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, net, shell, powerMonitor } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
@@ -9,6 +10,25 @@ const {
   buildStartupErrorHtml,
   terminateProcessTree,
 } = require('./runtime-utils.cjs');
+
+function loadPackagedCloudDefaults() {
+  if (!app.isPackaged || process.env.LINGYU_LOCAL_ONLY === '1') return {};
+  try {
+    const file = path.join(process.resourcesPath, 'cloud-defaults.json');
+    if (!fs.existsSync(file)) return {};
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const out = {};
+    if (typeof parsed.LINGYU_SUPABASE_URL === 'string' && parsed.LINGYU_SUPABASE_URL.trim()) {
+      out.LINGYU_SUPABASE_URL = parsed.LINGYU_SUPABASE_URL.trim();
+    }
+    if (typeof parsed.LINGYU_SUPABASE_PUBLISHABLE_KEY === 'string' && parsed.LINGYU_SUPABASE_PUBLISHABLE_KEY.trim()) {
+      out.LINGYU_SUPABASE_PUBLISHABLE_KEY = parsed.LINGYU_SUPABASE_PUBLISHABLE_KEY.trim();
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 const PORT = Number(process.env.LINGYU_PORT || (app.isPackaged ? 3841 : 3840));
 const BASE_URL = `http://127.0.0.1:${PORT}`;
@@ -67,7 +87,7 @@ async function ensureWebServer() {
     repoRoot: REPO_ROOT,
     port: PORT,
     execPath: process.execPath,
-    env: { ...process.env, LINGYU_DATA_DIR: DATA_DIR },
+    env: { ...loadPackagedCloudDefaults(), ...process.env, LINGYU_DATA_DIR: DATA_DIR },
     standaloneDir: app.isPackaged ? path.join(process.resourcesPath, 'web', 'apps', 'web') : undefined,
   });
 
