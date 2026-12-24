@@ -46,8 +46,8 @@ export async function POST(req: Request) {
     }
     if (action === 'verify') {
       const normalizedCode = typeof code === 'string' ? code.replace(/\s+/g, '') : '';
-      if (!/^\d{6}$/.test(normalizedCode)) {
-        return accountResponse({ error: '请输入 6 位数字验证码' }, 400);
+      if (!/^\d{6,8}$/.test(normalizedCode)) {
+        return accountResponse({ error: '请输入 6–8 位数字验证码' }, 400);
       }
       const { data, error } = await client.auth.verifyOtp({
         email: address,
@@ -74,11 +74,18 @@ export async function POST(req: Request) {
       }
       // 发送 6 位邮箱验证码，用户在客户端内直接输码验证并建立本机会话（无需跳浏览器）
       const { data, error } = await client.auth.signUp({ email: address, password });
-      if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') {
+      if (error) {
+        if (error.code === 'user_already_exists' || error.code === 'email_exists') {
+          return accountResponse({ error: '该邮箱已注册，请直接返回登录' }, 409);
+        }
         if (error.code === 'weak_password') {
           return accountResponse({ error: '密码强度不足，请换一个更长的密码' }, 400);
         }
         return emailDeliveryError(error.code, error.status);
+      }
+      // Supabase 对已存在邮箱开启防枚举时会返回 200 且 identities 为空数组，且不会发信；此时应明确引导直接登录
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return accountResponse({ error: '该邮箱已注册，请直接返回登录' }, 409);
       }
       return accountResponse({ next: data.session ? 'signed-in' : 'confirm-email' });
     }

@@ -114,7 +114,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
           setResendCooldown(60);
         }
         if (action === 'resend') {
-          setNotice('已重新发送 6 位验证码，请查收收件箱或垃圾邮件。');
+          setNotice('已重新发送邮箱验证码，请查收收件箱或垃圾邮件。');
         } else if (action === 'login') {
           setNotice('该邮箱尚未完成验证，请输入验证码或点击重新发送。');
         }
@@ -173,7 +173,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
   const registering = view === 'register';
   const confirming = view === 'confirm-email';
   const title = account.mode !== 'signed-out' ? '云端账号'
-    : confirming ? '输入 6 位邮箱验证码' : registering ? '创建灵屿账号' : '登录灵屿';
+    : confirming ? '输入邮箱验证码' : registering ? '创建灵屿账号' : '登录灵屿';
 
   return (
     <main className="min-h-dvh bg-[#f7f5f1] p-5 text-[#201e2b] sm:px-9 sm:py-10">
@@ -196,32 +196,32 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
           {account.mode === 'signed-out' && (confirming ? (
             <form onSubmit={submitVerifyForm} className="mt-4 grid gap-4">
               <p className="break-words text-sm leading-7 text-[#645e6b]">
-                我们已向 <strong className="font-semibold text-[#201e2b]">{email}</strong> 发送了 6 位数字验证码（未收到请检查垃圾邮件），在下方输入即可直接完成注册并进入灵屿：
+                我们已向 <strong className="font-semibold text-[#201e2b]">{email}</strong> 发送了邮箱数字验证码（未收到请检查垃圾邮件），在下方输入即可直接完成注册并进入灵屿：
               </p>
               <label className="grid gap-2 text-sm font-medium">
-                6 位验证码
+                邮箱验证码
                 <input
                   name="code"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  pattern="\d{6}"
-                  maxLength={6}
+                  pattern="\d{6,8}"
+                  maxLength={8}
                   required
                   autoFocus
-                  placeholder="000000"
+                  placeholder="输入邮件中的数字验证码"
                   value={otpCode}
                   onChange={(event) => {
-                    const digits = event.target.value.replace(/\D/g, '').slice(0, 6);
+                    const digits = event.target.value.replace(/\D/g, '').slice(0, 8);
                     setOtpCode(digits);
                     setError('');
                   }}
-                  className={`${fields} text-center font-mono text-2xl font-bold tracking-[0.45em]`}
+                  className={`${fields} text-center font-mono text-2xl font-bold tracking-[0.35em]`}
                 />
               </label>
               <button
                 type="submit"
-                disabled={busy || otpCode.length !== 6}
+                disabled={busy || otpCode.length < 6}
                 className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-60"
               >
                 {active === 'verify' ? '正在验证…' : '验证并进入灵屿'}
@@ -250,7 +250,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
           ) : (
             <>
               <p className="mt-3 text-sm leading-6 text-[#645e6b]">
-                {registering ? '用邮箱注册，接收 6 位验证码即可在多台设备养成同一颗星球。' : '登录后，本机会同步小时 Token 用量到你的星球。'}
+                {registering ? '用邮箱注册，接收验证码即可在多台设备养成同一颗星球。' : '登录后，本机会同步小时 Token 用量到你的星球。'}
               </p>
               <form key={view} onSubmit={submitForm} className="mt-6 grid gap-4">
                 <label className="grid gap-2 text-sm font-medium">
