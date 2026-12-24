@@ -220,25 +220,28 @@ export function CosmicBackdrop({ dark, paused = false, className = '' }: CosmicB
 
         for (const a of asteroids) {
           a.x += a.speed * dt;
-          a.y += a.driftY * dt;
-          if (a.x > 1.06) {
+          a.y -= a.driftY * dt; // 沿左下 -> 右上星环轨道优雅掠过
+          if (a.x > 1.06 || a.y < -0.06) {
             a.x = -0.06;
-            a.y = 0.08 + ((a.y + 0.37) % 0.82);
+            a.y = 0.24 + ((a.y + 0.53) % 0.72);
           }
-          if (a.y > 0.96) a.y = 0.08;
           const ax = Math.round(a.x * w);
-          const ay = Math.round(a.y * h + Math.sin(elapsed * 0.8 + a.phase) * 1.2);
-          // 柔和浅尘尾
-          ctx.globalAlpha = 0.22;
+          const ay = Math.round(a.y * h + Math.sin(elapsed * 0.9 + a.phase) * 1.1);
+          // 沿轨道的极淡香槟金星尘尾迹
+          ctx.globalAlpha = 0.18;
           ctx.fillStyle = a.hi;
-          ctx.fillRect(ax - a.size - 3, ay, a.size + 2, 1);
-          ctx.globalAlpha = 0.12;
-          ctx.fillRect(ax - a.size - 7, ay + 1, 4, 1);
-          // 像素小陨石本体（受光亮边 + 岩体阴影）
-          ctx.globalAlpha = 0.62;
+          ctx.fillRect(ax - a.size - 2, ay + 1, a.size + 1, 1);
+          ctx.globalAlpha = 0.10;
+          ctx.fillRect(ax - a.size - 6, ay + 2, 4, 1);
+          // 立体多像素小陨石块（不规则斜切轮廓 + 受光亮面 + 暗面阴影）
+          ctx.globalAlpha = 0.72;
           ctx.fillStyle = a.tint;
           ctx.fillRect(ax, ay, a.size, a.size);
-          ctx.globalAlpha = 0.78;
+          if (a.size >= 3) {
+            ctx.fillRect(ax + 1, ay - 1, a.size - 1, 1);
+            ctx.fillRect(ax - 1, ay + 1, 1, a.size - 1);
+          }
+          ctx.globalAlpha = 0.90;
           ctx.fillStyle = a.hi;
           ctx.fillRect(ax, ay, Math.max(1, a.size - 1), 1);
         }

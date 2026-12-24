@@ -1023,6 +1023,22 @@ export default function LingyuStudio({
           hourly: realTile?.hourly ?? {},
         };
       }
+      if (dataMode === 'real' && !realSnapshot && !viewingArchive) {
+        const bp = buildTileBlueprint(meta.seed, meta.medium);
+        const st = resolveTileState(bp, 0, meta.revealOrder + 1, 'noon');
+        return {
+          meta,
+          rec: { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false },
+          bp,
+          st,
+          lit: false,
+          logicalDate: null as string | null,
+          frozen: false,
+          landmarkId: null as string | null,
+          dailyNote: null as string | null,
+          hourly: {} as Record<string, number>,
+        };
+      }
       const rec = tileRecords[idx] ?? { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false };
       const effectiveMedium = rec.mediumOverride ?? meta.medium;
       const lit = meta.revealOrder < litCount;

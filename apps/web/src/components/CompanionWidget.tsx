@@ -54,11 +54,19 @@ declare global {
   }
 }
 
-export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }) {
+export function CompanionWidget({
+  publicDemo = false,
+  cloudAvailable = false,
+}: {
+  publicDemo?: boolean;
+  cloudAvailable?: boolean;
+}) {
+  const canQueryAccount = !publicDemo || cloudAvailable;
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
   const [petDark, setPetDark] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
+  const [snapshotLoaded, setSnapshotLoaded] = useState(!canQueryAccount);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -137,15 +145,18 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
     };
   }, []);
 
-  // 拉取真实星球快照（公开演示版跳过本地 API 请求，避免静态站点 404 与数据穿帮）
+  // 拉取真实星球快照（支持桌面端、本机与公网云端已登录账号；仅纯静态无云端时跳过）
   const fetchSnapshot = useCallback(async () => {
-    if (publicDemo) return;
+    if (!canQueryAccount) return;
     const request = ++snapshotRequest.current;
     setSyncing(true);
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
       if (request !== snapshotRequest.current) return;
-      if (res.status === 401) setSnapshot(null);
+      if (res.status === 401 || res.status === 404) {
+        setSnapshot(null);
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as PlanetSnapshotResponse;
       if (request !== snapshotRequest.current) return;
@@ -157,14 +168,17 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
         setSelectedIdx(firstLit ? firstLit.tileIndex : 0);
       }
     } catch {
-      // fallback to demo seed
+      // fallback to demo seed when unauthenticated
     } finally {
-      if (request === snapshotRequest.current) setSyncing(false);
+      if (request === snapshotRequest.current) {
+        setSyncing(false);
+        setSnapshotLoaded(true);
+      }
     }
-  }, [publicDemo]);
+  }, [canQueryAccount]);
 
   useEffect(() => {
-    if (publicDemo) return;
+    if (!canQueryAccount) return;
     void fetchSnapshot();
     const timer = setInterval(() => void fetchSnapshot(), 60_000);
     const unsubSync = window.lingyuDesktop?.onSyncDone?.(() => void fetchSnapshot());
@@ -178,12 +192,13 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
       unsubSync?.();
       channel.close();
     };
-  }, [fetchSnapshot, publicDemo]);
+  }, [fetchSnapshot, canQueryAccount]);
 
-  // 计算星球与全部 30 块地皮状态（演示态与首页保持完全一致：LY-2026-A7 · 18/30 天，绝不穿帮！）
-  const isDemoFallback = publicDemo || !snapshot || snapshot.litDays === 0;
-  const planetSeed = !isDemoFallback && snapshot ? snapshot.planetSeed : 'LY-2026-A7';
-  const themeOverride = !isDemoFallback && snapshot ? snapshot.themeOverride : 'auto';
+  // 仅当确认未登录（无真实 snapshot）且已加载完时才回退 18/30 Demo；已登录用户哪怕 0/30 也严禁串成 18 天 Demo！
+  const isDemoFallback = !snapshot && (!canQueryAccount || (publicDemo && snapshotLoaded));
+  const awaitingSnapshot = canQueryAccount && !snapshot && !snapshotLoaded;
+  const planetSeed = snapshot ? snapshot.planetSeed : 'LY-2026-A7';
+  const themeOverride = snapshot ? snapshot.themeOverride : 'auto';
   const planet = useMemo(
     () => generatePlanet(planetSeed, themeOverride === 'auto' ? {} : { themeOverride }),
     [planetSeed, themeOverride],
@@ -209,17 +224,20 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
     return planet.tiles.map((t, idx) => {
       const bp = buildTileBlueprint(t.seed, t.medium);
       const rec = snapshot?.tiles[idx];
-      if (!isDemoFallback && rec) {
+      if (snapshot && rec) {
         return resolveTileState(bp, rec.tokens, t.revealOrder + 1, rec.ambience, {
           forceEasterEgg: rec.easterEggUnlocked,
         });
+      }
+      if (awaitingSnapshot || !isDemoFallback) {
+        return resolveTileState(bp, 0, t.revealOrder + 1, 'noon');
       }
       const lit = t.revealOrder < 18;
       const baseTokens = idx === featuredDemoIdx ? 280_000 : Math.round(Math.pow(10, 4.1 + rng() * 2.7));
       const demoAmb: AmbienceType = ambs[Math.floor(rng() * ambs.length)]!;
       return resolveTileState(bp, lit ? baseTokens : 0, t.revealOrder + 1, demoAmb);
     });
-  }, [planet, snapshot, isDemoFallback, featuredDemoIdx]);
+  }, [planet, snapshot, isDemoFallback, awaitingSnapshot, featuredDemoIdx]);
 
   const activeState = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const activeRecord = snapshot?.tiles[selectedIdx];
@@ -486,7 +504,7 @@ export function CompanionWidget({ publicDemo = false }: { publicDemo?: boolean }
                 <PixelIcon name={petDark ? 'sun' : 'moon'} size={12} />
               </button>
             )}
-            {!publicDemo && (
+            {!isDemoFallback && (
               <button
                 type="button"
                 onClick={async () => {

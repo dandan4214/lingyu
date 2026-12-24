@@ -29,6 +29,7 @@ export function CloudAccountGate({
   children: (cloud: CloudSessionInfo) => ReactNode;
 }) {
   const [account, setAccount] = useState<AccountStatus>({ mode: 'loading' });
+  const [hadCloudSession, setHadCloudSession] = useState(false);
   const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -44,10 +45,19 @@ export function CloudAccountGate({
   async function loadAccount() {
     try {
       const response = await fetch('/api/cloud/account', { cache: 'no-store' });
-      if (response.status === 404) setAccount({ mode: 'local' });
-      else if (response.status === 401) setAccount({ mode: 'signed-out' });
-      else if (response.ok) setAccount({ mode: 'signed-in', email: (await response.json()).email });
-      else setAccount({ mode: 'error' });
+      if (response.status === 404) {
+        setAccount({ mode: 'local' });
+      } else if (response.status === 401) {
+        try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+        setHadCloudSession(false);
+        setAccount({ mode: 'signed-out' });
+      } else if (response.ok) {
+        try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
+        setHadCloudSession(true);
+        setAccount({ mode: 'signed-in', email: (await response.json()).email });
+      } else {
+        setAccount({ mode: 'error' });
+      }
     } catch {
       setAccount({ mode: 'error' });
     }
@@ -55,6 +65,7 @@ export function CloudAccountGate({
 
   useEffect(() => {
     try {
+      if (sessionStorage.getItem('lingyu-cloud-authed') === '1') setHadCloudSession(true);
       if (localStorage.getItem('lingyu-cloud-intro-seen')) setView('login');
     } catch {
       // 没有浏览器存储时仍可以进入引导。
@@ -135,11 +146,15 @@ export function CloudAccountGate({
         return;
       }
       if (action === 'logout') {
+        try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+        setHadCloudSession(false);
         setEmail('');
         switchView('login');
         setAuthPromptOpen(false);
         setAccount({ mode: 'signed-out' });
       } else {
+        try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
+        setHadCloudSession(true);
         setAuthPromptOpen(false);
         await fetch('/api/sync', { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
         await loadAccount();
@@ -174,6 +189,15 @@ export function CloudAccountGate({
           onLogout: () => void submit('logout'),
         })}
       </>
+    );
+  }
+
+  // 若本会话已登录，路由切回主页加载态不闪现 18 天 Demo，直接轻态等待几百毫秒直到鉴权返回
+  if (allowGuestDemo && hadCloudSession && account.mode === 'loading') {
+    return (
+      <main className="flex min-h-dvh items-center justify-center bg-[#f4efe4] text-sm text-[#645e6b]">
+        正在同步你的星球…
+      </main>
     );
   }
 
