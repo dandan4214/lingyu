@@ -30,7 +30,7 @@ export async function POST(req: Request) {
   if (!guard.ok) return accountResponse({ error: guard.error }, guard.status);
 
   try {
-    const { action, email, password } = (await req.json().catch(() => null)) ?? {};
+    const { action, email, password, code } = (await req.json().catch(() => null)) ?? {};
     const client = await createCloudClient();
     if (action === 'logout') {
       const { error } = await client.auth.signOut({ scope: 'local' });
@@ -40,13 +40,30 @@ export async function POST(req: Request) {
     if (address.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
       return accountResponse({ error: '请输入有效的邮箱地址' }, 400);
     }
-    const origin = new URL(req.headers.get('origin') || req.url);
-    const emailRedirectTo = ['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname)
-      ? new URL('/account-confirmation', origin).href
-      : undefined;
     if (action === 'resend') {
-      const { error } = await client.auth.resend({ type: 'signup', email: address, options: { emailRedirectTo } });
+      const { error } = await client.auth.resend({ type: 'signup', email: address });
       return error ? emailDeliveryError(error.code, error.status) : accountResponse({ next: 'confirm-email' });
+    }
+    if (action === 'verify') {
+      const normalizedCode = typeof code === 'string' ? code.replace(/\s+/g, '') : '';
+      if (!/^\d{6}$/.test(normalizedCode)) {
+        return accountResponse({ error: '请输入 6 位数字验证码' }, 400);
+      }
+      const { data, error } = await client.auth.verifyOtp({
+        email: address,
+        token: normalizedCode,
+        type: 'signup',
+      });
+      if (error) {
+        if (error.status === 429) {
+          return accountResponse({ error: '验证尝试过于频繁，请稍后再试' }, 429);
+        }
+        if (error.code === 'otp_expired') {
+          return accountResponse({ error: '验证码已过期，请点击重新发送' }, 400);
+        }
+        return accountResponse({ error: '验证码错误或已失效，请核对后重试' }, 400);
+      }
+      return accountResponse({ next: data.session ? 'signed-in' : 'login' });
     }
     if ((action !== 'login' && action !== 'register') || typeof password !== 'string' || !password) {
       return accountResponse({ error: '请输入邮箱和密码' }, 400);
@@ -55,8 +72,8 @@ export async function POST(req: Request) {
       if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
         return accountResponse({ error: '密码至少 8 个字符，长度不超过 72 字节' }, 400);
       }
-      // 在系统浏览器确认，回桌面端重新登录以建立该设备的会话。
-      const { data, error } = await client.auth.signUp({ email: address, password, options: { emailRedirectTo } });
+      // 发送 6 位邮箱验证码，用户在客户端内直接输码验证并建立本机会话（无需跳浏览器）
+      const { data, error } = await client.auth.signUp({ email: address, password });
       if (error && error.code !== 'user_already_exists' && error.code !== 'email_exists') {
         if (error.code === 'weak_password') {
           return accountResponse({ error: '密码强度不足，请换一个更长的密码' }, 400);

@@ -7,7 +7,7 @@ type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
   | { mode: 'signed-in'; email: string };
 type View = 'intro' | 'login' | 'register' | 'confirm-email';
-type Action = 'login' | 'register' | 'resend' | 'logout';
+type Action = 'login' | 'register' | 'verify' | 'resend' | 'logout';
 
 const fields = 'h-11 w-full rounded-lg border border-[#d7d0c5] bg-white px-3 text-base text-[#201e2b] outline-none focus-visible:border-[#4b4377] focus-visible:ring-2 focus-visible:ring-[#4b4377]/25';
 const secondary = 'min-h-11 cursor-pointer text-sm font-medium text-[#4b4377] underline decoration-[#4b4377]/40 underline-offset-4 disabled:cursor-default disabled:text-[#706a77]';
@@ -23,6 +23,8 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
   const [account, setAccount] = useState<AccountStatus>({ mode: 'loading' });
   const [view, setView] = useState<View>('intro');
   const [email, setEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [active, setActive] = useState<Action | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,10 +67,19 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
     if (account.mode === 'signed-out') headingRef.current?.focus();
   }, [account.mode, view]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const id = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [resendCooldown]);
+
   function switchView(next: View) {
     setView(next);
     setError('');
     setNotice('');
+    if (next !== 'confirm-email') setOtpCode('');
   }
 
   function leaveIntro(next: 'login' | 'register') {
@@ -80,7 +91,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
     switchView(next);
   }
 
-  async function submit(action: Action, password?: FormDataEntryValue | null) {
+  async function submit(action: Action, payload?: { password?: FormDataEntryValue | null; code?: string }) {
     setActive(action);
     setError('');
     setNotice('');
@@ -88,13 +99,30 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
       const response = await fetch('/api/cloud/account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, email: email.trim(), password }),
+        body: JSON.stringify({
+          action,
+          email: email.trim(),
+          password: payload?.password,
+          code: payload?.code,
+        }),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       if (result.next === 'confirm-email') {
         switchView('confirm-email');
-        if (action === 'resend') setNotice('已请求重新发送，请检查收件箱或垃圾邮件。');
+        if (action === 'register' || action === 'resend') {
+          setResendCooldown(60);
+        }
+        if (action === 'resend') {
+          setNotice('已重新发送 6 位验证码，请查收收件箱或垃圾邮件。');
+        } else if (action === 'login') {
+          setNotice('该邮箱尚未完成验证，请输入验证码或点击重新发送。');
+        }
+        return;
+      }
+      if (result.next === 'login') {
+        switchView('login');
+        setNotice('邮箱验证已通过，请使用密码登录。');
         return;
       }
       if (action === 'logout') {
@@ -116,7 +144,12 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
   function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    void submit(view === 'register' ? 'register' : 'login', form.get('password'));
+    void submit(view === 'register' ? 'register' : 'login', { password: form.get('password') });
+  }
+
+  function submitVerifyForm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit('verify', { code: otpCode });
   }
 
   if (account.mode === 'local') return children({ enabled: false });
@@ -140,7 +173,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
   const registering = view === 'register';
   const confirming = view === 'confirm-email';
   const title = account.mode !== 'signed-out' ? '云端账号'
-    : confirming ? '查收确认邮件' : registering ? '创建灵屿账号' : '登录灵屿';
+    : confirming ? '输入 6 位邮箱验证码' : registering ? '创建灵屿账号' : '登录灵屿';
 
   return (
     <main className="min-h-dvh bg-[#f7f5f1] p-5 text-[#201e2b] sm:px-9 sm:py-10">
@@ -161,22 +194,63 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
             <button type="button" className={secondary + ' mt-4 self-start'} onClick={() => void loadAccount()}>连接失败，重试</button>
           )}
           {account.mode === 'signed-out' && (confirming ? (
-            <div className="mt-4 grid gap-4">
+            <form onSubmit={submitVerifyForm} className="mt-4 grid gap-4">
               <p className="break-words text-sm leading-7 text-[#645e6b]">
-                请在 <strong className="font-semibold text-[#201e2b]">{email}</strong> 的收件箱或垃圾邮件中查找确认链接。打开链接后，回到这里登录。
+                我们已向 <strong className="font-semibold text-[#201e2b]">{email}</strong> 发送了 6 位数字验证码（未收到请检查垃圾邮件），在下方输入即可直接完成注册并进入灵屿：
               </p>
-              <button type="button" disabled={busy} className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-75" onClick={() => switchView('login')}>去登录</button>
+              <label className="grid gap-2 text-sm font-medium">
+                6 位验证码
+                <input
+                  name="code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="\d{6}"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(event) => {
+                    const digits = event.target.value.replace(/\D/g, '').slice(0, 6);
+                    setOtpCode(digits);
+                    setError('');
+                  }}
+                  className={`${fields} text-center font-mono text-2xl font-bold tracking-[0.45em]`}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={busy || otpCode.length !== 6}
+                className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {active === 'verify' ? '正在验证…' : '验证并进入灵屿'}
+              </button>
               <div className="flex flex-wrap gap-x-4">
-                <button type="button" disabled={busy} className={secondary} onClick={() => void submit('resend')}>
-                  {active === 'resend' ? '正在发送…' : '重新发送邮件'}
+                <button
+                  type="button"
+                  disabled={busy || resendCooldown > 0}
+                  className={secondary}
+                  onClick={() => void submit('resend')}
+                >
+                  {active === 'resend'
+                    ? '正在发送…'
+                    : resendCooldown > 0
+                      ? `${resendCooldown}s 后可重新发送`
+                      : '重新发送验证码'}
                 </button>
-                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('register')}>修改邮箱</button>
+                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('register')}>
+                  修改邮箱
+                </button>
+                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('login')}>
+                  返回登录
+                </button>
               </div>
-            </div>
+            </form>
           ) : (
             <>
               <p className="mt-3 text-sm leading-6 text-[#645e6b]">
-                {registering ? '用邮箱注册。确认邮箱后，即可在多台设备养成同一颗星球。' : '登录后，本机会同步小时 Token 用量到你的星球。'}
+                {registering ? '用邮箱注册，接收 6 位验证码即可在多台设备养成同一颗星球。' : '登录后，本机会同步小时 Token 用量到你的星球。'}
               </p>
               <form key={view} onSubmit={submitForm} className="mt-6 grid gap-4">
                 <label className="grid gap-2 text-sm font-medium">
@@ -189,7 +263,7 @@ export function CloudAccountGate({ children }: { children: (cloud: CloudSessionI
                   {registering && <span className="text-sm font-normal text-[#645e6b]">至少 8 个字符</span>}
                 </label>
                 <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-75">
-                  {active === 'register' ? '正在注册…' : active === 'login' ? '正在登录…' : registering ? '注册并发送确认邮件' : '登录'}
+                  {active === 'register' ? '正在发送验证码…' : active === 'login' ? '正在登录…' : registering ? '注册并发送验证码' : '登录'}
                 </button>
               </form>
               <div className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-[#645e6b]">

@@ -1915,7 +1915,7 @@ export default function LingyuStudio({
               {moreMenuOpen && (
                 <>
                   <div className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
-                  <div className="px-deck-panel absolute top-9 right-0 z-40 flex w-48 flex-col gap-1 p-1.5 text-xs text-[#f3ecda]">
+                  <div className="px-deck-panel absolute top-9 left-0 z-40 flex w-48 max-w-[calc(100vw-2rem)] flex-col gap-1 p-1.5 text-xs text-[#f3ecda] sm:right-0 sm:left-auto">
                     {!publicDemo && (
                       <button
                         type="button"
@@ -2134,15 +2134,18 @@ export default function LingyuStudio({
         </header>
         )}
 
-        {/* 回看已封存历史星球的顶部提示条 */}
+        {/* 回看已封存历史星球的顶部提示条（窄屏横向平铺单行，不挤压成竖排圆球） */}
         {viewingArchive && view !== 'galaxy' && (
-          <div className="pointer-events-auto absolute top-16 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/60 bg-amber-50/95 px-3.5 py-1 text-xs text-amber-900 shadow-sm backdrop-blur dark:bg-amber-950/90 dark:text-amber-100">
-            <span>🔭 正在回看已封存的第 #{viewingArchive.planetNumber} 颗星球「{viewingArchive.planetName}」</span>
+          <div className="px-hud-pill pointer-events-auto absolute top-13 right-3 left-3 z-20 flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] sm:top-14 sm:right-auto sm:left-1/2 sm:max-w-[520px] sm:-translate-x-1/2 sm:px-3">
+            <span className="min-w-0 truncate font-medium">
+              🔭 回看 #{viewingArchive.planetNumber}「{viewingArchive.planetName}」
+            </span>
             <button
+              type="button"
               onClick={() => setViewingArchive(null)}
-              className="cursor-pointer rounded-full bg-amber-500 px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-amber-600"
+              className="px-console-btn-amber shrink-0 cursor-pointer whitespace-nowrap px-2 py-0.5 text-[11px] font-bold"
             >
-              返回当前培育星球
+              返回当前星
             </button>
           </div>
         )}
@@ -2548,11 +2551,25 @@ export default function LingyuStudio({
                   </button>
                   <button
                     type="button"
-                    onClick={cycleDemoPlanet}
+                    onClick={() => {
+                      if (view === 'tile') {
+                        const litIndices = resolvedAll.filter((r) => r.lit).map((r) => r.meta.index);
+                        if (litIndices.length > 1) {
+                          const pos = litIndices.indexOf(selectedIdx);
+                          const nextIdx = litIndices[(pos + 1) % litIndices.length]!;
+                          setSelectedIdx(nextIdx);
+                          setSurgeProgress(null);
+                        } else {
+                          cycleDemoPlanet();
+                        }
+                      } else {
+                        cycleDemoPlanet();
+                      }
+                    }}
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name="dice" size={13} />
-                    <span>换一颗星</span>
+                    <span>{view === 'tile' ? '换块地皮' : '换一颗星'}</span>
                   </button>
                 </>
               ) : view === 'tile' ? (
@@ -2560,7 +2577,7 @@ export default function LingyuStudio({
                   {curEntry.lit && !viewingArchive && (
                     <div className="relative">
                       {notePopoverOpen && (
-                        <div className="px-deck-panel absolute right-0 bottom-11 z-40 flex w-72 flex-col gap-2 p-3 text-[#f3ecda]">
+                        <div className="px-deck-panel absolute bottom-11 left-1/2 z-40 flex w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 p-3 text-[#f3ecda] sm:right-0 sm:left-auto sm:translate-x-0">
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span>今日一句话</span>
                             {noteSavedTip && <span className="text-[11px] text-[#5be37d]">已保存</span>}
