@@ -143,6 +143,7 @@ const THEME_CURATOR_PALETTE: Record<
 export function SealCeremonyModal({
   open,
   planetNumber,
+  planetName,
   planet,
   runtimeTiles,
   litDays,
@@ -157,6 +158,7 @@ export function SealCeremonyModal({
 }: {
   open: boolean;
   planetNumber: number;
+  planetName?: string;
   planet: PlanetConfig;
   runtimeTiles: PlanetTileRuntime[];
   litDays: number;
@@ -169,6 +171,7 @@ export function SealCeremonyModal({
   onClose: () => void;
   onConfirmSeal: () => void;
 }) {
+  const effectivePlanetName = planetName?.trim() || planet.name;
   const planetCvRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PlanetRenderer | null>(null);
   const planetRef = useRef(planet);
@@ -185,8 +188,15 @@ export function SealCeremonyModal({
     if (!open) return;
     setClockSky(getLocalClockSky(new Date()));
     const id = window.setInterval(() => setClockSky(getLocalClockSky(new Date())), 30_000);
-    return () => window.clearInterval(id);
-  }, [open]);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open, onClose]);
 
   // 渲染循环仅依赖 open（通过 ref 读取最新 planet/runtimeTiles），彻底消除父组件每秒倒计时导致的 rotY 重置与卡顿！
   useEffect(() => {
@@ -281,7 +291,7 @@ export function SealCeremonyModal({
               background: pal.bgGradient,
               boxShadow: `0 32px 68px rgba(0,0,0,0.52), 0 0 0 1px rgba(255,255,255,0.24) inset, 0 0 42px ${pal.rimGlow}`,
             }}
-            className="relative flex w-[390px] flex-col justify-between overflow-hidden rounded-[30px] border border-white/25 p-6 text-white select-none sm:w-[460px]"
+            className="relative flex w-full max-w-[390px] flex-col justify-between overflow-hidden rounded-[30px] border border-white/25 p-5 text-white select-none sm:w-[460px] sm:max-w-[460px] sm:p-6"
           >
             {/* 随电脑当前本地时间变换的天光氛围层 */}
             <div className="pointer-events-none absolute inset-0" style={{ background: clockSky.skyOverlay }} />
@@ -347,7 +357,7 @@ export function SealCeremonyModal({
               style={{ transform: 'translateZ(14px)' }}
             >
               <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate text-lg font-bold tracking-tight">{planet.name}</span>
+                <span className="truncate text-lg font-bold tracking-tight">{effectivePlanetName}</span>
                 <span className="font-mono text-[11px] text-white/65">{planet.seed}</span>
               </div>
               <div className="text-[11px] text-white/70">{pal.subtitle}</div>
@@ -420,7 +430,7 @@ export function SealCeremonyModal({
               const epilogue = generatePlanetEpilogue({
                 planetNumber,
                 planetSeed: planet.seed,
-                planetName: planet.name,
+                planetName: effectivePlanetName,
                 theme: planet.theme,
                 dominantAmbience,
                 litDays,

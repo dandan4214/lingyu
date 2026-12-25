@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   applyPlanetName,
+  buildPlanetSnapshot,
   createDefaultProfile,
   dismissMemoryPlanetOfferForProfile,
   forgeMemoryPlanetForProfile,
@@ -549,6 +550,38 @@ test('v6.2 阶段 B：lockPlanetName 支持三选一 candidateIndex 锁定、409
     assert.equal(legacySnap.planetSeed, originalSeed);
     assert.equal(legacySnap.planetName, '旧版命名星');
     assert.equal(legacySnap.planetNameLocked, true);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('边界防御：旧 state.json 某日缺省 hourly 字段或 days 为 null 时不崩溃', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-legacy-guard-'));
+  try {
+    const now = new Date(2026, 11, 25, 18, 0, 0);
+    // 1. days 为 null 时安全重建默认档案，不抛出 TypeError
+    fs.writeFileSync(
+      path.join(tmpDir, 'state.json'),
+      JSON.stringify({ planetSeed: 'LY-2026-BAD', days: null, archivedPlanets: [] }),
+      'utf8',
+    );
+    const recovered = loadProfile(tmpDir);
+    assert.equal(typeof recovered.days, 'object');
+    assert.ok(recovered.days !== null && !Array.isArray(recovered.days));
+
+    // 2. 某天记录缺少 hourly 字段时，buildPlanetSnapshot 优雅降级为 0 Token 不崩溃
+    const brokenDayProfile = createDefaultProfile();
+    brokenDayProfile.days['2026-12-25'] = {
+      logicalDate: '2026-12-25',
+      tileIndex: 0,
+      hourly: undefined as unknown as Record<string, number>,
+      easterEggUnlocked: false,
+      frozen: false,
+      updatedAt: now.toISOString(),
+    };
+    const snap = buildPlanetSnapshot(brokenDayProfile, now);
+    assert.equal(snap.todayTokens, 0);
+    assert.equal(snap.tiles.length, 30);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

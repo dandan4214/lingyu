@@ -12,6 +12,7 @@ import {
   resolveTileState,
   type AmbienceType,
   type ResolvedTileState,
+  type SharedPlanetPayload,
 } from '@lingyu/engine';
 import {
   DIORAMA_H,
@@ -354,7 +355,7 @@ export function CompanionWidget({
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
 
-      if (typeof document !== 'undefined' && document.hidden) {
+      if ((typeof document !== 'undefined' && document.hidden) || shareOpen) {
         lastRender = now;
         return;
       }
@@ -436,7 +437,7 @@ export function CompanionWidget({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark]);
+  }, [mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark, shareOpen]);
 
   // 点击今日地皮触发专属奇观交互
   const handleDioramaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -574,29 +575,32 @@ export function CompanionWidget({
     }
   };
 
-  const companionShareUrl = useMemo(() => {
+  const companionSharePayload = useMemo<SharedPlanetPayload>(() => {
     const litEntries = resolvedAll
       .map((st, idx) => ({ st, idx, landmarkId: snapshot?.tiles[idx]?.landmarkId ?? null }))
       .filter((x) => x.st.tokens >= 1000);
-    return buildSharedPlanetUrl(
-      {
-        planetNumber: snapshot?.planetNumber ?? 1,
-        planetSeed,
-        themeOverride,
-        totalTokens,
-        dominantAmbience: activeState.ambience,
-        hasManualEntries: Boolean(snapshot?.hasManualEntries),
-        tiles: litEntries.map((x) => ({
-          tileIndex: x.idx,
-          tokens: x.st.tokens,
-          ambience: x.st.ambience,
-          landmarkId: x.landmarkId,
-          easterEggUnlocked: x.st.hiddenDiscovery !== null,
-        })),
-      },
-      shareOrigin,
-    );
-  }, [resolvedAll, snapshot, planetSeed, themeOverride, totalTokens, activeState.ambience, shareOrigin]);
+    return {
+      planetNumber: snapshot?.planetNumber ?? 1,
+      planetSeed,
+      planetName,
+      themeOverride,
+      totalTokens,
+      dominantAmbience: activeState.ambience,
+      hasManualEntries: Boolean(snapshot?.hasManualEntries),
+      tiles: litEntries.map((x) => ({
+        tileIndex: x.idx,
+        tokens: x.st.tokens,
+        ambience: x.st.ambience,
+        landmarkId: x.landmarkId,
+        easterEggUnlocked: x.st.hiddenDiscovery !== null,
+      })),
+    };
+  }, [resolvedAll, snapshot, planetSeed, planetName, themeOverride, totalTokens, activeState.ambience]);
+
+  const companionShareUrl = useMemo(
+    () => buildSharedPlanetUrl({ ...companionSharePayload, hideMetrics: true }, shareOrigin),
+    [companionSharePayload, shareOrigin],
+  );
 
   if (petStyle === 'mini') {
     const miniOrbitNode = (
@@ -771,7 +775,7 @@ export function CompanionWidget({
       >
         {/* 顶部极简控制条：桌面端悬停浮现，Web 端保持干净无多余徽标 */}
         <div
-          className={`flex w-full items-center justify-between gap-2 transition-opacity duration-200 ${
+          className={`flex w-full flex-wrap items-center justify-between gap-2 transition-opacity duration-200 ${
             isDesktopApp ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
           }`}
         >
@@ -830,6 +834,8 @@ export function CompanionWidget({
                       await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
                     }
                     await fetchSnapshot();
+                  } catch {
+                    // ignore transient sync failure in pet bar
                   } finally {
                     setSyncing(false);
                   }
@@ -963,6 +969,8 @@ export function CompanionWidget({
         totalTokens={totalTokens}
         hasManualEntries={Boolean(snapshot?.hasManualEntries)}
         shareUrl={companionShareUrl}
+        sharePayload={companionSharePayload}
+        shareOrigin={shareOrigin}
         tierLabel={`${activeState.tier.code} ${activeState.tier.backendName}`}
         landmarkName={landmarkLabel.split(' · ')[0] ?? ''}
         medium={activeState.medium}

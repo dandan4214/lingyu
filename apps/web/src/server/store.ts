@@ -345,7 +345,7 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw) as Partial<StoredPlanetProfile>;
-    if (!parsed || typeof parsed.planetSeed !== 'string' || typeof parsed.days !== 'object') {
+    if (!parsed || typeof parsed.planetSeed !== 'string' || !parsed.days || typeof parsed.days !== 'object' || Array.isArray(parsed.days)) {
       throw new Error('Invalid state file');
     }
     const archivedPlanets = Array.isArray(parsed.archivedPlanets) ? parsed.archivedPlanets : [];
@@ -428,7 +428,8 @@ export function saveProfile(profile: StoredPlanetProfile, customDir?: string, ac
   fs.renameSync(tmpPath, filePath);
 }
 
-function hourlyRecordToBuckets(hourly: Record<string, number>): HourlyTokenBucket[] {
+function hourlyRecordToBuckets(hourly?: Record<string, number> | null): HourlyTokenBucket[] {
+  if (!hourly || typeof hourly !== 'object') return [];
   const out: HourlyTokenBucket[] = [];
   for (const [hStr, tokens] of Object.entries(hourly)) {
     const hour = Number(hStr);

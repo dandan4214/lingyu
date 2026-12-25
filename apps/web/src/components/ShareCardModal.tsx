@@ -4,14 +4,19 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
   buildSharedPlanetUrl,
+  buildTileBlueprint,
+  generatePlanet,
   generatePlanetEpilogue,
   PLANET_THEME_LABELS,
+  resolveTileState,
   type AmbienceType,
   type DailyNoteEntry,
   type MediumType,
   type PlanetTheme,
   type SharedPlanetPayload,
 } from '@lingyu/engine';
+import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
+import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { PixelIcon } from '@/components/PixelIcons';
 
 export interface ShareCardProps {
@@ -170,6 +175,56 @@ function drawViewfinderMarks(
   // 右下
   ctx.fillRect(x + w - len, y + h - t, len, t);
   ctx.fillRect(x + w - t, y + h - len, t, len);
+}
+
+function hasVisiblePixels(cv: HTMLCanvasElement): boolean {
+  const ctx = cv.getContext('2d');
+  if (!ctx || cv.width <= 0 || cv.height <= 0) return false;
+  try {
+    const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    // 步进采样快速检测是否存在可见像素
+    for (let i = 3; i < data.length; i += 64) {
+      if (data[i]! > 16) return true;
+    }
+  } catch {
+    return true;
+  }
+  return false;
+}
+
+function renderFallbackPlanetCanvas(
+  planetSeed: string,
+  theme: PlanetTheme,
+  flags: boolean[],
+): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null;
+  const off = document.createElement('canvas');
+  off.width = PLANET_W;
+  off.height = PLANET_H;
+  const ctx = off.getContext('2d');
+  if (!ctx) return null;
+  const planet = generatePlanet(planetSeed, { themeOverride: theme });
+  const runtimeTiles: PlanetTileRuntime[] = planet.tiles.map((t, idx) => {
+    const lit = Boolean(flags[idx]);
+    const bp = buildTileBlueprint(t.seed, t.medium);
+    const st = resolveTileState(bp, lit ? 320_000 : 0, t.revealOrder + 1, 'noon');
+    const { thumb, miniature, miniatureAnchor, glowAnchors } = resolvePlanetTileVisual(st);
+    return {
+      index: idx,
+      lit,
+      tokens: st.tokens,
+      heroSpecies: st.heroSpecies,
+      phase: (idx * 0.7) % 6.28,
+      thumb,
+      miniature,
+      miniatureAnchor,
+      landmarks: glowAnchors,
+    };
+  });
+  const renderer = new PlanetRenderer();
+  const img = ctx.createImageData(PLANET_W, PLANET_H);
+  renderer.renderFrame(ctx, img, planet, runtimeTiles, 0.55, 0.22, -1, -1, true, 1.2, true);
+  return off;
 }
 
 /**
@@ -429,10 +484,13 @@ export function ShareCardModal({
           emptyDot: '#26344f',
         };
 
-    const rawSrc = sourceCanvasRef.current;
-    const src = rawSrc && rawSrc.width > 0 && rawSrc.height > 0 ? prepareTransparentSourceCanvas(rawSrc) : null;
     const flags =
       litFlags && litFlags.length === 30 ? litFlags : Array.from({ length: 30 }, (_, i) => i < litDays);
+    const rawSrc = sourceCanvasRef.current;
+    const src =
+      rawSrc && rawSrc.width > 0 && rawSrc.height > 0 && hasVisiblePixels(rawSrc)
+        ? prepareTransparentSourceCanvas(rawSrc)
+        : renderFallbackPlanetCanvas(planetSeed, theme, flags);
     const themeLabel = PLANET_THEME_LABELS[theme] ?? '生态星';
     const specimenCode =
       planetNumber === 0 ? `MEM-00 / ${planetSeed}` : `NO.${String(planetNumber).padStart(2, '0')} / ${planetSeed}`;
@@ -1065,6 +1123,9 @@ export function ShareCardModal({
                   </button>
                   <a
                     href={cardDataUrl || '#'}
+                    onClick={(e) => {
+                      if (!cardDataUrl) e.preventDefault();
+                    }}
                     download={`lingyu-${cardTheme}-${tab}-planet-${planetNumber}-${planetSeed}.png`}
                     className="px-btn-stamp inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold"
                   >

@@ -113,6 +113,11 @@
   - **深空星海巡航节奏与三标依次锁三星**：`PlanetAdoptionModal.tsx` 将 `scanning` 阶段拉长至 `2.75s`（`0.0s–1.2s` 异形展示星平缓巡航、`1.2s–2.25s` 3 颗真实候选星依次滑入左/中/右停靠位并由 `01`/`02`/`03` 三枚独立 1px 雷达标框伴随光学像素锐化依次锁紧、`2.25s–2.75s` 定格 `3/3 TARGETS LOCKED` 后平滑切入观测台）；
   - **零配置采集器第 6 工具 Antigravity / Kettu**：`packages/collector` 新增 `antigravity` 工具源（扫描 `~/.gemini/antigravity-cli/brain` 与 `~/.gemini/antigravity/brain`，严格仅匹配 `transcript.jsonl` 跳过 `transcript_full.jsonl` 防重，有效 Token 严格排除 `cache_read_tokens`），同步接入 `/api/sync`、`LingyuStudio.tsx`、`cli.ts` 与 `UsageDashboardModal.tsx`（6 大工具完整展示）；补充防重合成夹具单测并完成本机 7 天干跑与无头浏览器截图验收，全仓 `typecheck`、`48/48` 单测与 `@lingyu/web` 构建通过。
 
+- ✅ **v6.2 上线前终审与 Kettu 看板规范升级（2026-12-26）**：
+  - **AI 用量看板对齐 Kettu 本地规范**：`packages/collector/src/parser.ts` 扩展 `UsageInsightsSummary` 与 `estimateEntryCacheSavedUsd`，补齐缓存节省估算（USD）、输入/输出/缓存写入/缓存读取构成、请求数与单次均量、今日 24 小时用量与 30 天同时段均线/最忙时段、同比昨日同一逻辑时刻（无昨日基数安全返回 `null`）；`UsageDashboardModal.tsx` 落地「来自缓存 · 节省 `$x.xx`」与 24 格三色像素分段条、24 小时像素柱状图 + 30 天虚线均线 + 最忙时段标注、同比昨日徽标与底部透明规范脚注，公开 Demo 态全联动；
+  - **上线前全栈体检与 P0/P1 修复**：根治「从个人星系或弹窗叠加时打开分享海报观测窗空白」Bug（`LingyuStudio.tsx` 保障首帧必绘 + `ShareCardModal.tsx` 无可见像素时离线即时渲染真实星球兜底）；修复 `CompanionWidget.tsx` 分享弹窗未传 `sharePayload` 导致隐私拨片不联动及弹窗打开未暂停渲染；修复 `/api/feedback` 在 Vercel 只读文件系统写盘 500 EROFS 与 `store.ts` 老 `state.json` 缺省 `hourly`/`days: null` 崩溃；统一按钮断舍离与名实相符（修正 `重看深空测绘仪`、跳过新手引导不再强弹测绘仪、去除 Demo 下拉菜单重复项、`SealCeremonyModal` 显示自定义星名并适配 390px 窄屏与 ESC 关闭）；
+  - 全仓 `typecheck`、`50/50` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建、`desktop/*.cjs` 语法检查与无头 Chrome 生产实例全动线/海报/390px 窄屏验收全部通过（0 console error / 0 pageerror / 0 network >= 400）。
+
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
 - ✅ **美术 P0 生物体素与清透像素风终版收口（`53a010c`，2026-12-22）**：

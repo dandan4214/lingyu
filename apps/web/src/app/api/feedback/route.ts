@@ -34,9 +34,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: '请填写至少 2 个字的反馈内容' }, { status: 400 });
     }
 
-    const rootDir = resolveDataRootDir();
-    fs.mkdirSync(rootDir, { recursive: true });
-    const filePath = path.join(rootDir, 'feedback.jsonl');
     const record = {
       id: `fb_${Date.now().toString(36)}`,
       createdAt: new Date().toISOString(),
@@ -44,7 +41,16 @@ export async function POST(req: NextRequest) {
       content,
       contact: contact || undefined,
     };
-    fs.appendFileSync(filePath, `${JSON.stringify(record)}\n`, 'utf8');
+
+    if (process.env.VERCEL === '1') {
+      // Vercel Serverless 为只读文件系统，直接结构化输出到服务端运行日志，避免 EROFS 500
+      console.info('[lingyu-feedback]', JSON.stringify(record));
+    } else {
+      const rootDir = resolveDataRootDir();
+      fs.mkdirSync(rootDir, { recursive: true });
+      const filePath = path.join(rootDir, 'feedback.jsonl');
+      fs.appendFileSync(filePath, `${JSON.stringify(record)}\n`, 'utf8');
+    }
 
     return NextResponse.json({ ok: true, id: record.id });
   } catch (err) {

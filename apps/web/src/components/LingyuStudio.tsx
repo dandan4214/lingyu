@@ -1639,17 +1639,18 @@ export default function LingyuStudio({
     if (!ctx) return;
     if (!planetRendererRef.current) planetRendererRef.current = new PlanetRenderer();
     const imgData = ctx.createImageData(PLANET_W, PLANET_H);
-    let raf = 0, t = 0, last = performance.now(), lastDraw = 0;
+    let raf = 0, t = 0, last = performance.now(), lastDraw = 0, paintedFirst = false;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping') {
+      if (paintedFirst && (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping')) {
         last = now;
         return;
       }
       const r = rotRef.current;
       const minInterval = r.dragging || r.align || Math.abs(r.velY) > 0.001 || Math.abs(r.velX) > 0.001 ? 33 : 50;
-      if (now - lastDraw < minInterval) return;
+      if (paintedFirst && now - lastDraw < minInterval) return;
       lastDraw = now;
+      paintedFirst = true;
       const dt = Math.max(0, Math.min(80, now - last)) / 16.67; last = now; t += dt / 60;
       if (r.align) {
         // 戴森球式正向转正插值：cubic-out 平滑将目标地皮转到镜头正中央 (0, 0, +1)
@@ -1695,15 +1696,16 @@ export default function LingyuStudio({
       dioramaRendererRef.current.loadState(curState);
     }
     const imgData = ctx.createImageData(DIORAMA_W, DIORAMA_H);
-    let raf = 0, t = 0, last = performance.now(), lastDraw = 0, formTick = 0;
+    let raf = 0, t = 0, last = performance.now(), lastDraw = 0, formTick = 0, paintedFirst = false;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
-      if (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping') {
+      if (paintedFirst && (anyModalOpen || document.hidden || wheelActionsRef.current.phase === 'wiping')) {
         last = now;
         return;
       }
-      if (now - lastDraw < 41) return; // ~24fps，避免 120Hz 屏软件光栅化吃满 CPU
+      if (paintedFirst && now - lastDraw < 41) return; // ~24fps，避免 120Hz 屏软件光栅化吃满 CPU
       lastDraw = now;
+      paintedFirst = true;
       const dt = Math.max(0, Math.min(80, now - last)) / 16.67; last = now; t += dt / 60;
       dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir);
       formTick += 1;
@@ -2145,19 +2147,6 @@ export default function LingyuStudio({
                       <span className="font-pixel-en text-[10px] text-[#ebb043]">{scanlinesOn ? 'ON' : 'OFF'}</span>
                     </button>
                     {publicDemo && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setAdoptionOpen(true);
-                        }}
-                        className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                      >
-                        <PixelIcon name="sparkle" size={13} />
-                        <span>勘探我的专属星</span>
-                      </button>
-                    )}
-                    {publicDemo && (
                       <Link
                         href="/companion"
                         onClick={() => setMoreMenuOpen(false)}
@@ -2588,7 +2577,12 @@ export default function LingyuStudio({
                     </span>
                   </div>
                   {view === 'planet' ? (
-                    <div className="grid grid-cols-15 gap-1" role="list" aria-label="30 块地皮进度">
+                    <div
+                      className="grid grid-cols-15 gap-1"
+                      style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
+                      role="list"
+                      aria-label="30 块地皮进度"
+                    >
                       {resolvedAll.map(({ meta, st, lit }, i) => (
                         <button
                           key={meta.index}
@@ -2636,7 +2630,12 @@ export default function LingyuStudio({
                     </div>
                     <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点击像素格直达地皮</span>
                   </div>
-                  <div className="grid grid-cols-15 gap-1" role="list" aria-label="30 块地皮收集阵列">
+                  <div
+                    className="grid grid-cols-15 gap-1"
+                    style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
+                    role="list"
+                    aria-label="30 块地皮收集阵列"
+                  >
                     {resolvedAll.map(({ meta, st, lit, logicalDate }, i) => (
                       <button
                         key={meta.index}
@@ -2739,7 +2738,7 @@ export default function LingyuStudio({
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name="sparkle" size={13} />
-                    <span>🔭 勘探我的专属星</span>
+                    <span>勘探专属星</span>
                   </button>
                   {demoPlanetName && (
                     <button
@@ -2747,7 +2746,7 @@ export default function LingyuStudio({
                       onClick={resetPublicDemoAdoption}
                       className="px-console-btn flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-bold"
                     >
-                      <span>恢复默认演示</span>
+                      <span>恢复默认</span>
                     </button>
                   )}
                 </>
@@ -3639,6 +3638,7 @@ export default function LingyuStudio({
       <SealCeremonyModal
         open={sealOpen}
         planetNumber={viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1)}
+        planetName={displayPlanetName}
         planet={syncedPlanet}
         runtimeTiles={runtimeTiles}
         litDays={resolvedAll.filter((r) => r.lit).length}
@@ -3726,7 +3726,13 @@ export default function LingyuStudio({
           tierName: r.st.tier.backendName,
           medium: r.st.medium,
           displayTitle: tileVisuals[idx]?.displayTitle ?? r.st.title,
+          hourly: r.hourly,
         }))}
+        todayHourly={
+          dataMode === 'real' && realSnapshot?.todayTileIndex !== null && realSnapshot?.todayTileIndex !== undefined
+            ? realSnapshot.tiles[realSnapshot.todayTileIndex]?.hourly ?? null
+            : curEntry.hourly
+        }
         usageInsights={realSnapshot?.usageInsights ?? null}
         isDemoMode={dataMode !== 'real' || publicDemo}
         onSelectTile={(tileIndex) => openTile(tileIndex)}
@@ -3818,12 +3824,10 @@ export default function LingyuStudio({
           currentLogicalDate={realSnapshot?.currentLogicalDate}
           todayTokens={realSnapshot?.todayTokens ?? 0}
           totalTokens={realSnapshot?.totalTokens ?? 0}
-          hasManualEntries={Boolean(realSnapshot?.hasManualEntries)}
           pendingOverflowDays={realSnapshot?.pendingOverflowDays ?? 0}
           syncBusy={syncBusy}
           syncNotice={syncNotice}
           onSyncNow={() => void syncLocalLogsNow()}
-          onSubmitManualTokens={submitManualTokens}
           onOpenAccountSwitcher={() => {
             void refreshAccounts();
             setAccountModalOpen(true);
@@ -3845,9 +3849,6 @@ export default function LingyuStudio({
         open={onboardingOpen}
         onClose={() => {
           closeOnboarding();
-          if (publicDemo && !labMode && !demoPlanetName && adoptionDismissedSeed !== planet.seed) {
-            setAdoptionOpen(true);
-          }
         }}
         onStart={() => {
           closeOnboarding();

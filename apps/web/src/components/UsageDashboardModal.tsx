@@ -16,6 +16,7 @@ export interface DashboardHeatmapItem {
   tierName: string;
   medium: MediumType;
   displayTitle: string;
+  hourly?: Record<string, number>;
 }
 
 export interface UsageDashboardModalProps {
@@ -30,6 +31,7 @@ export interface UsageDashboardModalProps {
   heatmapItems: DashboardHeatmapItem[];
   usageInsights: UsageInsightsSummary | null;
   isDemoMode: boolean;
+  todayHourly?: Record<string, number> | null;
   onSelectTile?: (tileIndex: number) => void;
   onSyncNow?: () => void;
   syncBusy?: boolean;
@@ -78,21 +80,21 @@ const TIER_CELL_BG: Record<string, string> = {
 };
 
 function fmtTokens(v: number): string {
+  if (!Number.isFinite(v) || v <= 0) return '0';
   if (v >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
   if (v >= 1e3) return `${(v / 1e3).toFixed(1)}k`;
   return `${Math.round(v)}`;
 }
 
-function fmtUsd(v: number): string {
-  if (!Number.isFinite(v) || v <= 0) return '~$0.00';
+function fmtUsd(v: number, prefix = '~$'): string {
+  if (!Number.isFinite(v) || v <= 0) return `${prefix}0.00`;
   if (v < 0.01) return '<$0.01';
-  if (v >= 100) return `~$${v.toFixed(1)}`;
-  return `~$${v.toFixed(2)}`;
+  if (v >= 100) return `${prefix}${v.toFixed(1)}`;
+  return `${prefix}${v.toFixed(2)}`;
 }
 
 function computeStreakDays(items: ReadonlyArray<DashboardHeatmapItem>): number {
   const ordered = [...items].sort((a, b) => a.revealOrder - b.revealOrder);
-  // 若存在真实逻辑日，按日期连续性计算；否则按已点亮连续地皮估算
   const datedLit = ordered
     .filter((i) => i.lit && i.logicalDate)
     .map((i) => i.logicalDate!)
@@ -132,7 +134,14 @@ function computeStreakDays(items: ReadonlyArray<DashboardHeatmapItem>): number {
 function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: number): UsageInsightsSummary {
   const safeToday = Math.max(42_000, Math.round(todayTokens));
   const safeTotal = Math.max(safeToday, Math.round(totalTokens));
+  const todayInput = Math.round(safeToday * 0.56);
+  const todayCacheWrite = Math.round(safeToday * 0.16);
+  const todayOutput = Math.max(0, safeToday - todayInput - todayCacheWrite);
   const todayCacheRead = Math.round(safeToday * 3.4);
+
+  const totalInput = Math.round(safeTotal * 0.58);
+  const totalCacheWrite = Math.round(safeTotal * 0.15);
+  const totalOutput = Math.max(0, safeTotal - totalInput - totalCacheWrite);
   const totalCacheRead = Math.round(safeTotal * 3.1);
 
   const claudeEff = Math.round(safeTotal * 0.42);
@@ -142,23 +151,64 @@ function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: nu
   const opencodeEff = Math.max(0, safeTotal - claudeEff - codexEff - antigravityEff - geminiEff);
 
   const todayUsd = Number(((safeToday / 1_000_000) * 6.8 + (todayCacheRead / 1_000_000) * 0.28).toFixed(2));
+  const todayCacheSavedUsd = Number(((todayCacheRead / 1_000_000) * 2.7).toFixed(2));
   const totalUsd = Number(((safeTotal / 1_000_000) * 6.5 + (totalCacheRead / 1_000_000) * 0.26).toFixed(2));
+  const totalCacheSavedUsd = Number(((totalCacheRead / 1_000_000) * 2.65).toFixed(2));
+
+  const todayRequestsCount = Math.max(12, Math.round(safeToday / 14_500));
+  const requestsCount = Math.max(todayRequestsCount, Math.round(safeTotal / 15_200));
 
   const burnRatePerMin = Math.max(680, Math.round((safeToday * 0.36) / 60));
   const todayActiveMinutes = Math.min(240, Math.max(18, Math.round(Math.log10(safeToday + 10) * 14)));
+
+  // 24 小时典型开发者编码节奏分布（09-12、14-18、21-23 活跃，14 时最忙）
+  const weights = [
+    0.01, 0, 0, 0, 0, 0,
+    0, 0, 0.02, 0.07, 0.11, 0.09,
+    0.03, 0.06, 0.16, 0.13, 0.11, 0.08,
+    0.03, 0.02, 0.03, 0.03, 0.02, 0,
+  ];
+  const hourlyToday = weights.map((w) => Math.round(safeToday * w));
+  const avgDayBase = Math.max(180_000, Math.round(safeTotal / Math.max(1, litDays)));
+  const hourlyAvg30d = weights.map((w, h) =>
+    Math.round(avgDayBase * (w > 0 ? w * (0.85 + ((h % 3) * 0.12)) : 0)),
+  );
+  const hourlyBaselineAvg = Math.round(avgDayBase / 11);
+
+  const yesterdaySameTime = Math.round(Math.max(120_000, avgDayBase * 0.78));
+  const todayVsYesterdayPct = Math.round(((safeToday - yesterdaySameTime) / yesterdaySameTime) * 100);
 
   return {
     updatedAt: new Date().toISOString(),
     windowDays: 30,
     todayLogicalDate: new Date().toISOString().slice(0, 10),
     todayEffectiveTokens: safeToday,
+    todayInputTokens: todayInput,
+    todayOutputTokens: todayOutput,
+    todayCacheCreationTokens: todayCacheWrite,
     todayCacheReadTokens: todayCacheRead,
     todayEstimatedUsd: todayUsd,
+    todayCacheSavedUsd,
+    todayRequestsCount,
+    todayAvgTokensPerRequest: Math.round(safeToday / todayRequestsCount),
     totalEffectiveTokens: safeTotal,
+    totalInputTokens: totalInput,
+    totalOutputTokens: totalOutput,
+    totalCacheCreationTokens: totalCacheWrite,
     totalCacheReadTokens: totalCacheRead,
     totalEstimatedUsd: totalUsd,
+    totalCacheSavedUsd,
+    requestsCount,
+    avgTokensPerRequest: Math.round(safeTotal / requestsCount),
     burnRatePerMin,
     todayActiveMinutes,
+    hourlyToday,
+    hourlyAvg30d,
+    hourlyBaselineAvg,
+    busiestHour: 14,
+    todayActiveHours: hourlyToday.filter((v) => v > 0).length,
+    yesterdaySameTimeEffectiveTokens: yesterdaySameTime,
+    todayVsYesterdayPct,
     byTool: [
       {
         tool: 'claude-code',
@@ -239,13 +289,55 @@ function PixelSegmentedBar({ pct, color }: { pct: number; color: string }) {
       {Array.from({ length: segments }, (_, i) => (
         <span
           key={i}
-          className="h-2.5 block"
+          className="block h-2.5"
           style={{
             backgroundColor: i < filled ? color : '#1d273b',
             boxShadow: i < filled ? 'inset 1px 1px 0 rgba(255,255,255,0.28)' : undefined,
           }}
         />
       ))}
+    </div>
+  );
+}
+
+/** 缓存读取 / 输入 / 输出 三色像素分段条（24 格） */
+function TokenCompositionBar({
+  cacheRead,
+  inputTotal,
+  output,
+}: {
+  cacheRead: number;
+  inputTotal: number;
+  output: number;
+}) {
+  const total = Math.max(1, cacheRead + inputTotal + output);
+  const segments = 24;
+  const cacheSegs = cacheRead > 0 ? Math.max(1, Math.round((cacheRead / total) * segments)) : 0;
+  const outSegs = output > 0 ? Math.max(1, Math.round((output / total) * segments)) : 0;
+  const inputSegs = Math.max(0, segments - cacheSegs - outSegs);
+
+  return (
+    <div
+      className="grid grid-cols-24 gap-[2px] border-2 border-[#080b12] bg-[#0e1420] p-0.5"
+      style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}
+      aria-hidden="true"
+    >
+      {Array.from({ length: segments }, (_, i) => {
+        let color = '#1d273b';
+        if (i < cacheSegs) color = '#60a5fa';
+        else if (i < cacheSegs + inputSegs) color = '#ebb043';
+        else if (i < cacheSegs + inputSegs + outSegs) color = '#52d18c';
+        return (
+          <span
+            key={i}
+            className="block h-2.5"
+            style={{
+              backgroundColor: color,
+              boxShadow: color !== '#1d273b' ? 'inset 1px 1px 0 rgba(255,255,255,0.24)' : undefined,
+            }}
+          />
+        );
+      })}
     </div>
   );
 }
@@ -262,11 +354,13 @@ export function UsageDashboardModal({
   heatmapItems,
   usageInsights,
   isDemoMode,
+  todayHourly,
   onSelectTile,
   onSyncNow,
   syncBusy = false,
 }: UsageDashboardModalProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -291,11 +385,69 @@ export function UsageDashboardModal({
     return usageInsights;
   }, [isDemoMode, todayTokens, totalTokens, litDays, usageInsights]);
 
+  // 构造 24 小时今日分布（优先 usageInsights.hourlyToday，老存档自动回退 todayHourly）
+  const hourlySeries = useMemo(() => {
+    const raw = effectiveInsights?.hourlyToday;
+    if (Array.isArray(raw) && raw.length === 24 && raw.some((v) => v > 0)) {
+      return raw.map((v) => Math.max(0, Math.round(Number(v) || 0)));
+    }
+    const fallback = Array.from({ length: 24 }, () => 0);
+    if (todayHourly) {
+      for (const [hStr, v] of Object.entries(todayHourly)) {
+        const h = Number(hStr);
+        if (Number.isInteger(h) && h >= 0 && h < 24 && Number.isFinite(v) && v > 0) {
+          fallback[h] = Math.round(v);
+        }
+      }
+    }
+    return fallback;
+  }, [effectiveInsights?.hourlyToday, todayHourly]);
+
+  // 30 天平均水平基线（优先 usageInsights.hourlyBaselineAvg，老存档自动由已点亮地皮小时桶推算）
+  const hourlyBaselineAvg = useMemo(() => {
+    const direct = effectiveInsights?.hourlyBaselineAvg;
+    if (typeof direct === 'number' && Number.isFinite(direct) && direct > 0) {
+      return Math.round(direct);
+    }
+    let sum = 0;
+    let activeSlots = 0;
+    for (const item of orderedHeatmap) {
+      if (!item.lit || !item.hourly) continue;
+      for (const v of Object.values(item.hourly)) {
+        if (Number.isFinite(v) && v > 0) {
+          sum += v;
+          activeSlots += 1;
+        }
+      }
+    }
+    return activeSlots > 0 ? Math.round(sum / activeSlots) : 0;
+  }, [effectiveInsights?.hourlyBaselineAvg, orderedHeatmap]);
+
+  const { busiestHour, todayActiveHours, hourlyPeak } = useMemo(() => {
+    let maxVal = 0;
+    let maxHour: number | null = null;
+    let activeCount = 0;
+    for (let h = 0; h < 24; h++) {
+      const v = hourlySeries[h] ?? 0;
+      if (v > 0) {
+        activeCount += 1;
+        if (v > maxVal) {
+          maxVal = v;
+          maxHour = h;
+        }
+      }
+    }
+    return {
+      busiestHour: maxHour,
+      todayActiveHours: activeCount,
+      hourlyPeak: Math.max(maxVal, hourlyBaselineAvg, 1),
+    };
+  }, [hourlySeries, hourlyBaselineAvg]);
+
   const activeCell = useMemo(() => {
     if (hoveredIdx !== null) {
       return orderedHeatmap.find((item) => item.tileIndex === hoveredIdx) ?? null;
     }
-    // 默认聚焦最近一块已点亮地皮
     const litList = orderedHeatmap.filter((item) => item.lit);
     return litList[litList.length - 1] ?? orderedHeatmap[0] ?? null;
   }, [hoveredIdx, orderedHeatmap]);
@@ -310,6 +462,40 @@ export function UsageDashboardModal({
   const todayUsd = effectiveInsights?.todayEstimatedUsd ?? 0;
   const totalUsd = effectiveInsights?.totalEstimatedUsd ?? 0;
   const todayCacheRead = effectiveInsights?.todayCacheReadTokens ?? 0;
+  const todayCacheSavedUsd = effectiveInsights?.todayCacheSavedUsd ?? 0;
+  const totalCacheSavedUsd = effectiveInsights?.totalCacheSavedUsd ?? 0;
+  const todayRequests = effectiveInsights?.todayRequestsCount ?? 0;
+  const todayAvgPerReq = effectiveInsights?.todayAvgTokensPerRequest ?? 0;
+  const vsYesterdayPct =
+    typeof effectiveInsights?.todayVsYesterdayPct === 'number' &&
+    Number.isFinite(effectiveInsights.todayVsYesterdayPct)
+      ? effectiveInsights.todayVsYesterdayPct
+      : null;
+
+  // 三色占比条优先使用今日口径；若今日尚无明细则回退近 30 天窗口
+  const useWindowMix =
+    (effectiveInsights?.todayInputTokens ?? 0) +
+      (effectiveInsights?.todayOutputTokens ?? 0) +
+      (effectiveInsights?.todayCacheCreationTokens ?? 0) +
+      todayCacheRead ===
+      0 &&
+    (effectiveInsights?.totalEffectiveTokens ?? 0) + (effectiveInsights?.totalCacheReadTokens ?? 0) > 0;
+
+  const mixCacheRead = useWindowMix
+    ? effectiveInsights?.totalCacheReadTokens ?? 0
+    : todayCacheRead;
+  const mixInputTotal = useWindowMix
+    ? (effectiveInsights?.totalInputTokens ?? 0) + (effectiveInsights?.totalCacheCreationTokens ?? 0)
+    : (effectiveInsights?.todayInputTokens ?? 0) + (effectiveInsights?.todayCacheCreationTokens ?? 0);
+  const mixOutput = useWindowMix
+    ? effectiveInsights?.totalOutputTokens ?? 0
+    : effectiveInsights?.todayOutputTokens ?? 0;
+  const mixTotalAll = mixCacheRead + mixInputTotal + mixOutput;
+  const cachePct = mixTotalAll > 0 ? Math.round((mixCacheRead / mixTotalAll) * 100) : 0;
+  const inputPct = mixTotalAll > 0 ? Math.round((mixInputTotal / mixTotalAll) * 100) : 0;
+  const outputPct = mixTotalAll > 0 ? Math.max(0, 100 - cachePct - inputPct) : 0;
+  const mixSavedUsd = useWindowMix ? totalCacheSavedUsd : todayCacheSavedUsd;
+
   const totalToolTokens = Math.max(
     1,
     (effectiveInsights?.byTool ?? []).reduce((acc, t) => acc + t.effectiveTokens, 0),
@@ -319,6 +505,9 @@ export function UsageDashboardModal({
     (effectiveInsights?.byModel ?? []).reduce((acc, m) => acc + m.effectiveTokens, 0),
   );
   const detectedSet = new Set<CollectorToolId>(effectiveInsights?.detectedTools ?? []);
+
+  const baselineBottomPct =
+    hourlyBaselineAvg > 0 ? Math.min(92, Math.max(8, Math.round((hourlyBaselineAvg / hourlyPeak) * 100))) : 0;
 
   return (
     <div
@@ -352,7 +541,7 @@ export function UsageDashboardModal({
                 </span>
               </div>
               <p className="mt-0.5 truncate text-xs opacity-75">
-                {planetName} · 地皮成长仍严格排除缓存命中，按 04:00 切日
+                {planetName} · 地皮成长仅计有效 Token，严格排除缓存命中
               </p>
             </div>
           </div>
@@ -389,10 +578,28 @@ export function UsageDashboardModal({
                 {todayTierCode}
               </span>
             </div>
-            <div className="text-xl font-bold tracking-tight text-[#f3ecda] tabular-nums sm:text-2xl">
-              {fmtTokens(displayTodayTokens)}
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <span className="text-xl font-bold tracking-tight text-[#f3ecda] tabular-nums sm:text-2xl">
+                {fmtTokens(displayTodayTokens)}
+              </span>
+              {vsYesterdayPct !== null && (
+                <span
+                  title="同比昨日同一逻辑时刻"
+                  className={`border border-[#080b12] px-1 py-0.5 text-[10px] font-bold tabular-nums ${
+                    vsYesterdayPct >= 0
+                      ? 'bg-[#193b2d] text-[#52d18c]'
+                      : 'bg-[#3d2125] text-[#f87171]'
+                  }`}
+                >
+                  {vsYesterdayPct >= 0 ? `+${vsYesterdayPct}%` : `${vsYesterdayPct}%`}
+                </span>
+              )}
             </div>
-            <div className="text-[11px] text-[#52d18c]">当前地皮 · {todayTierName}</div>
+            <div className="text-[11px] text-[#52d18c]">
+              {todayRequests > 0
+                ? `${todayRequests} 次请求 · 均 ${fmtTokens(todayAvgPerReq)}`
+                : `当前地皮 · ${todayTierName}`}
+            </div>
           </div>
 
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
@@ -417,15 +624,150 @@ export function UsageDashboardModal({
           </div>
 
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
-            <span className="text-[11px] text-[var(--console-lcd-mute)]">今日缓存命中量</span>
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[11px] text-[var(--console-lcd-mute)]">来自缓存</span>
+              {todayCacheSavedUsd > 0 && (
+                <span className="border border-[#080b12] bg-[#163449] px-1.5 py-0.5 text-[10px] font-bold text-[#7dd3fc] tabular-nums">
+                  省 {fmtUsd(todayCacheSavedUsd, '$')}
+                </span>
+              )}
+            </div>
             <div className="text-xl font-bold tracking-tight text-[#93c5fd] tabular-nums sm:text-2xl">
               {fmtTokens(todayCacheRead)}
             </div>
-            <div className="text-[11px] text-[#ebb043]">不计入地皮成长</div>
+            <div className="text-[11px] text-[#ebb043]">缓存命中不计入地皮成长</div>
           </div>
         </section>
 
-        {/* 模块 2：近 30 天活跃热力图（30 格像素方阵） */}
+        {/* 模块 1.5：Token 构成三色像素分段条（缓存读取 / 输入 / 输出） */}
+        {mixTotalAll > 0 && (
+          <section aria-label="Token 构成与缓存节省" className="px-lcd-panel flex flex-col gap-2 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-pixel text-[11px] font-bold text-[#ffcb70]">
+                  {useWindowMix ? '近 30 天构成' : '今日构成'}
+                </span>
+                <span className="text-[#7dd3fc] tabular-nums">
+                  来自缓存 {cachePct}%{mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}
+                </span>
+              </div>
+              <span className="text-[11px] text-[#ebb043]">缓存命中不计入地皮成长</span>
+            </div>
+
+            <TokenCompositionBar
+              cacheRead={mixCacheRead}
+              inputTotal={mixInputTotal}
+              output={mixOutput}
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#60a5fa]" />
+                缓存读取 {fmtTokens(mixCacheRead)} ({cachePct}%)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#ebb043]" />
+                输入 {fmtTokens(mixInputTotal)} ({inputPct}%)
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#52d18c]" />
+                输出 {fmtTokens(mixOutput)} ({outputPct}%)
+              </span>
+            </div>
+          </section>
+        )}
+
+        {/* 模块 2：今日每小时用量像素柱状图 + 30 天平均水平基线 */}
+        <section aria-label="今日每小时用量" className="px-lcd-panel flex flex-col gap-2.5 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="font-pixel text-xs font-bold text-[#ffcb70]">今日每小时用量</span>
+              {hoveredHour !== null && (
+                <span className="border border-[#080b12] bg-[#25324b] px-1.5 py-0.5 text-[11px] font-bold text-[#f3ecda] tabular-nums">
+                  {String(hoveredHour).padStart(2, '0')}:00 · {fmtTokens(hourlySeries[hoveredHour] ?? 0)}
+                </span>
+              )}
+            </div>
+            {hourlyBaselineAvg > 0 && (
+              <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
+                <span className="inline-block w-4 border-t-2 border-dashed border-[#ffcb70]" />
+                30 天同时段均线 {fmtTokens(hourlyBaselineAvg)}/h
+              </span>
+            )}
+          </div>
+
+          <div className="relative h-24 border-2 border-[#080b12] bg-[#0c121e] px-1.5 pt-2 pb-1">
+            {/* 30 天平均水平虚线基线 */}
+            {hourlyBaselineAvg > 0 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute right-1.5 left-1.5 z-10 border-t-2 border-dashed border-[#ffcb70]/75"
+                style={{ bottom: `${baselineBottomPct}%` }}
+              />
+            )}
+
+            <div className="relative z-20 flex h-full items-end gap-[2px] sm:gap-1">
+              {hourlySeries.map((val, h) => {
+                const heightPct = val <= 0 ? 0 : Math.max(6, Math.round((val / hourlyPeak) * 100));
+                const isBusiest = busiestHour === h && val > 0;
+                const isHovered = hoveredHour === h;
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    onMouseEnter={() => setHoveredHour(h)}
+                    onMouseLeave={() => setHoveredHour(null)}
+                    onFocus={() => setHoveredHour(h)}
+                    onBlur={() => setHoveredHour(null)}
+                    aria-label={`${h} 时用量 ${fmtTokens(val)}`}
+                    title={`${String(h).padStart(2, '0')}:00 · ${fmtTokens(val)} 有效 Token`}
+                    className="group flex h-full flex-1 cursor-pointer flex-col justify-end p-0 focus:outline-none"
+                  >
+                    <span
+                      className="block w-full transition-all"
+                      style={{
+                        height: `${heightPct}%`,
+                        backgroundColor:
+                          val <= 0
+                            ? '#182236'
+                            : isBusiest
+                              ? '#ebb043'
+                              : isHovered
+                                ? '#7dd3fc'
+                                : '#52d18c',
+                        minHeight: val > 0 ? '4px' : '2px',
+                        boxShadow: val > 0 ? 'inset 1px 1px 0 rgba(255,255,255,0.28)' : undefined,
+                      }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[10px] text-[var(--console-lcd-mute)] tabular-nums">
+            <span>00时</span>
+            <span>06时</span>
+            <span>12时</span>
+            <span>18时</span>
+            <span>23时</span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26344f] pt-2 text-xs">
+            <span className="font-semibold text-[#f3ecda] tabular-nums">
+              {busiestHour !== null
+                ? `最忙 ${busiestHour} 时 · 今日活跃 ${todayActiveHours} 小时`
+                : '今日暂未产生小时记录'}
+            </span>
+            {vsYesterdayPct !== null && (
+              <span className="text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
+                同比昨日此时 {vsYesterdayPct >= 0 ? `+${vsYesterdayPct}%` : `${vsYesterdayPct}%`}
+              </span>
+            )}
+          </div>
+        </section>
+
+        {/* 模块 3：近 30 天活跃热力图（30 格像素方阵） */}
         <section aria-label="近 30 天活跃热力图" className="px-lcd-panel flex flex-col gap-2.5 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -469,7 +811,6 @@ export function UsageDashboardModal({
             })}
           </div>
 
-          {/* 选中/悬浮地皮详情条 + 图例 */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26344f] pt-2 text-xs">
             {activeCell ? (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[#f3ecda]">
@@ -508,9 +849,8 @@ export function UsageDashboardModal({
           </div>
         </section>
 
-        {/* 模块 3：工具 & 模型占比分格条 + 本机自动发现工具徽章 */}
+        {/* 模块 4：工具 & 模型占比分格条 + 本机自动发现工具徽章 */}
         <section className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          {/* 左：AI 工具占比 + 自动发现状态 */}
           <div className="px-lcd-panel flex flex-col gap-3 p-3.5">
             <div className="flex items-center justify-between">
               <span className="font-pixel text-xs font-bold text-[#ffcb70]">AI 工具分布</span>
@@ -539,11 +879,10 @@ export function UsageDashboardModal({
               </div>
             ) : (
               <div className="border border-dashed border-[#314366] p-3 text-xs text-[var(--console-lcd-mute)]">
-                暂未采集到多工具拆分记录。点击右上角「立即扫描」即可离线汇总本机 AI 工具日志。
+                暂未采集到多工具拆分记录。点击右上角「立即扫描」离线汇总本机日志。
               </div>
             )}
 
-            {/* 本机自动发现工具状态徽章 */}
             <div className="border-t border-[#26344f] pt-2.5">
               <div className="mb-1.5 text-[11px] text-[var(--console-lcd-mute)]">
                 本机自动发现工具（零配置）
@@ -572,7 +911,6 @@ export function UsageDashboardModal({
             </div>
           </div>
 
-          {/* 右：模型族占比 */}
           <div className="px-lcd-panel flex flex-col gap-3 p-3.5">
             <div className="flex items-center justify-between">
               <span className="font-pixel text-xs font-bold text-[#ffcb70]">模型族占比</span>
@@ -599,20 +937,19 @@ export function UsageDashboardModal({
               </div>
             ) : (
               <div className="border border-dashed border-[#314366] p-3 text-xs text-[var(--console-lcd-mute)]">
-                完成一次本地日志扫描后，将自动按 Claude / GPT / Gemini 等模型族汇总分布与等效 API 价值。
+                完成一次本地日志扫描后，将自动按模型族汇总分布与等效 API 价值。
               </div>
             )}
-
-            <div className="mt-auto border-t border-[#26344f] pt-2 text-[11px] leading-relaxed text-[var(--console-lcd-mute)]">
-              等效 API 价值按公开官方百万 Token 价目表离线估算（含输入、输出与缓存权重），仅供参考，不产生实际扣费。
-            </div>
           </div>
         </section>
 
-        {/* 模块 4：底部透明隐私声明条 */}
-        <footer className="px-deck-well flex items-center gap-2 px-3 py-2 text-xs">
-          <PixelIcon name="shield" size={14} className="shrink-0 text-[#52d18c]" />
-          <span>仅在本地离线解析 AI 工具日志，绝不读取或上传代码与对话原文。</span>
+        {/* 模块 5：底部透明规范脚注 */}
+        <footer className="px-deck-well flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
+          <span className="inline-flex items-center gap-2">
+            <PixelIcon name="shield" size={14} className="shrink-0 text-[#52d18c]" />
+            <span>费用按离线 API 价目表估算 · 纯本地离线日志统计 · 04:00 切日</span>
+          </span>
+          <span className="text-[11px] opacity-75">不读取、不上传代码与对话原文</span>
         </footer>
       </div>
     </div>

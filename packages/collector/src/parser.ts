@@ -61,20 +61,58 @@ export interface UsageInsightsSummary {
   todayLogicalDate: string;
   /** 今日有效 Token（仅 input + output + cacheCreation，与地皮口径一致） */
   todayEffectiveTokens: number;
+  /** 今日非缓存输入 Token */
+  todayInputTokens?: number;
+  /** 今日输出 Token */
+  todayOutputTokens?: number;
+  /** 今日缓存写入 Token */
+  todayCacheCreationTokens?: number;
   /** 今日缓存命中量（不计入地皮成长） */
   todayCacheReadTokens: number;
   /** 今日等效 API 价值（USD） */
   todayEstimatedUsd: number;
+  /** 今日来自缓存命中相对常规输入估算节省的费用（USD） */
+  todayCacheSavedUsd?: number;
+  /** 今日请求数 */
+  todayRequestsCount?: number;
+  /** 今日平均单次请求有效 Token */
+  todayAvgTokensPerRequest?: number;
   /** 窗口内累计有效 Token */
   totalEffectiveTokens: number;
+  /** 窗口内非缓存输入 Token */
+  totalInputTokens?: number;
+  /** 窗口内输出 Token */
+  totalOutputTokens?: number;
+  /** 窗口内缓存写入 Token */
+  totalCacheCreationTokens?: number;
   /** 窗口内累计缓存命中量（不计入地皮成长） */
   totalCacheReadTokens: number;
   /** 窗口内累计等效 API 价值（USD） */
   totalEstimatedUsd: number;
+  /** 窗口内来自缓存估算节省的费用（USD） */
+  totalCacheSavedUsd?: number;
+  /** 窗口内总请求数 */
+  requestsCount?: number;
+  /** 窗口内平均单次请求有效 Token */
+  avgTokensPerRequest?: number;
   /** 最近 1 小时燃烧速率（有效 Token / 分钟） */
   burnRatePerMin: number;
   /** 今日估算活跃分钟数 */
   todayActiveMinutes: number;
+  /** 今日按自然小时 0..23 统计的有效 Token 分布（长度 24） */
+  hourlyToday?: number[];
+  /** 近 30 天同小时平均有效 Token（长度 24） */
+  hourlyAvg30d?: number[];
+  /** 近 30 天活跃时段每小时平均基线（用于水平基线参考） */
+  hourlyBaselineAvg?: number;
+  /** 今日最忙小时（0..23，无数据时为 null） */
+  busiestHour?: number | null;
+  /** 今日活跃小时数 */
+  todayActiveHours?: number;
+  /** 昨日同一逻辑时刻累计有效 Token（无昨日数据时为 null） */
+  yesterdaySameTimeEffectiveTokens?: number | null;
+  /** 同比昨日同一时间涨跌幅百分比（无昨日基数时为 null） */
+  todayVsYesterdayPct?: number | null;
   /** 按工具拆分统计（按 effectiveTokens 降序） */
   byTool: ToolUsageBreakdown[];
   /** 按模型族拆分统计（按 effectiveTokens 降序） */
@@ -167,6 +205,18 @@ export function estimateEntryUsd(entry: RawUsageEntry): number {
 }
 
 /**
+ * 估算单条记录因缓存读取命中相对常规输入节省的 API 费用（USD）
+ * 仅用于「AI 用量看板」展示，绝不影响地皮成长计算。
+ */
+export function estimateEntryCacheSavedUsd(entry: RawUsageEntry): number {
+  const family = normalizeModelFamily(entry.model, entry.source);
+  const rate = MODEL_PRICING_PER_MILLION[family] ?? MODEL_PRICING_PER_MILLION.other!;
+  const cr = Math.max(0, Number(entry.cacheReadTokens ?? 0) || 0);
+  const diffPerM = Math.max(0, rate.inputPerM - rate.cacheReadPerM);
+  return (cr * diffPerM) / 1_000_000;
+}
+
+/**
  * 按凌晨 04:00 切日规则计算某时间戳对应的逻辑日 YYYY-MM-DD
  */
 export function getLogicalDateForTime(dt: Date): string {
@@ -219,8 +269,12 @@ function roundUsd(val: number): number {
   return Math.round(val * 10_000) / 10_000;
 }
 
+function getLogicalMinuteOfDay(dt: Date): number {
+  return ((dt.getHours() - 4 + 24) % 24) * 60 + dt.getMinutes();
+}
+
 /**
- * 聚合看板指标摘要（按工具/模型分布、最近 1 小时燃烧速率、缓存命中量、离线等效 API 价值）
+ * 聚合看板指标摘要（按工具/模型分布、最近 1 小时燃烧速率、缓存命中节省、每小时分布、昨日同比与离线等效 API 价值）
  * 注意：缓存命中量与费用仅用于看板展示，绝不改变地皮成长口径。
  */
 export function summarizeUsageInsights(
@@ -235,45 +289,95 @@ export function summarizeUsageInsights(
   const nowMs = now.getTime();
   const oneHourAgoMs = nowMs - 60 * 60 * 1000;
   const todayLogicalDate = getLogicalDateForTime(now);
+  const yesterdayLogicalDate = getLogicalDateForTime(new Date(nowMs - 24 * 3600 * 1000));
+  const nowLogicalMinute = getLogicalMinuteOfDay(now);
   const windowDays = Math.max(1, Math.min(90, options.windowDays ?? 30));
 
   const toolMap = new Map<CollectorToolId, ToolUsageBreakdown>();
   const modelMap = new Map<string, ModelUsageBreakdown>();
   const detectedSet = new Set<CollectorToolId>(options.detectedTools ?? []);
   const todayActiveMinuteBuckets = new Set<number>();
+  const activeLogicalDates = new Set<string>();
+
+  const hourlyToday = Array.from({ length: 24 }, () => 0);
+  const hourlyWindowSum = Array.from({ length: 24 }, () => 0);
+  const hourlyWindowActiveDays = Array.from({ length: 24 }, () => new Set<string>());
 
   let todayEffectiveTokens = 0;
+  let todayInputTokens = 0;
+  let todayOutputTokens = 0;
+  let todayCacheCreationTokens = 0;
   let todayCacheReadTokens = 0;
   let todayEstimatedUsd = 0;
+  let todayCacheSavedUsd = 0;
+  let todayRequestsCount = 0;
+
   let totalEffectiveTokens = 0;
+  let totalInputTokens = 0;
+  let totalOutputTokens = 0;
+  let totalCacheCreationTokens = 0;
   let totalCacheReadTokens = 0;
   let totalEstimatedUsd = 0;
+  let totalCacheSavedUsd = 0;
+  let requestsCount = 0;
+
   let lastHourEffectiveTokens = 0;
+  let hasYesterdayData = false;
+  let yesterdaySameTimeEffectiveTokens = 0;
 
   for (const e of entries) {
     const dt = new Date(e.timestamp);
     const ms = dt.getTime();
     if (!Number.isFinite(ms)) continue;
 
-    const eff = computeEffectiveTokens(e);
+    const inp = Math.max(0, Math.round(Number(e.inputTokens ?? 0) || 0));
+    const out = Math.max(0, Math.round(Number(e.outputTokens ?? 0) || 0));
+    const cc = Math.max(0, Math.round(Number(e.cacheCreationTokens ?? 0) || 0));
+    const eff = inp + out + cc;
     const cacheRead = Math.max(0, Math.round(Number(e.cacheReadTokens ?? 0) || 0));
     if (eff <= 0 && cacheRead <= 0) continue;
 
     const usd = estimateEntryUsd(e);
+    const savedUsd = estimateEntryCacheSavedUsd(e);
     const tool = normalizeToolId(e.source);
     const modelFamily = normalizeModelFamily(e.model, e.source);
     const logicalDate = getLogicalDateForTime(dt);
+    const hour = dt.getHours();
 
     detectedSet.add(tool);
+    activeLogicalDates.add(logicalDate);
+    requestsCount += 1;
     totalEffectiveTokens += eff;
+    totalInputTokens += inp;
+    totalOutputTokens += out;
+    totalCacheCreationTokens += cc;
     totalCacheReadTokens += cacheRead;
     totalEstimatedUsd += usd;
+    totalCacheSavedUsd += savedUsd;
+
+    if (eff > 0 && hour >= 0 && hour < 24) {
+      hourlyWindowSum[hour] += eff;
+      hourlyWindowActiveDays[hour]!.add(logicalDate);
+    }
 
     if (logicalDate === todayLogicalDate) {
+      todayRequestsCount += 1;
       todayEffectiveTokens += eff;
+      todayInputTokens += inp;
+      todayOutputTokens += out;
+      todayCacheCreationTokens += cc;
       todayCacheReadTokens += cacheRead;
       todayEstimatedUsd += usd;
+      todayCacheSavedUsd += savedUsd;
       todayActiveMinuteBuckets.add(Math.floor(ms / 60_000));
+      if (eff > 0 && hour >= 0 && hour < 24) {
+        hourlyToday[hour] += eff;
+      }
+    } else if (logicalDate === yesterdayLogicalDate) {
+      hasYesterdayData = true;
+      if (getLogicalMinuteOfDay(dt) <= nowLogicalMinute) {
+        yesterdaySameTimeEffectiveTokens += eff;
+      }
     }
 
     if (ms >= oneHourAgoMs && ms <= nowMs + 60_000) {
@@ -313,6 +417,38 @@ export function summarizeUsageInsights(
     }
   }
 
+  const activeDayDenom = Math.max(1, activeLogicalDates.size);
+  const hourlyAvg30d = hourlyWindowSum.map((sum) => Math.round(sum / activeDayDenom));
+
+  // 水平平均基线：取窗口内所有有活跃记录的小时桶平均值（反映典型活跃小时的水平参考线）
+  let totalActiveHourSlots = 0;
+  for (let h = 0; h < 24; h++) {
+    totalActiveHourSlots += hourlyWindowActiveDays[h]!.size;
+  }
+  const hourlyBaselineAvg =
+    totalActiveHourSlots > 0 ? Math.round(totalEffectiveTokens / totalActiveHourSlots) : 0;
+
+  let busiestHour: number | null = null;
+  let busiestTokens = 0;
+  let todayActiveHours = 0;
+  for (let h = 0; h < 24; h++) {
+    const v = hourlyToday[h]!;
+    if (v > 0) {
+      todayActiveHours += 1;
+      if (v > busiestTokens) {
+        busiestTokens = v;
+        busiestHour = h;
+      }
+    }
+  }
+
+  const todayVsYesterdayPct =
+    hasYesterdayData && yesterdaySameTimeEffectiveTokens > 0
+      ? Math.round(
+          ((todayEffectiveTokens - yesterdaySameTimeEffectiveTokens) / yesterdaySameTimeEffectiveTokens) * 100,
+        )
+      : null;
+
   const byTool = [...toolMap.values()]
     .map((item) => ({ ...item, estimatedUsd: roundUsd(item.estimatedUsd) }))
     .sort((a, b) => b.effectiveTokens - a.effectiveTokens || b.cacheReadTokens - a.cacheReadTokens);
@@ -326,13 +462,33 @@ export function summarizeUsageInsights(
     windowDays,
     todayLogicalDate,
     todayEffectiveTokens,
+    todayInputTokens,
+    todayOutputTokens,
+    todayCacheCreationTokens,
     todayCacheReadTokens,
     todayEstimatedUsd: roundUsd(todayEstimatedUsd),
+    todayCacheSavedUsd: roundUsd(todayCacheSavedUsd),
+    todayRequestsCount,
+    todayAvgTokensPerRequest:
+      todayRequestsCount > 0 ? Math.round(todayEffectiveTokens / todayRequestsCount) : 0,
     totalEffectiveTokens,
+    totalInputTokens,
+    totalOutputTokens,
+    totalCacheCreationTokens,
     totalCacheReadTokens,
     totalEstimatedUsd: roundUsd(totalEstimatedUsd),
+    totalCacheSavedUsd: roundUsd(totalCacheSavedUsd),
+    requestsCount,
+    avgTokensPerRequest: requestsCount > 0 ? Math.round(totalEffectiveTokens / requestsCount) : 0,
     burnRatePerMin: Math.round(lastHourEffectiveTokens / 60),
     todayActiveMinutes: todayActiveMinuteBuckets.size,
+    hourlyToday,
+    hourlyAvg30d,
+    hourlyBaselineAvg,
+    busiestHour,
+    todayActiveHours,
+    yesterdaySameTimeEffectiveTokens: hasYesterdayData ? yesterdaySameTimeEffectiveTokens : null,
+    todayVsYesterdayPct,
     byTool,
     byModel,
     detectedTools: [...detectedSet],

@@ -20,12 +20,10 @@ export interface AccountSettingsDrawerProps {
   currentLogicalDate?: string;
   todayTokens: number;
   totalTokens: number;
-  hasManualEntries: boolean;
   pendingOverflowDays: number;
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
   onSyncNow: () => void;
-  onSubmitManualTokens: (amount: number) => Promise<void> | void;
   onOpenAccountSwitcher: () => void;
   onOpenTimeline: () => void;
   onOpenOnboarding: () => void;
@@ -315,8 +313,8 @@ export function AccountSettingsDrawer({
               className="px-console-btn flex cursor-pointer items-center justify-between px-3 py-2 text-xs font-bold"
             >
               <span className="flex items-center gap-2">
-                <PixelIcon name="dice" size={13} />
-                <span>重看星核扭蛋仪式</span>
+                <PixelIcon name="sparkle" size={13} />
+                <span>重看深空测绘仪</span>
               </span>
               <span>›</span>
             </button>

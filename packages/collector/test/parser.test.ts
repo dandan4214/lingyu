@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   aggregateUsageEntries,
   computeEffectiveTokens,
+  estimateEntryCacheSavedUsd,
   estimateEntryUsd,
   normalizeModelFamily,
   summarizeUsageInsights,
@@ -102,4 +103,86 @@ test('v6.2：模型族归一化、离线等效 API 价值估算与近 1 小时�
   assert.equal(insights.byModel.length, 3);
   assert.equal(insights.byTool[0]!.tool, 'codex');
   assert.equal(insights.byModel[0]!.modelFamily, 'gpt-5');
+});
+
+test('Kettu 看板指标：缓存节省、请求数、24 小时分布、最忙时段与昨日同时段同比', () => {
+  const now = new Date('2026-12-25T15:30:00+08:00');
+  const entries = [
+    // 昨日 10:00（在昨日同一逻辑时刻 15:30 之前，计入昨日同比基数）
+    {
+      timestamp: '2026-12-24T10:00:00+08:00',
+      source: 'claude_code' as const,
+      model: 'claude-sonnet-4-5',
+      inputTokens: 80_000,
+      outputTokens: 20_000,
+      cacheReadTokens: 500_000,
+    },
+    // 昨日 20:00（晚于昨日同一时刻 15:30，不应计入昨日同时段基数）
+    {
+      timestamp: '2026-12-24T20:00:00+08:00',
+      source: 'claude_code' as const,
+      model: 'claude-sonnet-4-5',
+      inputTokens: 400_000,
+      outputTokens: 100_000,
+    },
+    // 今日 11:00
+    {
+      timestamp: '2026-12-25T11:15:00+08:00',
+      source: 'codex' as const,
+      model: 'gpt-5',
+      inputTokens: 40_000,
+      outputTokens: 10_000,
+      cacheReadTokens: 200_000,
+    },
+    // 今日 14:00（最忙时段）
+    {
+      timestamp: '2026-12-25T14:20:00+08:00',
+      source: 'claude_code' as const,
+      model: 'claude-sonnet-4-5',
+      inputTokens: 60_000,
+      outputTokens: 15_000,
+      cacheCreationTokens: 5_000,
+      cacheReadTokens: 1_000_000,
+    },
+  ];
+
+  // claude-sonnet 缓存节省：(3.0 - 0.3) * 1M / 1M = 2.70 USD
+  assert.ok(Math.abs(estimateEntryCacheSavedUsd(entries[3]!) - 2.7) < 1e-6);
+
+  const insights = summarizeUsageInsights(entries, { now, windowDays: 30 });
+  // 今日有效 = 50k + 80k = 130k，昨日同时段 = 100k → +30%
+  assert.equal(insights.todayEffectiveTokens, 130_000);
+  assert.equal(insights.todayInputTokens, 100_000);
+  assert.equal(insights.todayOutputTokens, 25_000);
+  assert.equal(insights.todayCacheCreationTokens, 5_000);
+  assert.equal(insights.todayRequestsCount, 2);
+  assert.equal(insights.todayAvgTokensPerRequest, 65_000);
+  assert.equal(insights.yesterdaySameTimeEffectiveTokens, 100_000);
+  assert.equal(insights.todayVsYesterdayPct, 30);
+  assert.equal(insights.busiestHour, 14);
+  assert.equal(insights.todayActiveHours, 2);
+  assert.equal(insights.hourlyToday?.[14], 80_000);
+  assert.equal(insights.hourlyToday?.[11], 50_000);
+  assert.ok((insights.todayCacheSavedUsd ?? 0) > 2.8);
+  assert.ok((insights.hourlyBaselineAvg ?? 0) > 0);
+});
+
+test('无昨日数据时同比安全返回 null（绝不出现 NaN 或 Infinity）', () => {
+  const now = new Date('2026-12-25T15:30:00+08:00');
+  const insights = summarizeUsageInsights(
+    [
+      {
+        timestamp: '2026-12-25T14:00:00+08:00',
+        source: 'antigravity',
+        model: 'gemini-2.5-pro',
+        inputTokens: 50_000,
+        outputTokens: 10_000,
+      },
+    ],
+    { now, windowDays: 30 },
+  );
+  assert.equal(insights.yesterdaySameTimeEffectiveTokens, null);
+  assert.equal(insights.todayVsYesterdayPct, null);
+  assert.equal(insights.busiestHour, 14);
+  assert.equal(insights.todayActiveHours, 1);
 });

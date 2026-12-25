@@ -114,7 +114,10 @@ export function TimelineModal({
               🌅 05–10 清晨 · ☀️ 11–16 正午 · 🌇 17–20 黄昏 · 🌙 21–04 深夜
             </span>
           </div>
-          <div className="grid h-24 grid-cols-24 items-end gap-1 pt-2">
+          <div
+            className="grid h-24 grid-cols-24 items-end gap-1 pt-2"
+            style={{ gridTemplateColumns: 'repeat(24, minmax(0, 1fr))' }}
+          >
             {hourlyTotals.map((val, hour) => {
               const pct = val > 0 ? Math.max(12, Math.round((val / maxHourVal) * 100)) : 6;
               const barCol =
