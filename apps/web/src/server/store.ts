@@ -123,6 +123,8 @@ export interface StoredPlanetProfile {
   archivedDates?: string[];
   /** 是否已完成首次同步回忆星球分流检查 */
   memoryPlanetChecked?: boolean;
+  /** 用户是否已响应过「0 号回忆星」凝结引导弹窗（选凝结或从零开始后均置 true） */
+  memoryPlanetOfferDismissed?: boolean;
   days: Record<string, DailyTileUsage>;
   archivedPlanets: ArchivedPlanetRecord[];
 }
@@ -170,6 +172,8 @@ export interface PlanetSnapshotResponse {
   totalTokens: number;
   tiles: HydratedTileRecord[];
   archivedPlanets: ArchivedPlanetRecord[];
+  /** 是否尚未处理过「0 号回忆星」凝结引导（用于前端决定是否探测本机历史日志） */
+  memoryPlanetOfferPending?: boolean;
 }
 
 export interface IncomingHourlyBucket {
@@ -315,6 +319,10 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
         typeof parsed.memoryPlanetChecked === 'boolean'
           ? parsed.memoryPlanetChecked
           : archivedPlanets.length > 0 || Object.keys(days).length > 0,
+      memoryPlanetOfferDismissed:
+        typeof parsed.memoryPlanetOfferDismissed === 'boolean'
+          ? parsed.memoryPlanetOfferDismissed
+          : archivedPlanets.some((p) => p.isMemoryPlanet),
       days,
       archivedPlanets,
     };
@@ -1005,5 +1013,132 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     totalTokens,
     tiles,
     archivedPlanets: profile.archivedPlanets,
+    memoryPlanetOfferPending:
+      !profile.memoryPlanetOfferDismissed &&
+      !profile.archivedPlanets.some((p) => p.isMemoryPlanet),
   };
+}
+
+export interface MemoryPlanetOfferSummary {
+  eligible: boolean;
+  pastDays: number;
+  totalTokens: number;
+  earliestDate: string | null;
+  latestDate: string | null;
+}
+
+/**
+ * 检查本机历史日志是否足够为当前账号凝结一颗「0 号回忆星」
+ * 仅统计早于 today 且尚未归档的有效使用日（>= 1k Token），满 2 天即可凝结
+ */
+export function summarizePastHistoryForMemory(
+  profile: StoredPlanetProfile,
+  buckets: IncomingHourlyBucket[],
+  now: Date = new Date(),
+): MemoryPlanetOfferSummary {
+  if (profile.memoryPlanetOfferDismissed || profile.archivedPlanets.some((p) => p.isMemoryPlanet)) {
+    return { eligible: false, pastDays: 0, totalTokens: 0, earliestDate: null, latestDate: null };
+  }
+  const currentLogicalDate = getLogicalDate(now);
+  const archived = new Set(profile.archivedDates ?? []);
+  const byDate = new Map<string, Record<string, number>>();
+  for (const b of buckets) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b.logicalDate) || !Number.isInteger(b.hour) || b.hour < 0 || b.hour > 23) continue;
+    if (b.logicalDate >= currentLogicalDate || archived.has(b.logicalDate)) continue;
+    const safeTokens = Math.min(Math.max(0, Math.round(Number(b.tokens) || 0)), HOURLY_HARD_CAP);
+    if (safeTokens <= 0) continue;
+    const hourly = byDate.get(b.logicalDate) ?? {};
+    hourly[String(b.hour)] = safeTokens;
+    byDate.set(b.logicalDate, hourly);
+  }
+  const activeDates: Array<{ date: string; tokens: number }> = [];
+  for (const date of [...byDate.keys()].sort()) {
+    const tokens = aggregateHourlyBuckets(hourlyRecordToBuckets(byDate.get(date)!));
+    if (tokens >= MIN_ACTIVE_TOKENS) {
+      activeDates.push({ date, tokens });
+    }
+  }
+  if (activeDates.length < 2) {
+    return { eligible: false, pastDays: activeDates.length, totalTokens: 0, earliestDate: null, latestDate: null };
+  }
+  const selected = activeDates.slice(-TILES_PER_PLANET);
+  return {
+    eligible: true,
+    pastDays: selected.length,
+    totalTokens: selected.reduce((sum, d) => sum + d.tokens, 0),
+    earliestDate: selected[0]?.date ?? null,
+    latestDate: selected[selected.length - 1]?.date ?? null,
+  };
+}
+
+/**
+ * 按用户主动确认，将早于今天的历史足迹凝结为「0 号回忆星」收入个人星系，
+ * 同时保持第 1 颗正式星球从今天起算，绝不污染当前培育星。
+ */
+export function forgeMemoryPlanetForProfile(
+  profile: StoredPlanetProfile,
+  buckets: IncomingHourlyBucket[],
+  now: Date = new Date(),
+): { memoryPlanet: ArchivedPlanetRecord | null; snapshot: PlanetSnapshotResponse } {
+  const existing = profile.archivedPlanets.find((p) => p.isMemoryPlanet) ?? null;
+  if (existing) {
+    profile.memoryPlanetChecked = true;
+    profile.memoryPlanetOfferDismissed = true;
+    return { memoryPlanet: existing, snapshot: buildPlanetSnapshot(profile, now) };
+  }
+  const currentLogicalDate = getLogicalDate(now);
+  const archived = new Set(profile.archivedDates ?? []);
+  const pastBuckets = buckets.filter(
+    (b) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(b.logicalDate) &&
+      b.logicalDate < currentLogicalDate &&
+      !archived.has(b.logicalDate),
+  );
+  const memoryRes = buildMemoryPlanetRecord(profile, pastBuckets, now, loadServerLandmarkRegistry());
+  if (memoryRes) {
+    profile.archivedPlanets = [memoryRes.archived, ...profile.archivedPlanets];
+    profile.archivedDates = collectArchivedDates(profile.archivedPlanets, [
+      ...(profile.archivedDates ?? []),
+      ...memoryRes.consumedDates,
+    ]);
+    if (!profile.planetStartDate) {
+      profile.planetStartDate = currentLogicalDate;
+    }
+  }
+  profile.memoryPlanetChecked = true;
+  profile.memoryPlanetOfferDismissed = true;
+  return {
+    memoryPlanet: memoryRes?.archived ?? null,
+    snapshot: buildPlanetSnapshot(profile, now),
+  };
+}
+
+export function dismissMemoryPlanetOfferForProfile(
+  profile: StoredPlanetProfile,
+  now: Date = new Date(),
+): PlanetSnapshotResponse {
+  profile.memoryPlanetChecked = true;
+  profile.memoryPlanetOfferDismissed = true;
+  return buildPlanetSnapshot(profile, now);
+}
+
+export function forgeMemoryPlanetLocal(
+  buckets: IncomingHourlyBucket[],
+  options: { customDir?: string; accountId?: string; now?: Date } = {},
+): { memoryPlanet: ArchivedPlanetRecord | null; snapshot: PlanetSnapshotResponse } {
+  const now = options.now ?? new Date();
+  const profile = loadProfile(options.customDir, options.accountId);
+  const res = forgeMemoryPlanetForProfile(profile, buckets, now);
+  saveProfile(profile, options.customDir, options.accountId);
+  return res;
+}
+
+export function dismissMemoryPlanetOfferLocal(
+  options: { customDir?: string; accountId?: string; now?: Date } = {},
+): PlanetSnapshotResponse {
+  const now = options.now ?? new Date();
+  const profile = loadProfile(options.customDir, options.accountId);
+  const snapshot = dismissMemoryPlanetOfferForProfile(profile, now);
+  saveProfile(profile, options.customDir, options.accountId);
+  return snapshot;
 }

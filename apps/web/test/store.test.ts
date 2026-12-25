@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  createDefaultProfile,
+  dismissMemoryPlanetOfferForProfile,
+  forgeMemoryPlanetForProfile,
   getLogicalDate,
   ingestHourlyUsage,
   loadProfile,
@@ -12,6 +15,7 @@ import {
   PlanetSettingsLockedError,
   saveTileDailyNote,
   sealCurrentPlanetAndStartNext,
+  summarizePastHistoryForMemory,
   updatePlanetSettings,
   withAccountWriteLock,
 } from '../src/server/store.ts';
@@ -414,4 +418,45 @@ test('v6 回归：首次领养星球命名后永久锁定，每日一句话持�
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('0 号回忆星主动凝结引导：新账号凝结历史足迹不污染第 1 颗正式星，且幂等可跳过', () => {
+  const now = new Date(2026, 11, 25, 14, 0, 0); // 2026-12-25
+  const profile = createDefaultProfile();
+  profile.planetStartDate = '2026-12-25';
+  profile.memoryPlanetChecked = true;
+
+  const historyBuckets = [
+    { logicalDate: '2026-12-10', hour: 10, tokens: 85_000 },
+    { logicalDate: '2026-12-11', hour: 15, tokens: 240_000 },
+    { logicalDate: '2026-12-12', hour: 21, tokens: 620_000 },
+    { logicalDate: '2026-12-25', hour: 11, tokens: 50_000 }, // 今日桶不计入历史回忆星
+  ];
+
+  // 1. 探测历史足迹：仅统计早于今日的 3 天
+  const summary = summarizePastHistoryForMemory(profile, historyBuckets, now);
+  assert.equal(summary.eligible, true);
+  assert.equal(summary.pastDays, 3);
+  assert.equal(summary.earliestDate, '2026-12-10');
+  assert.equal(summary.latestDate, '2026-12-12');
+
+  // 2. 用户确认凝结 0 号回忆星
+  const forged = forgeMemoryPlanetForProfile(profile, historyBuckets, now);
+  assert.ok(forged.memoryPlanet);
+  assert.equal(forged.memoryPlanet!.isMemoryPlanet, true);
+  assert.equal(forged.memoryPlanet!.planetNumber, 0);
+  assert.equal(forged.memoryPlanet!.litDays, 3);
+  assert.equal(forged.snapshot.litDays, 0, '第 1 颗正式星保持 0/30 干净起步');
+  assert.equal(forged.snapshot.memoryPlanetOfferPending, false);
+  assert.equal(forged.snapshot.archivedPlanets.length, 1);
+
+  // 3. 重复凝结幂等，不会生成第 2 颗回忆星
+  const secondForge = forgeMemoryPlanetForProfile(profile, historyBuckets, now);
+  assert.equal(secondForge.snapshot.archivedPlanets.length, 1);
+
+  // 4. 另起新号选择「从零开始」后不再提示
+  const freshSkipProfile = createDefaultProfile();
+  const skippedSnap = dismissMemoryPlanetOfferForProfile(freshSkipProfile, now);
+  assert.equal(skippedSnap.memoryPlanetOfferPending, false);
+  assert.equal(summarizePastHistoryForMemory(freshSkipProfile, historyBuckets, now).eligible, false);
 });

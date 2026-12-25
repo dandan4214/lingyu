@@ -39,6 +39,10 @@ import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal } from '@/components/PlanetAdoptionModal';
+import {
+  MemoryPlanetOfferModal,
+  type MemoryPlanetOfferInfo,
+} from '@/components/MemoryPlanetOfferModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { PixelIcon } from '@/components/PixelIcons';
@@ -610,6 +614,12 @@ export default function LingyuStudio({
 
   const [adoptionOpen, setAdoptionOpen] = useState(false);
   const [adoptionDismissedSeed, setAdoptionDismissedSeed] = useState<string | null>(null);
+  const [memoryOffer, setMemoryOffer] = useState<MemoryPlanetOfferInfo | null>(null);
+  const [memoryOfferOpen, setMemoryOfferOpen] = useState(false);
+  const [memoryOfferBusy, setMemoryOfferBusy] = useState(false);
+  const [memoryOfferError, setMemoryOfferError] = useState<string | null>(null);
+  const [forgedMemoryPlanet, setForgedMemoryPlanet] = useState<ArchivedPlanetRecord | null>(null);
+  const memoryProbedScopeRef = useRef<string | null>(null);
   const [demoPlanetName, setDemoPlanetName] = useState<string | null>(null);
   const [demoTileNotes, setDemoTileNotes] = useState<Record<number, string>>({});
   const [noteDraft, setNoteDraft] = useState('');
@@ -1088,6 +1098,94 @@ export default function LingyuStudio({
     setAdoptionOpen(true);
   }, [publicDemo, dataMode, viewingArchive, onboardingOpen, realSnapshot, adoptionDismissedSeed]);
 
+  // 首次完成领养命名后，在本机/桌面端自动探测过去 30 天历史足迹，询问是否凝结「0 号回忆星」
+  useEffect(() => {
+    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || adoptionOpen) return;
+    if (!realSnapshot || !realSnapshot.planetNameLocked || !realSnapshot.memoryPlanetOfferPending) return;
+    if (memoryProbedScopeRef.current === accountStorageScope) return;
+    memoryProbedScopeRef.current = accountStorageScope;
+    let cancelled = false;
+    void fetch('/api/galaxy/memory', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: (MemoryPlanetOfferInfo & { eligible?: boolean }) | null) => {
+        if (cancelled || !data?.eligible) return;
+        setMemoryOffer({
+          pastDays: data.pastDays,
+          totalTokens: data.totalTokens,
+          earliestDate: data.earliestDate,
+          latestDate: data.latestDate,
+        });
+        setForgedMemoryPlanet(null);
+        setMemoryOfferError(null);
+        setMemoryOfferOpen(true);
+      })
+      .catch(() => {
+        // 静默忽略网络探测异常，不打断主流程
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    publicDemo,
+    dataMode,
+    viewingArchive,
+    onboardingOpen,
+    adoptionOpen,
+    realSnapshot,
+    accountStorageScope,
+  ]);
+
+  const handleForgeMemoryPlanet = async () => {
+    setMemoryOfferBusy(true);
+    setMemoryOfferError(null);
+    try {
+      const res = await fetch('/api/galaxy/memory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'forge' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        memoryPlanet?: ArchivedPlanetRecord | null;
+        snapshot?: PlanetSnapshotResponse;
+      } | null;
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      if (data?.snapshot) setRealSnapshot(data.snapshot);
+      if (data?.memoryPlanet) {
+        setForgedMemoryPlanet(data.memoryPlanet);
+        setSyncNotice({ text: `✨ 已凝结 0 号回忆星「${data.memoryPlanet.planetName}」收入个人星系！` });
+      } else {
+        setMemoryOfferOpen(false);
+      }
+    } catch (err) {
+      setMemoryOfferError(err instanceof Error ? err.message : '凝结回忆星失败，请稍后重试');
+    } finally {
+      setMemoryOfferBusy(false);
+    }
+  };
+
+  const handleSkipMemoryPlanet = async () => {
+    setMemoryOfferBusy(true);
+    setMemoryOfferError(null);
+    try {
+      const res = await fetch('/api/galaxy/memory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'skip' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        snapshot?: PlanetSnapshotResponse;
+      } | null;
+      if (res.ok && data?.snapshot) setRealSnapshot(data.snapshot);
+      setMemoryOfferOpen(false);
+    } catch {
+      setMemoryOfferOpen(false);
+    } finally {
+      setMemoryOfferBusy(false);
+    }
+  };
+
   const handleConfirmPlanetName = async (name: string) => {
     const cleaned = name.trim().slice(0, 24);
     if (!cleaned) return;
@@ -1481,6 +1579,7 @@ export default function LingyuStudio({
     accountModalOpen ||
     recapOpen ||
     adoptionOpen ||
+    memoryOfferOpen ||
     settingsDrawerOpen;
 
   const cycleDemoPlanet = () => {
@@ -3607,6 +3706,22 @@ export default function LingyuStudio({
           setAdoptionOpen(false);
           setAdoptionDismissedSeed(realSnapshot?.planetSeed ?? planet.seed);
         }}
+      />
+
+      <MemoryPlanetOfferModal
+        open={memoryOfferOpen}
+        offer={memoryOffer}
+        forgedPlanet={forgedMemoryPlanet}
+        busy={memoryOfferBusy}
+        error={memoryOfferError}
+        onForge={() => void handleForgeMemoryPlanet()}
+        onSkip={() => void handleSkipMemoryPlanet()}
+        onInspectForged={(mem) => {
+          setMemoryOfferOpen(false);
+          setViewingArchive(mem);
+          setView('planet');
+        }}
+        onCloseAfterForge={() => setMemoryOfferOpen(false)}
       />
 
       <AccountSwitcherModal
