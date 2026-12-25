@@ -181,3 +181,133 @@ test('scanLocalUsage：按 mtime + size 增量缓存未变更日志，文件追�
     clearScanCache();
   }
 });
+
+test('v6.2：多工具零配置扫描（Gemini CLI / OpenCode / Cline）及缺省目录静默跳过', () => {
+  clearScanCache();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-multi-tool-'));
+  const geminiChatsDir = path.join(tmpDir, 'gemini', 'proj-hash', 'chats');
+  const opencodeMsgDir = path.join(tmpDir, 'opencode', 'sess_01');
+  const clineTask1Dir = path.join(tmpDir, 'cline', 'task_001');
+  const clineTask2Dir = path.join(tmpDir, 'cline', 'task_002');
+  const missingDir = path.join(tmpDir, 'does-not-exist');
+
+  fs.mkdirSync(geminiChatsDir, { recursive: true });
+  fs.mkdirSync(opencodeMsgDir, { recursive: true });
+  fs.mkdirSync(clineTask1Dir, { recursive: true });
+  fs.mkdirSync(clineTask2Dir, { recursive: true });
+
+  const now = new Date();
+  const recentIso = new Date(now.getTime() - 10 * 60_000).toISOString();
+
+  try {
+    // 1. Gemini CLI：input=6000 中含 cached=2000 → 有效输入 4000 + output 1200 + thoughts 300 = 5500；cacheRead = 2000
+    fs.writeFileSync(
+      path.join(geminiChatsDir, 'session-01.json'),
+      JSON.stringify({
+        startTime: recentIso,
+        lastUpdated: recentIso,
+        messages: [
+          {
+            id: 'g1',
+            timestamp: recentIso,
+            type: 'gemini',
+            model: 'gemini-2.5-pro',
+            tokens: { input: 6000, output: 1200, cached: 2000, thoughts: 300, total: 7500 },
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    // 2. OpenCode：input=3000 + output=800 + reasoning=200 + cache.write=1000 = 5000；cache.read=9000（必须排除于地皮）
+    fs.writeFileSync(
+      path.join(opencodeMsgDir, 'msg_001.json'),
+      JSON.stringify({
+        id: 'msg_001',
+        role: 'assistant',
+        modelID: 'claude-sonnet-4-5',
+        time: { created: now.getTime() - 15 * 60_000, completed: now.getTime() - 14 * 60_000 },
+        tokens: { input: 3000, output: 800, reasoning: 200, cache: { write: 1000, read: 9000 } },
+      }),
+      'utf8',
+    );
+
+    // 3. Cline task_001：同时存在 ui_messages.json 与 api_conversation_history.json，仅计 ui_messages.json 避免双重计数
+    // 有效 = 2500 + 500 + 400 = 3400；cacheRead = 12000
+    fs.writeFileSync(
+      path.join(clineTask1Dir, 'ui_messages.json'),
+      JSON.stringify([
+        {
+          ts: now.getTime() - 5 * 60_000,
+          type: 'say',
+          say: 'api_req_started',
+          text: JSON.stringify({
+            model: 'claude-opus-4-1',
+            tokensIn: 2500,
+            tokensOut: 500,
+            cacheWrites: 400,
+            cacheReads: 12000,
+          }),
+        },
+      ]),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(clineTask1Dir, 'api_conversation_history.json'),
+      JSON.stringify([
+        {
+          role: 'assistant',
+          timestamp: recentIso,
+          usage: { input_tokens: 99999, output_tokens: 99999 },
+        },
+      ]),
+      'utf8',
+    );
+
+    // 4. Cline task_002：仅存在 api_conversation_history.json → 走兜底解析（有效 = 1000 + 600 = 1600）
+    fs.writeFileSync(
+      path.join(clineTask2Dir, 'api_conversation_history.json'),
+      JSON.stringify([
+        {
+          role: 'assistant',
+          timestamp: recentIso,
+          model: 'deepseek-chat',
+          usage: { input_tokens: 1000, output_tokens: 600, cache_read_input_tokens: 4000 },
+        },
+      ]),
+      'utf8',
+    );
+
+    const res = scanLocalUsage({
+      days: 7,
+      now,
+      claudeDir: missingDir, // 不存在目录静默跳过
+      codexDir: missingDir,
+      geminiDir: path.join(tmpDir, 'gemini'),
+      opencodeDir: path.join(tmpDir, 'opencode'),
+      clineDir: path.join(tmpDir, 'cline'),
+    });
+
+    assert.equal(res.claudeFilesScanned, 0);
+    assert.equal(res.codexFilesScanned, 0);
+    assert.equal(res.geminiFilesScanned, 1);
+    assert.equal(res.opencodeFilesScanned, 1);
+    assert.equal(res.clineFilesScanned, 2);
+
+    // 有效总计（严格排除 cacheRead）= 5500 (gemini) + 5000 (opencode) + 3400 (cline1) + 1600 (cline2) = 15500
+    assert.equal(res.totalEffectiveTokens, 15_500);
+    assert.equal(res.insights.totalEffectiveTokens, 15_500);
+    // 缓存命中仅在看板汇总 = 2000 + 9000 + 12000 + 4000 = 27000
+    assert.equal(res.insights.totalCacheReadTokens, 27_000);
+    assert.equal(res.insights.byTool.length, 3);
+    assert.ok(res.insights.detectedTools.includes('gemini-cli'));
+    assert.ok(res.insights.detectedTools.includes('opencode'));
+    assert.ok(res.insights.detectedTools.includes('cline'));
+    assert.ok(!res.insights.detectedTools.includes('claude-code'));
+    assert.ok(res.insights.burnRatePerMin > 0);
+    assert.ok(res.insights.totalEstimatedUsd > 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    clearScanCache();
+  }
+});

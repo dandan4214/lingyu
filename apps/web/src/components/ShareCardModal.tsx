@@ -3,12 +3,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import {
+  buildSharedPlanetUrl,
   generatePlanetEpilogue,
   PLANET_THEME_LABELS,
   type AmbienceType,
   type DailyNoteEntry,
   type MediumType,
   type PlanetTheme,
+  type SharedPlanetPayload,
 } from '@lingyu/engine';
 import { PixelIcon } from '@/components/PixelIcons';
 
@@ -39,6 +41,10 @@ export interface ShareCardProps {
   currentTileNote?: string | null;
   /** 纯前端编码的可点击 3D 星球分享链接（零后端直达 /share#p=...） */
   shareUrl?: string;
+  /** 可选完整分享载荷（用于根据隐私开关动态重编含 hideMetrics 的 3D 分享链接） */
+  sharePayload?: SharedPlanetPayload;
+  /** 可选分享域名 origin */
+  shareOrigin?: string;
   /** 实时画布（星球或今日地皮）引用，用于高清晰度无损合成海报 */
   sourceCanvasRef: React.RefObject<HTMLCanvasElement | null>;
 }
@@ -308,10 +314,13 @@ export function ShareCardModal({
   dailyNotes,
   currentTileNote,
   shareUrl,
+  sharePayload,
+  shareOrigin,
   sourceCanvasRef,
 }: ShareCardProps) {
   const [tab, setTab] = useState<'poster' | 'wide' | 'badge'>('poster');
   const [cardTheme, setCardTheme] = useState<'paper' | 'observatory'>('paper');
+  const [hideMetrics, setHideMetrics] = useState<boolean>(true);
   const [cardDataUrl, setCardDataUrl] = useState<string>('');
   const [copied, setCopied] = useState<'md' | 'link' | 'url' | null>(null);
   const [fontsReady, setFontsReady] = useState(0);
@@ -345,22 +354,30 @@ export function ShareCardModal({
     [planetNumber, planetSeed, planetName, theme, ambience, litDays, totalTokens, peakDayTokens, mediumCounts, dailyNotes],
   );
 
-  const effectiveShareUrl = shareUrl || 'https://lingyu.dandantv.site/share';
+  const effectiveShareUrl = useMemo(() => {
+    if (sharePayload) {
+      const origin = shareOrigin || 'https://lingyu.dandantv.site';
+      return buildSharedPlanetUrl({ ...sharePayload, hideMetrics }, origin);
+    }
+    return shareUrl || 'https://lingyu.dandantv.site/share';
+  }, [sharePayload, shareOrigin, hideMetrics, shareUrl]);
 
   const badgeUrl = useMemo(() => {
     const label = encodeURIComponent(`LINGYU #${String(planetNumber).padStart(2, '0')}`);
-    const msg = encodeURIComponent(`${litDays}/30 DAYS · ${fmtTokens(totalTokens)} TOK`);
+    const msg = hideMetrics
+      ? encodeURIComponent(`${litDays}/30 DAYS · ${tierLabel}`)
+      : encodeURIComponent(`${litDays}/30 DAYS · ${fmtTokens(totalTokens)} TOK`);
     return `https://img.shields.io/badge/${label}-${msg}-e89b2d?style=flat-square&labelColor=2c2520`;
-  }, [planetNumber, litDays, totalTokens]);
+  }, [planetNumber, litDays, totalTokens, hideMetrics, tierLabel]);
 
   const readmeMarkdown = useMemo(() => {
     return [
       `<!-- 灵屿 · 2.5D 像素微缩星球标本 -->`,
       `[![Lingyu Pixel Planet](${badgeUrl})](${effectiveShareUrl})`,
       `> **${planetName}** ${epilogue.headline} · 奇观：**${landmarkName || MEDIUM_CN[medium]}**（${tierLabel}）`,
-      `> _${epilogue.body}_`,
+      hideMetrics ? `> _已点亮 ${litDays}/30 天，正在持续生长中。_` : `> _${epilogue.body}_`,
     ].join('\n');
-  }, [badgeUrl, effectiveShareUrl, planetName, epilogue, landmarkName, medium, tierLabel]);
+  }, [badgeUrl, effectiveShareUrl, planetName, epilogue, landmarkName, medium, tierLabel, hideMetrics, litDays]);
 
   // 绘制专属去 AI 味像素收藏卡（支持 暖米白博物标本纸 / 深靛蓝点阵星图卡带 双主题）
   useEffect(() => {
@@ -511,15 +528,25 @@ export function ShareCardModal({
       ctx.font = `400 19px ${CARD_FONT}`;
       ctx.fillText(themeLabel, 48, titleY + 32);
 
-      // 6. 三联实体数据铭牌
+      // 6. 三联实体数据铭牌（隐私模式隐藏具体 Token 数字，替换为成长阶梯与奇观状态）
       const statY = 716;
       const gap = 12;
       const statW = Math.floor((W - 96 - gap * 2) / 3);
-      const statItems = [
-        { cn: '点亮天数', val: `${litDays}/30`, accent: true },
-        { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
-        { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
-      ];
+      const shortLandmark =
+        (landmarkName || MEDIUM_CN[medium]).length > 7
+          ? `${(landmarkName || MEDIUM_CN[medium]).slice(0, 6)}…`
+          : (landmarkName || MEDIUM_CN[medium]);
+      const statItems = hideMetrics
+        ? [
+            { cn: '点亮天数', val: `${litDays}/30 天`, accent: true },
+            { cn: '成长阶梯', val: tierLabel || 'L1 初芽', accent: false },
+            { cn: '当前奇观', val: shortLandmark, accent: false },
+          ]
+        : [
+            { cn: '点亮天数', val: `${litDays}/30`, accent: true },
+            { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
+            { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
+          ];
       statItems.forEach((item, idx) => {
         const sx = 48 + idx * (statW + gap);
         drawPixelBox(ctx, sx, statY, statW, 74, {
@@ -533,8 +560,8 @@ export function ShareCardModal({
         ctx.font = `400 17px ${CARD_FONT}`;
         ctx.fillText(item.cn, sx + 12, statY + 24);
         ctx.fillStyle = item.accent ? pal.accent : pal.fg;
-        ctx.font = `700 28px ${CARD_FONT}`;
-        ctx.fillText(item.val, sx + 12, statY + 56);
+        ctx.font = `700 ${hideMetrics && idx >= 1 ? 22 : 28}px ${CARD_FONT}`;
+        ctx.fillText(item.val, sx + 12, statY + 56, statW - 22);
       });
 
       // 7. 底部左右分区：左侧「30 格像素点亮方阵 + 地貌 DNA 色带」，右侧「真实扫码像素二维码」
@@ -701,15 +728,26 @@ export function ShareCardModal({
       ctx.font = `400 15px ${CARD_FONT}`;
       ctx.fillText(themeLabel, rx, 173);
 
-      // 三项核心指标
+      // 三项核心指标（隐私模式隐藏具体 Token 数值，优雅展示成长阶梯与奇观）
       const statY = 209;
       const gap = 10;
       const statW = Math.floor((rw - gap * 2) / 3);
-      [
-        { cn: '点亮进度', val: `${litDays}/30`, accent: true },
-        { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
-        { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
-      ].forEach((item, idx) => {
+      const wideLandmark =
+        (landmarkName || MEDIUM_CN[medium]).length > 6
+          ? `${(landmarkName || MEDIUM_CN[medium]).slice(0, 5)}…`
+          : (landmarkName || MEDIUM_CN[medium]);
+      (hideMetrics
+        ? [
+            { cn: '点亮进度', val: `${litDays}/30 天`, accent: true },
+            { cn: '成长阶梯', val: tierLabel || 'L1 初芽', accent: false },
+            { cn: '当前奇观', val: wideLandmark, accent: false },
+          ]
+        : [
+            { cn: '点亮进度', val: `${litDays}/30`, accent: true },
+            { cn: '当前 Token', val: fmtTokens(todayTokens), accent: false },
+            { cn: '累计 Token', val: fmtTokens(totalTokens), accent: false },
+          ]
+      ).forEach((item, idx) => {
         const sx = rx + idx * (statW + gap);
         drawPixelBox(ctx, sx, statY, statW, 70, {
           fill: pal.cardFill,
@@ -722,8 +760,8 @@ export function ShareCardModal({
         ctx.font = `400 17px ${CARD_FONT}`;
         ctx.fillText(item.cn, sx + 12, statY + 22);
         ctx.fillStyle = item.accent ? pal.accent : pal.fg;
-        ctx.font = `700 26px ${CARD_FONT}`;
-        ctx.fillText(item.val, sx + 12, statY + 52);
+        ctx.font = `700 ${hideMetrics && idx >= 1 ? 20 : 26}px ${CARD_FONT}`;
+        ctx.fillText(item.val, sx + 12, statY + 52, statW - 22);
       });
 
       // 右下：左侧 30 格像素方阵 + DNA 色带，右侧真实像素二维码
@@ -801,6 +839,7 @@ export function ShareCardModal({
     open,
     tab,
     cardTheme,
+    hideMetrics,
     fontsReady,
     planetNumber,
     planetSeed,
@@ -809,6 +848,8 @@ export function ShareCardModal({
     litDays,
     todayTokens,
     totalTokens,
+    tierLabel,
+    landmarkName,
     medium,
     litFlags,
     mediumCounts,
@@ -863,23 +904,28 @@ export function ShareCardModal({
         </div>
 
         {/* 3D 分享链接直达条 */}
-        {shareUrl && (
+        {effectiveShareUrl && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#2c2520] bg-[#f7ebd1] px-4 py-2.5 text-xs sm:px-5">
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <PixelIcon name="link" size={14} className="text-[#b8681f]" />
               <span className="font-semibold">3D 分享链接</span>
+              {hideMetrics && (
+                <span className="border border-[#2c2520] bg-[#d8eedf] px-1.5 py-0.5 text-[10px] font-bold text-[#1f5c3a]">
+                  已隐藏 Token 数值
+                </span>
+              )}
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => void copyText(shareUrl, 'url')}
+                onClick={() => void copyText(effectiveShareUrl, 'url')}
                 className="px-btn-stamp flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold"
               >
                 <PixelIcon name={copied === 'url' ? 'check' : 'copy'} size={12} />
                 {copied === 'url' ? '已复制链接' : '复制 3D 链接'}
               </button>
               <a
-                href={shareUrl}
+                href={effectiveShareUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="px-btn-paper flex items-center gap-1 px-3 py-1.5 text-[11px] font-bold"
@@ -890,6 +936,40 @@ export function ShareCardModal({
             </div>
           </div>
         )}
+
+        {/* 隐私脱敏像素拨片开关条（默认开启） */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#2c2520] bg-[#faf6ea] px-4 py-2 text-xs sm:px-5">
+          <div className="flex items-center gap-2 text-[#241d18]">
+            <PixelIcon name="shield" size={14} className="text-[#2d7a4f]" />
+            <span className="font-semibold">隐藏 Token 数值（隐私模式）</span>
+            <span className="hidden text-[11px] text-[#6b5e51] sm:inline">
+              {hideMetrics ? '仅展示成长阶梯与点亮进度，不暴露真实用量' : '海报与 3D 链接将展示具体有效 Token 数值'}
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={hideMetrics}
+            aria-label="隐藏 Token 数值（隐私模式）"
+            onClick={() => setHideMetrics((v) => !v)}
+            className="flex cursor-pointer items-center gap-2 border-2 border-[#2c2520] bg-[#ece4cf] px-2 py-1 text-[11px] font-bold shadow-[2px_2px_0_#2c2520]"
+          >
+            <span
+              className={`relative inline-flex h-4 w-8 items-center border-2 border-[#2c2520] transition-colors ${
+                hideMetrics ? 'bg-[#2d7a4f]' : 'bg-[#bfb49a]'
+              }`}
+            >
+              <span
+                className={`block h-2.5 w-2.5 border border-[#2c2520] bg-[#faf6ea] transition-transform ${
+                  hideMetrics ? 'translate-x-3.5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+            <span className={hideMetrics ? 'text-[#1f5c3a]' : 'text-[#6b5e51]'}>
+              {hideMetrics ? '已开启' : '已关闭'}
+            </span>
+          </button>
+        </div>
 
         {/* 版式 Tab + 纸面/星图双主题切换条 */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#2c2520] bg-[#f4efe1] px-4 py-2.5 text-xs sm:px-5">
@@ -970,7 +1050,14 @@ export function ShareCardModal({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => void copyText(`${epilogue.tagline}\n${epilogue.headline}\n${epilogue.body}\n${effectiveShareUrl}`, 'link')}
+                    onClick={() =>
+                      void copyText(
+                        hideMetrics
+                          ? `${planetName} · 已点亮 ${litDays}/30 天（${tierLabel}）\n奇观：${landmarkName || MEDIUM_CN[medium]}\n${effectiveShareUrl}`
+                          : `${epilogue.tagline}\n${epilogue.headline}\n${epilogue.body}\n${effectiveShareUrl}`,
+                        'link',
+                      )
+                    }
                     className="px-btn-paper flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
                   >
                     <PixelIcon name={copied === 'link' ? 'check' : 'copy'} size={13} />

@@ -17,10 +17,14 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 
+import type { UsageInsightsSummary } from '@lingyu/collector';
+
 import {
   selectLandmarkForTile,
   type LandmarkRegistry,
 } from '../renderer/landmarkLibrary.ts';
+
+export type { UsageInsightsSummary };
 
 let cachedServerRegistry: { filePath: string; mtimeMs: number; data: LandmarkRegistry } | null = null;
 
@@ -127,6 +131,8 @@ export interface StoredPlanetProfile {
   memoryPlanetOfferDismissed?: boolean;
   days: Record<string, DailyTileUsage>;
   archivedPlanets: ArchivedPlanetRecord[];
+  /** 本地多工具 AI 用量看板指标摘要（仅用于看板展示，绝不影响地皮成长计算） */
+  usageInsights?: UsageInsightsSummary | null;
 }
 
 export interface HydratedTileRecord {
@@ -174,6 +180,8 @@ export interface PlanetSnapshotResponse {
   archivedPlanets: ArchivedPlanetRecord[];
   /** 是否尚未处理过「0 号回忆星」凝结引导（用于前端决定是否探测本机历史日志） */
   memoryPlanetOfferPending?: boolean;
+  /** 本地多工具 AI 用量看板指标摘要（旧存档缺省时为 null） */
+  usageInsights?: UsageInsightsSummary | null;
 }
 
 export interface IncomingHourlyBucket {
@@ -282,6 +290,7 @@ export function createDefaultProfile(): StoredPlanetProfile {
     memoryPlanetChecked: false,
     days: {},
     archivedPlanets: [],
+    usageInsights: null,
   };
 }
 
@@ -325,6 +334,12 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
           : archivedPlanets.some((p) => p.isMemoryPlanet),
       days,
       archivedPlanets,
+      usageInsights:
+        parsed.usageInsights &&
+        typeof parsed.usageInsights === 'object' &&
+        Array.isArray(parsed.usageInsights.byTool)
+          ? parsed.usageInsights
+          : null,
     };
   } catch {
     const fallback = createDefaultProfile();
@@ -533,6 +548,7 @@ type IngestOptions = {
   now?: Date;
   enableMemoryPlanet?: boolean;
   source?: 'collector' | 'manual';
+  usageInsights?: UsageInsightsSummary | null;
 };
 
 export function ingestHourlyUsage(
@@ -688,6 +704,10 @@ export function applyHourlyUsage(
         day.easterEggUnlocked = true;
       }
     }
+  }
+
+  if (options.usageInsights && typeof options.usageInsights === 'object') {
+    profile.usageInsights = options.usageInsights;
   }
 
   return {
@@ -1016,6 +1036,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     memoryPlanetOfferPending:
       !profile.memoryPlanetOfferDismissed &&
       !profile.archivedPlanets.some((p) => p.isMemoryPlanet),
+    usageInsights: profile.usageInsights ?? null,
   };
 }
 

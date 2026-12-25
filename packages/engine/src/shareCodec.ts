@@ -31,6 +31,8 @@ export interface SharedPlanetPayload {
   peakDayTokens?: number;
   dominantAmbience: AmbienceType;
   hasManualEntries?: boolean;
+  /** 是否开启隐私脱敏模式（隐藏具体 Token 数值，仅展示成长阶梯与点亮进度；旧链接缺省为 false） */
+  hideMetrics?: boolean;
   tiles: SharedTileCompact[];
 }
 
@@ -46,6 +48,7 @@ interface WireSharedPlanetV1 {
   pk?: number;
   a: number;
   m?: 1;
+  hm?: 1;
   d: Array<[number, number, number, (string | 0)?, 1?]>;
 }
 
@@ -120,6 +123,9 @@ export function encodeSharedPlanet(payload: SharedPlanetPayload): string {
   if (payload.hasManualEntries) {
     wire.m = 1;
   }
+  if (payload.hideMetrics) {
+    wire.hm = 1;
+  }
 
   return utf8ToBase64Url(JSON.stringify(wire));
 }
@@ -191,6 +197,7 @@ export function decodeSharedPlanet(rawInput: string | null | undefined): SharedP
       peakDayTokens: Math.max(computedPeak, Math.round(Number(parsed.pk) || 0)),
       dominantAmbience,
       hasManualEntries: parsed.m === 1,
+      hideMetrics: parsed.hm === 1,
       tiles,
     };
   } catch {

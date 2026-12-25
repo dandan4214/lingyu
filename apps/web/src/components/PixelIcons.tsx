@@ -24,7 +24,9 @@ export type PixelIconName =
   | 'pet'
   | 'menu'
   | 'sparkle'
-  | 'dice';
+  | 'dice'
+  | 'chart'
+  | 'shield';
 
 export function PixelIcon({
   name,
@@ -281,6 +283,26 @@ export function PixelIcon({
           <rect x="7" y="7" width="2" height="2" />
           <rect x="5" y="9" width="2" height="2" />
           <rect x="9" y="9" width="2" height="2" />
+        </>
+      )}
+      {name === 'chart' && (
+        <>
+          <rect x="2" y="9" width="3" height="5" />
+          <rect x="6" y="5" width="3" height="9" />
+          <rect x="10" y="2" width="3" height="12" />
+          <rect x="1" y="13" width="14" height="2" />
+        </>
+      )}
+      {name === 'shield' && (
+        <>
+          <rect x="3" y="2" width="10" height="2" />
+          <rect x="2" y="4" width="2" height="5" />
+          <rect x="12" y="4" width="2" height="5" />
+          <rect x="4" y="9" width="2" height="2" />
+          <rect x="10" y="9" width="2" height="2" />
+          <rect x="6" y="11" width="4" height="2" />
+          <rect x="7" y="13" width="2" height="1" />
+          <rect x="6" y="5" width="4" height="4" opacity="0.35" />
         </>
       )}
     </svg>

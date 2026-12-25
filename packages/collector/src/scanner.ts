@@ -1,7 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { aggregateUsageEntries, type DailyHourlySummary, type RawUsageEntry } from './parser.ts';
+import {
+  aggregateUsageEntries,
+  summarizeUsageInsights,
+  type CollectorToolId,
+  type DailyHourlySummary,
+  type RawUsageEntry,
+  type UsageInsightsSummary,
+} from './parser.ts';
 
 export interface ScanOptions {
   /** 仅扫描最近 N 天（默认 30 天） */
@@ -10,19 +17,34 @@ export interface ScanOptions {
   claudeDir?: string;
   /** 自定义 Codex 日志根目录（默认 ~/.codex/sessions） */
   codexDir?: string;
+  /** 自定义 Gemini CLI 日志根目录（默认 ~/.gemini/tmp） */
+  geminiDir?: string;
+  /** 自定义 OpenCode 消息目录（默认 ~/.local/share/opencode/storage/message） */
+  opencodeDir?: string;
+  /** 自定义 Cline / Roo Code 单个任务目录（便于单测） */
+  clineDir?: string;
+  /** 自定义 Cline / Roo Code 多个任务目录 */
+  clineDirs?: string[];
+  /** 可选当前时间（用于确定性计算燃烧速率与今日逻辑日） */
+  now?: Date;
 }
 
 export interface ScanResult {
   buckets: DailyHourlySummary[];
   claudeFilesScanned: number;
   codexFilesScanned: number;
+  geminiFilesScanned: number;
+  opencodeFilesScanned: number;
+  clineFilesScanned: number;
   rawEntriesFound: number;
   totalEffectiveTokens: number;
   /** 命中 mtime + size 增量缓存而跳过磁盘重读的文件数 */
   cacheHits: number;
+  /** 多工具/模型族/速率/费用看板摘要（纯本地统计，绝不影响地皮成长） */
+  insights: UsageInsightsSummary;
 }
 
-interface JsonlFileMeta {
+interface FileMeta {
   filePath: string;
   mtimeMs: number;
   size: number;
@@ -35,24 +57,34 @@ interface ClaudeCachedFile {
   byMsgId: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
 }
 
-interface CodexCachedFile {
+interface SimpleCachedFile {
   mtimeMs: number;
   size: number;
   entries: Array<{ ms: number; entry: RawUsageEntry }>;
 }
 
 const claudeFileCache = new Map<string, ClaudeCachedFile>();
-const codexFileCache = new Map<string, CodexCachedFile>();
+const codexFileCache = new Map<string, SimpleCachedFile>();
+const geminiFileCache = new Map<string, SimpleCachedFile>();
+const opencodeFileCache = new Map<string, SimpleCachedFile>();
+const clineFileCache = new Map<string, SimpleCachedFile>();
 
 /** 清空增量扫描缓存（主要用于测试隔离或手动强制全量重扫） */
 export function clearScanCache(): void {
   claudeFileCache.clear();
   codexFileCache.clear();
+  geminiFileCache.clear();
+  opencodeFileCache.clear();
+  clineFileCache.clear();
 }
 
-function collectJsonlFiles(rootDir: string, cutoffMs: number): JsonlFileMeta[] {
-  if (!fs.existsSync(rootDir)) return [];
-  const results: JsonlFileMeta[] = [];
+function collectFilesByPredicate(
+  rootDir: string,
+  cutoffMs: number,
+  predicate: (fileName: string, fullPath: string) => boolean,
+): FileMeta[] {
+  if (!rootDir || !fs.existsSync(rootDir)) return [];
+  const results: FileMeta[] = [];
   const stack: string[] = [rootDir];
   while (stack.length > 0) {
     const cur = stack.pop()!;
@@ -66,7 +98,7 @@ function collectJsonlFiles(rootDir: string, cutoffMs: number): JsonlFileMeta[] {
       const full = path.join(cur, ent.name);
       if (ent.isDirectory()) {
         stack.push(full);
-      } else if (ent.isFile() && ent.name.endsWith('.jsonl')) {
+      } else if (ent.isFile() && predicate(ent.name, full)) {
         try {
           const st = fs.statSync(full);
           if (st.mtimeMs >= cutoffMs) {
@@ -81,7 +113,22 @@ function collectJsonlFiles(rootDir: string, cutoffMs: number): JsonlFileMeta[] {
   return results;
 }
 
-function parseClaudeFileForCache(meta: JsonlFileMeta): ClaudeCachedFile {
+function toTimestampInfo(raw: unknown, fallbackMs: number): { ts: string; ms: number } | null {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    const ms = raw < 1e12 ? raw * 1000 : raw;
+    return { ts: new Date(ms).toISOString(), ms };
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const ms = Date.parse(raw);
+    if (Number.isFinite(ms)) return { ts: new Date(ms).toISOString(), ms };
+  }
+  if (Number.isFinite(fallbackMs) && fallbackMs > 0) {
+    return { ts: new Date(fallbackMs).toISOString(), ms: fallbackMs };
+  }
+  return null;
+}
+
+function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const localByMsgId = new Map<string, { ms: number; entry: RawUsageEntry }>();
   let content: string;
@@ -108,13 +155,21 @@ function parseClaudeFileForCache(meta: JsonlFileMeta): ClaudeCachedFile {
     const usage = (msg?.usage ?? obj.usage) as Record<string, unknown> | undefined;
     if (!usage || typeof usage !== 'object') continue;
 
+    const model =
+      typeof msg?.model === 'string'
+        ? msg.model
+        : typeof obj.model === 'string'
+          ? obj.model
+          : undefined;
+
     const entry: RawUsageEntry = {
       timestamp: ts,
       source: 'claude_code',
+      model,
       inputTokens: Number(usage.input_tokens ?? 0) || 0,
       outputTokens: Number(usage.output_tokens ?? 0) || 0,
       cacheCreationTokens: Number(usage.cache_creation_input_tokens ?? 0) || 0,
-      // 严格排除 cache_read_input_tokens
+      // 严格排除 cache_read_input_tokens（仅保留用于看板统计）
       cacheReadTokens: Number(usage.cache_read_input_tokens ?? 0) || 0,
     };
 
@@ -139,7 +194,7 @@ function parseClaudeFileForCache(meta: JsonlFileMeta): ClaudeCachedFile {
   };
 }
 
-function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
+function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
   const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
   let content: string;
   try {
@@ -150,22 +205,32 @@ function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
 
   // P1-1：跟踪上一条 total_token_usage，过滤 Codex 重复广播的相同 token_count 事件
   let prevTotal: { input: number; cached: number; output: number; total: number } | null = null;
+  let currentModel: string | undefined;
 
   for (const line of content.split('\n')) {
-    if (!line || (!line.includes('token') && !line.includes('usage'))) continue;
+    if (!line) continue;
+    if (!line.includes('token') && !line.includes('usage') && !line.includes('model')) continue;
     let obj: Record<string, unknown>;
     try {
       obj = JSON.parse(line) as Record<string, unknown>;
     } catch {
       continue;
     }
+
+    const payload = obj.payload as Record<string, unknown> | undefined;
+    const info = payload?.info as Record<string, unknown> | undefined;
+    const candidateModel =
+      (typeof info?.model === 'string' && info.model) ||
+      (typeof payload?.model === 'string' && payload.model) ||
+      (typeof obj.model === 'string' && obj.model) ||
+      undefined;
+    if (candidateModel) currentModel = candidateModel;
+
     const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null;
     if (!ts) continue;
     const ms = Date.parse(ts);
     if (!Number.isFinite(ms)) continue;
 
-    const payload = obj.payload as Record<string, unknown> | undefined;
-    const info = payload?.info as Record<string, unknown> | undefined;
     const totalUsage = info?.total_token_usage as Record<string, unknown> | undefined;
     const lastUsage = (info?.last_token_usage ?? payload?.usage ?? obj.usage) as Record<string, unknown> | undefined;
 
@@ -211,13 +276,14 @@ function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
 
       prevTotal = curTotal;
       const effectiveInput = Math.max(0, rawInput - cachedInput);
-      if (effectiveInput + output <= 0) continue;
+      if (effectiveInput + output <= 0 && cachedInput <= 0) continue;
 
       out.push({
         ms,
         entry: {
           timestamp: ts,
           source: 'codex',
+          model: currentModel,
           inputTokens: effectiveInput,
           outputTokens: output,
           cacheReadTokens: cachedInput,
@@ -232,13 +298,14 @@ function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
     const cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
     const effectiveInput = Math.max(0, rawInput - cachedInput);
     const output = Number(lastUsage.output_tokens ?? 0) || 0;
-    if (effectiveInput + output <= 0) continue;
+    if (effectiveInput + output <= 0 && cachedInput <= 0) continue;
 
     out.push({
       ms,
       entry: {
         timestamp: ts,
         source: 'codex',
+        model: currentModel,
         inputTokens: effectiveInput,
         outputTokens: output,
         cacheReadTokens: cachedInput,
@@ -250,18 +317,319 @@ function parseCodexFileForCache(meta: JsonlFileMeta): CodexCachedFile {
 }
 
 /**
- * 本地扫描 Claude Code 与 Codex 日志并聚合为纯匿名小时桶（绝不读取/上传任何提示词或路径）
- * 支持按文件 mtimeMs + size 自动增量缓存，未变更日志零磁盘重读。
+ * 解析 Gemini CLI 本地会话 JSON（~/.gemini/tmp/<hash>/chats/session-*.json 等）
+ * 仅提取时间戳、模型名与 token 数值，绝不读取对话文本。
+ */
+function parseGeminiFileForCache(meta: FileMeta): SimpleCachedFile {
+  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+
+  const rootObj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  const fallbackModel = typeof rootObj?.model === 'string' ? rootObj.model : undefined;
+  const messages: unknown[] = Array.isArray(raw)
+    ? raw
+    : Array.isArray(rootObj?.messages)
+      ? (rootObj.messages as unknown[])
+      : Array.isArray(rootObj?.history)
+        ? (rootObj.history as unknown[])
+        : rootObj && (rootObj.tokens || rootObj.usageMetadata)
+          ? [rootObj]
+          : [];
+
+  const seenIds = new Set<string>();
+  for (const item of messages) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    if (typeof rec.id === 'string' && rec.id) {
+      if (seenIds.has(rec.id)) continue;
+      seenIds.add(rec.id);
+    }
+
+    const tokensObj = (rec.tokens ?? rec.usageMetadata ?? rec.usage) as Record<string, unknown> | undefined;
+    if (!tokensObj || typeof tokensObj !== 'object') continue;
+
+    const rawInput = Number(tokensObj.input ?? tokensObj.promptTokenCount ?? tokensObj.input_tokens ?? 0) || 0;
+    const cached =
+      Number(tokensObj.cached ?? tokensObj.cachedContentTokenCount ?? tokensObj.cache_read_input_tokens ?? 0) || 0;
+    const rawOut =
+      Number(tokensObj.output ?? tokensObj.candidatesTokenCount ?? tokensObj.output_tokens ?? 0) || 0;
+    const thoughts = Number(tokensObj.thoughts ?? tokensObj.thoughtsTokenCount ?? 0) || 0;
+    const toolTok = Number(tokensObj.tool ?? tokensObj.toolUsePromptTokenCount ?? 0) || 0;
+    const effectiveInput = Math.max(0, rawInput - cached);
+    const effectiveOutput = Math.max(0, rawOut + thoughts + toolTok);
+    if (effectiveInput + effectiveOutput <= 0 && cached <= 0) continue;
+
+    const tsInfo = toTimestampInfo(
+      rec.timestamp ?? rec.createdAt ?? rootObj?.lastUpdated ?? rootObj?.startTime,
+      meta.mtimeMs,
+    );
+    if (!tsInfo) continue;
+
+    const model = typeof rec.model === 'string' ? rec.model : fallbackModel;
+    out.push({
+      ms: tsInfo.ms,
+      entry: {
+        timestamp: tsInfo.ts,
+        source: 'gemini_cli',
+        model,
+        inputTokens: effectiveInput,
+        outputTokens: effectiveOutput,
+        cacheReadTokens: cached,
+      },
+    });
+  }
+
+  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+}
+
+/**
+ * 解析 OpenCode 本地消息 JSON（~/.local/share/opencode/storage/message/<session>/<msg>.json）
+ * 仅提取时间戳、modelID 与 tokens，绝不读取消息正文。
+ */
+function parseOpenCodeFileForCache(meta: FileMeta): SimpleCachedFile {
+  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+
+  const items: unknown[] = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object'
+      ? Array.isArray((raw as Record<string, unknown>).messages)
+        ? ((raw as Record<string, unknown>).messages as unknown[])
+        : [raw]
+      : [];
+
+  for (const item of items) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const tokensObj = (rec.tokens ?? rec.usage) as Record<string, unknown> | undefined;
+    if (!tokensObj || typeof tokensObj !== 'object') continue;
+
+    const cacheObj = tokensObj.cache as Record<string, unknown> | undefined;
+    const input = Number(tokensObj.input ?? tokensObj.input_tokens ?? 0) || 0;
+    const output = Number(tokensObj.output ?? tokensObj.output_tokens ?? 0) || 0;
+    const reasoning = Number(tokensObj.reasoning ?? tokensObj.reasoning_tokens ?? 0) || 0;
+    const cacheWrite =
+      Number(cacheObj?.write ?? tokensObj.cacheWrite ?? tokensObj.cache_creation_input_tokens ?? 0) || 0;
+    const cacheRead =
+      Number(cacheObj?.read ?? tokensObj.cacheRead ?? tokensObj.cache_read_input_tokens ?? 0) || 0;
+
+    if (input + output + reasoning + cacheWrite <= 0 && cacheRead <= 0) continue;
+
+    const timeObj = rec.time as Record<string, unknown> | undefined;
+    const tsInfo = toTimestampInfo(
+      timeObj?.completed ?? timeObj?.created ?? rec.timestamp ?? rec.createdAt,
+      meta.mtimeMs,
+    );
+    if (!tsInfo) continue;
+
+    const model =
+      typeof rec.modelID === 'string'
+        ? rec.modelID
+        : typeof rec.model === 'string'
+          ? rec.model
+          : undefined;
+
+    out.push({
+      ms: tsInfo.ms,
+      entry: {
+        timestamp: tsInfo.ts,
+        source: 'opencode',
+        model,
+        inputTokens: input,
+        outputTokens: output + reasoning,
+        cacheCreationTokens: cacheWrite,
+        cacheReadTokens: cacheRead,
+      },
+    });
+  }
+
+  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+}
+
+/**
+ * 解析 Cline / Roo Code 任务文件（ui_messages.json 或 api_conversation_history.json）
+ * 仅提取 api_req_started / usage 数值字段，绝不读取提示词与代码。
+ */
+function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
+  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+  if (!Array.isArray(raw)) {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+
+  const baseName = path.basename(meta.filePath);
+  if (baseName === 'ui_messages.json') {
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      if (rec.say !== 'api_req_started') continue;
+      let payload: Record<string, unknown> | null = null;
+      if (typeof rec.text === 'string' && rec.text.trim().startsWith('{')) {
+        try {
+          payload = JSON.parse(rec.text) as Record<string, unknown>;
+        } catch {
+          payload = null;
+        }
+      } else if (rec.text && typeof rec.text === 'object') {
+        payload = rec.text as Record<string, unknown>;
+      }
+      if (!payload) continue;
+
+      const input = Number(payload.tokensIn ?? payload.inputTokens ?? payload.input_tokens ?? 0) || 0;
+      const output = Number(payload.tokensOut ?? payload.outputTokens ?? payload.output_tokens ?? 0) || 0;
+      const cacheWrite =
+        Number(payload.cacheWrites ?? payload.cacheCreationTokens ?? payload.cache_creation_input_tokens ?? 0) || 0;
+      const cacheRead =
+        Number(payload.cacheReads ?? payload.cacheReadTokens ?? payload.cache_read_input_tokens ?? 0) || 0;
+      if (input + output + cacheWrite <= 0 && cacheRead <= 0) continue;
+
+      const tsInfo = toTimestampInfo(rec.ts ?? rec.timestamp, meta.mtimeMs);
+      if (!tsInfo) continue;
+
+      const model =
+        typeof payload.model === 'string'
+          ? payload.model
+          : typeof payload.apiModelId === 'string'
+            ? payload.apiModelId
+            : undefined;
+
+      out.push({
+        ms: tsInfo.ms,
+        entry: {
+          timestamp: tsInfo.ts,
+          source: 'cline',
+          model,
+          inputTokens: input,
+          outputTokens: output,
+          cacheCreationTokens: cacheWrite,
+          cacheReadTokens: cacheRead,
+        },
+      });
+    }
+  } else {
+    // api_conversation_history.json 兜底解析
+    for (const item of raw) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Record<string, unknown>;
+      const usage = rec.usage as Record<string, unknown> | undefined;
+      if (!usage || typeof usage !== 'object') continue;
+
+      const input = Number(usage.input_tokens ?? usage.inputTokens ?? 0) || 0;
+      const output = Number(usage.output_tokens ?? usage.outputTokens ?? 0) || 0;
+      const cacheWrite = Number(usage.cache_creation_input_tokens ?? usage.cacheWrites ?? 0) || 0;
+      const cacheRead = Number(usage.cache_read_input_tokens ?? usage.cacheReads ?? 0) || 0;
+      if (input + output + cacheWrite <= 0 && cacheRead <= 0) continue;
+
+      const tsInfo = toTimestampInfo(rec.timestamp ?? rec.ts, meta.mtimeMs);
+      if (!tsInfo) continue;
+
+      out.push({
+        ms: tsInfo.ms,
+        entry: {
+          timestamp: tsInfo.ts,
+          source: 'cline',
+          model: typeof rec.model === 'string' ? rec.model : undefined,
+          inputTokens: input,
+          outputTokens: output,
+          cacheCreationTokens: cacheWrite,
+          cacheReadTokens: cacheRead,
+        },
+      });
+    }
+  }
+
+  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+}
+
+function defaultClineTaskDirs(home: string): string[] {
+  return [
+    path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks'),
+    path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'rooveterinaryinc.roo-cline', 'tasks'),
+    path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks'),
+    path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'globalStorage', 'rooveterinaryinc.roo-cline', 'tasks'),
+    path.join(home, '.config', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks'),
+    path.join(home, '.config', 'Code', 'User', 'globalStorage', 'rooveterinaryinc.roo-cline', 'tasks'),
+  ];
+}
+
+function pruneCacheUnderRoot(cache: Map<string, unknown>, rootDir: string, activePaths: Set<string>): void {
+  for (const key of cache.keys()) {
+    if (key.startsWith(rootDir) && !activePaths.has(key)) {
+      cache.delete(key);
+    }
+  }
+}
+
+/**
+ * 本地扫描 Claude Code / Codex / Gemini CLI / OpenCode / Cline 日志并聚合为纯匿名小时桶与本地看板摘要
+ * 绝不读取/上传任何提示词或代码原文；支持按文件 mtimeMs + size 自动增量缓存。
  */
 export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const days = Math.max(1, Math.min(90, options.days ?? 30));
-  const cutoffMs = Date.now() - days * 24 * 3600 * 1000;
+  const now = options.now ?? new Date();
+  const cutoffMs = now.getTime() - days * 24 * 3600 * 1000;
   const home = os.homedir();
-  const claudeDir = options.claudeDir ?? path.join(home, '.claude', 'projects');
-  const codexDir = options.codexDir ?? path.join(home, '.codex', 'sessions');
 
-  const claudeFiles = collectJsonlFiles(claudeDir, cutoffMs);
-  const codexFiles = collectJsonlFiles(codexDir, cutoffMs);
+  // 若调用方显式指定了任意自定义目录（如单测夹具），未指定的其他工具不扫描本机真实目录，保证严格隔离
+  const hasCustomDirs =
+    options.claudeDir !== undefined ||
+    options.codexDir !== undefined ||
+    options.geminiDir !== undefined ||
+    options.opencodeDir !== undefined ||
+    options.clineDir !== undefined ||
+    options.clineDirs !== undefined;
+
+  const claudeDir = options.claudeDir ?? (hasCustomDirs ? '' : path.join(home, '.claude', 'projects'));
+  const codexDir = options.codexDir ?? (hasCustomDirs ? '' : path.join(home, '.codex', 'sessions'));
+  const geminiDir = options.geminiDir ?? (hasCustomDirs ? '' : path.join(home, '.gemini', 'tmp'));
+  const opencodeDir =
+    options.opencodeDir ?? (hasCustomDirs ? '' : path.join(home, '.local', 'share', 'opencode', 'storage', 'message'));
+  const clineDirs: string[] = options.clineDirs
+    ? options.clineDirs
+    : options.clineDir
+      ? [options.clineDir]
+      : hasCustomDirs
+        ? []
+        : defaultClineTaskDirs(home);
+
+  const detectedTools: CollectorToolId[] = [];
+  if (claudeDir && fs.existsSync(claudeDir)) detectedTools.push('claude-code');
+  if (codexDir && fs.existsSync(codexDir)) detectedTools.push('codex');
+  if (geminiDir && fs.existsSync(geminiDir)) detectedTools.push('gemini-cli');
+  if (opencodeDir && fs.existsSync(opencodeDir)) detectedTools.push('opencode');
+  if (clineDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('cline');
+
+  const claudeFiles = collectFilesByPredicate(claudeDir, cutoffMs, (name) => name.endsWith('.jsonl'));
+  const codexFiles = collectFilesByPredicate(codexDir, cutoffMs, (name) => name.endsWith('.jsonl'));
+  const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'));
+  const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'));
+
+  const clineRawFiles: FileMeta[] = [];
+  for (const dir of clineDirs) {
+    clineRawFiles.push(
+      ...collectFilesByPredicate(
+        dir,
+        cutoffMs,
+        (name) => name === 'ui_messages.json' || name === 'api_conversation_history.json',
+      ),
+    );
+  }
+
   const allEntries: RawUsageEntry[] = [];
   const claudeByMsgId = new Map<string, RawUsageEntry>();
   let cacheHits = 0;
@@ -290,13 +658,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     }
   }
   allEntries.push(...claudeByMsgId.values());
-
-  // 清理已过期/已删除文件的缓存条目，防止常驻内存增长
-  for (const key of claudeFileCache.keys()) {
-    if (key.startsWith(claudeDir) && !activeClaudePaths.has(key)) {
-      claudeFileCache.delete(key);
-    }
-  }
+  if (claudeDir) pruneCacheUnderRoot(claudeFileCache, claudeDir, activeClaudePaths);
 
   // 2. 增量解析 Codex 日志
   const activeCodexPaths = new Set<string>();
@@ -313,22 +675,110 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
   }
+  if (codexDir) pruneCacheUnderRoot(codexFileCache, codexDir, activeCodexPaths);
 
-  for (const key of codexFileCache.keys()) {
-    if (key.startsWith(codexDir) && !activeCodexPaths.has(key)) {
-      codexFileCache.delete(key);
+  // 3. 增量解析 Gemini CLI 日志
+  const activeGeminiPaths = new Set<string>();
+  for (const meta of geminiFiles) {
+    activeGeminiPaths.add(meta.filePath);
+    let parsed = geminiFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseGeminiFileForCache(meta);
+      geminiFileCache.set(meta.filePath, parsed);
     }
+    for (const item of parsed.entries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+  }
+  if (geminiDir) pruneCacheUnderRoot(geminiFileCache, geminiDir, activeGeminiPaths);
+
+  // 4. 增量解析 OpenCode 日志
+  const activeOpenCodePaths = new Set<string>();
+  for (const meta of opencodeFiles) {
+    activeOpenCodePaths.add(meta.filePath);
+    let parsed = opencodeFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseOpenCodeFileForCache(meta);
+      opencodeFileCache.set(meta.filePath, parsed);
+    }
+    for (const item of parsed.entries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+  }
+  if (opencodeDir) pruneCacheUnderRoot(opencodeFileCache, opencodeDir, activeOpenCodePaths);
+
+  // 5. 增量解析 Cline / Roo Code 日志（同一 task 目录优先 ui_messages.json，避免与 api_conversation_history.json 双重计数）
+  const activeClinePaths = new Set<string>();
+  const clineByTaskDir = new Map<string, { ui?: FileMeta; history?: FileMeta }>();
+  for (const meta of clineRawFiles) {
+    const taskDir = path.dirname(meta.filePath);
+    const group = clineByTaskDir.get(taskDir) ?? {};
+    if (path.basename(meta.filePath) === 'ui_messages.json') group.ui = meta;
+    else group.history = meta;
+    clineByTaskDir.set(taskDir, group);
+  }
+
+  let clineFilesScanned = 0;
+  for (const group of clineByTaskDir.values()) {
+    let yieldedFromUi = false;
+    if (group.ui) {
+      clineFilesScanned += 1;
+      activeClinePaths.add(group.ui.filePath);
+      let parsed = clineFileCache.get(group.ui.filePath);
+      if (parsed && parsed.mtimeMs === group.ui.mtimeMs && parsed.size === group.ui.size) {
+        cacheHits += 1;
+      } else {
+        parsed = parseClineFileForCache(group.ui);
+        clineFileCache.set(group.ui.filePath, parsed);
+      }
+      for (const item of parsed.entries) {
+        if (item.ms >= cutoffMs) {
+          allEntries.push(item.entry);
+          yieldedFromUi = true;
+        }
+      }
+    }
+    if (!yieldedFromUi && group.history) {
+      clineFilesScanned += 1;
+      activeClinePaths.add(group.history.filePath);
+      let parsed = clineFileCache.get(group.history.filePath);
+      if (parsed && parsed.mtimeMs === group.history.mtimeMs && parsed.size === group.history.size) {
+        cacheHits += 1;
+      } else {
+        parsed = parseClineFileForCache(group.history);
+        clineFileCache.set(group.history.filePath, parsed);
+      }
+      for (const item of parsed.entries) {
+        if (item.ms >= cutoffMs) allEntries.push(item.entry);
+      }
+    }
+  }
+  for (const dir of clineDirs) {
+    if (dir) pruneCacheUnderRoot(clineFileCache, dir, activeClinePaths);
   }
 
   const buckets = aggregateUsageEntries(allEntries);
   const totalEffectiveTokens = buckets.reduce((acc, b) => acc + b.tokens, 0);
+  const insights = summarizeUsageInsights(allEntries, {
+    now,
+    windowDays: days,
+    detectedTools,
+  });
 
   return {
     buckets,
     claudeFilesScanned: claudeFiles.length,
     codexFilesScanned: codexFiles.length,
+    geminiFilesScanned: geminiFiles.length,
+    opencodeFilesScanned: opencodeFiles.length,
+    clineFilesScanned,
     rawEntriesFound: allEntries.length,
     totalEffectiveTokens,
     cacheHits,
+    insights,
   };
 }

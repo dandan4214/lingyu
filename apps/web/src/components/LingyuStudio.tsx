@@ -19,6 +19,7 @@ import {
   type MediumType,
   type PlanetTheme,
   type ResolvedTileState,
+  type SharedPlanetPayload,
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, resolvePlanetTileVisual, type WindMode } from '@/renderer/dioramaRenderer';
@@ -37,6 +38,7 @@ import { TimelineModal } from '@/components/TimelineModal';
 import { SealCeremonyModal } from '@/components/SealCeremonyModal';
 import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
+import { UsageDashboardModal } from '@/components/UsageDashboardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal } from '@/components/PlanetAdoptionModal';
 import {
@@ -443,6 +445,7 @@ export default function LingyuStudio({
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [dashboardOpen, setDashboardOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
 
@@ -805,6 +808,9 @@ export default function LingyuStudio({
         memoryPlanetCreated: ArchivedPlanetRecord | null;
         claudeFilesScanned: number;
         codexFilesScanned: number;
+        geminiFilesScanned?: number;
+        opencodeFilesScanned?: number;
+        clineFilesScanned?: number;
       };
       setRealSnapshot(data.snapshot);
       setRealSeedDraft(data.snapshot.planetSeed);
@@ -817,7 +823,12 @@ export default function LingyuStudio({
           text: `🎞️ 发现 ${data.memoryPlanetCreated.litDays} 天历史足迹，已凝结为 0 号「${data.memoryPlanetCreated.planetName}」收藏进星系！今日启程第 1 颗星球`,
         });
       } else {
-        const filesCount = data.claudeFilesScanned + data.codexFilesScanned;
+        const filesCount =
+          data.claudeFilesScanned +
+          data.codexFilesScanned +
+          (data.geminiFilesScanned ?? 0) +
+          (data.opencodeFilesScanned ?? 0) +
+          (data.clineFilesScanned ?? 0);
         setSyncNotice({
           text: `✅ 已扫描 ${filesCount} 份本地日志 · 已亮 ${data.snapshot.litDays}/30 天（新破土 ${data.newlyLitCount} 块 · 今日 ${fmtTokens(data.snapshot.todayTokens)}）`,
         });
@@ -1274,8 +1285,8 @@ export default function LingyuStudio({
     }
   }, [latestFrozenRecapEntry?.logicalDate, realSnapshot?.currentLogicalDate, accountStorageScope]);
 
-  // 3.2 纯前端 URL 编码的 3D 只读星球分享链接（零后端直达 /share#p=...）
-  const liveShareUrl = useMemo(() => {
+  // 3.2 纯前端 URL 编码的 3D 只读星球分享载荷（零后端直达 /share#p=...）
+  const liveSharePayload = useMemo<SharedPlanetPayload>(() => {
     const litEntries = resolvedAll.filter((r) => r.lit);
     const totalTokens = litEntries.reduce((acc, r) => acc + r.st.tokens, 0);
     const peakDayTokens = litEntries.reduce((mx, r) => (r.st.tokens > mx ? r.st.tokens : mx), 0);
@@ -1284,30 +1295,27 @@ export default function LingyuStudio({
     const dominantAmbience =
       (Object.entries(ambWeights) as Array<[AmbienceType, number]>).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'noon';
     const curAcc = accounts.find((a) => a.id === activeAccountId);
-    return buildSharedPlanetUrl(
-      {
-        ownerName: publicDemo ? undefined : curAcc?.displayName,
-        planetName: displayPlanetName,
-        notesSummary: notesSummary?.summaryLine,
-        planetNumber: viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1),
-        planetSeed: activeSeed,
-        themeOverride: activeThemeOverride,
-        totalTokens,
-        peakDayTokens,
-        dominantAmbience,
-        hasManualEntries: viewingArchive
-          ? Boolean(viewingArchive.hasManualEntries)
-          : Boolean(realSnapshot?.hasManualEntries),
-        tiles: litEntries.map((r) => ({
-          tileIndex: r.meta.index,
-          tokens: r.st.tokens,
-          ambience: r.st.ambience,
-          landmarkId: r.landmarkId,
-          easterEggUnlocked: r.st.hiddenDiscovery !== null,
-        })),
-      },
-      shareOrigin,
-    );
+    return {
+      ownerName: publicDemo ? undefined : curAcc?.displayName,
+      planetName: displayPlanetName,
+      notesSummary: notesSummary?.summaryLine,
+      planetNumber: viewingArchive ? viewingArchive.planetNumber : (realSnapshot?.planetNumber ?? 1),
+      planetSeed: activeSeed,
+      themeOverride: activeThemeOverride,
+      totalTokens,
+      peakDayTokens,
+      dominantAmbience,
+      hasManualEntries: viewingArchive
+        ? Boolean(viewingArchive.hasManualEntries)
+        : Boolean(realSnapshot?.hasManualEntries),
+      tiles: litEntries.map((r) => ({
+        tileIndex: r.meta.index,
+        tokens: r.st.tokens,
+        ambience: r.st.ambience,
+        landmarkId: r.landmarkId,
+        easterEggUnlocked: r.st.hiddenDiscovery !== null,
+      })),
+    };
   }, [
     resolvedAll,
     accounts,
@@ -1317,10 +1325,14 @@ export default function LingyuStudio({
     realSnapshot,
     activeSeed,
     activeThemeOverride,
-    shareOrigin,
     displayPlanetName,
     notesSummary,
   ]);
+
+  const liveShareUrl = useMemo(
+    () => buildSharedPlanetUrl(liveSharePayload, shareOrigin),
+    [liveSharePayload, shareOrigin],
+  );
 
   const handleConfirmSeal = async () => {
     if (dataMode !== 'real') {
@@ -1575,6 +1587,7 @@ export default function LingyuStudio({
     timelineOpen ||
     sealOpen ||
     shareOpen ||
+    dashboardOpen ||
     onboardingOpen ||
     accountModalOpen ||
     recapOpen ||
@@ -2009,6 +2022,15 @@ export default function LingyuStudio({
                   <span>封存星球</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setDashboardOpen(true)}
+                title="打开 AI 用量看板"
+                className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
+              >
+                <PixelIcon name="chart" size={13} />
+                <span>看板</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
@@ -3661,7 +3683,37 @@ export default function LingyuStudio({
         dailyNotes={dailyNoteEntries}
         currentTileNote={curEntry.dailyNote}
         shareUrl={liveShareUrl}
+        sharePayload={liveSharePayload}
+        shareOrigin={shareOrigin}
         sourceCanvasRef={view === 'tile' ? tileCanvasRef : planetCanvasRef}
+      />
+
+      {/* v6.2：像素风 AI 用量看板弹窗 */}
+      <UsageDashboardModal
+        open={dashboardOpen}
+        onClose={() => setDashboardOpen(false)}
+        planetName={displayPlanetName}
+        todayTokens={dataMode === 'real' ? (realSnapshot?.todayTokens ?? curEntry.st.tokens) : curEntry.st.tokens}
+        todayTierCode={curEntry.st.tier.code}
+        todayTierName={curEntry.st.tier.backendName}
+        totalTokens={resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)}
+        litDays={resolvedAll.filter((r) => r.lit).length}
+        heatmapItems={resolvedAll.map((r, idx) => ({
+          tileIndex: r.meta.index,
+          revealOrder: r.meta.revealOrder,
+          logicalDate: r.logicalDate,
+          lit: r.lit,
+          tokens: r.st.tokens,
+          tierCode: r.st.tier.code,
+          tierName: r.st.tier.backendName,
+          medium: r.st.medium,
+          displayTitle: tileVisuals[idx]?.displayTitle ?? r.st.title,
+        }))}
+        usageInsights={realSnapshot?.usageInsights ?? null}
+        isDemoMode={dataMode !== 'real' || publicDemo}
+        onSelectTile={(tileIndex) => openTile(tileIndex)}
+        onSyncNow={publicDemo ? undefined : () => void syncLocalLogsNow()}
+        syncBusy={syncBusy}
       />
 
       {latestFrozenRecapEntry && (

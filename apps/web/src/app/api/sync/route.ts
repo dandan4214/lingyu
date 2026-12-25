@@ -21,24 +21,32 @@ export async function POST(req: Request) {
     if (cloudEnabled()) {
       try {
         const { user } = await requireCloudAccount();
-        // 公网托管网页端没有本机 Claude Code / Codex 日志目录，直接安全返回当前账号即可
+        // 公网托管网页端没有本机 AI 工具日志目录，直接安全返回当前账号即可
         if (process.env.VERCEL === '1') {
           return accountResponse({
             accountId: user.id,
             cloudWeb: true,
             claudeFilesScanned: 0,
             codexFilesScanned: 0,
+            geminiFilesScanned: 0,
+            opencodeFilesScanned: 0,
+            clineFilesScanned: 0,
             bucketsScanned: 0,
             totalEffectiveTokens: 0,
+            usageInsights: null,
           });
         }
         const scan = scanLocalUsage({ days });
         return accountResponse({
           claudeFilesScanned: scan.claudeFilesScanned,
           codexFilesScanned: scan.codexFilesScanned,
+          geminiFilesScanned: scan.geminiFilesScanned,
+          opencodeFilesScanned: scan.opencodeFilesScanned,
+          clineFilesScanned: scan.clineFilesScanned,
           bucketsScanned: scan.buckets.length,
           totalEffectiveTokens: scan.totalEffectiveTokens,
-          ...(await syncCloudUsage(scan.buckets)),
+          usageInsights: scan.insights,
+          ...(await syncCloudUsage(scan.buckets, scan.insights)),
         });
       } catch (error) {
         return cloudFailure(error);
@@ -52,6 +60,7 @@ export async function POST(req: Request) {
           mode: 'set',
           accountId: account.id,
           source: 'collector',
+          usageInsights: scan.insights,
         }),
       undefined,
       account.id,
@@ -60,8 +69,12 @@ export async function POST(req: Request) {
       accountId: account.id,
       claudeFilesScanned: scan.claudeFilesScanned,
       codexFilesScanned: scan.codexFilesScanned,
+      geminiFilesScanned: scan.geminiFilesScanned,
+      opencodeFilesScanned: scan.opencodeFilesScanned,
+      clineFilesScanned: scan.clineFilesScanned,
       bucketsScanned: scan.buckets.length,
       totalEffectiveTokens: scan.totalEffectiveTokens,
+      usageInsights: scan.insights,
       ...ingested,
     });
   } catch (err) {

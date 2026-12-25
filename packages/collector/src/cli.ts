@@ -31,13 +31,13 @@ function fmt(n: number): string {
 
 async function main() {
   const { endpoint, days, dryRun, syncToken, accountId } = parseArgs(process.argv.slice(2));
-  console.log(`🔍 正在扫描本机最近 ${days} 天 Claude Code / Codex 日志（严格排除 cache read，仅汇总匿名小时数字）...`);
+  console.log(`🔍 正在扫描本机最近 ${days} 天 AI 编程工具日志（严格排除 cache read，仅汇总匿名小时数字）...`);
 
   const scan = scanLocalUsage({ days });
   const uniqueDays = new Set(scan.buckets.map((b) => b.logicalDate)).size;
 
   console.log(
-    `📦 扫描完成：Claude 日志 ${scan.claudeFilesScanned} 份 · Codex 日志 ${scan.codexFilesScanned} 份 · ` +
+    `📦 扫描完成：Claude ${scan.claudeFilesScanned} · Codex ${scan.codexFilesScanned} · Gemini ${scan.geminiFilesScanned} · OpenCode ${scan.opencodeFilesScanned} · Cline ${scan.clineFilesScanned} · ` +
       `有效小时桶 ${scan.buckets.length} 个（覆盖 ${uniqueDays} 天，累计 ${fmt(scan.totalEffectiveTokens)} 有效 Token）`,
   );
 
@@ -60,7 +60,7 @@ async function main() {
   const res = await fetch(url, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ buckets: scan.buckets, mode: 'set' }),
+    body: JSON.stringify({ buckets: scan.buckets, mode: 'set', usageInsights: scan.insights }),
   });
 
   if (!res.ok) {

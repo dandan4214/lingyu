@@ -13,6 +13,7 @@ import {
   resolveDataRootDir,
   type IncomingHourlyBucket,
   type StoredPlanetProfile,
+  type UsageInsightsSummary,
 } from './store';
 
 const table = 'cloud_account_states';
@@ -178,10 +179,18 @@ export function mergeCloudUsage(
   return result;
 }
 
-export function syncCloudUsage(buckets: ReadonlyArray<IncomingHourlyBucket>) {
+export function syncCloudUsage(
+  buckets: ReadonlyArray<IncomingHourlyBucket>,
+  usageInsights?: UsageInsightsSummary | null,
+) {
   const now = new Date();
-  return withCloudState((state, accountId) => ({
-    accountId,
-    ...mergeCloudUsage(state, buckets, { installationId: getInstallationId() }, now),
-  }), true, { requireSameZone: true });
+  return withCloudState((state, accountId) => {
+    if (usageInsights && typeof usageInsights === 'object') {
+      state.profile.usageInsights = usageInsights;
+    }
+    return {
+      accountId,
+      ...mergeCloudUsage(state, buckets, { installationId: getInstallationId() }, now),
+    };
+  }, true, { requireSameZone: true });
 }

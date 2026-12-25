@@ -141,6 +141,15 @@ export function SharedPlanetView() {
   }, [planet, tileMap]);
 
   const litDays = useMemo(() => resolvedAll.filter((r) => r.lit).length, [resolvedAll]);
+  const highestTier = useMemo(() => {
+    const litList = resolvedAll.filter((r) => r.lit);
+    if (litList.length === 0) return { code: 'L0', backendName: '荒原' };
+    return litList.reduce(
+      (best, cur) => (cur.st.tokens > best.st.tokens ? cur : best),
+      litList[0]!,
+    ).st.tier;
+  }, [resolvedAll]);
+  const hideMetrics = Boolean(payload.hideMetrics);
 
   const runtimeVisuals = useMemo(() => {
     void registryTick;
@@ -441,11 +450,27 @@ export function SharedPlanetView() {
                   <dt className="text-xs text-[#6b5e51]">已点亮地皮</dt>
                   <dd className="mt-1 text-lg font-bold tabular-nums">{litDays}/30</dd>
                 </div>
-                <div className="border-2 border-[#2c2520] bg-[#fffdf6] p-2.5">
-                  <dt className="text-xs text-[#6b5e51]">累计 Token</dt>
-                  <dd className="mt-1 text-lg font-bold tabular-nums">{fmtTokens(payload.totalTokens)}</dd>
-                </div>
+                {hideMetrics ? (
+                  <div className="border-2 border-[#2c2520] bg-[#fffdf6] p-2.5">
+                    <dt className="text-xs text-[#6b5e51]">最高成长阶梯</dt>
+                    <dd className="mt-1 text-lg font-bold">
+                      {highestTier.code} {highestTier.backendName}
+                    </dd>
+                  </div>
+                ) : (
+                  <div className="border-2 border-[#2c2520] bg-[#fffdf6] p-2.5">
+                    <dt className="text-xs text-[#6b5e51]">累计 Token</dt>
+                    <dd className="mt-1 text-lg font-bold tabular-nums">{fmtTokens(payload.totalTokens)}</dd>
+                  </div>
+                )}
               </dl>
+
+              {hideMetrics && (
+                <div className="flex items-center gap-1.5 border-2 border-[#2c2520] bg-[#d8eedf] px-2.5 py-1.5 text-[11px] font-semibold text-[#1f5c3a]">
+                  <PixelIcon name="shield" size={12} />
+                  <span>星主已开启隐私模式，隐藏具体 Token 数值</span>
+                </div>
+              )}
 
               {/* 30 格像素地皮索引矩阵 */}
               <div className="flex flex-col gap-1.5 border-t-2 border-[#2c2520] pt-3">

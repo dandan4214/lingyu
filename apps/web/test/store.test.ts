@@ -460,3 +460,59 @@ test('0 号回忆星主动凝结引导：新账号凝结历史足迹不污染第
   assert.equal(skippedSnap.memoryPlanetOfferPending, false);
   assert.equal(summarizePastHistoryForMemory(freshSkipProfile, historyBuckets, now).eligible, false);
 });
+
+test('v6.2：usageInsights 持久化与旧 state.json 缺省字段向后兼容', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-insights-store-'));
+  try {
+    const now = new Date(2026, 11, 25, 16, 0, 0);
+    // 1. 模拟旧版无 usageInsights 字段的 state.json，加载后应优雅降级为 null
+    const legacyProfile = createDefaultProfile();
+    delete legacyProfile.usageInsights;
+    fs.writeFileSync(path.join(tmpDir, 'state.json'), JSON.stringify(legacyProfile), 'utf8');
+    const loadedLegacy = loadProfile(tmpDir);
+    assert.equal(loadedLegacy.usageInsights, null);
+
+    // 2. 写入带 usageInsights 的同步结果，验证持久化与快照透传
+    const sampleInsights = {
+      updatedAt: now.toISOString(),
+      windowDays: 30,
+      todayLogicalDate: '2026-12-25',
+      todayEffectiveTokens: 120_000,
+      todayCacheReadTokens: 800_000,
+      todayEstimatedUsd: 1.42,
+      totalEffectiveTokens: 120_000,
+      totalCacheReadTokens: 800_000,
+      totalEstimatedUsd: 1.42,
+      burnRatePerMin: 2000,
+      todayActiveMinutes: 12,
+      byTool: [
+        { tool: 'claude-code' as const, effectiveTokens: 80_000, cacheReadTokens: 600_000, estimatedUsd: 1.1, entriesCount: 10 },
+        { tool: 'gemini-cli' as const, effectiveTokens: 40_000, cacheReadTokens: 200_000, estimatedUsd: 0.32, entriesCount: 4 },
+      ],
+      byModel: [
+        { modelFamily: 'claude-sonnet', effectiveTokens: 80_000, cacheReadTokens: 600_000, estimatedUsd: 1.1, entriesCount: 10 },
+        { modelFamily: 'gemini-2.5', effectiveTokens: 40_000, cacheReadTokens: 200_000, estimatedUsd: 0.32, entriesCount: 4 },
+      ],
+      detectedTools: ['claude-code' as const, 'gemini-cli' as const],
+    };
+
+    const ingested = ingestHourlyUsage([{ logicalDate: '2026-12-25', hour: 16, tokens: 120_000 }], {
+      mode: 'set',
+      now,
+      customDir: tmpDir,
+      usageInsights: sampleInsights,
+    });
+
+    assert.equal(ingested.snapshot.todayTokens, 120_000);
+    assert.equal(ingested.snapshot.usageInsights?.todayCacheReadTokens, 800_000);
+    assert.equal(ingested.snapshot.usageInsights?.burnRatePerMin, 2000);
+    assert.equal(ingested.snapshot.usageInsights?.byTool.length, 2);
+
+    // 3. 重新从磁盘读取验证持久化成功
+    const reloaded = loadProfile(tmpDir);
+    assert.equal(reloaded.usageInsights?.todayEstimatedUsd, 1.42);
+    assert.deepEqual(reloaded.usageInsights?.detectedTools, ['claude-code', 'gemini-cli']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

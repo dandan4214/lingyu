@@ -2,7 +2,12 @@ import { NextResponse } from 'next/server';
 import { accountResponse, cloudEnabled } from '@/server/cloud';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
-import { ingestHourlyUsage, withAccountWriteLock, type IncomingHourlyBucket } from '@/server/store';
+import {
+  ingestHourlyUsage,
+  withAccountWriteLock,
+  type IncomingHourlyBucket,
+  type UsageInsightsSummary,
+} from '@/server/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +22,7 @@ export async function POST(req: Request) {
     const body = (await req.json()) as {
       buckets?: IncomingHourlyBucket[];
       mode?: 'set' | 'add';
+      usageInsights?: UsageInsightsSummary | null;
     };
     if (!Array.isArray(body.buckets)) {
       return NextResponse.json({ error: 'buckets array is required' }, { status: 400 });
@@ -27,6 +33,7 @@ export async function POST(req: Request) {
           mode: body.mode === 'add' ? 'add' : 'set',
           accountId: account.id,
           source: 'collector',
+          usageInsights: body.usageInsights ?? undefined,
         }),
       undefined,
       account.id,

@@ -319,3 +319,55 @@ test('8×8 = 64 种主次地貌星球生态种类完整、命名唯一且真实�
   assert.ok(media.has('sand') && media.has('starlight'));
   assert.equal(media.size, 2);
 });
+
+test('v6.2 shareCodec：hideMetrics 隐私模式编解码与旧版无 hm 字段链接向后兼容', () => {
+  // 1. 开启隐私模式编码 -> 解码 hideMetrics 必须为 true
+  const privateUrl = buildSharedPlanetUrl(
+    {
+      planetNumber: 2,
+      planetSeed: 'LY-PRIV-01',
+      planetName: '静谧星湾',
+      totalTokens: 5_200_000,
+      dominantAmbience: 'night',
+      hideMetrics: true,
+      tiles: [{ tileIndex: 0, tokens: 2_600_000, ambience: 'night' }],
+    },
+    'https://lingyu.dandantv.site',
+  );
+  const decodedPrivate = decodeSharedPlanet(privateUrl);
+  assert.ok(decodedPrivate);
+  assert.equal(decodedPrivate.hideMetrics, true);
+  assert.equal(decodedPrivate.planetName, '静谧星湾');
+
+  // 2. 显式关闭隐私模式 -> 解码 hideMetrics 必须为 false
+  const publicToken = encodeSharedPlanet({
+    planetNumber: 2,
+    planetSeed: 'LY-PRIV-01',
+    totalTokens: 5_200_000,
+    dominantAmbience: 'noon',
+    hideMetrics: false,
+    tiles: [{ tileIndex: 0, tokens: 120_000, ambience: 'noon' }],
+  });
+  const decodedPublic = decodeSharedPlanet(publicToken);
+  assert.ok(decodedPublic);
+  assert.equal(decodedPublic.hideMetrics, false);
+
+  // 3. 向后兼容：构造不含 hm 字段的旧版 v1 wire JSON，解码时 hideMetrics 必须默认为 false
+  const legacyWire = {
+    v: 1,
+    no: 1,
+    s: 'LY-LEGACY-V1',
+    t: 980_000,
+    a: 1,
+    d: [[0, 980_000, 1]],
+  };
+  const legacyToken = Buffer.from(JSON.stringify(legacyWire), 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+  const decodedLegacy = decodeSharedPlanet(`#p=${legacyToken}`);
+  assert.ok(decodedLegacy);
+  assert.equal(decodedLegacy.planetSeed, 'LY-LEGACY-V1');
+  assert.equal(decodedLegacy.hideMetrics, false);
+});

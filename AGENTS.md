@@ -102,6 +102,11 @@
   - **四幕引导去水印与自动连播 + 简洁地皮命名 + 个人星系区分回忆星**：重写 `GrowthStoryStage.tsx` 为自然玩家视角文案并实现 1→2→3 幕自动连播；去除奇观名前缀拼接并将 `潮汐寄居蟹巨壳镇` 简名为 `寄居蟹壳镇`；修复星系未显示自定义星名 Bug，并将 0 号回忆星与正式 30 天封存星分离；
   - **全面性能优化与回归**：`dioramaRenderer.ts` 落地单遍高度图与 `TILE_VISUAL_CACHE`（160 项 LRU），`planetRenderer.ts` 落地深空星河云雾/远景星系与日间日晕静态 `Uint32Array` 预烘焙（`0.03ms memcpy`）+ 日间缓移陨石带；修复全仓 `rAF` 首帧负 `dt` 越界 Bug；新增 `LICENSE`（MIT）与 `.github/ISSUE_TEMPLATE/`；全仓 `typecheck`、`39/39` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）与 Vercel 公网双域名同步部署全部通过。
 
+- ✅ **v6.2 P0 三件套落地（多工具本地采集底座 + 像素风 AI 用量看板 + 分享隐私脱敏默认开关，2026-12-25）**：
+  - **多工具零配置本地采集与看板指标底座**：`packages/collector/src/parser.ts` 与 `scanner.ts` 在 100% 兼容 Claude Code / Codex 增量缓存逻辑基础上，新增 **Gemini CLI**、**OpenCode**、**Cline / Roo Code** 纯本地解析器（缺省目录静默跳过、不读 Keychain、不读对话原文），并聚合 `UsageInsightsSummary`（按工具/模型族拆分、近 1 小时燃烧速率 `tok/min`、缓存命中量、离线静态价目表估算等效 API 价值 USD），严格保持地皮成长口径不变（排除 `cacheReadTokens`）；打通 `store.ts`、`cloud.ts`、`/api/sync`、`/api/usage/hourly` 持久化与旧存档向后兼容；
+  - **像素风 AI 用量看板弹窗**：新增 `apps/web/src/components/UsageDashboardModal.tsx` 并在 `LingyuStudio.tsx` 顶栏接入「看板」入口（纳入 `anyModalOpen` 节能暂停底层 Canvas），展示今日实时概览（有效 Token / 燃烧速率 / 等效 API 价值 / 缓存命中量）、30 天地皮活跃热力图与连续活跃天数、工具 & 模型族 12 格像素分格进度条、本机自动发现工具徽章与底部隐私声明；公开 Demo 态自动联动示例分布；
+  - **分享隐私脱敏默认开关**：`ShareCardModal.tsx` 新增「隐藏 Token 数值（隐私模式）」像素拨片开关（默认开启），竖版/横版海报、GitHub 徽章与配文实时替换数值为成长阶梯与当前奇观；`packages/engine/src/shareCodec.ts` 向后兼容扩展 `hideMetrics`（`hm: 1`，旧链接默认 `false`），`SharedPlanetView.tsx` 同步隐藏所有具体 Token 数值；全仓 `typecheck`、`43/43` 单测、`@lingyu/web` 生产构建与浏览器日间/夜间/390px 窄屏实机验收全部通过。
+
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
 - ✅ **美术 P0 生物体素与清透像素风终版收口（`53a010c`，2026-12-22）**：
