@@ -37,18 +37,20 @@ export interface UsageDashboardModalProps {
 
 const ALL_TOOLS: Array<{ id: CollectorToolId; label: string; color: string }> = [
   { id: 'claude-code', label: 'Claude Code', color: '#e89b2d' },
-  { id: 'codex', label: 'Codex CLI', color: '#52d18c' },
+  { id: 'codex', label: 'Codex', color: '#52d18c' },
+  { id: 'antigravity', label: 'Antigravity / Kettu', color: '#2dd4bf' },
   { id: 'gemini-cli', label: 'Gemini CLI', color: '#60a5fa' },
   { id: 'opencode', label: 'OpenCode', color: '#c084fc' },
-  { id: 'cline', label: 'Cline / Roo', color: '#f472b6' },
+  { id: 'cline', label: 'Cline / Roo Code', color: '#f472b6' },
 ];
 
 const TOOL_META: Record<CollectorToolId, { label: string; color: string }> = {
   'claude-code': { label: 'Claude Code', color: '#e89b2d' },
-  codex: { label: 'Codex CLI', color: '#52d18c' },
+  codex: { label: 'Codex', color: '#52d18c' },
+  antigravity: { label: 'Antigravity / Kettu', color: '#2dd4bf' },
   'gemini-cli': { label: 'Gemini CLI', color: '#60a5fa' },
   opencode: { label: 'OpenCode', color: '#c084fc' },
-  cline: { label: 'Cline / Roo', color: '#f472b6' },
+  cline: { label: 'Cline / Roo Code', color: '#f472b6' },
 };
 
 const MODEL_COLORS: Record<string, string> = {
@@ -133,10 +135,11 @@ function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: nu
   const todayCacheRead = Math.round(safeToday * 3.4);
   const totalCacheRead = Math.round(safeTotal * 3.1);
 
-  const claudeEff = Math.round(safeTotal * 0.54);
-  const codexEff = Math.round(safeTotal * 0.27);
-  const geminiEff = Math.round(safeTotal * 0.13);
-  const opencodeEff = Math.max(0, safeTotal - claudeEff - codexEff - geminiEff);
+  const claudeEff = Math.round(safeTotal * 0.42);
+  const codexEff = Math.round(safeTotal * 0.24);
+  const antigravityEff = Math.round(safeTotal * 0.18);
+  const geminiEff = Math.round(safeTotal * 0.10);
+  const opencodeEff = Math.max(0, safeTotal - claudeEff - codexEff - antigravityEff - geminiEff);
 
   const todayUsd = Number(((safeToday / 1_000_000) * 6.8 + (todayCacheRead / 1_000_000) * 0.28).toFixed(2));
   const totalUsd = Number(((safeTotal / 1_000_000) * 6.5 + (totalCacheRead / 1_000_000) * 0.26).toFixed(2));
@@ -160,23 +163,30 @@ function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: nu
       {
         tool: 'claude-code',
         effectiveTokens: claudeEff,
-        cacheReadTokens: Math.round(totalCacheRead * 0.58),
-        estimatedUsd: Number((totalUsd * 0.58).toFixed(2)),
-        entriesCount: Math.max(12, litDays * 16),
+        cacheReadTokens: Math.round(totalCacheRead * 0.44),
+        estimatedUsd: Number((totalUsd * 0.46).toFixed(2)),
+        entriesCount: Math.max(12, litDays * 14),
       },
       {
         tool: 'codex',
         effectiveTokens: codexEff,
-        cacheReadTokens: Math.round(totalCacheRead * 0.25),
-        estimatedUsd: Number((totalUsd * 0.24).toFixed(2)),
-        entriesCount: Math.max(6, litDays * 9),
+        cacheReadTokens: Math.round(totalCacheRead * 0.22),
+        estimatedUsd: Number((totalUsd * 0.21).toFixed(2)),
+        entriesCount: Math.max(6, litDays * 8),
+      },
+      {
+        tool: 'antigravity',
+        effectiveTokens: antigravityEff,
+        cacheReadTokens: Math.round(totalCacheRead * 0.20),
+        estimatedUsd: Number((totalUsd * 0.18).toFixed(2)),
+        entriesCount: Math.max(5, litDays * 7),
       },
       {
         tool: 'gemini-cli',
         effectiveTokens: geminiEff,
-        cacheReadTokens: Math.round(totalCacheRead * 0.12),
-        estimatedUsd: Number((totalUsd * 0.12).toFixed(2)),
-        entriesCount: Math.max(4, litDays * 5),
+        cacheReadTokens: Math.round(totalCacheRead * 0.09),
+        estimatedUsd: Number((totalUsd * 0.09).toFixed(2)),
+        entriesCount: Math.max(4, litDays * 4),
       },
       {
         tool: 'opencode',
@@ -216,7 +226,7 @@ function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: nu
         entriesCount: Math.max(3, litDays * 5),
       },
     ],
-    detectedTools: ['claude-code', 'codex', 'gemini-cli', 'opencode'],
+    detectedTools: ['claude-code', 'codex', 'antigravity', 'gemini-cli', 'opencode'],
   };
 }
 

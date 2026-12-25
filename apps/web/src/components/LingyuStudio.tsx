@@ -809,6 +809,7 @@ export default function LingyuStudio({
         memoryPlanetCreated: ArchivedPlanetRecord | null;
         claudeFilesScanned: number;
         codexFilesScanned: number;
+        antigravityFilesScanned?: number;
         geminiFilesScanned?: number;
         opencodeFilesScanned?: number;
         clineFilesScanned?: number;
@@ -827,6 +828,7 @@ export default function LingyuStudio({
         const filesCount =
           data.claudeFilesScanned +
           data.codexFilesScanned +
+          (data.antigravityFilesScanned ?? 0) +
           (data.geminiFilesScanned ?? 0) +
           (data.opencodeFilesScanned ?? 0) +
           (data.clineFilesScanned ?? 0);

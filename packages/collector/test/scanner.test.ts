@@ -311,3 +311,130 @@ test('v6.2：多工具零配置扫描（Gemini CLI / OpenCode / Cline）及缺�
     clearScanCache();
   }
 });
+
+test('v6.2：Antigravity / Kettu 零配置解析，严格跳过 transcript_full.jsonl 防重并排除 cache_read_tokens', () => {
+  clearScanCache();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-antigravity-test-'));
+  const cliBrainLogs = path.join(tmpDir, 'antigravity-cli-brain', 'conv-001', '.system_generated', 'logs');
+  const appBrainLogs = path.join(tmpDir, 'antigravity-app-brain', 'conv-002', '.system_generated', 'logs');
+  const missingDir = path.join(tmpDir, 'missing-brain');
+
+  fs.mkdirSync(cliBrainLogs, { recursive: true });
+  fs.mkdirSync(appBrainLogs, { recursive: true });
+
+  const now = new Date();
+  const recentIso = new Date(now.getTime() - 8 * 60_000).toISOString();
+
+  try {
+    // 1. antigravity-cli/brain 下的 transcript.jsonl（含 2 条模型响应 + 1 条用户输入）
+    // 有效 = (12000 + 800) + (4500 + 350) = 17650；cache_read = 0 + 30000 = 30000（绝不计入地皮）
+    const cliLines = [
+      JSON.stringify({
+        step_index: 0,
+        source: 'USER_EXPLICIT',
+        type: 'USER_INPUT',
+        status: 'DONE',
+        created_at: recentIso,
+        content: 'SHOULD_NEVER_BE_UPLOADED',
+      }),
+      JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: recentIso,
+        model: 'gemini-4-neon-medium',
+        input_tokens: 12000,
+        output_tokens: 800,
+        cache_read_tokens: 0,
+      }),
+      JSON.stringify({
+        step_index: 4,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        status: 'DONE',
+        created_at: recentIso,
+        model: 'gemini-4-neon-high',
+        input_tokens: 4500,
+        output_tokens: 350,
+        cache_read_tokens: 30000,
+      }),
+    ].join('\n');
+
+    fs.writeFileSync(path.join(cliBrainLogs, 'transcript.jsonl'), cliLines, 'utf8');
+    // 同目录下并存的 transcript_full.jsonl（全量镜像），必须严格跳过防止双重计数！
+    fs.writeFileSync(path.join(cliBrainLogs, 'transcript_full.jsonl'), cliLines, 'utf8');
+
+    // 2. antigravity/brain 下的 transcript.jsonl（支持可选 cache_creation_tokens）
+    // 有效 = 3000 + 600 + 400 = 4000；cache_read = 15000
+    fs.writeFileSync(
+      path.join(appBrainLogs, 'transcript.jsonl'),
+      JSON.stringify({
+        step_index: 1,
+        source: 'MODEL',
+        type: 'PLANNER_RESPONSE',
+        created_at: recentIso,
+        model: 'gemini-4-hydrogen-tiered-high',
+        input_tokens: 3000,
+        output_tokens: 600,
+        cache_creation_tokens: 400,
+        cache_read_tokens: 15000,
+      }) + '\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(appBrainLogs, 'transcript_full.jsonl'),
+      JSON.stringify({
+        step_index: 1,
+        created_at: recentIso,
+        model: 'gemini-4-hydrogen-tiered-high',
+        input_tokens: 999999,
+        output_tokens: 999999,
+        cache_read_tokens: 999999,
+      }) + '\n',
+      'utf8',
+    );
+
+    const res = scanLocalUsage({
+      days: 7,
+      now,
+      antigravityDirs: [
+        path.join(tmpDir, 'antigravity-cli-brain'),
+        path.join(tmpDir, 'antigravity-app-brain'),
+        missingDir,
+      ],
+    });
+
+    // 仅扫描 2 份 transcript.jsonl，绝不扫描 transcript_full.jsonl，且不回扫宿主其他工具目录
+    assert.equal(res.antigravityFilesScanned, 2);
+    assert.equal(res.claudeFilesScanned, 0);
+    assert.equal(res.codexFilesScanned, 0);
+    // 有效总计 = 17650 + 4000 = 21650（严格排除 45000 cache_read_tokens）
+    assert.equal(res.totalEffectiveTokens, 21_650);
+    assert.equal(res.insights.totalEffectiveTokens, 21_650);
+    assert.equal(res.insights.totalCacheReadTokens, 45_000);
+    assert.deepEqual(res.insights.detectedTools, ['antigravity']);
+    assert.equal(res.insights.byTool.length, 1);
+    assert.equal(res.insights.byTool[0]?.tool, 'antigravity');
+    assert.equal(res.insights.byTool[0]?.effectiveTokens, 21_650);
+    assert.equal(res.insights.byTool[0]?.cacheReadTokens, 45_000);
+    assert.equal(res.insights.byModel[0]?.modelFamily, 'gemini-2.5');
+    assert.ok(res.insights.totalEstimatedUsd > 0);
+
+    // 二次扫描命中增量缓存
+    const second = scanLocalUsage({
+      days: 7,
+      now,
+      antigravityDirs: [
+        path.join(tmpDir, 'antigravity-cli-brain'),
+        path.join(tmpDir, 'antigravity-app-brain'),
+        missingDir,
+      ],
+    });
+    assert.equal(second.cacheHits, 2);
+    assert.equal(second.totalEffectiveTokens, 21_650);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    clearScanCache();
+  }
+});

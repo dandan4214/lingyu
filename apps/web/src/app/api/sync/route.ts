@@ -28,6 +28,7 @@ export async function POST(req: Request) {
             cloudWeb: true,
             claudeFilesScanned: 0,
             codexFilesScanned: 0,
+            antigravityFilesScanned: 0,
             geminiFilesScanned: 0,
             opencodeFilesScanned: 0,
             clineFilesScanned: 0,
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
         return accountResponse({
           claudeFilesScanned: scan.claudeFilesScanned,
           codexFilesScanned: scan.codexFilesScanned,
+          antigravityFilesScanned: scan.antigravityFilesScanned,
           geminiFilesScanned: scan.geminiFilesScanned,
           opencodeFilesScanned: scan.opencodeFilesScanned,
           clineFilesScanned: scan.clineFilesScanned,
@@ -69,6 +71,7 @@ export async function POST(req: Request) {
       accountId: account.id,
       claudeFilesScanned: scan.claudeFilesScanned,
       codexFilesScanned: scan.codexFilesScanned,
+      antigravityFilesScanned: scan.antigravityFilesScanned,
       geminiFilesScanned: scan.geminiFilesScanned,
       opencodeFilesScanned: scan.opencodeFilesScanned,
       clineFilesScanned: scan.clineFilesScanned,

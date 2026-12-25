@@ -17,6 +17,10 @@ export interface ScanOptions {
   claudeDir?: string;
   /** 自定义 Codex 日志根目录（默认 ~/.codex/sessions） */
   codexDir?: string;
+  /** 自定义 Antigravity / Kettu 单个 brain 目录（便于单测） */
+  antigravityDir?: string;
+  /** 自定义 Antigravity / Kettu 多个 brain 目录（默认 ~/.gemini/antigravity-cli/brain 与 ~/.gemini/antigravity/brain） */
+  antigravityDirs?: string[];
   /** 自定义 Gemini CLI 日志根目录（默认 ~/.gemini/tmp） */
   geminiDir?: string;
   /** 自定义 OpenCode 消息目录（默认 ~/.local/share/opencode/storage/message） */
@@ -33,6 +37,7 @@ export interface ScanResult {
   buckets: DailyHourlySummary[];
   claudeFilesScanned: number;
   codexFilesScanned: number;
+  antigravityFilesScanned: number;
   geminiFilesScanned: number;
   opencodeFilesScanned: number;
   clineFilesScanned: number;
@@ -65,6 +70,7 @@ interface SimpleCachedFile {
 
 const claudeFileCache = new Map<string, ClaudeCachedFile>();
 const codexFileCache = new Map<string, SimpleCachedFile>();
+const antigravityFileCache = new Map<string, SimpleCachedFile>();
 const geminiFileCache = new Map<string, SimpleCachedFile>();
 const opencodeFileCache = new Map<string, SimpleCachedFile>();
 const clineFileCache = new Map<string, SimpleCachedFile>();
@@ -73,6 +79,7 @@ const clineFileCache = new Map<string, SimpleCachedFile>();
 export function clearScanCache(): void {
   claudeFileCache.clear();
   codexFileCache.clear();
+  antigravityFileCache.clear();
   geminiFileCache.clear();
   opencodeFileCache.clear();
   clineFileCache.clear();
@@ -556,6 +563,67 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
   return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
 }
 
+/**
+ * 解析 Antigravity / Kettu 本地对话日志（~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript.jsonl 等）
+ * 仅提取时间戳、模型名与 token 数值字段，绝不读取或透传对话内容；
+ * 调用方严格仅传入 transcript.jsonl（跳过 transcript_full.jsonl）防止双重计数。
+ */
+function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
+  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let content: string;
+  try {
+    content = fs.readFileSync(meta.filePath, 'utf8');
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+
+  for (const line of content.split('\n')) {
+    if (!line) continue;
+    if (!line.includes('input_tokens') && !line.includes('output_tokens') && !line.includes('cache_read_tokens')) {
+      continue;
+    }
+    let obj: Record<string, unknown>;
+    try {
+      obj = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    // Antigravity transcript.jsonl 中 input_tokens 已为非缓存增量输入，cache_read_tokens 单独计数
+    const input = Number(obj.input_tokens ?? 0) || 0;
+    const output = Number(obj.output_tokens ?? 0) || 0;
+    const cacheCreation = Number(obj.cache_creation_tokens ?? obj.cache_creation_input_tokens ?? 0) || 0;
+    const cacheRead = Number(obj.cache_read_tokens ?? obj.cache_read_input_tokens ?? 0) || 0;
+    if (input + output + cacheCreation <= 0 && cacheRead <= 0) continue;
+
+    const tsInfo = toTimestampInfo(obj.created_at ?? obj.timestamp, meta.mtimeMs);
+    if (!tsInfo) continue;
+
+    const model = typeof obj.model === 'string' ? obj.model : undefined;
+    out.push({
+      ms: tsInfo.ms,
+      entry: {
+        timestamp: tsInfo.ts,
+        source: 'antigravity',
+        model,
+        inputTokens: input,
+        outputTokens: output,
+        cacheCreationTokens: cacheCreation,
+        cacheReadTokens: cacheRead,
+      },
+    });
+  }
+
+  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+}
+
+function defaultAntigravityDirs(home: string): string[] {
+  return [
+    path.join(home, '.gemini', 'antigravity-cli', 'brain'),
+    path.join(home, '.gemini', 'antigravity', 'brain'),
+  ];
+}
+
 function defaultClineTaskDirs(home: string): string[] {
   return [
     path.join(home, 'Library', 'Application Support', 'Code', 'User', 'globalStorage', 'saoudrizwan.claude-dev', 'tasks'),
@@ -576,7 +644,7 @@ function pruneCacheUnderRoot(cache: Map<string, unknown>, rootDir: string, activ
 }
 
 /**
- * 本地扫描 Claude Code / Codex / Gemini CLI / OpenCode / Cline 日志并聚合为纯匿名小时桶与本地看板摘要
+ * 本地扫描 Claude Code / Codex / Antigravity / Gemini CLI / OpenCode / Cline 日志并聚合为纯匿名小时桶与本地看板摘要
  * 绝不读取/上传任何提示词或代码原文；支持按文件 mtimeMs + size 自动增量缓存。
  */
 export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
@@ -589,6 +657,8 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const hasCustomDirs =
     options.claudeDir !== undefined ||
     options.codexDir !== undefined ||
+    options.antigravityDir !== undefined ||
+    options.antigravityDirs !== undefined ||
     options.geminiDir !== undefined ||
     options.opencodeDir !== undefined ||
     options.clineDir !== undefined ||
@@ -596,6 +666,13 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
 
   const claudeDir = options.claudeDir ?? (hasCustomDirs ? '' : path.join(home, '.claude', 'projects'));
   const codexDir = options.codexDir ?? (hasCustomDirs ? '' : path.join(home, '.codex', 'sessions'));
+  const antigravityDirs: string[] = options.antigravityDirs
+    ? options.antigravityDirs
+    : options.antigravityDir
+      ? [options.antigravityDir]
+      : hasCustomDirs
+        ? []
+        : defaultAntigravityDirs(home);
   const geminiDir = options.geminiDir ?? (hasCustomDirs ? '' : path.join(home, '.gemini', 'tmp'));
   const opencodeDir =
     options.opencodeDir ?? (hasCustomDirs ? '' : path.join(home, '.local', 'share', 'opencode', 'storage', 'message'));
@@ -610,12 +687,18 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   const detectedTools: CollectorToolId[] = [];
   if (claudeDir && fs.existsSync(claudeDir)) detectedTools.push('claude-code');
   if (codexDir && fs.existsSync(codexDir)) detectedTools.push('codex');
+  if (antigravityDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('antigravity');
   if (geminiDir && fs.existsSync(geminiDir)) detectedTools.push('gemini-cli');
   if (opencodeDir && fs.existsSync(opencodeDir)) detectedTools.push('opencode');
   if (clineDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('cline');
 
   const claudeFiles = collectFilesByPredicate(claudeDir, cutoffMs, (name) => name.endsWith('.jsonl'));
   const codexFiles = collectFilesByPredicate(codexDir, cutoffMs, (name) => name.endsWith('.jsonl'));
+  const antigravityFiles: FileMeta[] = [];
+  for (const dir of antigravityDirs) {
+    // 严格仅匹配 transcript.jsonl，跳过 transcript_full.jsonl 防止双重计数
+    antigravityFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name === 'transcript.jsonl'));
+  }
   const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'));
   const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'));
 
@@ -676,6 +759,25 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     }
   }
   if (codexDir) pruneCacheUnderRoot(codexFileCache, codexDir, activeCodexPaths);
+
+  // 2.5 增量解析 Antigravity / Kettu 日志（仅 transcript.jsonl）
+  const activeAntigravityPaths = new Set<string>();
+  for (const meta of antigravityFiles) {
+    activeAntigravityPaths.add(meta.filePath);
+    let parsed = antigravityFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseAntigravityFileForCache(meta);
+      antigravityFileCache.set(meta.filePath, parsed);
+    }
+    for (const item of parsed.entries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+  }
+  for (const dir of antigravityDirs) {
+    if (dir) pruneCacheUnderRoot(antigravityFileCache, dir, activeAntigravityPaths);
+  }
 
   // 3. 增量解析 Gemini CLI 日志
   const activeGeminiPaths = new Set<string>();
@@ -773,6 +875,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     buckets,
     claudeFilesScanned: claudeFiles.length,
     codexFilesScanned: codexFiles.length,
+    antigravityFilesScanned: antigravityFiles.length,
     geminiFilesScanned: geminiFiles.length,
     opencodeFilesScanned: opencodeFiles.length,
     clineFilesScanned,

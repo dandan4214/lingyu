@@ -55,6 +55,14 @@ const SHOWCASE_SEEDS: ReadonlyArray<string> = [
 const BARREL_W = 480;
 const BARREL_H = 216;
 const THUMB_PX = 96;
+const SCAN_TOTAL_MS = 2750;
+const LOCK_TIMES_SEC: readonly [number, number, number] = [1.35, 1.75, 2.15];
+const DOCK_START_SEC: readonly [number, number, number] = [1.0, 1.32, 1.68];
+const DOCK_POSITIONS: ReadonlyArray<{ cx: number; cy: number }> = [
+  { cx: 104, cy: 112 },
+  { cx: 240, cy: 108 },
+  { cx: 376, cy: 112 },
+];
 
 let cachedShowcaseThumbs: BakedPlanetThumb[] | null = null;
 const candidateThumbCache = new Map<string, HTMLCanvasElement>();
@@ -138,6 +146,9 @@ export function PlanetAdoptionModal({
   const cruiseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PlanetRenderer | null>(null);
+  const candidateCanvasesRef = useRef<Array<HTMLCanvasElement | null>>([null, null, null]);
+  const scanStartMsRef = useRef<number>(0);
+  const scrollXRef = useRef<number>(0);
   const timersRef = useRef<number[]>([]);
   const phaseRef = useRef<ModalPhase>('preview');
   const rotRef = useRef({ y: 0.45, x: 0.22, dragging: false, lastX: 0, lastY: 0 });
@@ -219,10 +230,13 @@ export function PlanetAdoptionModal({
       setShowcaseThumbs(cachedShowcaseThumbs);
 
       const nextUrls: Array<string | null> = [null, null, null];
+      const nextCanvases: Array<HTMLCanvasElement | null> = [null, null, null];
       candidates.forEach((cand, idx) => {
         const cv = bakePlanetThumb(cand.planet, sharedRenderer);
+        nextCanvases[idx] = cv;
         nextUrls[idx] = cv.toDataURL();
       });
+      candidateCanvasesRef.current = nextCanvases;
       if (!cancelled) setCandidateThumbs(nextUrls);
     }, 24);
 
@@ -248,21 +262,48 @@ export function PlanetAdoptionModal({
       size: i % 9 === 0 ? 2 : 1,
     }));
 
+    // 复用离屏粗化画布，避免 rAF 内每帧分配 DOM
+    const coarse28 = document.createElement('canvas');
+    coarse28.width = 28;
+    coarse28.height = 28;
+    const coarse28Ctx = coarse28.getContext('2d');
+    const coarse48 = document.createElement('canvas');
+    coarse48.width = 48;
+    coarse48.height = 48;
+    const coarse48Ctx = coarse48.getContext('2d');
+
     let rafId = 0;
     let lastTs = performance.now();
     const startTs = lastTs;
-    let scrollX = 0;
+
+    const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
+    const easeOutQuad = (t: number) => 1 - (1 - t) ** 2;
 
     const loop = (ts: number) => {
       rafId = window.requestAnimationFrame(loop);
       if (document.hidden) return;
-      if (ts - lastTs < 30) return; // ~33fps 克制流畅
+      if (ts - lastTs < 28) return; // ~35fps 克制流畅
       const dt = Math.max(0.001, Math.min(0.05, (ts - lastTs) / 1000));
       lastTs = ts;
       const elapsed = (ts - startTs) / 1000;
       const isScan = phaseRef.current === 'scanning';
+      const scanElapsed = isScan ? Math.max(0, (ts - scanStartMsRef.current) / 1000) : 0;
 
-      scrollX += dt * (isScan ? 245 : 34);
+      // 0.0s–1.2s 平缓加速巡航展示异形星，1.2s 后平滑减速至微缓星海背景漂移
+      let scrollSpeed = 34;
+      if (isScan) {
+        if (scanElapsed < 0.45) {
+          scrollSpeed = 34 + (205 - 34) * easeOutQuad(scanElapsed / 0.45);
+        } else if (scanElapsed < 1.15) {
+          scrollSpeed = 205;
+        } else if (scanElapsed < 1.85) {
+          scrollSpeed = 205 - (205 - 22) * easeOutCubic((scanElapsed - 1.15) / 0.7);
+        } else {
+          scrollSpeed = 22;
+        }
+      }
+      scrollXRef.current += dt * scrollSpeed;
+      const scrollX = scrollXRef.current;
 
       ctx.imageSmoothingEnabled = false;
       ctx.fillStyle = '#080d18';
@@ -293,18 +334,23 @@ export function PlanetAdoptionModal({
       }
 
       // 轨道参考线
-      ctx.strokeStyle = 'rgba(130, 174, 232, 0.18)';
+      ctx.strokeStyle =
+        isScan && scanElapsed >= 2.15 ? 'rgba(235, 176, 67, 0.24)' : 'rgba(130, 174, 232, 0.18)';
       ctx.beginPath();
       ctx.moveTo(0, BARREL_H * 0.52 + 0.5);
       ctx.lineTo(BARREL_W, BARREL_H * 0.52 + 0.5);
       ctx.stroke();
 
-      // 景深轨道横移的千变万化异形星球
+      // 景深轨道横移的千变万化异形展示星（1.05s–1.48s 渐隐退场，让位于 3 颗真实候选星）
+      const showcaseFade = isScan
+        ? scanElapsed < 1.05
+          ? 1
+          : Math.max(0, 1 - (scanElapsed - 1.05) / 0.43)
+        : 1;
       const pool = showcaseThumbs;
-      if (pool.length > 0) {
+      if (pool.length > 0 && showcaseFade > 0.02) {
         const spacing = 128;
         const beltSpan = pool.length * spacing;
-        const lockFocusPulse = isScan ? Math.abs(Math.sin(elapsed * 11)) : 0;
 
         for (let i = 0; i < pool.length; i++) {
           const item = pool[i]!;
@@ -321,76 +367,198 @@ export function PlanetAdoptionModal({
                 : BARREL_H * 0.64 - size / 2;
 
           ctx.save();
-          ctx.globalAlpha = depthLayer === 0 ? 1 : depthLayer === 1 ? 0.78 : 0.52;
-          // 巡航对焦瞬间的轻度像素粗化 → 锐化收束
-          if (isScan && lockFocusPulse > 0.72 && Math.abs(rawX + size / 2 - BARREL_W / 2) < 90) {
-            const coarse = document.createElement('canvas');
-            coarse.width = 24;
-            coarse.height = 24;
-            const cctx = coarse.getContext('2d');
-            if (cctx) {
-              cctx.imageSmoothingEnabled = false;
-              cctx.drawImage(item.canvas, 0, 0, 24, 24);
-              ctx.drawImage(coarse, Math.round(rawX), Math.round(py), size, size);
-            }
-          } else {
-            ctx.drawImage(item.canvas, Math.round(rawX), Math.round(py), size, size);
-          }
+          ctx.globalAlpha = (depthLayer === 0 ? 1 : depthLayer === 1 ? 0.78 : 0.52) * showcaseFade;
+          ctx.drawImage(item.canvas, Math.round(rawX), Math.round(py), size, size);
           ctx.restore();
         }
       }
 
-      // 极细十字准星与光学锁定角框
-      const cx = Math.floor(BARREL_W / 2 + (isScan ? Math.sin(elapsed * 6.5) * 42 : 0));
-      const cy = Math.floor(BARREL_H * 0.52 + (isScan ? Math.cos(elapsed * 4.8) * 14 : 0));
-      const boxR = isScan ? 44 - Math.round((elapsed % 0.46) * 18) : 48;
+      // 巡航前段（preview 或 scanning < 1.25s）：主十字准星扫描
+      if (!isScan || scanElapsed < 1.25) {
+        const reticleAlpha = isScan && scanElapsed > 0.95 ? Math.max(0, 1 - (scanElapsed - 0.95) / 0.3) : 1;
+        const cx = Math.floor(BARREL_W / 2 + (isScan ? Math.sin(scanElapsed * 5.2) * 56 : 0));
+        const cy = Math.floor(BARREL_H * 0.52 + (isScan ? Math.cos(scanElapsed * 4.1) * 14 : 0));
+        const boxR = isScan ? 46 - Math.round((scanElapsed % 0.42) * 14) : 48;
 
-      ctx.strokeStyle = isScan ? 'rgba(235, 176, 67, 0.85)' : 'rgba(158, 176, 207, 0.45)';
-      ctx.lineWidth = 1;
-      // 十字准星细线
-      ctx.beginPath();
-      ctx.moveTo(cx - boxR - 14, cy + 0.5);
-      ctx.lineTo(cx - boxR + 4, cy + 0.5);
-      ctx.moveTo(cx + boxR - 4, cy + 0.5);
-      ctx.lineTo(cx + boxR + 14, cy + 0.5);
-      ctx.moveTo(cx + 0.5, cy - boxR - 12);
-      ctx.lineTo(cx + 0.5, cy - boxR + 4);
-      ctx.moveTo(cx + 0.5, cy + boxR - 4);
-      ctx.lineTo(cx + 0.5, cy + boxR + 12);
-      ctx.stroke();
+        ctx.save();
+        ctx.globalAlpha = reticleAlpha;
+        ctx.strokeStyle = isScan ? 'rgba(235, 176, 67, 0.78)' : 'rgba(158, 176, 207, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx - boxR - 14, cy + 0.5);
+        ctx.lineTo(cx - boxR + 4, cy + 0.5);
+        ctx.moveTo(cx + boxR - 4, cy + 0.5);
+        ctx.lineTo(cx + boxR + 14, cy + 0.5);
+        ctx.moveTo(cx + 0.5, cy - boxR - 12);
+        ctx.lineTo(cx + 0.5, cy - boxR + 4);
+        ctx.moveTo(cx + 0.5, cy + boxR - 4);
+        ctx.lineTo(cx + 0.5, cy + boxR + 12);
+        ctx.stroke();
 
-      // 四角 1px 像素角框
-      const tick = 9;
-      ctx.strokeStyle = isScan ? '#ebb043' : 'rgba(158, 176, 207, 0.65)';
-      ctx.beginPath();
-      ctx.moveTo(cx - boxR, cy - boxR + tick);
-      ctx.lineTo(cx - boxR, cy - boxR);
-      ctx.lineTo(cx - boxR + tick, cy - boxR);
+        const tick = 9;
+        ctx.strokeStyle = isScan ? '#ebb043' : 'rgba(158, 176, 207, 0.65)';
+        ctx.beginPath();
+        ctx.moveTo(cx - boxR, cy - boxR + tick);
+        ctx.lineTo(cx - boxR, cy - boxR);
+        ctx.lineTo(cx - boxR + tick, cy - boxR);
 
-      ctx.moveTo(cx + boxR - tick, cy - boxR);
-      ctx.lineTo(cx + boxR, cy - boxR);
-      ctx.lineTo(cx + boxR, cy - boxR + tick);
+        ctx.moveTo(cx + boxR - tick, cy - boxR);
+        ctx.lineTo(cx + boxR, cy - boxR);
+        ctx.lineTo(cx + boxR, cy - boxR + tick);
 
-      ctx.moveTo(cx - boxR, cy + boxR - tick);
-      ctx.lineTo(cx - boxR, cy + boxR);
-      ctx.lineTo(cx - boxR + tick, cy + boxR);
+        ctx.moveTo(cx - boxR, cy + boxR - tick);
+        ctx.lineTo(cx - boxR, cy + boxR);
+        ctx.lineTo(cx - boxR + tick, cy + boxR);
 
-      ctx.moveTo(cx + boxR - tick, cy + boxR);
-      ctx.lineTo(cx + boxR, cy + boxR);
-      ctx.lineTo(cx + boxR, cy + boxR - tick);
-      ctx.stroke();
+        ctx.moveTo(cx + boxR - tick, cy + boxR);
+        ctx.lineTo(cx + boxR, cy + boxR);
+        ctx.lineTo(cx + boxR, cy + boxR - tick);
+        ctx.stroke();
+        ctx.restore();
+      }
 
-      // 扫描垂直光带（极克制 1px 细线）
-      if (isScan) {
-        const scanLineX = Math.floor(((elapsed * 320) % BARREL_W));
-        ctx.fillStyle = 'rgba(91, 227, 125, 0.25)';
+      // 1.00s – 2.75s：3 颗真实候选星依次滑入左 / 中 / 右停靠位，3 枚独立 1px 雷达标框依次逐个锁定
+      if (isScan && scanElapsed >= 1.0) {
+        const candCanvases = candidateCanvasesRef.current;
+        const planetSize = 84;
+        const baseBoxR = 44;
+
+        for (let idx = 0; idx < 3; idx++) {
+          const entryStart = DOCK_START_SEC[idx]!;
+          const lockAt = LOCK_TIMES_SEC[idx]!;
+          if (scanElapsed < entryStart) continue;
+
+          const dock = DOCK_POSITIONS[idx]!;
+          const slideDur = Math.max(0.25, lockAt - entryStart);
+          const slideT = Math.min(1, (scanElapsed - entryStart) / slideDur);
+          const easedSlide = easeOutCubic(slideT);
+
+          const startX = BARREL_W + 64;
+          const cx = Math.round(startX + (dock.cx - startX) * easedSlide);
+          const hoverY = slideT >= 1 ? Math.sin(elapsed * 2.1 + idx * 2.0) * 1.2 : 0;
+          const cy = Math.round(dock.cy + hoverY);
+
+          const candCanvas = candCanvases[idx];
+          const isLocked = scanElapsed >= lockAt;
+          const lockAge = isLocked ? scanElapsed - lockAt : -1;
+
+          // 绘制真实候选星（锁定瞬间伴随 0.15s 光学像素锐化：粗像素块 → 清晰原生像素）
+          if (candCanvas) {
+            const drawX = Math.round(cx - planetSize / 2);
+            const drawY = Math.round(cy - planetSize / 2);
+            ctx.save();
+            ctx.globalAlpha = Math.min(1, 0.35 + slideT * 0.65);
+            if (isLocked && lockAge < 0.07 && coarse28Ctx) {
+              coarse28Ctx.imageSmoothingEnabled = false;
+              coarse28Ctx.clearRect(0, 0, 28, 28);
+              coarse28Ctx.drawImage(candCanvas, 0, 0, 28, 28);
+              ctx.drawImage(coarse28, drawX, drawY, planetSize, planetSize);
+            } else if (isLocked && lockAge < 0.15 && coarse48Ctx) {
+              coarse48Ctx.imageSmoothingEnabled = false;
+              coarse48Ctx.clearRect(0, 0, 48, 48);
+              coarse48Ctx.drawImage(candCanvas, 0, 0, 48, 48);
+              ctx.drawImage(coarse48, drawX, drawY, planetSize, planetSize);
+            } else {
+              ctx.drawImage(candCanvas, drawX, drawY, planetSize, planetSize);
+            }
+            ctx.restore();
+          }
+
+          // 独立 1px 精密雷达标框（01 / 02 / 03）依次亮起并收束套住候选星
+          if (isLocked) {
+            const snapT = Math.min(1, lockAge / 0.18);
+            const boxR = Math.round(baseBoxR + (1 - easeOutQuad(snapT)) * 14);
+            const left = cx - boxR;
+            const right = cx + boxR;
+            const top = cy - boxR;
+            const bottom = cy + boxR;
+            const tick = 10;
+
+            ctx.save();
+            // 极克制外框细线
+            ctx.strokeStyle = 'rgba(235, 176, 67, 0.28)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(left + 0.5, top + 0.5, boxR * 2, boxR * 2);
+
+            // 锁定瞬间 1px 绿色光学扫描线扫过标框
+            if (lockAge < 0.16) {
+              const flashY = Math.round(top + (lockAge / 0.16) * (boxR * 2));
+              ctx.fillStyle = 'rgba(91, 227, 125, 0.38)';
+              ctx.fillRect(left + 1, flashY, boxR * 2 - 1, 2);
+            }
+
+            // 四角 1px 琥珀金像素角标
+            ctx.strokeStyle = '#ebb043';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(left + 0.5, top + tick + 0.5);
+            ctx.lineTo(left + 0.5, top + 0.5);
+            ctx.lineTo(left + tick + 0.5, top + 0.5);
+
+            ctx.moveTo(right - tick + 0.5, top + 0.5);
+            ctx.lineTo(right + 0.5, top + 0.5);
+            ctx.lineTo(right + 0.5, top + tick + 0.5);
+
+            ctx.moveTo(left + 0.5, bottom - tick + 0.5);
+            ctx.lineTo(left + 0.5, bottom + 0.5);
+            ctx.lineTo(left + tick + 0.5, bottom + 0.5);
+
+            ctx.moveTo(right - tick + 0.5, bottom + 0.5);
+            ctx.lineTo(right + 0.5, bottom + 0.5);
+            ctx.lineTo(right + 0.5, bottom - tick + 0.5);
+            ctx.stroke();
+
+            // 四边中点 1px 精密准星刻痕
+            ctx.strokeStyle = 'rgba(235, 176, 67, 0.72)';
+            ctx.beginPath();
+            ctx.moveTo(cx + 0.5, top - 3.5);
+            ctx.lineTo(cx + 0.5, top + 2.5);
+            ctx.moveTo(cx + 0.5, bottom - 2.5);
+            ctx.lineTo(cx + 0.5, bottom + 3.5);
+            ctx.moveTo(left - 3.5, cy + 0.5);
+            ctx.lineTo(left + 2.5, cy + 0.5);
+            ctx.moveTo(right - 2.5, cy + 0.5);
+            ctx.lineTo(right + 3.5, cy + 0.5);
+            ctx.stroke();
+
+            // 左上角精密编号铭牌（01 / 02 / 03 + 绿灯）
+            ctx.fillStyle = 'rgba(8, 13, 24, 0.92)';
+            ctx.fillRect(left + 2, top + 2, 26, 13);
+            ctx.strokeStyle = 'rgba(235, 176, 67, 0.65)';
+            ctx.strokeRect(left + 2.5, top + 2.5, 25, 12);
+            ctx.fillStyle = '#5be37d';
+            ctx.fillRect(left + 5, top + 7, 3, 3);
+            ctx.fillStyle = '#ffcb70';
+            ctx.font = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(`0${idx + 1}`, left + 11, top + 4);
+
+            // 标框下方极细形态标签
+            const cand = candidates[idx];
+            if (cand && snapT > 0.5) {
+              ctx.fillStyle = 'rgba(205, 222, 248, 0.88)';
+              ctx.font = '10px ui-sans-serif, system-ui, sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'top';
+              ctx.fillText(cand.planet.archetype.label, cx, bottom + 5);
+            }
+            ctx.restore();
+          }
+        }
+      }
+
+      // 扫描垂直光带（极克制 1px 细线，三标锁定定格后收起）
+      if (isScan && scanElapsed < 2.25) {
+        const scanLineX = Math.floor((scanElapsed * 310) % BARREL_W);
+        ctx.fillStyle = 'rgba(91, 227, 125, 0.24)';
         ctx.fillRect(scanLineX, 0, 1, BARREL_H);
       }
     };
 
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, phase, showcaseThumbs]);
+  }, [open, phase, showcaseThumbs, candidates]);
 
   // 预构建当前选中候选星的 30 块地皮运行态，用于主镜筒 360° 完整 2.5D/3D 实时渲染
   const activeRuntimeTiles = useMemo(
@@ -493,29 +661,36 @@ export function PlanetAdoptionModal({
   const handleStartScan = () => {
     if (phase !== 'preview') return;
     clearTimers();
+    // 若用户极快点击，确保 3 颗真实候选星缩略图已同步就绪
+    if (!candidateCanvasesRef.current.every(Boolean)) {
+      if (!rendererRef.current) rendererRef.current = new PlanetRenderer();
+      const sharedRenderer = rendererRef.current;
+      candidateCanvasesRef.current = candidates.map((cand) => bakePlanetThumb(cand.planet, sharedRenderer));
+    }
+    scanStartMsRef.current = performance.now();
     setPhase('scanning');
     setLockedCount(0);
-    setScanTicker(`正在锁定目标 01 · ${candidates[0].planet.archetype.label}…`);
+    setScanTicker('深空星海光谱巡航中，正在检索异形轨道星体…');
 
     const t1 = window.setTimeout(() => {
       setLockedCount(1);
-      setScanTicker(`已捕获 01 · 正在对焦目标 02 · ${candidates[1].planet.archetype.label}…`);
-    }, 450);
+      setScanTicker(`已锁定目标 01 · ${candidates[0].planet.archetype.label}，继续捕获…`);
+    }, Math.round(LOCK_TIMES_SEC[0] * 1000));
 
     const t2 = window.setTimeout(() => {
       setLockedCount(2);
-      setScanTicker(`已捕获 02 · 正在对焦目标 03 · ${candidates[2].planet.archetype.label}…`);
-    }, 950);
+      setScanTicker(`已锁定目标 02 · ${candidates[1].planet.archetype.label}，继续捕获…`);
+    }, Math.round(LOCK_TIMES_SEC[1] * 1000));
 
     const t3 = window.setTimeout(() => {
       setLockedCount(3);
-      setScanTicker('3 颗候选萌芽星光学对焦完成');
-    }, 1360);
+      setScanTicker('3/3 目标全部锁定 · 正在切换至精密三选一观测台');
+    }, Math.round(LOCK_TIMES_SEC[2] * 1000));
 
     const t4 = window.setTimeout(() => {
       setSelectedSlot(0);
       setPhase('selecting');
-    }, 1520);
+    }, SCAN_TOTAL_MS);
 
     timersRef.current.push(t1, t2, t3, t4);
   };
@@ -629,7 +804,7 @@ export function PlanetAdoptionModal({
               <div className="pointer-events-none absolute top-2.5 right-3.5 left-3.5 z-10 flex items-center justify-between text-[10px]">
                 <span className="font-pixel-en text-[#9eb0cf]">OBS-64 // DEEP FIELD</span>
                 <span className="font-pixel-en text-[#5be37d]">
-                  {phase === 'scanning' ? `LOCKED ${lockedCount}/3` : 'READY'}
+                  {phase === 'scanning' ? `${lockedCount}/3 TARGETS LOCKED` : 'READY'}
                 </span>
               </div>
 
