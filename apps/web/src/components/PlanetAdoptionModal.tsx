@@ -3,176 +3,177 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildTileBlueprint,
-  PLANET_ARCHETYPES,
+  generateAdoptionCandidates,
+  generatePlanet,
+  PLANET_ORBIT_LABELS,
+  PLANET_RING_LABELS,
   PLANET_SHAPE_LABELS,
   resolveTileState,
-  valueNoise2,
+  type AdoptionCandidate,
+  type MediumType,
   type PlanetConfig,
 } from '@lingyu/engine';
-import { hex, MEDIUM_REGISTRY, mix } from '@/renderer/palettes';
+import { MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { PixelIcon } from './PixelIcons';
+
+export interface PlanetAdoptionSelection {
+  candidateIndex: 0 | 1 | 2;
+  candidate: AdoptionCandidate;
+}
 
 interface PlanetAdoptionModalProps {
   open: boolean;
   planetNumber: number;
   planet: PlanetConfig;
+  seenMedia?: ReadonlyArray<MediumType>;
   isDemoMode?: boolean;
   readOnlyPreview?: boolean;
-  onConfirmName: (name: string) => Promise<void> | void;
+  onConfirmName: (name: string, selection?: PlanetAdoptionSelection) => Promise<void> | void;
   onDismiss?: () => void;
 }
 
-/** 圆形玻璃仓内 7 颗真实复合母题星球（数量克制不拥挤，靠真实 2D 刚体重力堆积） */
-const GACHA_CAPSULE_SPECS: ReadonlyArray<{ seed: string; archetypeId: string }> = [
-  { seed: 'GACHA-01', archetypeId: 'land_x_water' },
-  { seed: 'GACHA-02', archetypeId: 'sand_x_starlight' },
-  { seed: 'GACHA-03', archetypeId: 'ice_x_lava' },
-  { seed: 'GACHA-04', archetypeId: 'starlight_x_ice' },
-  { seed: 'GACHA-05', archetypeId: 'lava_x_sand' },
-  { seed: 'GACHA-06', archetypeId: 'swamp_x_starlight' },
-  { seed: 'GACHA-07', archetypeId: 'coast_x_land' },
-];
+type ModalPhase = 'preview' | 'scanning' | 'selecting' | 'sealing';
 
-interface CapsuleBitmap {
-  id: string;
+interface BakedPlanetThumb {
+  seed: string;
   label: string;
+  shapeLabel: string;
   canvas: HTMLCanvasElement;
 }
 
-interface RigidCapsule {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  r: number;
-  angle: number;
-  vAngle: number;
-  spriteIdx: number;
-}
+const SHOWCASE_SEEDS: ReadonlyArray<string> = [
+  'OBS-CRYSTAL-01',
+  'OBS-CUBE-07',
+  'OBS-BELT-12',
+  'OBS-RING-19',
+  'OBS-ROCK-23',
+  'OBS-STAR-31',
+];
 
-let cachedCapsuleBitmaps: CapsuleBitmap[] | null = null;
+const BARREL_W = 480;
+const BARREL_H = 216;
+const THUMB_PX = 96;
 
-/** 极速程序化渲染 7 颗 36×36 真实双生态像素星球胶囊（总耗时 < 2ms，彻底告别 210 块地皮同步卡顿！） */
-function getGachaCapsuleBitmaps(): CapsuleBitmap[] {
-  if (cachedCapsuleBitmaps) return cachedCapsuleBitmaps;
-  if (typeof document === 'undefined') return [];
+let cachedShowcaseThumbs: BakedPlanetThumb[] | null = null;
+const candidateThumbCache = new Map<string, HTMLCanvasElement>();
 
-  const S = 36;
-  const R = 15;
-  const C = S / 2;
-
-  cachedCapsuleBitmaps = GACHA_CAPSULE_SPECS.map((spec, idx) => {
-    const arch = PLANET_ARCHETYPES.find((a) => a.id === spec.archetypeId) ?? PLANET_ARCHETYPES[idx]!;
-    const c1 = hex(arch.primaryColor);
-    const c2 = hex(arch.secondaryColor);
-    const out = document.createElement('canvas');
-    out.width = S;
-    out.height = S;
-    const octx = out.getContext('2d');
-    if (octx) {
-      const img = octx.createImageData(S, S);
-      const data = img.data;
-      for (let y = 0; y < S; y++) {
-        for (let x = 0; x < S; x++) {
-          const dx = (x + 0.5 - C) / R;
-          const dy = (y + 0.5 - C) / R;
-          const d2 = dx * dx + dy * dy;
-          if (d2 > 1) continue;
-          const dz = Math.sqrt(Math.max(0, 1 - d2));
-          const n = valueNoise2(dx * 3.1 + idx * 5.7, dy * 3.1 - idx * 2.3, 19 + idx * 7);
-          const base = n > 0.48 ? c1 : c2;
-          const ndotl = dx * -0.58 + dy * -0.56 + dz * 0.59;
-          const shade = ndotl > 0.45 ? 1.18 : ndotl > 0.05 ? 1.0 : ndotl > -0.25 ? 0.72 : 0.48;
-          const col =
-            shade < 0.75
-              ? mix([base[0] * shade, base[1] * shade, base[2] * shade], [24, 30, 62], 0.35)
-              : [Math.min(255, base[0] * shade), Math.min(255, base[1] * shade), Math.min(255, base[2] * shade)];
-          const o = (y * S + x) * 4;
-          data[o] = Math.round(col[0]!);
-          data[o + 1] = Math.round(col[1]!);
-          data[o + 2] = Math.round(col[2]!);
-          data[o + 3] = 255;
-        }
-      }
-      octx.putImageData(img, 0, 0);
-    }
+function buildFastRuntimeTiles(planet: PlanetConfig): PlanetTileRuntime[] {
+  return planet.tiles.map((t, idx) => {
+    const bp = buildTileBlueprint(t.seed, t.medium);
+    const previewTokens = idx % 3 === 0 ? 220_000 : 60_000;
+    const st = resolveTileState(bp, previewTokens, 1, 'noon');
+    const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st);
     return {
-      id: spec.archetypeId,
-      label: arch.label,
-      canvas: out,
+      index: idx,
+      lit: st.isLit,
+      tokens: previewTokens,
+      heroSpecies: st.heroSpecies,
+      phase: idx * 0.41,
+      thumb,
+      miniature,
+      landmarks: glowAnchors,
     };
   });
-
-  return cachedCapsuleBitmaps;
 }
 
-const GLOBE_SIZE = 172;
-const GLOBE_CX = GLOBE_SIZE / 2;
-const GLOBE_CY = GLOBE_SIZE / 2;
-const GLOBE_R = GLOBE_SIZE / 2 - 4;
+function bakePlanetThumb(planet: PlanetConfig, sharedRenderer: PlanetRenderer): HTMLCanvasElement {
+  const cached = candidateThumbCache.get(planet.seed);
+  if (cached) return cached;
 
-function createInitialBodies(count: number): RigidCapsule[] {
-  const bodies: RigidCapsule[] = [];
-  const r = 21;
-  // 按自然堆积层序排在球仓下半部，开启后靠重力瞬间落稳，绝不乱晃
-  const slots = [
-    [GLOBE_CX - 36, GLOBE_CY + 42],
-    [GLOBE_CX + 2, GLOBE_CY + 52],
-    [GLOBE_CX + 38, GLOBE_CY + 40],
-    [GLOBE_CX - 22, GLOBE_CY + 8],
-    [GLOBE_CX + 22, GLOBE_CY + 8],
-    [GLOBE_CX - 48, GLOBE_CY + 6],
-    [GLOBE_CX + 46, GLOBE_CY + 4],
-  ];
-  for (let i = 0; i < count; i++) {
-    const [sx, sy] = slots[i % slots.length]!;
-    bodies.push({
-      x: sx,
-      y: sy,
-      vx: 0,
-      vy: 0,
-      r,
-      angle: ((i * 1.1) % 3) - 1.5,
-      vAngle: 0,
-      spriteIdx: i,
-    });
+  const full = document.createElement('canvas');
+  full.width = PLANET_W;
+  full.height = PLANET_H;
+  const fctx = full.getContext('2d');
+  const out = document.createElement('canvas');
+  out.width = THUMB_PX;
+  out.height = THUMB_PX;
+  const octx = out.getContext('2d');
+
+  if (fctx && octx) {
+    const imgData = fctx.createImageData(PLANET_W, PLANET_H);
+    const runtime = buildFastRuntimeTiles(planet);
+    sharedRenderer.renderFrame(fctx, imgData, planet, runtime, 0.55, 0.22, -1, -1, true, 1.2, true);
+    octx.imageSmoothingEnabled = false;
+    octx.clearRect(0, 0, THUMB_PX, THUMB_PX);
+    octx.drawImage(full, 0, 0, PLANET_W, PLANET_H, 0, 0, THUMB_PX, THUMB_PX);
   }
-  return bodies;
+
+  if (candidateThumbCache.size > 48) {
+    const firstKey = candidateThumbCache.keys().next().value;
+    if (firstKey) candidateThumbCache.delete(firstKey);
+  }
+  candidateThumbCache.set(planet.seed, out);
+  return out;
+}
+
+function formatRaDec(seed: string, yaw: number, pitch: number): { ra: string; dec: string } {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const baseH = Math.abs(h) % 24;
+  const baseM = Math.abs(h >> 5) % 60;
+  const sec = Math.floor(Math.abs(((yaw * 180) / Math.PI) % 60));
+  const decDeg = Math.round(((Math.abs(h >> 11) % 68) - 34) + pitch * 18);
+  const decMin = Math.abs(h >> 17) % 60;
+  return {
+    ra: `${String(baseH).padStart(2, '0')}h ${String(baseM).padStart(2, '0')}m ${String(sec).padStart(2, '0')}s`,
+    dec: `${decDeg >= 0 ? '+' : '-'}${String(Math.abs(decDeg)).padStart(2, '0')}°${String(decMin).padStart(2, '0')}'`,
+  };
 }
 
 export function PlanetAdoptionModal({
   open,
   planetNumber,
   planet,
+  seenMedia,
   isDemoMode = false,
   readOnlyPreview = false,
   onConfirmName,
   onDismiss,
 }: PlanetAdoptionModalProps) {
-  const globeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const cruiseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<PlanetRenderer | null>(null);
-  const bodiesRef = useRef<RigidCapsule[]>([]);
   const timersRef = useRef<number[]>([]);
-  const phaseRef = useRef<'gacha' | 'rolling' | 'dispensing' | 'naming' | 'sealing'>('gacha');
+  const phaseRef = useRef<ModalPhase>('preview');
+  const rotRef = useRef({ y: 0.45, x: 0.22, dragging: false, lastX: 0, lastY: 0 });
+  const focusSnapStartRef = useRef<number>(0);
 
-  const [phase, setPhase] = useState<'gacha' | 'rolling' | 'dispensing' | 'naming' | 'sealing'>('gacha');
-  const [marqueeIdx, setMarqueeIdx] = useState(0);
+  const [phase, setPhase] = useState<ModalPhase>('preview');
+  const [lockedCount, setLockedCount] = useState(0);
+  const [selectedSlot, setSelectedSlot] = useState<0 | 1 | 2>(0);
   const [nameInput, setNameInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showcaseThumbs, setShowcaseThumbs] = useState<BakedPlanetThumb[]>([]);
+  const [candidateThumbs, setCandidateThumbs] = useState<Array<string | null>>([null, null, null]);
+  const [telemetryText, setTelemetryText] = useState('RA 04h 18m // DEC +14°22\'');
+  const [scanTicker, setScanTicker] = useState('扫描星域深空光谱…');
 
   phaseRef.current = phase;
 
+  const seenKey = useMemo(() => (seenMedia ? seenMedia.join(',') : ''), [seenMedia]);
+
+  const candidates = useMemo(
+    () => generateAdoptionCandidates(planet.seed, planetNumber, seenMedia),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [planet.seed, planetNumber, seenKey],
+  );
+
+  const activeCandidate = candidates[selectedSlot] ?? candidates[0];
+  const activePlanet = activeCandidate.planet;
+
   const firstTile = useMemo(
-    () => planet.tiles.find((t) => t.revealOrder === 0) ?? planet.tiles[0]!,
-    [planet],
+    () => activePlanet.tiles.find((t) => t.revealOrder === 0) ?? activePlanet.tiles[0]!,
+    [activePlanet],
   );
   const firstMediumCfg = MEDIUM_REGISTRY[firstTile.medium];
-  const primaryMediumCfg = MEDIUM_REGISTRY[planet.archetype.primaryMedium];
-  const secondaryMediumCfg = MEDIUM_REGISTRY[planet.archetype.secondaryMedium];
+  const primaryMediumCfg = MEDIUM_REGISTRY[activePlanet.archetype.primaryMedium];
+  const secondaryMediumCfg = MEDIUM_REGISTRY[activePlanet.archetype.secondaryMedium];
 
   const clearTimers = () => {
     for (const id of timersRef.current) window.clearTimeout(id);
@@ -185,543 +186,725 @@ export function PlanetAdoptionModal({
       return;
     }
     clearTimers();
+    setPhase('preview');
+    setLockedCount(0);
+    setSelectedSlot(0);
     setNameInput('');
     setErrorMsg(null);
     setSubmitting(false);
-    setPhase('gacha');
-    bodiesRef.current = createInitialBodies(GACHA_CAPSULE_SPECS.length);
+    rotRef.current = { y: 0.45, x: 0.22, dragging: false, lastX: 0, lastY: 0 };
     return () => clearTimers();
-  }, [open, planet.seed]);
+  }, [open, planet.seed, planetNumber]);
 
-  // 顶部 64 种生态池名称滚动
+  // 异步离线烘焙深空巡航样片 + 3 颗候选星微缩图，保证打开零卡顿
   useEffect(() => {
-    if (!open || (phase !== 'gacha' && phase !== 'rolling')) return;
-    const interval = phase === 'rolling' ? 65 : 1100;
-    const id = window.setInterval(() => {
-      setMarqueeIdx((i) => (i + 1) % PLANET_ARCHETYPES.length);
-    }, interval);
-    return () => window.clearInterval(id);
-  }, [open, phase]);
+    if (!open || typeof document === 'undefined') return;
+    let cancelled = false;
+    if (!rendererRef.current) rendererRef.current = new PlanetRenderer();
+    const sharedRenderer = rendererRef.current;
 
-  // 2D 刚体圆球物理模拟（仅在 gacha / rolling 阶段运行；进入 dispensing 立即停机，把主线程全让给 3D 星球放大动画）
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      if (!cachedShowcaseThumbs) {
+        cachedShowcaseThumbs = SHOWCASE_SEEDS.map((seed) => {
+          const p = generatePlanet(seed);
+          return {
+            seed,
+            label: p.archetype.label,
+            shapeLabel: PLANET_SHAPE_LABELS[p.shape],
+            canvas: bakePlanetThumb(p, sharedRenderer),
+          };
+        });
+      }
+      setShowcaseThumbs(cachedShowcaseThumbs);
+
+      const nextUrls: Array<string | null> = [null, null, null];
+      candidates.forEach((cand, idx) => {
+        const cv = bakePlanetThumb(cand.planet, sharedRenderer);
+        nextUrls[idx] = cv.toDataURL();
+      });
+      if (!cancelled) setCandidateThumbs(nextUrls);
+    }, 24);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, candidates]);
+
+  // 阶段 1 & 2：精密深空星海巡航 + 雷达光学对焦 Canvas 实时演出（纯 Canvas，无外挂视频）
   useEffect(() => {
-    if (!open || (phase !== 'gacha' && phase !== 'rolling')) return;
-    const cv = globeCanvasRef.current;
+    if (!open || (phase !== 'preview' && phase !== 'scanning')) return;
+    const cv = cruiseCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
-    const sprites = getGachaCapsuleBitmaps();
-    if (bodiesRef.current.length === 0) {
-      bodiesRef.current = createInitialBodies(sprites.length || GACHA_CAPSULE_SPECS.length);
-    }
+    const stars = Array.from({ length: 78 }, (_, i) => ({
+      x: ((i * 97 + 19) % BARREL_W),
+      y: ((i * 53 + 11) % BARREL_H),
+      speed: 8 + (i % 4) * 7,
+      bright: i % 5 === 0 ? 0.85 : i % 2 === 0 ? 0.5 : 0.28,
+      size: i % 9 === 0 ? 2 : 1,
+    }));
 
     let rafId = 0;
     let lastTs = performance.now();
-
-    const stepPhysics = (dt: number) => {
-      const bodies = bodiesRef.current;
-      const gravity = 580; // px/s^2
-      const damping = phaseRef.current === 'rolling' ? 0.992 : 0.94;
-
-      for (const b of bodies) {
-        b.vy += gravity * dt;
-        // 仅在点击旋钮的 0.45 秒搅拌期内施加底部向上涡流推力
-        if (phaseRef.current === 'rolling') {
-          const dx = b.x - GLOBE_CX;
-          const dy = b.y - GLOBE_CY;
-          b.vx += (-dy * 7.5 + (Math.random() - 0.5) * 420) * dt;
-          b.vy += (dx * 5.2 - 860) * dt;
-          b.vAngle += (b.vx * 0.015) * dt;
-        }
-        b.vx *= damping;
-        b.vy *= damping;
-        b.vAngle *= 0.95;
-
-        // 极低速静止阈值，待机时彻底稳稳停在球仓底部，绝不微抖乱晃
-        if (phaseRef.current === 'gacha' && Math.hypot(b.vx, b.vy) < 6) {
-          b.vx *= 0.7;
-          b.vy *= 0.7;
-          b.vAngle *= 0.7;
-        }
-
-        b.x += b.vx * dt;
-        b.y += b.vy * dt;
-        b.angle += b.vAngle * dt;
-      }
-
-      // 3 次迭代解算：球体间刚体碰撞 + 圆形玻璃内壁约束
-      for (let iter = 0; iter < 3; iter++) {
-        for (let i = 0; i < bodies.length; i++) {
-          for (let j = i + 1; j < bodies.length; j++) {
-            const a = bodies[i]!;
-            const b = bodies[j]!;
-            const dx = b.x - a.x;
-            const dy = b.y - a.y;
-            const dist = Math.hypot(dx, dy) || 0.001;
-            const minDist = a.r + b.r;
-            if (dist < minDist) {
-              const nx = dx / dist;
-              const ny = dy / dist;
-              const overlap = (minDist - dist) * 0.5;
-              a.x -= nx * overlap;
-              a.y -= ny * overlap;
-              b.x += nx * overlap;
-              b.y += ny * overlap;
-
-              const rvx = b.vx - a.vx;
-              const rvy = b.vy - a.vy;
-              const velAlongNormal = rvx * nx + rvy * ny;
-              if (velAlongNormal < 0) {
-                const restitution = phaseRef.current === 'rolling' ? 0.55 : 0.22;
-                const jImp = (-(1 + restitution) * velAlongNormal) * 0.5;
-                a.vx -= jImp * nx;
-                a.vy -= jImp * ny;
-                b.vx += jImp * nx;
-                b.vy += jImp * ny;
-                a.vAngle -= (rvx * ny - rvy * nx) * 0.012;
-                b.vAngle += (rvx * ny - rvy * nx) * 0.012;
-              }
-            }
-          }
-        }
-
-        for (const b of bodies) {
-          const dx = b.x - GLOBE_CX;
-          const dy = b.y - GLOBE_CY;
-          const dist = Math.hypot(dx, dy) || 0.001;
-          const maxDist = GLOBE_R - b.r;
-          if (dist > maxDist) {
-            const nx = dx / dist;
-            const ny = dy / dist;
-            b.x = GLOBE_CX + nx * maxDist;
-            b.y = GLOBE_CY + ny * maxDist;
-            const vn = b.vx * nx + b.vy * ny;
-            if (vn > 0) {
-              const bounce = phaseRef.current === 'rolling' ? 0.48 : 0.18;
-              b.vx -= (1 + bounce) * vn * nx;
-              b.vy -= (1 + bounce) * vn * ny;
-              b.vAngle += (-ny * b.vx + nx * b.vy) * 0.008;
-            }
-          }
-        }
-      }
-    };
-
-    const draw = () => {
-      ctx.clearRect(0, 0, GLOBE_SIZE, GLOBE_SIZE);
-      ctx.imageSmoothingEnabled = false;
-      for (const b of bodiesRef.current) {
-        const sp = sprites[b.spriteIdx];
-        ctx.save();
-        ctx.translate(Math.round(b.x), Math.round(b.y));
-        ctx.rotate(b.angle);
-
-        // 透明扭蛋圆壳底
-        ctx.beginPath();
-        ctx.arc(0, 0, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(24, 38, 64, 0.85)';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = 'rgba(155, 198, 240, 0.72)';
-        ctx.stroke();
-
-        // 内部真实 3D 像素星球
-        if (sp) {
-          ctx.drawImage(sp.canvas, -b.r + 2, -b.r + 2, (b.r - 2) * 2, (b.r - 2) * 2);
-        }
-
-        // 扭蛋壳左上小高光
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-        ctx.fillRect(-b.r + 6, -b.r + 6, 4, 4);
-        ctx.restore();
-      }
-    };
-
-    let settledFrames = 0;
+    const startTs = lastTs;
+    let scrollX = 0;
 
     const loop = (ts: number) => {
       rafId = window.requestAnimationFrame(loop);
-      if (ts - lastTs < 32) return; // 锁定 ~30fps，丝滑且极低 CPU
-      const dt = Math.max(0.001, Math.min(0.04, (ts - lastTs) / 1000));
+      if (document.hidden) return;
+      if (ts - lastTs < 30) return; // ~33fps 克制流畅
+      const dt = Math.max(0.001, Math.min(0.05, (ts - lastTs) / 1000));
       lastTs = ts;
-      if (phaseRef.current === 'gacha' && settledFrames > 25) return;
-      stepPhysics(dt);
-      draw();
-      if (phaseRef.current === 'gacha') {
-        const maxSpeed = bodiesRef.current.reduce((m, b) => Math.max(m, Math.hypot(b.vx, b.vy)), 0);
-        if (maxSpeed < 8) settledFrames += 1;
-        else settledFrames = 0;
-      } else {
-        settledFrames = 0;
+      const elapsed = (ts - startTs) / 1000;
+      const isScan = phaseRef.current === 'scanning';
+
+      scrollX += dt * (isScan ? 245 : 34);
+
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = '#080d18';
+      ctx.fillRect(0, 0, BARREL_W, BARREL_H);
+
+      // 1px 极细深空赤经/赤纬测绘网格
+      ctx.strokeStyle = 'rgba(72, 108, 158, 0.14)';
+      ctx.lineWidth = 1;
+      for (let gx = 48; gx < BARREL_W; gx += 48) {
+        ctx.beginPath();
+        ctx.moveTo(gx + 0.5, 0);
+        ctx.lineTo(gx + 0.5, BARREL_H);
+        ctx.stroke();
+      }
+      for (let gy = 36; gy < BARREL_H; gy += 36) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy + 0.5);
+        ctx.lineTo(BARREL_W, gy + 0.5);
+        ctx.stroke();
+      }
+
+      // 视差星海背景点阵
+      for (const s of stars) {
+        const sx = ((s.x - scrollX * (s.speed / 28)) % BARREL_W + BARREL_W) % BARREL_W;
+        const twinkle = 0.72 + 0.28 * Math.sin(elapsed * 2.2 + s.y);
+        ctx.fillStyle = `rgba(216, 232, 255, ${(s.bright * twinkle).toFixed(2)})`;
+        ctx.fillRect(Math.floor(sx), Math.floor(s.y), s.size, s.size);
+      }
+
+      // 轨道参考线
+      ctx.strokeStyle = 'rgba(130, 174, 232, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(0, BARREL_H * 0.52 + 0.5);
+      ctx.lineTo(BARREL_W, BARREL_H * 0.52 + 0.5);
+      ctx.stroke();
+
+      // 景深轨道横移的千变万化异形星球
+      const pool = showcaseThumbs;
+      if (pool.length > 0) {
+        const spacing = 128;
+        const beltSpan = pool.length * spacing;
+        const lockFocusPulse = isScan ? Math.abs(Math.sin(elapsed * 11)) : 0;
+
+        for (let i = 0; i < pool.length; i++) {
+          const item = pool[i]!;
+          const rawX = ((i * spacing - scrollX) % beltSpan + beltSpan) % beltSpan - 64;
+          if (rawX < -88 || rawX > BARREL_W + 88) continue;
+
+          const depthLayer = i % 3;
+          const size = depthLayer === 0 ? 78 : depthLayer === 1 ? 62 : 50;
+          const py =
+            depthLayer === 0
+              ? BARREL_H * 0.52 - size / 2
+              : depthLayer === 1
+                ? BARREL_H * 0.41 - size / 2
+                : BARREL_H * 0.64 - size / 2;
+
+          ctx.save();
+          ctx.globalAlpha = depthLayer === 0 ? 1 : depthLayer === 1 ? 0.78 : 0.52;
+          // 巡航对焦瞬间的轻度像素粗化 → 锐化收束
+          if (isScan && lockFocusPulse > 0.72 && Math.abs(rawX + size / 2 - BARREL_W / 2) < 90) {
+            const coarse = document.createElement('canvas');
+            coarse.width = 24;
+            coarse.height = 24;
+            const cctx = coarse.getContext('2d');
+            if (cctx) {
+              cctx.imageSmoothingEnabled = false;
+              cctx.drawImage(item.canvas, 0, 0, 24, 24);
+              ctx.drawImage(coarse, Math.round(rawX), Math.round(py), size, size);
+            }
+          } else {
+            ctx.drawImage(item.canvas, Math.round(rawX), Math.round(py), size, size);
+          }
+          ctx.restore();
+        }
+      }
+
+      // 极细十字准星与光学锁定角框
+      const cx = Math.floor(BARREL_W / 2 + (isScan ? Math.sin(elapsed * 6.5) * 42 : 0));
+      const cy = Math.floor(BARREL_H * 0.52 + (isScan ? Math.cos(elapsed * 4.8) * 14 : 0));
+      const boxR = isScan ? 44 - Math.round((elapsed % 0.46) * 18) : 48;
+
+      ctx.strokeStyle = isScan ? 'rgba(235, 176, 67, 0.85)' : 'rgba(158, 176, 207, 0.45)';
+      ctx.lineWidth = 1;
+      // 十字准星细线
+      ctx.beginPath();
+      ctx.moveTo(cx - boxR - 14, cy + 0.5);
+      ctx.lineTo(cx - boxR + 4, cy + 0.5);
+      ctx.moveTo(cx + boxR - 4, cy + 0.5);
+      ctx.lineTo(cx + boxR + 14, cy + 0.5);
+      ctx.moveTo(cx + 0.5, cy - boxR - 12);
+      ctx.lineTo(cx + 0.5, cy - boxR + 4);
+      ctx.moveTo(cx + 0.5, cy + boxR - 4);
+      ctx.lineTo(cx + 0.5, cy + boxR + 12);
+      ctx.stroke();
+
+      // 四角 1px 像素角框
+      const tick = 9;
+      ctx.strokeStyle = isScan ? '#ebb043' : 'rgba(158, 176, 207, 0.65)';
+      ctx.beginPath();
+      ctx.moveTo(cx - boxR, cy - boxR + tick);
+      ctx.lineTo(cx - boxR, cy - boxR);
+      ctx.lineTo(cx - boxR + tick, cy - boxR);
+
+      ctx.moveTo(cx + boxR - tick, cy - boxR);
+      ctx.lineTo(cx + boxR, cy - boxR);
+      ctx.lineTo(cx + boxR, cy - boxR + tick);
+
+      ctx.moveTo(cx - boxR, cy + boxR - tick);
+      ctx.lineTo(cx - boxR, cy + boxR);
+      ctx.lineTo(cx - boxR + tick, cy + boxR);
+
+      ctx.moveTo(cx + boxR - tick, cy + boxR);
+      ctx.lineTo(cx + boxR, cy + boxR);
+      ctx.lineTo(cx + boxR, cy + boxR - tick);
+      ctx.stroke();
+
+      // 扫描垂直光带（极克制 1px 细线）
+      if (isScan) {
+        const scanLineX = Math.floor(((elapsed * 320) % BARREL_W));
+        ctx.fillStyle = 'rgba(91, 227, 125, 0.25)';
+        ctx.fillRect(scanLineX, 0, 1, BARREL_H);
       }
     };
-    draw();
+
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, phase]);
+  }, [open, phase, showcaseThumbs]);
 
-  // 舒展自然的 2.6 秒物理抽卡节奏：点击旋钮 → 真实物理搅拌 (1.4s) → 出蛋口滚落并平滑放大成正中大星球 (1.2s) → 授名台
-  const handleTurnGacha = () => {
-    if (phase !== 'gacha') return;
-    clearTimers();
-    for (const b of bodiesRef.current) {
-      b.vx += (Math.random() - 0.5) * 260;
-      b.vy -= 260 + Math.random() * 140;
-      b.vAngle += (Math.random() - 0.5) * 8;
-    }
-    setPhase('rolling');
-    const t1 = window.setTimeout(() => {
-      setPhase('dispensing');
-    }, 1400);
-    const t2 = window.setTimeout(() => {
-      setPhase('naming');
-    }, 2600);
-    timersRef.current.push(t1, t2);
-  };
+  // 预构建当前选中候选星的 30 块地皮运行态，用于主镜筒 360° 完整 2.5D/3D 实时渲染
+  const activeRuntimeTiles = useMemo(
+    () => (open ? buildFastRuntimeTiles(activePlanet) : []),
+    [open, activePlanet],
+  );
 
-  // 弹窗打开后在后台分片异步预热 30 块地皮贴图（每片 5 块），彻底消除出蛋瞬间主线程同步卡死！
-  const [previewRuntime, setPreviewRuntime] = useState<PlanetTileRuntime[]>([]);
-  const previewBuiltSeedRef = useRef<string | null>(null);
-
+  // 阶段 3：主镜筒单一焦点 360° 可旋转 2.5D/3D 像素星球 + 切换时 0.2s 像素光学对焦锐化
   useEffect(() => {
-    if (!open) {
-      previewBuiltSeedRef.current = null;
-      setPreviewRuntime([]);
-      return;
-    }
-    if (previewBuiltSeedRef.current === planet.seed) return;
-
-    let cancelled = false;
-    const built: PlanetTileRuntime[] = new Array(planet.tiles.length);
-    let cursor = 0;
-    let timerId = 0;
-
-    const buildChunk = () => {
-      if (cancelled) return;
-      const end = Math.min(planet.tiles.length, cursor + 5);
-      for (let idx = cursor; idx < end; idx++) {
-        const t = planet.tiles[idx]!;
-        const bp = buildTileBlueprint(t.seed, t.medium);
-        const previewTokens = idx % 3 === 0 ? 220_000 : 60_000;
-        const st = resolveTileState(bp, previewTokens, 1, 'noon');
-        const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st);
-        built[idx] = {
-          index: idx,
-          lit: st.isLit,
-          tokens: previewTokens,
-          heroSpecies: st.heroSpecies,
-          phase: idx * 0.41,
-          thumb,
-          miniature,
-          landmarks: glowAnchors,
-        };
-      }
-      cursor = end;
-      if (cursor < planet.tiles.length) {
-        timerId = window.setTimeout(buildChunk, 16);
-      } else {
-        previewBuiltSeedRef.current = planet.seed;
-        setPreviewRuntime(built);
-      }
-    };
-
-    timerId = window.setTimeout(buildChunk, 40);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timerId);
-    };
-  }, [open, planet]);
-
-  const planetCanvasBranch = phase === 'dispensing' ? 'dispensing' : phase === 'naming' || phase === 'sealing' ? 'naming' : 'none';
-
-  useEffect(() => {
-    if (!open || planetCanvasBranch === 'none' || previewRuntime.length === 0) return;
+    if (!open || (phase !== 'selecting' && phase !== 'sealing') || activeRuntimeTiles.length === 0) return;
     const canvas = planetCanvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     if (!rendererRef.current) rendererRef.current = new PlanetRenderer();
+
     const imgData = ctx.createImageData(PLANET_W, PLANET_H);
+    const scratchCanvas = document.createElement('canvas');
+    scratchCanvas.width = PLANET_W;
+    scratchCanvas.height = PLANET_H;
+    const scratchCtx = scratchCanvas.getContext('2d');
+
+    focusSnapStartRef.current = performance.now();
 
     let rafId = 0;
     let lastTs = 0;
+    let lastHudUpdate = 0;
     const startTs = performance.now();
 
     const loop = (ts: number) => {
       rafId = window.requestAnimationFrame(loop);
       if (document.hidden) return;
-      if (ts - lastTs < 42) return; // ~24fps，配合球面 LUT 轻盈丝滑
+      const minInterval = rotRef.current.dragging ? 28 : 42;
+      if (ts - lastTs < minInterval) return;
+      const dt = lastTs === 0 ? 0.016 : Math.max(0.001, Math.min(0.06, (ts - lastTs) / 1000));
       lastTs = ts;
       const elapsed = Math.max(0, (ts - startTs) / 1000);
-      const curPhase = phaseRef.current;
-      const spinSpeed = curPhase === 'dispensing' ? 1.5 : curPhase === 'sealing' ? 1.3 : 0.36;
-      rendererRef.current!.renderFrame(
-        ctx,
-        imgData,
-        planet,
-        previewRuntime,
-        elapsed * spinSpeed,
-        0.22 + Math.sin(elapsed * 0.5) * 0.08,
-        -1,
-        -1,
-        true,
-        elapsed,
-        true,
-      );
+
+      if (!rotRef.current.dragging) {
+        rotRef.current.y += dt * (phaseRef.current === 'sealing' ? 1.15 : 0.34);
+      }
+
+      const focusElapsed = ts - focusSnapStartRef.current;
+      if (focusElapsed < 200 && scratchCtx) {
+        // 0.2s 光学对焦锐化：粗像素块 → 锐利原生像素
+        const factor = focusElapsed < 90 ? 4 : 2;
+        const lowW = Math.floor(PLANET_W / factor);
+        const lowH = Math.floor(PLANET_H / factor);
+        rendererRef.current!.renderFrame(
+          scratchCtx,
+          imgData,
+          activePlanet,
+          activeRuntimeTiles,
+          rotRef.current.y,
+          rotRef.current.x,
+          -1,
+          -1,
+          true,
+          elapsed,
+          true,
+        );
+        const lowCanvas = document.createElement('canvas');
+        lowCanvas.width = lowW;
+        lowCanvas.height = lowH;
+        const lctx = lowCanvas.getContext('2d');
+        if (lctx) {
+          lctx.imageSmoothingEnabled = false;
+          lctx.drawImage(scratchCanvas, 0, 0, lowW, lowH);
+          ctx.imageSmoothingEnabled = false;
+          ctx.clearRect(0, 0, PLANET_W, PLANET_H);
+          ctx.drawImage(lowCanvas, 0, 0, PLANET_W, PLANET_H);
+        }
+      } else {
+        rendererRef.current!.renderFrame(
+          ctx,
+          imgData,
+          activePlanet,
+          activeRuntimeTiles,
+          rotRef.current.y,
+          rotRef.current.x,
+          -1,
+          -1,
+          true,
+          elapsed,
+          true,
+        );
+      }
+
+      if (ts - lastHudUpdate > 240) {
+        lastHudUpdate = ts;
+        const { ra, dec } = formatRaDec(activePlanet.seed, rotRef.current.y, rotRef.current.x);
+        setTelemetryText(`RA ${ra} // DEC ${dec}`);
+      }
     };
+
     rafId = window.requestAnimationFrame(loop);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, planet, previewRuntime, planetCanvasBranch]);
+  }, [open, phase, activePlanet, activeRuntimeTiles]);
 
-  if (!open) return null;
+  const handleStartScan = () => {
+    if (phase !== 'preview') return;
+    clearTimers();
+    setPhase('scanning');
+    setLockedCount(0);
+    setScanTicker(`正在锁定目标 01 · ${candidates[0].planet.archetype.label}…`);
+
+    const t1 = window.setTimeout(() => {
+      setLockedCount(1);
+      setScanTicker(`已捕获 01 · 正在对焦目标 02 · ${candidates[1].planet.archetype.label}…`);
+    }, 450);
+
+    const t2 = window.setTimeout(() => {
+      setLockedCount(2);
+      setScanTicker(`已捕获 02 · 正在对焦目标 03 · ${candidates[2].planet.archetype.label}…`);
+    }, 950);
+
+    const t3 = window.setTimeout(() => {
+      setLockedCount(3);
+      setScanTicker('3 颗候选萌芽星光学对焦完成');
+    }, 1360);
+
+    const t4 = window.setTimeout(() => {
+      setSelectedSlot(0);
+      setPhase('selecting');
+    }, 1520);
+
+    timersRef.current.push(t1, t2, t3, t4);
+  };
+
+  const handleSelectCandidate = (idx: 0 | 1 | 2) => {
+    if (submitting || selectedSlot === idx) return;
+    setSelectedSlot(idx);
+    setErrorMsg(null);
+    focusSnapStartRef.current = performance.now();
+  };
+
+  const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    rotRef.current.dragging = true;
+    rotRef.current.lastX = e.clientX;
+    rotRef.current.lastY = e.clientY;
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePlanetPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!rotRef.current.dragging) return;
+    const dx = e.clientX - rotRef.current.lastX;
+    const dy = e.clientY - rotRef.current.lastY;
+    rotRef.current.lastX = e.clientX;
+    rotRef.current.lastY = e.clientY;
+    rotRef.current.y += dx * 0.012;
+    rotRef.current.x = Math.max(-1.05, Math.min(1.05, rotRef.current.x - dy * 0.012));
+  };
+
+  const handlePlanetPointerUp = () => {
+    rotRef.current.dragging = false;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = nameInput.trim().replace(/\s+/g, ' ').slice(0, 24);
     if (!trimmed) {
-      setErrorMsg('请先为这颗星球拟定一个专属名称');
+      setErrorMsg('请先为选定星球拟定一个专属名称（1–24 字）');
       return;
     }
     setErrorMsg(null);
     setSubmitting(true);
     setPhase('sealing');
     try {
-      await onConfirmName(trimmed);
+      await onConfirmName(trimmed, {
+        candidateIndex: selectedSlot,
+        candidate: activeCandidate,
+      });
     } catch (err) {
-      setPhase('naming');
-      setErrorMsg(err instanceof Error ? err.message : '铭刻失败，请稍后重试');
+      setPhase('selecting');
+      setErrorMsg(err instanceof Error ? err.message : '落户锁定失败，请稍后重试');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const marqueeItem = PLANET_ARCHETYPES[marqueeIdx % PLANET_ARCHETYPES.length]!;
+  if (!open) return null;
+
+  const orbitLabels = activePlanet.moons
+    .map((m) => (m.kind ? PLANET_ORBIT_LABELS[m.kind] : '卫星'))
+    .slice(0, 3)
+    .join(' · ');
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-2.5 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="灵屿星核大扭蛋机"
+      aria-label="灵屿深空像素天文观测屏"
     >
-      <style>{`
-        @keyframes lyDropAndExpand {
-          0% { transform: translateY(118px) scale(0.2); opacity: 0.4; }
-          32% { transform: translateY(126px) scale(0.32); opacity: 1; }
-          100% { transform: translateY(0px) scale(1); opacity: 1; }
-        }
-      `}</style>
-
-      <div className="px-console-chassis relative max-h-[92vh] w-full max-w-[560px] overflow-y-auto p-4 sm:p-5">
+      <div className="px-console-chassis relative max-h-[94vh] w-full max-w-[660px] overflow-y-auto p-3.5 sm:p-5">
         <span className="px-console-screw pointer-events-none absolute top-1.5 left-1.5" aria-hidden="true" />
         <span className="px-console-screw pointer-events-none absolute top-1.5 right-1.5" aria-hidden="true" />
         <span className="px-console-screw pointer-events-none absolute bottom-1.5 left-1.5" aria-hidden="true" />
         <span className="px-console-screw pointer-events-none absolute right-1.5 bottom-1.5" aria-hidden="true" />
 
-        <div className="flex items-center justify-between border-b-2 border-[var(--console-ink)] pb-3">
-          <div className="flex items-center gap-2">
-            <PixelIcon name="planet" size={16} />
-            <span className="font-pixel text-sm font-bold">
-              第 #{String(planetNumber).padStart(2, '0')} 颗星球 · {phase === 'naming' || phase === 'sealing' ? '领养授名仪式' : '星核大扭蛋机'}
+        {/* 顶部仪器铭牌条 */}
+        <div className="flex items-center justify-between gap-2 border-b-2 border-[var(--console-ink)] pb-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <PixelIcon name="planet" size={15} />
+            <span className="font-pixel truncate text-sm font-bold">
+              第 #{String(planetNumber).padStart(2, '0')} 颗星球 ·{' '}
+              {phase === 'preview'
+                ? '深空星海测绘仪'
+                : phase === 'scanning'
+                  ? '雷达巡航捕获中'
+                  : '轨道目标确认与授名'}
             </span>
           </div>
           {onDismiss && !submitting && (
             <button
               type="button"
               onClick={onDismiss}
-              className="px-console-btn cursor-pointer px-2.5 py-1 text-xs font-bold"
+              className="px-console-btn shrink-0 cursor-pointer px-2.5 py-1 text-xs font-bold"
             >
               稍后再定
             </button>
           )}
         </div>
 
-        {/* 阶段 1 & 2：圆形大玻璃球仓像素扭蛋机 + 滚落直放成大星球 */}
-        {phase !== 'naming' && phase !== 'sealing' ? (
-          <div className="mt-3 flex flex-col items-center gap-3">
-            <div className="px-lcd-panel flex w-full items-center justify-between gap-2 px-3 py-1.5 text-xs">
-              <span className="font-pixel-en text-[11px] text-[#5be37d]">64 星核池</span>
-              <span className="flex items-center gap-1.5 font-bold text-[#ffcb70]">
-                <span
-                  className="inline-block h-2.5 w-2.5 border border-[#080b12]"
-                  style={{ backgroundColor: marqueeItem.primaryColor }}
-                />
-                <span
-                  className="inline-block h-2.5 w-2.5 border border-[#080b12]"
-                  style={{ backgroundColor: marqueeItem.secondaryColor }}
-                />
-                <span>{marqueeItem.label}</span>
-              </span>
-              <span className="font-pixel-en text-[10px] text-[var(--console-lcd-mute)]">8×8 组合</span>
-            </div>
+        {/* 阶段 1 & 2：深空星海预览与雷达巡航捕获 */}
+        {phase === 'preview' || phase === 'scanning' ? (
+          <div className="mt-3 flex flex-col gap-3">
+            {/* 精密深空主镜筒视窗 */}
+            <div className="px-deck-screen relative overflow-hidden p-1.5">
+              {/* 四角 1px 像素刻度角标 */}
+              <span className="pointer-events-none absolute top-2 left-2 z-10 h-2.5 w-2.5 border-t border-l border-[#7fa6d8]/70" />
+              <span className="pointer-events-none absolute top-2 right-2 z-10 h-2.5 w-2.5 border-t border-r border-[#7fa6d8]/70" />
+              <span className="pointer-events-none absolute bottom-2 left-2 z-10 h-2.5 w-2.5 border-b border-l border-[#7fa6d8]/70" />
+              <span className="pointer-events-none absolute right-2 bottom-2 z-10 h-2.5 w-2.5 border-r border-b border-[#7fa6d8]/70" />
 
-            <div className="px-lcd-panel relative flex h-[336px] w-full items-center justify-center overflow-hidden p-2">
-              {/* 扭蛋机本体：出蛋直放时迅速淡出，把整块视窗让给滚落放大的专属星球 */}
-              <div
-                className={`relative h-[322px] w-[280px] select-none transition-all duration-500 ${
-                  phase === 'dispensing' ? 'scale-90 opacity-10' : 'scale-100 opacity-100'
-                }`}
-              >
-                {/* 圆形玻璃仓 2D 刚体物理画布 */}
-                <div
-                  style={{
-                    left: '50%',
-                    top: '35.8%',
-                    width: `${GLOBE_SIZE}px`,
-                    height: `${GLOBE_SIZE}px`,
-                    transform: 'translate(-50%, -50%)',
-                  }}
-                  className="absolute overflow-hidden rounded-full bg-[#0e1628]"
-                >
-                  <canvas
-                    ref={globeCanvasRef}
-                    width={GLOBE_SIZE}
-                    height={GLOBE_SIZE}
-                    className="h-full w-full"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                </div>
-
-                {/* 圆形像素大扭蛋机贴图（玻璃反光自然罩在真实星球上方） */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/assets/gacha-machine.png"
-                  alt="灵屿圆形像素大扭蛋机"
-                  className="pointer-events-none relative z-10 h-full w-full"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-
-                {/* 中央实体「星球扭蛋旋钮按钮」 */}
-                <button
-                  type="button"
-                  disabled={phase !== 'gacha'}
-                  onClick={handleTurnGacha}
-                  title="点击转动星球扭蛋"
-                  style={{
-                    left: '50%',
-                    top: '72.8%',
-                    transform: `translate(-50%, -50%) rotate(${phase === 'gacha' ? '0deg' : '180deg'})`,
-                  }}
-                  className="absolute z-20 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-[#ffe094] bg-[#1b2437] shadow-[0_0_12px_rgba(235,176,67,0.6)] transition-transform duration-300 hover:scale-110 disabled:cursor-default"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/assets/lingyu-icon.png"
-                    alt="星球扭蛋按钮"
-                    className="h-8 w-8"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                </button>
+              <div className="pointer-events-none absolute top-2.5 right-3.5 left-3.5 z-10 flex items-center justify-between text-[10px]">
+                <span className="font-pixel-en text-[#9eb0cf]">OBS-64 // DEEP FIELD</span>
+                <span className="font-pixel-en text-[#5be37d]">
+                  {phase === 'scanning' ? `LOCKED ${lockedCount}/3` : 'READY'}
+                </span>
               </div>
 
-              {/* 阶段 2（dispensing）：出蛋口滚落并直接平滑放大成最终大星球 */}
-              {phase === 'dispensing' && (
-                <div
-                  style={{
-                    animation: 'lyDropAndExpand 1120ms cubic-bezier(0.22, 1, 0.36, 1) forwards',
-                    willChange: 'transform, opacity',
-                  }}
-                  className="absolute inset-0 z-30 flex items-center justify-center"
-                >
-                  <canvas
-                    ref={planetCanvasRef}
-                    width={PLANET_W}
-                    height={PLANET_H}
-                    className="h-[220px] w-[220px]"
-                    style={{ imageRendering: 'pixelated' }}
-                  />
-                </div>
-              )}
+              <canvas
+                ref={cruiseCanvasRef}
+                width={BARREL_W}
+                height={BARREL_H}
+                className="block h-[200px] w-full sm:h-[228px]"
+                style={{ imageRendering: 'pixelated' }}
+              />
+
+              <div className="pointer-events-none absolute right-3.5 bottom-2 left-3.5 z-10 flex items-center justify-between text-[10px] text-[#9eb0cf]">
+                <span className="truncate">
+                  {phase === 'scanning' ? scanTicker : '6 种异形星体 × 64 种双生态组合 × 环绕星轨'}
+                </span>
+                <span className="font-pixel-en shrink-0">{telemetryText}</span>
+              </div>
             </div>
 
-            <div className="px-deck-well w-full p-2.5 text-xs leading-relaxed">
-              <strong>培育规则：</strong>30 天启用一颗星球，每日写码消耗的有效 Token 将喂养 1 块专属地皮，次日凌晨 04:00 定格；集满 30 块正式封存入个人星系。
+            {/* 底部 3 枚极简雷达捕获槽 */}
+            <div className="grid grid-cols-3 gap-2">
+              {candidates.map((cand, idx) => {
+                const locked = phase === 'scanning' && lockedCount > idx;
+                return (
+                  <div
+                    key={cand.seed}
+                    className={`border px-2.5 py-2 text-xs transition-colors ${
+                      locked
+                        ? 'border-[#ebb043] bg-[#162136] text-[#f3ecda]'
+                        : 'border-[#263552] bg-[#0e1524] text-[#7c90b2]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="font-pixel-en">SLOT 0{idx + 1}</span>
+                      <span className={`font-pixel-en ${locked ? 'text-[#5be37d]' : 'text-[#556684]'}`}>
+                        {locked ? 'LOCKED' : 'STANDBY'}
+                      </span>
+                    </div>
+                    <div className="mt-1 truncate text-[11px] font-medium">
+                      {locked ? cand.planet.archetype.label : '待雷达锁定…'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-deck-well flex flex-col gap-2 p-2.5 text-xs leading-relaxed">
+              <div>
+                <strong>测绘说明：</strong>
+                每次勘探将基于本星序号锁定 3 颗形态与主生态各异的候选萌芽星，选定并命名后即开启 30 天专属培育周期。
+              </div>
             </div>
 
             <button
               type="button"
-              disabled={phase !== 'gacha'}
-              onClick={handleTurnGacha}
+              disabled={phase === 'scanning'}
+              onClick={handleStartScan}
               className="px-console-btn-amber flex w-full cursor-pointer items-center justify-center gap-2 py-2.5 text-sm font-bold disabled:opacity-75"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/assets/lingyu-icon.png"
-                alt=""
-                className="h-4 w-4"
-                style={{ imageRendering: 'pixelated' }}
-              />
-              <span>
-                {phase === 'rolling'
-                  ? '星核滚动中…'
-                  : phase === 'dispensing'
-                    ? '专属星球正在现身…'
-                    : '转动星球扭蛋 · 抽取今日专属星球'}
-              </span>
+              <PixelIcon name="sparkle" size={14} />
+              <span>{phase === 'scanning' ? '深空雷达巡航对焦中…' : '启动星海勘探'}</span>
             </button>
           </div>
         ) : (
-          /* 阶段 3：直接承接放大后的大星球授名界面 */
-          <form onSubmit={handleSubmit} className="mt-3.5 flex flex-col gap-3.5">
-            <div className="px-lcd-panel flex flex-col items-center gap-3 p-4">
-              <canvas
-                ref={planetCanvasRef}
-                width={PLANET_W}
-                height={PLANET_H}
-                className="h-[216px] w-[216px]"
-                style={{ imageRendering: 'pixelated' }}
-              />
+          /* 阶段 3：主镜筒单一焦点 360° 观测 + 精密天体参数 + 底部 3 枚雷达槽 + 落户命名 */
+          <form onSubmit={handleSubmit} className="mt-3 flex flex-col gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.15fr_0.85fr]">
+              {/* 左侧/上方：深空单一焦点主镜筒（支持 360° 拖拽旋转） */}
+              <div className="px-deck-screen relative flex flex-col items-center justify-center overflow-hidden p-2">
+                <span className="pointer-events-none absolute top-2 left-2 z-10 h-2.5 w-2.5 border-t border-l border-[#7fa6d8]/75" />
+                <span className="pointer-events-none absolute top-2 right-2 z-10 h-2.5 w-2.5 border-t border-r border-[#7fa6d8]/75" />
+                <span className="pointer-events-none absolute bottom-2 left-2 z-10 h-2.5 w-2.5 border-b border-l border-[#7fa6d8]/75" />
+                <span className="pointer-events-none absolute right-2 bottom-2 z-10 h-2.5 w-2.5 border-r border-b border-[#7fa6d8]/75" />
 
-              <div className="grid w-full grid-cols-2 gap-2 text-[11px] sm:grid-cols-3">
-                <div className="border border-[#293856] bg-[#162034] px-2.5 py-1.5">
-                  <div className="text-[var(--console-lcd-mute)]">星球种类</div>
-                  <div className="font-bold text-[#ffcb70]">{planet.archetype.label}</div>
+                <div className="pointer-events-none absolute top-2 right-3 left-3 z-10 flex items-center justify-between text-[10px]">
+                  <span className="font-pixel-en text-[#ebb043]">TARGET 0{selectedSlot + 1}</span>
+                  <span className="font-pixel-en text-[#9eb0cf]">{telemetryText}</span>
                 </div>
-                <div className="border border-[#293856] bg-[#162034] px-2.5 py-1.5">
-                  <div className="text-[var(--console-lcd-mute)]">生态组成</div>
-                  <div className="font-bold text-[#f3ecda]">
-                    {planet.archetype.isPure
-                      ? `${primaryMediumCfg.icon} 纯境${primaryMediumCfg.name}`
-                      : `${primaryMediumCfg.name} × ${secondaryMediumCfg.name}`}
-                  </div>
-                </div>
-                <div className="col-span-2 border border-[#293856] bg-[#162034] px-2.5 py-1.5 sm:col-span-1">
-                  <div className="text-[var(--console-lcd-mute)]">首块地皮属性</div>
-                  <div className="font-bold text-[#a9f5bc]">
-                    {firstMediumCfg.icon} {firstMediumCfg.name}
-                  </div>
+
+                {/* 极细镜筒十字参考线 */}
+                <span
+                  className="pointer-events-none absolute top-1/2 left-3 right-3 h-px bg-[#7fa6d8]/12"
+                  aria-hidden="true"
+                />
+                <span
+                  className="pointer-events-none absolute top-7 bottom-7 left-1/2 w-px bg-[#7fa6d8]/12"
+                  aria-hidden="true"
+                />
+
+                <canvas
+                  ref={planetCanvasRef}
+                  width={PLANET_W}
+                  height={PLANET_H}
+                  onPointerDown={handlePlanetPointerDown}
+                  onPointerMove={handlePlanetPointerMove}
+                  onPointerUp={handlePlanetPointerUp}
+                  onPointerCancel={handlePlanetPointerUp}
+                  title="拖拽可 360° 旋转观测候选星球"
+                  className="relative z-10 h-[212px] w-[212px] touch-none cursor-grab active:cursor-grabbing sm:h-[228px] sm:w-[228px]"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+
+                <div className="pointer-events-none mt-0.5 text-[10px] text-[#8ea2c4]">
+                  按住拖动可 360° 检视星体形态与星环投影
                 </div>
               </div>
 
-              <div className="w-full text-center text-[11px] leading-relaxed text-[var(--console-lcd-mute)]">
-                星体形态：{PLANET_SHAPE_LABELS[planet.shape]} · 30 天启用一颗星球，每日有效 Token 喂养 1 块地皮，次日 04:00 定格。
+              {/* 右侧/下方：精密天文仪器参数面板 */}
+              <div className="px-lcd-panel flex flex-col justify-between gap-2.5 p-3 text-xs">
+                <div className="flex flex-col gap-1.5 border-b border-[#263552] pb-2">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-pixel text-sm font-bold text-[#ffcb70]">
+                      {activePlanet.archetype.label}
+                    </span>
+                    {activeCandidate.hasUnseenBiome && (
+                      <span
+                        data-testid="unseen-biome-badge"
+                        className="shrink-0 border border-[#5be37d]/70 bg-[#10261b] px-1.5 py-0.5 text-[10px] font-medium text-[#8ef5a8]"
+                      >
+                        未探索生态
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-pixel-en text-[10px] text-[#8ea2c4]">
+                    SEED {activePlanet.seed}
+                  </div>
+                </div>
+
+                <dl className="flex flex-col gap-2 text-[11px]">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#8ea2c4]">星体形态</dt>
+                    <dd className="font-semibold text-[#f3ecda]">{PLANET_SHAPE_LABELS[activePlanet.shape]}</dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#8ea2c4]">双生态色带</dt>
+                    <dd className="flex items-center gap-1.5 font-semibold text-[#f3ecda]">
+                      <span
+                        className="inline-block h-2.5 w-2.5 border border-[#080b12]"
+                        style={{ backgroundColor: activePlanet.archetype.primaryColor }}
+                      />
+                      <span
+                        className="inline-block h-2.5 w-2.5 border border-[#080b12]"
+                        style={{ backgroundColor: activePlanet.archetype.secondaryColor }}
+                      />
+                      <span>
+                        {activePlanet.archetype.isPure
+                          ? `纯境${primaryMediumCfg.name}`
+                          : `${primaryMediumCfg.name} × ${secondaryMediumCfg.name}`}
+                      </span>
+                    </dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#8ea2c4]">行星环系</dt>
+                    <dd className="font-semibold text-[#f3ecda]">{PLANET_RING_LABELS[activePlanet.ring]}</dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#8ea2c4]">轨道环绕物</dt>
+                    <dd className="truncate text-right font-semibold text-[#f3ecda]">{orbitLabels || '无'}</dd>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="text-[#8ea2c4]">首块地皮</dt>
+                    <dd className="font-semibold text-[#a9f5bc]">{firstMediumCfg.name}</dd>
+                  </div>
+                </dl>
+
+                <div className="border-t border-[#263552] pt-2 text-[11px] leading-relaxed text-[#8ea2c4]">
+                  每日有效 Token 喂养 1 块地皮，次日 04:00 定格，集满 30 块封存进个人星系。
+                </div>
               </div>
             </div>
 
+            {/* 底部极简轨道观测槽（01 / 02 / 03，替代三张大卡片） */}
+            <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="候选星球轨道槽">
+              {candidates.map((cand, idx) => {
+                const slot = idx as 0 | 1 | 2;
+                const active = selectedSlot === slot;
+                const thumbUrl = candidateThumbs[idx];
+                return (
+                  <button
+                    key={cand.seed}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`adoption-slot-${idx}`}
+                    onClick={() => handleSelectCandidate(slot)}
+                    className={`relative flex cursor-pointer items-center gap-2 border px-2 py-1.5 text-left transition-colors ${
+                      active
+                        ? 'border-[#ebb043] bg-[#18243b] text-[#f3ecda]'
+                        : 'border-[#273654] bg-[#0f1726] text-[#9eb0cf] hover:border-[#4c6696] hover:bg-[#141f33]'
+                    }`}
+                  >
+                    {/* 选中态 1px 像素角框高亮 */}
+                    {active && (
+                      <>
+                        <span className="pointer-events-none absolute top-0.5 left-0.5 h-1.5 w-1.5 border-t border-l border-[#ffcb70]" />
+                        <span className="pointer-events-none absolute right-0.5 bottom-0.5 h-1.5 w-1.5 border-r border-b border-[#ffcb70]" />
+                      </>
+                    )}
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center bg-[#080d18]">
+                      {thumbUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={thumbUrl}
+                          alt={cand.planet.archetype.label}
+                          className="h-9 w-9"
+                          style={{ imageRendering: 'pixelated' }}
+                        />
+                      ) : (
+                        <span
+                          className="h-5 w-5 border border-[#080b12]"
+                          style={{ backgroundColor: cand.planet.archetype.primaryColor }}
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={`font-pixel-en text-[10px] ${active ? 'text-[#ebb043]' : 'text-[#6e84aa]'}`}>
+                          0{idx + 1}
+                        </span>
+                        {cand.hasUnseenBiome && (
+                          <span className="h-1.5 w-1.5 shrink-0 bg-[#5be37d]" title="含未探索生态" />
+                        )}
+                      </div>
+                      <div className="truncate text-[11px] font-bold">{cand.planet.archetype.label}</div>
+                      <div className="truncate text-[10px] opacity-75">
+                        {PLANET_SHAPE_LABELS[cand.planet.shape]}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 落户授名表单 */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold">
-                为你的第 #{planetNumber} 颗星球正式命名
-                <span className="ml-1.5 font-normal opacity-70">（铭刻后永久锁定，伴随整段 30 天旅程）</span>
+              <label htmlFor="lingyu-adoption-name" className="text-xs font-bold">
+                为选定目标（0{selectedSlot + 1} · {activePlanet.archetype.label}）拟定专属星名
+                <span className="ml-1.5 font-normal opacity-70">
+                  {isDemoMode ? '（本次浏览会话生效，可随时恢复默认演示）' : '（落户后永久锁定，不可再改）'}
+                </span>
               </label>
-              <input
-                type="text"
-                value={nameInput}
-                maxLength={24}
-                onChange={(e) => {
-                  setNameInput(e.target.value);
-                  setErrorMsg(null);
-                }}
-                placeholder="请输入专属星球名称"
-                disabled={submitting}
-                autoFocus
-                className="w-full border-2 border-[var(--console-ink)] bg-[var(--card)] px-3 py-2 text-sm font-bold text-[var(--fg)] outline-none focus:border-[#ebb043]"
-              />
-              {readOnlyPreview ? (
-                <div className="text-[11px] opacity-70">当前为体验/预览模式，不会修改已锁定的正式星名。</div>
-              ) : isDemoMode ? (
-                <div className="text-[11px] opacity-70">当前为公开体验模式，星名会保存在本机浏览器中。</div>
-              ) : null}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  id="lingyu-adoption-name"
+                  type="text"
+                  value={nameInput}
+                  maxLength={24}
+                  onChange={(e) => {
+                    setNameInput(e.target.value);
+                    setErrorMsg(null);
+                  }}
+                  placeholder="请输入专属星球名称（如：微光之屿）"
+                  disabled={submitting}
+                  autoFocus
+                  className="min-w-0 flex-1 border-2 border-[var(--console-ink)] bg-[var(--card)] px-3 py-2 text-sm font-bold text-[var(--fg)] outline-none focus:border-[#ebb043]"
+                />
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-console-btn-amber shrink-0 cursor-pointer px-4 py-2 text-sm font-bold disabled:opacity-60"
+                >
+                  {submitting
+                    ? '正在落户锁定…'
+                    : readOnlyPreview
+                      ? '完成勘探预览'
+                      : '确认落户 · 点亮第 1 块地皮'}
+                </button>
+              </div>
+              {readOnlyPreview && (
+                <div className="text-[11px] opacity-70">当前为已锁名星球的观测预览，不会修改正式星名与种子。</div>
+              )}
             </div>
 
             {errorMsg && (
@@ -729,14 +912,6 @@ export function PlanetAdoptionModal({
                 {errorMsg}
               </div>
             )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-console-btn-amber w-full cursor-pointer py-2.5 text-sm font-bold disabled:opacity-60"
-            >
-              {submitting ? '正在铭刻星名…' : readOnlyPreview ? '完成扭蛋体验' : '确认领养 · 铭刻星名并启程'}
-            </button>
           </form>
         )}
       </div>

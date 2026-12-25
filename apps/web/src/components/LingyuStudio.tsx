@@ -40,7 +40,7 @@ import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { UsageDashboardModal } from '@/components/UsageDashboardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
-import { PlanetAdoptionModal } from '@/components/PlanetAdoptionModal';
+import { PlanetAdoptionModal, type PlanetAdoptionSelection } from '@/components/PlanetAdoptionModal';
 import {
   MemoryPlanetOfferModal,
   type MemoryPlanetOfferInfo,
@@ -467,15 +467,16 @@ export default function LingyuStudio({
     }
   }, []);
 
-  // 公开体验态：恢复本机保存的体验星名与种子，首次访问自动弹出四幕互动短片引导 → 扭蛋机抽星
+  // 公开体验态：恢复本次会话保存的勘探星球（sessionStorage）
   useEffect(() => {
     if (!publicDemo || labMode || typeof window === 'undefined') return;
     try {
-      const savedRaw = window.localStorage.getItem('lingyu_public_demo_planet_v1');
+      const savedRaw = window.sessionStorage.getItem('lingyu_public_demo_adoption_v1');
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as { name?: string; seed?: string };
         if (parsed.seed && typeof parsed.seed === 'string') {
           setPlanetSeed(parsed.seed);
+          setThemeOverride('auto');
         }
         if (parsed.name && typeof parsed.name === 'string') {
           setDemoPlanetName(parsed.name);
@@ -1197,29 +1198,35 @@ export default function LingyuStudio({
     }
   };
 
-  const handleConfirmPlanetName = async (name: string) => {
+  const handleConfirmPlanetName = async (name: string, selection?: PlanetAdoptionSelection) => {
     const cleaned = name.trim().slice(0, 24);
     if (!cleaned) return;
     if (dataMode !== 'real' || publicDemo) {
+      const nextSeed = selection?.candidate.seed ?? planetSeed;
+      setPlanetSeed(nextSeed);
+      setThemeOverride('auto');
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
       if (publicDemo && typeof window !== 'undefined') {
         try {
-          window.localStorage.setItem(
-            'lingyu_public_demo_planet_v1',
-            JSON.stringify({ name: cleaned, seed: planetSeed }),
+          window.sessionStorage.setItem(
+            'lingyu_public_demo_adoption_v1',
+            JSON.stringify({ name: cleaned, seed: nextSeed }),
           );
         } catch {
           // ignore
         }
       }
-      setSyncNotice({ text: `✨ 已为这颗星球铭刻专属星名「${cleaned}」` });
+      setSyncNotice({ text: `✨ 已落户专属星球「${cleaned}」，可继续模拟成长或生成带名分享链接` });
       return;
     }
     const res = await fetch('/api/planet/name', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: cleaned }),
+      body: JSON.stringify({
+        name: cleaned,
+        ...(selection ? { candidateIndex: selection.candidateIndex } : {}),
+      }),
     });
     if (!res.ok) {
       const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1227,9 +1234,25 @@ export default function LingyuStudio({
     }
     const updated = (await res.json()) as PlanetSnapshotResponse;
     setRealSnapshot(updated);
+    setRealSeedDraft(updated.planetSeed);
     setAdoptionOpen(false);
-    setSyncNotice({ text: `✨ 已正式领养并锁定专属星名「${updated.planetName}」！` });
+    setSyncNotice({ text: `✨ 已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
+  };
+
+  const resetPublicDemoAdoption = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.sessionStorage.removeItem('lingyu_public_demo_adoption_v1');
+      } catch {
+        // ignore
+      }
+    }
+    setPlanetSeed('LY-2026-A7');
+    setThemeOverride('auto');
+    setDemoPlanetName(null);
+    setSurgeProgress(null);
+    setSyncNotice({ text: '已恢复默认公开演示星球' });
   };
 
   const handleSaveTileNote = async (
@@ -2124,14 +2147,12 @@ export default function LingyuStudio({
                         type="button"
                         onClick={() => {
                           setMoreMenuOpen(false);
-                          const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-                          setPlanetSeed(`LY-2026-${rand}`);
                           setAdoptionOpen(true);
                         }}
                         className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
                       >
-                        <PixelIcon name="dice" size={13} />
-                        <span>星核扭蛋抽星</span>
+                        <PixelIcon name="sparkle" size={13} />
+                        <span>勘探我的专属星</span>
                       </button>
                     )}
                     {publicDemo && (
@@ -2712,26 +2733,21 @@ export default function LingyuStudio({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (view === 'tile') {
-                        const litIndices = resolvedAll.filter((r) => r.lit).map((r) => r.meta.index);
-                        if (litIndices.length > 1) {
-                          const pos = litIndices.indexOf(selectedIdx);
-                          const nextIdx = litIndices[(pos + 1) % litIndices.length]!;
-                          setSelectedIdx(nextIdx);
-                          setSurgeProgress(null);
-                        } else {
-                          cycleDemoPlanet();
-                        }
-                      } else {
-                        cycleDemoPlanet();
-                      }
-                    }}
+                    onClick={() => setAdoptionOpen(true)}
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
-                    <PixelIcon name="dice" size={13} />
-                    <span>{view === 'tile' ? '换块地皮' : '换一颗星'}</span>
+                    <PixelIcon name="sparkle" size={13} />
+                    <span>🔭 勘探我的专属星</span>
                   </button>
+                  {demoPlanetName && (
+                    <button
+                      type="button"
+                      onClick={resetPublicDemoAdoption}
+                      className="px-console-btn flex cursor-pointer items-center gap-1 px-2.5 py-1.5 text-xs font-bold"
+                    >
+                      <span>恢复默认演示</span>
+                    </button>
+                  )}
                 </>
               ) : view === 'tile' ? (
                 <>
@@ -3745,14 +3761,15 @@ export default function LingyuStudio({
         open={adoptionOpen}
         planetNumber={realSnapshot?.planetNumber ?? 1}
         planet={planet}
+        seenMedia={dataMode === 'real' ? realSnapshot?.seenMedia : undefined}
         isDemoMode={dataMode !== 'real' || publicDemo}
         readOnlyPreview={!publicDemo && planetNameLocked}
-        onConfirmName={async (name) => {
+        onConfirmName={async (name, selection) => {
           if (!publicDemo && planetNameLocked) {
             setAdoptionOpen(false);
             return;
           }
-          await handleConfirmPlanetName(name);
+          await handleConfirmPlanetName(name, selection);
         }}
         onDismiss={() => {
           setAdoptionOpen(false);
@@ -3840,7 +3857,7 @@ export default function LingyuStudio({
         }}
         publicDemo={publicDemo}
         desktop={isDesktopApp}
-        finishLabel={publicDemo && !demoPlanetName ? '进入星核扭蛋 · 抽取我的星球' : undefined}
+        finishLabel={publicDemo && !demoPlanetName ? '启动星海测绘 · 勘探专属星' : undefined}
       />
     </main>
   );

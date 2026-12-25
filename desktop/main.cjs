@@ -6,6 +6,9 @@ const { spawn } = require('node:child_process');
 const {
   resolveWebServerPlan,
   resolveActiveAccountSyncToken,
+  loadDesktopPrefs,
+  saveDesktopPrefs,
+  snapMiniOrbitPosition,
   createPixelPlanetPngBuffer,
   buildStartupErrorHtml,
   terminateProcessTree,
@@ -40,6 +43,12 @@ const DATA_DIR = process.env.LINGYU_DATA_DIR || (app.isPackaged
   ? path.join(app.getPath('userData'), 'data')
   : path.join(REPO_ROOT, '.lingyu-data'));
 
+const FULL_PET_W = 420;
+const FULL_PET_H = 430;
+const MINI_COLLAPSED_SIZE = 84;
+const MINI_HOVER_W = 264;
+const MINI_HOVER_H = 128;
+
 let petWindow = null;
 let studioWindow = null;
 let tray = null;
@@ -50,6 +59,126 @@ let alwaysOnTop = true;
 let lastSyncText = '尚未同步';
 let syncingNow = false;
 let serverReady = false;
+let desktopPrefs = loadDesktopPrefs(DATA_DIR);
+let miniAnchorPos = null;
+let miniHovered = false;
+let miniTooltipSide = 'right';
+let miniDragState = null;
+
+function applyDockVisibility(hide) {
+  desktopPrefs = { ...desktopPrefs, hideDockIcon: Boolean(hide) };
+  saveDesktopPrefs(DATA_DIR, desktopPrefs);
+  if (process.platform === 'darwin' && app.dock) {
+    if (desktopPrefs.hideDockIcon) {
+      app.dock.hide();
+    } else {
+      void app.dock.show();
+    }
+  }
+  rebuildTrayMenu();
+}
+
+function getDefaultMiniAnchor() {
+  const workArea = screen.getPrimaryDisplay().workArea;
+  if (desktopPrefs.miniPos) {
+    return snapMiniOrbitPosition({
+      x: desktopPrefs.miniPos.x,
+      y: desktopPrefs.miniPos.y,
+      width: MINI_COLLAPSED_SIZE,
+      height: MINI_COLLAPSED_SIZE,
+      workArea,
+    });
+  }
+  return {
+    x: workArea.x + workArea.width - MINI_COLLAPSED_SIZE - 24,
+    y: workArea.y + 8,
+  };
+}
+
+function applyPetWindowStyle(style) {
+  const nextStyle = style === 'mini' ? 'mini' : 'full';
+  desktopPrefs = { ...desktopPrefs, petStyle: nextStyle };
+  saveDesktopPrefs(DATA_DIR, desktopPrefs);
+  miniHovered = false;
+  miniDragState = null;
+
+  if (!petWindow || petWindow.isDestroyed()) {
+    rebuildTrayMenu();
+    return;
+  }
+
+  const workArea = screen.getPrimaryDisplay().workArea;
+  if (nextStyle === 'mini') {
+    miniAnchorPos = miniAnchorPos ?? getDefaultMiniAnchor();
+    petWindow.setResizable(false);
+    if (typeof petWindow.setFocusable === 'function') petWindow.setFocusable(false);
+    petWindow.setBounds(
+      {
+        x: miniAnchorPos.x,
+        y: miniAnchorPos.y,
+        width: MINI_COLLAPSED_SIZE,
+        height: MINI_COLLAPSED_SIZE,
+      },
+      false,
+    );
+  } else {
+    petWindow.setResizable(true);
+    if (typeof petWindow.setFocusable === 'function') petWindow.setFocusable(true);
+    petWindow.setBounds(
+      {
+        x: workArea.x + workArea.width - FULL_PET_W - 32,
+        y: workArea.y + workArea.height - FULL_PET_H - 32,
+        width: FULL_PET_W,
+        height: FULL_PET_H,
+      },
+      false,
+    );
+  }
+
+  petWindow.webContents.send('lingyu:pet-style', nextStyle);
+  rebuildTrayMenu();
+}
+
+function applyMiniHover(hovered) {
+  if (!petWindow || petWindow.isDestroyed() || desktopPrefs.petStyle !== 'mini' || miniDragState) {
+    return;
+  }
+  const nextHovered = Boolean(hovered);
+  if (nextHovered === miniHovered) return;
+  miniHovered = nextHovered;
+
+  const anchor = miniAnchorPos ?? getDefaultMiniAnchor();
+  miniAnchorPos = anchor;
+  const display = screen.getDisplayMatching({
+    x: anchor.x,
+    y: anchor.y,
+    width: MINI_COLLAPSED_SIZE,
+    height: MINI_COLLAPSED_SIZE,
+  });
+  const workArea = display.workArea;
+
+  if (miniHovered) {
+    const side = anchor.x + MINI_HOVER_W > workArea.x + workArea.width ? 'left' : 'right';
+    miniTooltipSide = side;
+    const x =
+      side === 'left'
+        ? Math.max(workArea.x, anchor.x - (MINI_HOVER_W - MINI_COLLAPSED_SIZE))
+        : anchor.x;
+    const y = Math.min(workArea.y + workArea.height - MINI_HOVER_H, Math.max(workArea.y, anchor.y));
+    petWindow.webContents.send('lingyu:mini-tooltip-side', side);
+    petWindow.setBounds({ x: Math.round(x), y: Math.round(y), width: MINI_HOVER_W, height: MINI_HOVER_H }, false);
+  } else {
+    petWindow.setBounds(
+      {
+        x: Math.round(anchor.x),
+        y: Math.round(anchor.y),
+        width: MINI_COLLAPSED_SIZE,
+        height: MINI_COLLAPSED_SIZE,
+      },
+      false,
+    );
+  }
+}
 
 function pingServer(url) {
   return new Promise((resolve) => {
@@ -225,35 +354,54 @@ function createDockIcon() {
   return icon.isEmpty() ? nativeImage.createFromBuffer(createPixelPlanetPngBuffer(128)) : icon;
 }
 
-function createPetWindow() {
+function createPetWindow(requestedStyle) {
   if (!serverReady) return;
+  const targetStyle = requestedStyle === 'mini' || requestedStyle === 'full'
+    ? requestedStyle
+    : desktopPrefs.petStyle;
+  if (requestedStyle) {
+    desktopPrefs = { ...desktopPrefs, petStyle: targetStyle };
+    saveDesktopPrefs(DATA_DIR, desktopPrefs);
+  }
   // 软件主窗口与悬浮桌宠为二选一互斥关系：切入桌宠时自动隐藏主窗口
   if (studioWindow && !studioWindow.isDestroyed() && studioWindow.isVisible()) {
     studioWindow.hide();
   }
   if (petWindow && !petWindow.isDestroyed()) {
-    petWindow.show();
-    petWindow.focus();
+    applyPetWindowStyle(targetStyle);
+    if (targetStyle === 'mini') {
+      petWindow.showInactive();
+    } else {
+      petWindow.show();
+      petWindow.focus();
+    }
     rebuildTrayMenu();
     return;
   }
 
   const display = screen.getPrimaryDisplay();
-  const { width: sw, height: sh } = display.workAreaSize;
-  const winW = 420;
-  const winH = 430;
+  const workArea = display.workArea;
+  const isMini = targetStyle === 'mini';
+  if (isMini) {
+    miniAnchorPos = getDefaultMiniAnchor();
+  }
+  const winW = isMini ? MINI_COLLAPSED_SIZE : FULL_PET_W;
+  const winH = isMini ? MINI_COLLAPSED_SIZE : FULL_PET_H;
+  const winX = isMini ? miniAnchorPos.x : workArea.x + workArea.width - FULL_PET_W - 32;
+  const winY = isMini ? miniAnchorPos.y : workArea.y + workArea.height - FULL_PET_H - 32;
 
   petWindow = new BrowserWindow({
     width: winW,
     height: winH,
-    x: sw - winW - 32,
-    y: sh - winH - 32,
+    x: winX,
+    y: winY,
     transparent: true,
     frame: false,
     hasShadow: false,
     backgroundColor: '#00000000',
     alwaysOnTop,
-    resizable: true,
+    focusable: !isMini,
+    resizable: !isMini,
     minimizable: false,
     maximizable: false,
     fullscreenable: false,
@@ -276,10 +424,12 @@ function createPetWindow() {
     void handleRendererLoadFailure('pet');
   });
 
-  petWindow.loadURL(PET_URL);
+  petWindow.loadURL(`${PET_URL}&petStyle=${targetStyle}`);
 
   petWindow.on('closed', () => {
     petWindow = null;
+    miniHovered = false;
+    miniDragState = null;
     rebuildTrayMenu();
   });
 }
@@ -408,10 +558,20 @@ function rebuildTrayMenu() {
       },
     },
     {
-      label: '🫧 切换为悬浮桌宠',
+      label: '🪐 微缩自转星球挂件（Mini Orbit）',
+      type: 'checkbox',
+      checked: desktopPrefs.petStyle === 'mini' && Boolean(petWindow && !petWindow.isDestroyed() && petWindow.isVisible()),
       enabled: serverReady,
       click: () => {
-        createPetWindow();
+        createPetWindow('mini');
+        rebuildTrayMenu();
+      },
+    },
+    {
+      label: '🫧 切换为完整悬浮桌宠',
+      enabled: serverReady,
+      click: () => {
+        createPetWindow('full');
         rebuildTrayMenu();
       },
     },
@@ -419,15 +579,15 @@ function rebuildTrayMenu() {
       label: '🧊 桌宠切为今日地皮',
       enabled: serverReady,
       click: () => {
-        createPetWindow();
+        createPetWindow('full');
         petWindow?.webContents.send('lingyu:switch-mode', 'tile');
       },
     },
     {
-      label: '🪐 桌宠切为 3D 星球',
+      label: '🌍 桌宠切为 3D 星球',
       enabled: serverReady,
       click: () => {
-        createPetWindow();
+        createPetWindow('full');
         petWindow?.webContents.send('lingyu:switch-mode', 'planet');
       },
     },
@@ -436,6 +596,15 @@ function rebuildTrayMenu() {
       label: '🔄 立即静默采集本机 AI Token',
       enabled: serverReady,
       click: () => void runSilentCollector(),
+    },
+    {
+      label: '🫥 隐藏 Dock 图标（仅常驻菜单栏）',
+      type: 'checkbox',
+      checked: desktopPrefs.hideDockIcon,
+      enabled: process.platform === 'darwin',
+      click: (item) => {
+        applyDockVisibility(item.checked);
+      },
     },
     {
       label: '📌 桌宠始终置顶悬浮',
@@ -548,8 +717,12 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  desktopPrefs = loadDesktopPrefs(DATA_DIR);
   if (process.platform === 'darwin' && app.dock) {
     app.dock.setIcon(createDockIcon());
+    if (desktopPrefs.hideDockIcon) {
+      app.dock.hide();
+    }
   }
 
   tray = new Tray(createTrayIcon());
@@ -608,6 +781,70 @@ ipcMain.on('lingyu:set-always-on-top', (_ev, flag) => {
     petWindow.setAlwaysOnTop(alwaysOnTop, 'floating');
   }
   rebuildTrayMenu();
+});
+ipcMain.on('lingyu:set-hide-dock-icon', (_ev, flag) => {
+  applyDockVisibility(Boolean(flag));
+});
+ipcMain.on('lingyu:set-pet-style', (_ev, style) => {
+  if (!serverReady) return;
+  if (!petWindow || petWindow.isDestroyed()) {
+    createPetWindow(style);
+  } else {
+    applyPetWindowStyle(style);
+  }
+});
+ipcMain.on('lingyu:set-mini-hover', (_ev, hovered) => {
+  applyMiniHover(Boolean(hovered));
+});
+ipcMain.on('lingyu:mini-drag-start', () => {
+  if (!petWindow || petWindow.isDestroyed() || desktopPrefs.petStyle !== 'mini') return;
+  const cursor = screen.getCursorScreenPoint();
+  const anchor = miniAnchorPos ?? getDefaultMiniAnchor();
+  miniAnchorPos = anchor;
+  miniHovered = false;
+  petWindow.setBounds(
+    { x: Math.round(anchor.x), y: Math.round(anchor.y), width: MINI_COLLAPSED_SIZE, height: MINI_COLLAPSED_SIZE },
+    false,
+  );
+  miniDragState = {
+    startCursorX: cursor.x,
+    startCursorY: cursor.y,
+    startWinX: anchor.x,
+    startWinY: anchor.y,
+  };
+});
+ipcMain.on('lingyu:mini-drag-move', () => {
+  if (!petWindow || petWindow.isDestroyed() || !miniDragState) return;
+  const cursor = screen.getCursorScreenPoint();
+  const nextX = Math.round(miniDragState.startWinX + (cursor.x - miniDragState.startCursorX));
+  const nextY = Math.round(miniDragState.startWinY + (cursor.y - miniDragState.startCursorY));
+  miniAnchorPos = { x: nextX, y: nextY };
+  petWindow.setPosition(nextX, nextY, false);
+});
+ipcMain.on('lingyu:mini-drag-end', () => {
+  if (!petWindow || petWindow.isDestroyed() || !miniDragState) {
+    miniDragState = null;
+    return;
+  }
+  const anchor = miniAnchorPos ?? getDefaultMiniAnchor();
+  const display = screen.getDisplayMatching({
+    x: anchor.x,
+    y: anchor.y,
+    width: MINI_COLLAPSED_SIZE,
+    height: MINI_COLLAPSED_SIZE,
+  });
+  const snapped = snapMiniOrbitPosition({
+    x: anchor.x,
+    y: anchor.y,
+    width: MINI_COLLAPSED_SIZE,
+    height: MINI_COLLAPSED_SIZE,
+    workArea: display.workArea,
+  });
+  miniAnchorPos = snapped;
+  miniDragState = null;
+  desktopPrefs = { ...desktopPrefs, miniPos: snapped };
+  saveDesktopPrefs(DATA_DIR, desktopPrefs);
+  petWindow.setPosition(snapped.x, snapped.y, false);
 });
 ipcMain.on('lingyu:set-size', (_ev, { w, h }) => {
   if (petWindow && !petWindow.isDestroyed()) {

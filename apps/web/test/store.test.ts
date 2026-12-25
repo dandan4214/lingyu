@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  applyPlanetName,
   createDefaultProfile,
   dismissMemoryPlanetOfferForProfile,
   forgeMemoryPlanetForProfile,
@@ -19,6 +20,7 @@ import {
   updatePlanetSettings,
   withAccountWriteLock,
 } from '../src/server/store.ts';
+import { generateAdoptionCandidates } from '@lingyu/engine';
 import { verifyLocalWriteRequest } from '../src/server/requestGuard.ts';
 import { loadAccounts } from '../src/server/accounts.ts';
 
@@ -512,6 +514,41 @@ test('v6.2：usageInsights 持久化与旧 state.json 缺省字段向后兼容',
     const reloaded = loadProfile(tmpDir);
     assert.equal(reloaded.usageInsights?.todayEstimatedUsd, 1.42);
     assert.deepEqual(reloaded.usageInsights?.detectedTools, ['claude-code', 'gemini-cli']);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('v6.2 阶段 B：lockPlanetName 支持三选一 candidateIndex 锁定、409 防重锁与旧客户端兼容', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-v62-adopt-'));
+  try {
+    const now = new Date(2026, 11, 25, 20, 0, 0);
+    const initial = loadProfile(tmpDir);
+    const candidates = generateAdoptionCandidates(initial.planetSeed, 1);
+
+    // 1. 非法 candidateIndex 返回参数校验失败
+    assert.throws(() => lockPlanetName('星海号', { customDir: tmpDir, now, candidateIndex: 3 }));
+    assert.throws(() => lockPlanetName('星海号', { customDir: tmpDir, now, candidateIndex: -1 }));
+
+    // 2. 选择第 2 颗候选星（candidateIndex = 1）并落户命名
+    const adopted = lockPlanetName('苍穹测绘星', { customDir: tmpDir, now, candidateIndex: 1 });
+    assert.equal(adopted.planetSeed, candidates[1].seed);
+    assert.equal(adopted.planetName, '苍穹测绘星');
+    assert.equal(adopted.planetNameLocked, true);
+
+    // 3. 已锁定时再次提交（无论是否传 candidateIndex）均抛出 409 PlanetNameLockedError
+    assert.throws(
+      () => lockPlanetName('重刷星球', { customDir: tmpDir, now, candidateIndex: 2 }),
+      (err: unknown) => err instanceof PlanetNameLockedError && err.statusCode === 409,
+    );
+
+    // 4. 旧客户端不传 candidateIndex 时完全向后兼容，保持原种子不变并锁定星名
+    const legacyProfile = createDefaultProfile();
+    const originalSeed = legacyProfile.planetSeed;
+    const legacySnap = applyPlanetName(legacyProfile, '旧版命名星', now);
+    assert.equal(legacySnap.planetSeed, originalSeed);
+    assert.equal(legacySnap.planetName, '旧版命名星');
+    assert.equal(legacySnap.planetNameLocked, true);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

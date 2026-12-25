@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
@@ -22,6 +24,24 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     env?: EnvRecord;
     reason?: string;
   };
+  loadDesktopPrefs: (dataDir: string) => {
+    hideDockIcon: boolean;
+    petStyle: 'full' | 'mini';
+    miniPos: { x: number; y: number } | null;
+  };
+  saveDesktopPrefs: (
+    dataDir: string,
+    prefs: { hideDockIcon: boolean; petStyle: 'full' | 'mini'; miniPos: { x: number; y: number } | null },
+  ) => void;
+  snapMiniOrbitPosition: (opts: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    workArea: { x: number; y: number; width: number; height: number };
+    threshold?: number;
+    margin?: number;
+  }) => { x: number; y: number };
   createPixelPlanetPngBuffer: (size?: number) => Buffer;
   buildStartupErrorHtml: (opts: { port?: number; reason?: string; logs?: string }) => string;
 };
@@ -62,4 +82,47 @@ test('P0-4 回归：托盘图标输出标准 PNG Buffer（非 SVG），且错误
   assert.ok(html.includes('找不到 &lt;pnpm&gt; &amp; node'));
   assert.ok(html.includes('retryStartup'));
   assert.ok(html.includes('Error: ENOENT'));
+});
+
+test('v6.2 阶段 B：桌面端仅菜单栏偏好持久化与微缩星球边缘柔和吸附', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-desktop-prefs-'));
+  try {
+    const initial = runtimeUtils.loadDesktopPrefs(tmpDir);
+    assert.deepEqual(initial, { hideDockIcon: false, petStyle: 'full', miniPos: null });
+
+    runtimeUtils.saveDesktopPrefs(tmpDir, {
+      hideDockIcon: true,
+      petStyle: 'mini',
+      miniPos: { x: 1320, y: 12 },
+    });
+    const reloaded = runtimeUtils.loadDesktopPrefs(tmpDir);
+    assert.deepEqual(reloaded, {
+      hideDockIcon: true,
+      petStyle: 'mini',
+      miniPos: { x: 1320, y: 12 },
+    });
+
+    const workArea = { x: 0, y: 25, width: 1440, height: 875 };
+    // 靠近顶部刘海旁（距离上缘 <= 28px）且靠近右缘自动吸附
+    const snappedTopRight = runtimeUtils.snapMiniOrbitPosition({
+      x: 1340,
+      y: 40,
+      width: 84,
+      height: 84,
+      workArea,
+    });
+    assert.deepEqual(snappedTopRight, { x: 1440 - 84 - 6, y: 25 + 6 });
+
+    // 靠近左缘自动吸附
+    const snappedLeft = runtimeUtils.snapMiniOrbitPosition({
+      x: 20,
+      y: 300,
+      width: 84,
+      height: 84,
+      workArea,
+    });
+    assert.deepEqual(snappedLeft, { x: 6, y: 300 });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

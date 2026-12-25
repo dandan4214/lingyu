@@ -1,4 +1,4 @@
-import { getArchetypeForTheme, PLANET_ARCHETYPES } from './archetypes.ts';
+import { ALL_PLANET_MEDIA, getArchetypeForTheme, PLANET_ARCHETYPES } from './archetypes.ts';
 import { createRng, fbm3, hashString, pickWeighted } from './prng.ts';
 import { TILES_PER_PLANET } from './tiers.ts';
 import {
@@ -39,6 +39,166 @@ export const PLANET_SHAPE_LABELS: Record<PlanetShape, string> = {
   crystal_poly: '多面晶核星',
   terrace_belt: '赤道浮台星',
 };
+
+export const PLANET_RING_LABELS: Record<PlanetRingType, string> = {
+  none: '无行星环',
+  single: '单层星环',
+  double: '双层卡西尼环',
+  asteroid_belt: '碎岩陨石带',
+  cloud_ribbon: '云朵星河带',
+};
+
+export const PLANET_ORBIT_LABELS: Record<PlanetOrbitKind, string> = {
+  crater_moon: '环形山月',
+  ice_shard: '冰晶碎月',
+  floating_isle: '漂浮小岛',
+  airship: '像素飞艇',
+  balloon: '星海气球',
+  observatory: '轨道天文台',
+  comet: '拖尾彗星',
+  beacon_buoy: '星海灯塔',
+};
+
+export interface AdoptionCandidate {
+  index: 0 | 1 | 2;
+  seed: string;
+  archetypeId: string;
+  planet: PlanetConfig;
+  /** 是否包含用户尚未体验过的新地貌（仅当传入非空 seenMedia 时生效） */
+  hasUnseenBiome: boolean;
+  /** 该候选星中包含的未体验地貌列表 */
+  unseenMedia: MediumType[];
+}
+
+/**
+ * 确定性派生 3 颗新星领养候选星（御三家三选一）：
+ * - 严格保证 3 颗星的星体形态 (shape) 与主地貌 (primaryMedium) 互不相同
+ * - 当传入 seenMedia 时，优先从用户尚未体验过（或历史出现频次最少）的地貌中抽选主/次地貌
+ * - 相同 (baseSeed, planetNumber, seenMedia) 下 100% 确定性，防止刷新无限刷星
+ */
+export function generateAdoptionCandidates(
+  baseSeed: string,
+  planetNumber: number,
+  seenMedia?: ReadonlyArray<MediumType>,
+): [AdoptionCandidate, AdoptionCandidate, AdoptionCandidate] {
+  const cleanBase = (baseSeed.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'LY-2026').slice(0, 32);
+  const safeNum = Math.max(1, Math.round(planetNumber || 1));
+
+  // 统计历史已体验地貌频次
+  const seenCounts = new Map<MediumType, number>();
+  for (const m of ALL_PLANET_MEDIA) seenCounts.set(m, 0);
+  const hasHistory = Boolean(seenMedia && seenMedia.length > 0);
+  if (seenMedia) {
+    for (const m of seenMedia) {
+      if (seenCounts.has(m)) {
+        seenCounts.set(m, (seenCounts.get(m) ?? 0) + 1);
+      }
+    }
+  }
+
+  // 按历史出现次数升序排列地貌（未体验=0 排最前；频次相同时按种子确定性打散）
+  const rankedMedia = [...ALL_PLANET_MEDIA].sort((a, b) => {
+    const ca = seenCounts.get(a) ?? 0;
+    const cb = seenCounts.get(b) ?? 0;
+    if (ca !== cb) return ca - cb;
+    const ha = hashString(`ADOPT_MEDIA:${cleanBase}:${safeNum}:${a}`);
+    const hb = hashString(`ADOPT_MEDIA:${cleanBase}:${safeNum}:${b}`);
+    return ha - hb;
+  });
+
+  const preferredPrimarySet = new Set<MediumType>(rankedMedia.slice(0, 3));
+  const unseenSet = new Set<MediumType>(
+    hasHistory ? ALL_PLANET_MEDIA.filter((m) => (seenCounts.get(m) ?? 0) === 0) : [],
+  );
+
+  // 优先选出满足「3 颗形态各异 + 3 颗主地貌各异 + 优先未体验/低频地貌」的确定性候选集
+  const usedShapes = new Set<PlanetShape>();
+  const usedPrimary = new Set<MediumType>();
+  const picked: AdoptionCandidate[] = [];
+
+  for (let slot = 0 as 0 | 1 | 2; slot < 3; slot = (slot + 1) as 0 | 1 | 2) {
+    let best: { seed: string; planet: PlanetConfig; score: number } | null = null;
+    const targetPreferred = rankedMedia[slot];
+
+    for (let attempt = 0; attempt < 96; attempt++) {
+      const candidateSeed = `${cleanBase}-P${safeNum}C${slot + 1}${attempt === 0 ? '' : `X${attempt}`}`;
+      const candidatePlanet = generatePlanet(candidateSeed);
+      const { shape, archetype, ring } = candidatePlanet;
+
+      if (usedShapes.has(shape) || usedPrimary.has(archetype.primaryMedium)) {
+        continue;
+      }
+
+      // 评分：优先命中排位最前的未体验/低频主地貌，其次命中未体验次地貌与有星环的视觉多样性
+      let score = 0;
+      if (hasHistory) {
+        if (unseenSet.has(archetype.primaryMedium)) score += 100;
+        if (unseenSet.has(archetype.secondaryMedium)) score += 35;
+        if (archetype.primaryMedium === targetPreferred) score += 50;
+        else if (preferredPrimarySet.has(archetype.primaryMedium)) score += 25;
+        score -= (seenCounts.get(archetype.primaryMedium) ?? 0) * 8;
+      } else {
+        if (archetype.primaryMedium === targetPreferred) score += 20;
+      }
+      // 鼓励第 1 颗带星环或异形轮廓，增强初见惊艳感
+      if (slot === 0 && ring !== 'none') score += 12;
+      if (slot === 1 && shape !== 'sphere') score += 10;
+
+      if (!best || score > best.score) {
+        best = { seed: candidateSeed, planet: candidatePlanet, score };
+        // 已拿到高分最优匹配时提前终止，保证极速响应
+        if (hasHistory ? score >= 150 : score >= 20) {
+          break;
+        }
+      }
+    }
+
+    // 极端兜底：确保永远不会为空，且尽量满足形态与主地貌不重复
+    if (!best) {
+      for (let fallback = 96; fallback < 240; fallback++) {
+        const candidateSeed = `${cleanBase}-P${safeNum}C${slot + 1}X${fallback}`;
+        const candidatePlanet = generatePlanet(candidateSeed);
+        if (!usedShapes.has(candidatePlanet.shape) && !usedPrimary.has(candidatePlanet.archetype.primaryMedium)) {
+          best = { seed: candidateSeed, planet: candidatePlanet, score: 0 };
+          break;
+        }
+      }
+    }
+
+    const chosen = best ?? {
+      seed: `${cleanBase}-P${safeNum}C${slot + 1}`,
+      planet: generatePlanet(`${cleanBase}-P${safeNum}C${slot + 1}`),
+      score: 0,
+    };
+
+    usedShapes.add(chosen.planet.shape);
+    usedPrimary.add(chosen.planet.archetype.primaryMedium);
+
+    const candidateUnseen: MediumType[] = [];
+    if (hasHistory) {
+      if (unseenSet.has(chosen.planet.archetype.primaryMedium)) {
+        candidateUnseen.push(chosen.planet.archetype.primaryMedium);
+      }
+      if (
+        chosen.planet.archetype.secondaryMedium !== chosen.planet.archetype.primaryMedium &&
+        unseenSet.has(chosen.planet.archetype.secondaryMedium)
+      ) {
+        candidateUnseen.push(chosen.planet.archetype.secondaryMedium);
+      }
+    }
+
+    picked.push({
+      index: slot,
+      seed: chosen.seed,
+      archetypeId: chosen.planet.archetype.id,
+      planet: chosen.planet,
+      hasUnseenBiome: candidateUnseen.length > 0,
+      unseenMedia: candidateUnseen,
+    });
+  }
+
+  return picked as [AdoptionCandidate, AdoptionCandidate, AdoptionCandidate];
+}
 
 function normalize(v: Vec3): Vec3 {
   const len = Math.hypot(v.x, v.y, v.z) || 1;

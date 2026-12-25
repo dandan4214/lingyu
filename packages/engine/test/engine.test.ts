@@ -8,6 +8,7 @@ import {
   decodeSharedPlanet,
   encodeSharedPlanet,
   findNearestTile,
+  generateAdoptionCandidates,
   generatePlanet,
   generatePlanetEpilogue,
   getEraForDay,
@@ -370,4 +371,56 @@ test('v6.2 shareCodec：hideMetrics 隐私模式编解码与旧版无 hm 字段�
   assert.ok(decodedLegacy);
   assert.equal(decodedLegacy.planetSeed, 'LY-LEGACY-V1');
   assert.equal(decodedLegacy.hideMetrics, false);
+});
+
+test('v6.2 阶段 B：generateAdoptionCandidates 确定性、形态/主地貌差异化与未体验地貌优先权重', () => {
+  // 1. 确定性与 3 颗形态/主生态严格互异
+  const first = generateAdoptionCandidates('LY-2026-ADOPT', 1);
+  const second = generateAdoptionCandidates('LY-2026-ADOPT', 1);
+  assert.deepEqual(first, second);
+  assert.equal(first.length, 3);
+
+  for (let i = 0; i < 20; i++) {
+    const trio = generateAdoptionCandidates(`LY-2026-VAR-${i}`, i + 1);
+    const shapes = new Set(trio.map((c) => c.planet.shape));
+    const primaries = new Set(trio.map((c) => c.planet.archetype.primaryMedium));
+    assert.equal(shapes.size, 3, `seed ${i} should have 3 distinct shapes`);
+    assert.equal(primaries.size, 3, `seed ${i} should have 3 distinct primary media`);
+    // 未传 seenMedia 时不误标未探索生态
+    assert.ok(trio.every((c) => c.hasUnseenBiome === false));
+  }
+
+  // 2. 传入已体验地貌 seenMedia（已体验 5 种，剩余 lava / swamp / starlight 未体验）
+  const seen5 = ['land', 'coast', 'water', 'sand', 'ice'] as const;
+  const unseenExpected = new Set(['lava', 'swamp', 'starlight']);
+  const prioritized = generateAdoptionCandidates('LY-2026-FRESH', 2, seen5);
+  const prioritizedAgain = generateAdoptionCandidates('LY-2026-FRESH', 2, seen5);
+  assert.deepEqual(prioritized, prioritizedAgain);
+
+  const pickedPrimaries = prioritized.map((c) => c.planet.archetype.primaryMedium);
+  assert.equal(new Set(pickedPrimaries).size, 3);
+  assert.equal(new Set(prioritized.map((c) => c.planet.shape)).size, 3);
+  // 3 颗候选星主地貌均应优先命中尚未体验的 3 种地貌，并标记未探索生态
+  for (const cand of prioritized) {
+    assert.ok(unseenExpected.has(cand.planet.archetype.primaryMedium), `expected unseen primary, got ${cand.planet.archetype.primaryMedium}`);
+    assert.equal(cand.hasUnseenBiome, true);
+    assert.ok(cand.unseenMedia.length >= 1);
+  }
+
+  // 3. 全部 8 种地貌均已体验时，按历史出现频次最少优先，且不再标记 hasUnseenBiome
+  const allSeen = [
+    ...Array(12).fill('land'),
+    ...Array(12).fill('coast'),
+    ...Array(12).fill('water'),
+    ...Array(12).fill('sand'),
+    ...Array(12).fill('ice'),
+    'lava',
+    'swamp',
+    'starlight',
+  ];
+  const rareFirst = generateAdoptionCandidates('LY-2026-RARE', 4, allSeen);
+  for (const cand of rareFirst) {
+    assert.ok(unseenExpected.has(cand.planet.archetype.primaryMedium), `expected least-seen primary, got ${cand.planet.archetype.primaryMedium}`);
+    assert.equal(cand.hasUnseenBiome, false);
+  }
 });

@@ -17,12 +17,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
   try {
-    const body = (await req.json()) as { name?: string };
+    const body = (await req.json()) as { name?: string; candidateIndex?: number };
     const name = typeof body?.name === 'string' ? body.name : '';
+    const candidateIndex =
+      body?.candidateIndex === undefined || body?.candidateIndex === null
+        ? undefined
+        : Number(body.candidateIndex);
     if (cloudEnabled()) {
       try {
         return accountResponse(
-          await withCloudState(({ profile }) => applyPlanetName(profile, name), true),
+          await withCloudState(
+            ({ profile }) => applyPlanetName(profile, name, new Date(), { candidateIndex }),
+            true,
+          ),
         );
       } catch (error) {
         if (error instanceof PlanetNameLockedError) {
@@ -33,7 +40,7 @@ export async function POST(req: Request) {
     }
     const account = resolveRequestAccount(req);
     const snapshot = await withAccountWriteLock(
-      () => lockPlanetName(name, { accountId: account.id }),
+      () => lockPlanetName(name, { accountId: account.id, candidateIndex }),
       undefined,
       account.id,
     );

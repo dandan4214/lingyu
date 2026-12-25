@@ -35,6 +35,24 @@ function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
 }
 
+function getStageProgressFromTier(tierCode: string): number {
+  switch (tierCode) {
+    case 'L1':
+    case 'L2':
+      return 1;
+    case 'L3':
+    case 'L4':
+      return 2;
+    case 'L5':
+    case 'L6':
+      return 3;
+    case 'L7':
+      return 4;
+    default:
+      return 0;
+  }
+}
+
 declare global {
   interface Window {
     lingyuDesktop?: {
@@ -45,10 +63,18 @@ declare global {
       hidePet: () => void;
       togglePet?: () => void;
       setAlwaysOnTop: (flag: boolean) => void;
+      setHideDockIcon?: (flag: boolean) => void;
+      setPetStyle?: (style: 'full' | 'mini') => void;
+      setMiniHover?: (hovered: boolean) => void;
+      startMiniDrag?: () => void;
+      moveMiniDrag?: () => void;
+      endMiniDrag?: () => void;
       syncNow?: () => Promise<{ ok: boolean; at?: string; summary?: string }>;
       quitApp: () => void;
       setPetSize: (w: number, h: number) => void;
       onSwitchMode: (cb: (mode: 'tile' | 'planet') => void) => () => void;
+      onPetStyleChange?: (cb: (style: 'full' | 'mini') => void) => () => void;
+      onMiniTooltipSide?: (cb: (side: 'left' | 'right') => void) => () => void;
       onSyncDone?: (cb: (info: { ok: boolean; at?: string; summary?: string }) => void) => () => void;
     };
   }
@@ -62,6 +88,18 @@ export function CompanionWidget({
   cloudAvailable?: boolean;
 }) {
   const canQueryAccount = !publicDemo || cloudAvailable;
+  const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
+  const [miniHovered, setMiniHovered] = useState(false);
+  const [miniTooltipSide, setMiniTooltipSide] = useState<'left' | 'right'>('right');
+  const [miniWebPos, setMiniWebPos] = useState<{ x: number; y: number } | null>(null);
+  const miniDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
   const [petDark, setPetDark] = useState(false);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
@@ -107,11 +145,14 @@ export function CompanionWidget({
   const planetImgDataRef = useRef<ImageData | null>(null);
   const rotRef = useRef({ y: 0.4, x: 0.25, dragging: false, lastX: 0, lastY: 0, moved: false });
 
-  // 读取 URL 参数与 Electron 原生桌宠桥接（支持 ?mode=planet&frameless=1&desktop=1）
+  // 读取 URL 参数与 Electron 原生桌宠桥接（支持 ?mode=planet&petStyle=mini&frameless=1&desktop=1）
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get('mode') === 'planet') setMode('planet');
+    if (sp.get('petStyle') === 'mini' || sp.get('mode') === 'mini') {
+      setPetStyle('mini');
+    }
     const desktopFlag = sp.get('desktop') === '1' || Boolean(window.lingyuDesktop?.isDesktop);
     if (desktopFlag) {
       setIsDesktopApp(true);
@@ -121,12 +162,35 @@ export function CompanionWidget({
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
       setShareOrigin(origin);
     }
-    const unsub = window.lingyuDesktop?.onSwitchMode((nextMode) => setMode(nextMode));
+    const unsub = window.lingyuDesktop?.onSwitchMode((nextMode) => {
+      setPetStyle('full');
+      setMode(nextMode);
+    });
+    const unsubStyle = window.lingyuDesktop?.onPetStyleChange?.((nextStyle) => {
+      setPetStyle(nextStyle === 'mini' ? 'mini' : 'full');
+      setMiniHovered(false);
+    });
+    const unsubSide = window.lingyuDesktop?.onMiniTooltipSide?.((side) => {
+      setMiniTooltipSide(side === 'left' ? 'left' : 'right');
+    });
     return () => {
       document.documentElement.classList.remove('lingyu-pet-transparent');
       unsub?.();
+      unsubStyle?.();
+      unsubSide?.();
     };
   }, []);
+
+  const switchPetStyle = useCallback(
+    (nextStyle: 'full' | 'mini') => {
+      setPetStyle(nextStyle);
+      setMiniHovered(false);
+      if (isDesktopApp) {
+        window.lingyuDesktop?.setPetStyle?.(nextStyle);
+      }
+    },
+    [isDesktopApp],
+  );
 
   // 初始化奇观注册表并订阅解码完成事件（让桌宠 3D 星球同步呈现 136 套奇观实景贴图）
   useEffect(() => {
@@ -244,7 +308,7 @@ export function CompanionWidget({
   const persistedLandmarkId = activeRecord?.landmarkId ?? null;
 
   const runtimeTiles: PlanetTileRuntime[] = useMemo(() => {
-    if (mode !== 'planet') return [];
+    if (mode !== 'planet' && petStyle !== 'mini') return [];
     return resolvedAll.map((st, idx) => {
       const persistedId = snapshot?.tiles[idx]?.landmarkId ?? null;
       const { thumb, miniature, miniatureAnchor, glowAnchors } = resolvePlanetTileVisual(st, { persistedLandmarkId: persistedId });
@@ -260,7 +324,7 @@ export function CompanionWidget({
         landmarks: glowAnchors,
       };
     });
-  }, [mode, resolvedAll, snapshot, registryReady]);
+  }, [mode, petStyle, resolvedAll, snapshot, registryReady]);
 
   // 同步 DioramaRenderer 状态
   useEffect(() => {
@@ -295,7 +359,13 @@ export function CompanionWidget({
         return;
       }
 
-      const targetFps = mode === 'planet' && rotRef.current.dragging ? 30 : 16;
+      const isPlanetRender = petStyle === 'mini' || mode === 'planet';
+      const targetFps =
+        petStyle === 'mini'
+          ? 14
+          : mode === 'planet' && rotRef.current.dragging
+            ? 30
+            : 16;
       const minIntervalMs = 1000 / targetFps;
       const elapsedMs = now - lastRender;
       if (elapsedMs < minIntervalMs) {
@@ -305,7 +375,7 @@ export function CompanionWidget({
       lastRender = now;
       const time = now / 1000;
 
-      if (mode === 'tile') {
+      if (!isPlanetRender) {
         const cv = dioramaCanvasRef.current;
         const renderer = dioramaRef.current;
         if (cv && renderer) {
@@ -341,7 +411,7 @@ export function CompanionWidget({
           const ctx = cv.getContext('2d');
           if (ctx) {
             if (!rotRef.current.dragging) {
-              rotRef.current.y += dt * 0.16;
+              rotRef.current.y += dt * (petStyle === 'mini' ? 0.24 : 0.16);
             }
             if (!planetImgDataRef.current) {
               planetImgDataRef.current = ctx.createImageData(PLANET_W, PLANET_H);
@@ -354,8 +424,8 @@ export function CompanionWidget({
               rotRef.current.y,
               rotRef.current.x,
               -1,
-              selectedIdx,
-              isDesktopApp ? true : petDark,
+              petStyle === 'mini' ? -1 : selectedIdx,
+              isDesktopApp || petStyle === 'mini' ? true : petDark,
               time,
               true,
             );
@@ -366,7 +436,7 @@ export function CompanionWidget({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [mode, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark]);
+  }, [mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark]);
 
   // 点击今日地皮触发专属奇观交互
   const handleDioramaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -417,13 +487,92 @@ export function CompanionWidget({
     }
   };
 
-  const planetName = `${planet.name} #${snapshot?.planetNumber ?? 1}`;
+  const planetName = snapshot?.planetName || `${planet.name} #${snapshot?.planetNumber ?? 1}`;
   const litDays = isDemoFallback ? resolvedAll.filter((s) => s.tokens >= 1000).length : (snapshot?.litDays ?? 0);
   const todayTokens = isDemoFallback ? activeState.tokens : (snapshot?.todayTokens ?? activeState.tokens);
   const totalTokens = isDemoFallback
     ? resolvedAll.reduce((acc, s) => acc + (s.tokens >= 1000 ? s.tokens : 0), 0)
     : (snapshot?.totalTokens ?? activeState.tokens);
-  const activeCanvasRef = mode === 'tile' ? dioramaCanvasRef : planetCanvasRef;
+  const burnRatePerMin = isDemoFallback
+    ? 4_200
+    : (snapshot?.usageInsights?.burnRatePerMin ?? 0);
+  const stageSteps = getStageProgressFromTier(activeState.tier.code);
+  const activeCanvasRef = mode === 'tile' && petStyle !== 'mini' ? dioramaCanvasRef : planetCanvasRef;
+
+  const handleMiniPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const curX = miniWebPos?.x ?? (typeof window !== 'undefined' ? window.innerWidth / 2 - 36 : 120);
+    const curY = miniWebPos?.y ?? (typeof window !== 'undefined' ? window.innerHeight / 2 - 36 : 120);
+    miniDragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: curX,
+      originY: curY,
+      moved: false,
+    };
+    if (isDesktopApp) {
+      window.lingyuDesktop?.startMiniDrag?.();
+    }
+  };
+
+  const handleMiniPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = miniDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (Math.hypot(dx, dy) >= 5) {
+      drag.moved = true;
+    }
+    if (isDesktopApp) {
+      window.lingyuDesktop?.moveMiniDrag?.();
+    } else if (drag.moved && typeof window !== 'undefined') {
+      const nextX = Math.min(window.innerWidth - 76, Math.max(8, Math.round(drag.originX + dx)));
+      const nextY = Math.min(window.innerHeight - 76, Math.max(8, Math.round(drag.originY + dy)));
+      setMiniWebPos({ x: nextX, y: nextY });
+      setMiniTooltipSide(nextX > window.innerWidth - 260 ? 'left' : 'right');
+    }
+  };
+
+  const handleMiniPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = miniDragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const wasDrag = drag.moved;
+    miniDragRef.current = null;
+
+    if (isDesktopApp) {
+      window.lingyuDesktop?.endMiniDrag?.();
+      if (!wasDrag) {
+        window.lingyuDesktop?.openStudio();
+      }
+      return;
+    }
+
+    if (wasDrag && miniWebPos && typeof window !== 'undefined') {
+      // Web 演示端同样提供柔和边缘吸附（靠顶部或左右 28px 自动贴边）
+      const threshold = 28;
+      const maxX = Math.max(8, window.innerWidth - 76);
+      const maxY = Math.max(8, window.innerHeight - 76);
+      let snappedX = miniWebPos.x;
+      let snappedY = miniWebPos.y;
+      if (snappedX <= threshold) snappedX = 8;
+      else if (maxX - snappedX <= threshold) snappedX = maxX;
+      if (snappedY <= threshold) snappedY = 8;
+      else if (snappedY > maxY) snappedY = maxY;
+      setMiniWebPos({ x: snappedX, y: snappedY });
+      setMiniTooltipSide(snappedX > window.innerWidth - 260 ? 'left' : 'right');
+    } else if (!wasDrag) {
+      setMiniHovered((h) => !h);
+    }
+  };
+
+  const handleMiniHoverChange = (hovered: boolean) => {
+    setMiniHovered(hovered);
+    if (isDesktopApp) {
+      window.lingyuDesktop?.setMiniHover?.(hovered);
+    }
+  };
 
   const companionShareUrl = useMemo(() => {
     const litEntries = resolvedAll
@@ -448,6 +597,162 @@ export function CompanionWidget({
       shareOrigin,
     );
   }, [resolvedAll, snapshot, planetSeed, themeOverride, totalTokens, activeState.ambience, shareOrigin]);
+
+  if (petStyle === 'mini') {
+    const miniOrbitNode = (
+      <div
+        onMouseEnter={() => handleMiniHoverChange(true)}
+        onMouseLeave={() => handleMiniHoverChange(false)}
+        className={`relative flex items-start gap-2 ${
+          miniTooltipSide === 'left' ? 'flex-row-reverse' : 'flex-row'
+        }`}
+      >
+        {/* 56px 紧凑微缩自转像素星球本体：单击唤起主工作台，按住自由拖动并支持边缘吸附 */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={`${planetName} 微缩自转星球挂件`}
+          title={isDesktopApp ? '单击唤起灵屿主工作台 · 按住拖动贴边' : '按住拖动可吸附屏幕边缘 · 悬停查看实时数据'}
+          onPointerDown={handleMiniPointerDown}
+          onPointerMove={handleMiniPointerMove}
+          onPointerUp={handleMiniPointerUp}
+          onPointerCancel={() => {
+            miniDragRef.current = null;
+          }}
+          onFocus={() => handleMiniHoverChange(true)}
+          onBlur={() => handleMiniHoverChange(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              if (isDesktopApp) window.lingyuDesktop?.openStudio();
+              else setMiniHovered((h) => !h);
+            }
+          }}
+          className="lingyu-no-drag relative flex h-[72px] w-[72px] shrink-0 touch-none cursor-grab items-center justify-center active:cursor-grabbing"
+        >
+          <canvas
+            ref={planetCanvasRef}
+            width={PLANET_W}
+            height={PLANET_H}
+            className="h-[56px] w-[56px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform duration-150 hover:scale-105"
+            style={{ imageRendering: 'pixelated' }}
+          />
+          <span
+            className="pointer-events-none absolute right-2 bottom-2 h-2 w-2 border border-[#080b12] bg-[#5be37d]"
+            aria-hidden="true"
+          />
+        </div>
+
+        {/* 鼠标悬停轻柔浮出的极简像素信息气泡 */}
+        {miniHovered && (
+          <div
+            data-testid="mini-orbit-tooltip"
+            className="px-deck-panel pointer-events-auto flex w-[176px] shrink-0 flex-col gap-1.5 p-2.5 text-[#f3ecda]"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="font-pixel truncate text-[11px] font-bold text-[#ffcb70]">{planetName}</span>
+              <span className="font-pixel-en shrink-0 text-[10px] text-[#9eb0cf]">{litDays}/30</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <span className="text-[#9eb0cf]">今日有效</span>
+              <span className="font-bold tabular-nums text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
+            </div>
+            <div className="flex items-baseline justify-between gap-2 text-[11px]">
+              <span className="text-[#9eb0cf]">近 1h 速率</span>
+              <span className="font-bold tabular-nums text-[#5be37d]">
+                {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '静息待命'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-1.5 pt-0.5">
+              <span className="font-pixel-en text-[10px] text-[#9eb0cf]">S{Math.max(1, stageSteps)}</span>
+              <div className="grid flex-1 grid-cols-4 gap-1" aria-label="S1 至 S4 成长进度">
+                {[1, 2, 3, 4].map((step) => (
+                  <span
+                    key={step}
+                    className={`h-2 border border-[#080b12] ${
+                      step <= stageSteps
+                        ? step === 4
+                          ? 'bg-[#ebb043]'
+                          : 'bg-[#5be37d]'
+                        : 'bg-[#1f2b42]'
+                    }`}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+
+    if (isDesktopApp) {
+      return (
+        <main className="flex h-screen w-screen items-start justify-start overflow-hidden bg-transparent p-1.5 select-none">
+          {miniOrbitNode}
+        </main>
+      );
+    }
+
+    return (
+      <main
+        className={`relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden p-4 select-none ${
+          petDark ? 'bg-[#0b1022] text-zinc-100' : 'bg-[#f4efe4] text-[#201e2b]'
+        }`}
+      >
+        <CosmicBackdrop dark={petDark} />
+
+        {/* Web 端 /companion 模式切换顶栏：支持一键切换「微缩自转星球 ↔ 完整陪伴小窗」 */}
+        <div className="px-console-cartridge relative z-20 mb-8 inline-flex flex-wrap items-center gap-1.5 p-1 text-xs font-bold">
+          <button
+            type="button"
+            onClick={() => switchPetStyle('mini')}
+            className="px-console-tab-active flex cursor-pointer items-center gap-1 px-2.5 py-1"
+          >
+            <PixelIcon name="planet" size={12} />
+            <span>微缩自转星球</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => switchPetStyle('full')}
+            className="px-console-tab flex cursor-pointer items-center gap-1 px-2.5 py-1"
+          >
+            <PixelIcon name="pet" size={12} />
+            <span>完整陪伴小窗</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setPetDark((d) => !d)}
+            title={petDark ? '切换为白昼星域背景' : '切换为深空星夜背景'}
+            className="px-console-btn flex cursor-pointer items-center justify-center px-2 py-1"
+          >
+            <PixelIcon name={petDark ? 'sun' : 'moon'} size={12} />
+          </button>
+          <Link
+            href="/"
+            className="px-console-btn flex items-center gap-1 px-2.5 py-1"
+          >
+            <PixelIcon name="arrowLeft" size={12} />
+            <span>返回主屏</span>
+          </Link>
+        </div>
+
+        <div
+          style={
+            miniWebPos
+              ? { position: 'fixed', left: `${miniWebPos.x}px`, top: `${miniWebPos.y}px`, zIndex: 30 }
+              : undefined
+          }
+          className="relative z-20"
+        >
+          {miniOrbitNode}
+        </div>
+
+        <div className="px-hud-pill relative z-10 mt-8 max-w-sm px-3 py-1.5 text-center text-xs">
+          悬停微缩星球查看今日 Token、近 1h 燃烧速率与 S1–S4 进度；按住可自由拖动并吸附屏幕边缘。
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main
@@ -494,6 +799,15 @@ export function CompanionWidget({
           </div>
 
           <div className="lingyu-no-drag flex items-center gap-1.5 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={() => switchPetStyle('mini')}
+              title="切换为微缩自转星球挂件（Mini Orbit）"
+              className="px-console-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-bold"
+            >
+              <PixelIcon name="planet" size={11} />
+              <span>微缩态</span>
+            </button>
             {!isDesktopApp && (
               <button
                 type="button"

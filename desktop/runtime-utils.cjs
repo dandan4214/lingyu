@@ -387,11 +387,85 @@ function resolveActiveAccountSyncToken(repoRoot, env = process.env) {
   }
 }
 
+/**
+ * 读取桌面端用户偏好（隐藏 Dock 图标、桌宠形态、微缩星球停靠坐标）
+ */
+function loadDesktopPrefs(dataDir) {
+  const defaults = {
+    hideDockIcon: false,
+    petStyle: 'full',
+    miniPos: null,
+  };
+  if (!dataDir) return defaults;
+  const prefsPath = path.join(dataDir, 'desktop-prefs.json');
+  try {
+    if (!fs.existsSync(prefsPath)) return defaults;
+    const parsed = JSON.parse(fs.readFileSync(prefsPath, 'utf8'));
+    const petStyle = parsed?.petStyle === 'mini' ? 'mini' : 'full';
+    const hideDockIcon = Boolean(parsed?.hideDockIcon);
+    const rawPos = parsed?.miniPos;
+    const miniPos =
+      rawPos && Number.isFinite(rawPos.x) && Number.isFinite(rawPos.y)
+        ? { x: Math.round(rawPos.x), y: Math.round(rawPos.y) }
+        : null;
+    return { hideDockIcon, petStyle, miniPos };
+  } catch {
+    return defaults;
+  }
+}
+
+/**
+ * 原子持久化桌面端用户偏好
+ */
+function saveDesktopPrefs(dataDir, prefs) {
+  if (!dataDir) return;
+  const prefsPath = path.join(dataDir, 'desktop-prefs.json');
+  try {
+    fs.mkdirSync(dataDir, { recursive: true });
+    const tmpPath = `${prefsPath}.${process.pid}.tmp`;
+    const payload = {
+      hideDockIcon: Boolean(prefs?.hideDockIcon),
+      petStyle: prefs?.petStyle === 'mini' ? 'mini' : 'full',
+      miniPos:
+        prefs?.miniPos && Number.isFinite(prefs.miniPos.x) && Number.isFinite(prefs.miniPos.y)
+          ? { x: Math.round(prefs.miniPos.x), y: Math.round(prefs.miniPos.y) }
+          : null,
+    };
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), 'utf8');
+    fs.renameSync(tmpPath, prefsPath);
+  } catch {
+    // ignore fs write failure on read-only paths
+  }
+}
+
+/**
+ * 微缩自转星球边缘柔和吸附：靠近屏幕上缘（刘海旁）或左右边缘 threshold px 内时自动贴边
+ */
+function snapMiniOrbitPosition({ x, y, width, height, workArea, threshold = 28, margin = 6 }) {
+  const minX = workArea.x + margin;
+  const maxX = Math.max(minX, workArea.x + workArea.width - width - margin);
+  const minY = workArea.y + margin;
+  const maxY = Math.max(minY, workArea.y + workArea.height - height - margin);
+
+  let nextX = Math.min(maxX, Math.max(minX, Math.round(x)));
+  let nextY = Math.min(maxY, Math.max(minY, Math.round(y)));
+
+  if (nextX - minX <= threshold) nextX = minX;
+  else if (maxX - nextX <= threshold) nextX = maxX;
+
+  if (nextY - minY <= threshold) nextY = minY;
+
+  return { x: nextX, y: nextY };
+}
+
 module.exports = {
   buildAugmentedEnv,
   resolveExecutableInPath,
   resolveWebServerPlan,
   resolveActiveAccountSyncToken,
+  loadDesktopPrefs,
+  saveDesktopPrefs,
+  snapMiniOrbitPosition,
   createPixelPlanetPngBuffer,
   buildStartupErrorHtml,
   terminateProcessTree,
