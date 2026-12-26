@@ -30,6 +30,8 @@ import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PixelIcon } from '@/components/PixelIcons';
+import { MiniOrbitLoadingRing, PlanetLoadingStage } from '@/components/PlanetLoadingStage';
+import { resolveCompanionStageMode } from '@/lib/planetStageState';
 import type { PlanetSnapshotResponse } from '@/server/store';
 
 function fmtTokens(v: number): string {
@@ -106,6 +108,9 @@ export function CompanionWidget({
   const [isDesktopApp, setIsDesktopApp] = useState(false);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [snapshotLoaded, setSnapshotLoaded] = useState(!canQueryAccount);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const hasSnapshotRef = useRef(false);
+  hasSnapshotRef.current = Boolean(snapshot);
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -215,17 +220,33 @@ export function CompanionWidget({
     if (!canQueryAccount) return;
     const request = ++snapshotRequest.current;
     setSyncing(true);
+    if (!hasSnapshotRef.current) {
+      setLoadError(null);
+    }
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
       if (request !== snapshotRequest.current) return;
       if (res.status === 401 || res.status === 404) {
-        setSnapshot(null);
+        if (!hasSnapshotRef.current) {
+          setSnapshot(null);
+          if (publicDemo) {
+            setLoadError(null);
+          } else {
+            setLoadError(res.status === 401 ? '请先在主窗口登录灵屿账号' : '未找到星球档案，请重试');
+          }
+        }
         return;
       }
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (!hasSnapshotRef.current) {
+          setLoadError(`同步失败（HTTP ${res.status}），请重试`);
+        }
+        return;
+      }
       const data = (await res.json()) as PlanetSnapshotResponse;
       if (request !== snapshotRequest.current) return;
       setSnapshot(data);
+      setLoadError(null);
       if (data.todayTileIndex !== null && data.todayTileIndex >= 0) {
         setSelectedIdx(data.todayTileIndex);
       } else {
@@ -233,14 +254,16 @@ export function CompanionWidget({
         setSelectedIdx(firstLit ? firstLit.tileIndex : 0);
       }
     } catch {
-      // fallback to demo seed when unauthenticated
+      if (request === snapshotRequest.current && !hasSnapshotRef.current) {
+        setLoadError('无法连接灵屿服务，请检查后重试');
+      }
     } finally {
       if (request === snapshotRequest.current) {
         setSyncing(false);
         setSnapshotLoaded(true);
       }
     }
-  }, [canQueryAccount]);
+  }, [canQueryAccount, publicDemo]);
 
   useEffect(() => {
     if (!canQueryAccount) return;
@@ -249,7 +272,10 @@ export function CompanionWidget({
     const unsubSync = window.lingyuDesktop?.onSyncDone?.(() => void fetchSnapshot());
     const channel = new BroadcastChannel('lingyu-cloud-account');
     channel.onmessage = () => {
+      hasSnapshotRef.current = false;
       setSnapshot(null);
+      setSnapshotLoaded(false);
+      setLoadError(null);
       void fetchSnapshot();
     };
     return () => {
@@ -259,9 +285,18 @@ export function CompanionWidget({
     };
   }, [fetchSnapshot, canQueryAccount]);
 
-  // 仅当确认未登录（无真实 snapshot）且已加载完时才回退 18/30 Demo；已登录用户哪怕 0/30 也严禁串成 18 天 Demo！
-  const isDemoFallback = !snapshot && (!canQueryAccount || (publicDemo && snapshotLoaded));
-  const awaitingSnapshot = canQueryAccount && !snapshot && !snapshotLoaded;
+  const companionStage = resolveCompanionStageMode({
+    canQueryAccount,
+    publicDemo,
+    hasSnapshot: Boolean(snapshot),
+    snapshotLoaded,
+    loadError,
+  });
+  // 仅当确认未登录（无真实 snapshot）且已加载完时才回退 18/30 Demo；加载中或拉取失败绝不渲染 LY-2026-A7！
+  const isDemoFallback = companionStage === 'demo';
+  const awaitingSnapshot = companionStage === 'loading';
+  const hasInitialError = companionStage === 'error';
+  const canRenderPlanet = companionStage === 'real' || companionStage === 'demo';
   const planetSeed = snapshot ? snapshot.planetSeed : 'LY-2026-A7';
   const themeOverride = snapshot ? snapshot.themeOverride : 'auto';
   const planet = useMemo(
@@ -349,6 +384,7 @@ export function CompanionWidget({
 
   // 节能节流渲染循环（P2 性能优化：默认 16fps 省电渲染，拖拽星球瞬时升至 30fps，窗口不可见自动暂停 + ImageData 零分配复用）
   useEffect(() => {
+    if (!canRenderPlanet) return;
     let raf = 0;
     let lastRender = performance.now();
 
@@ -437,7 +473,7 @@ export function CompanionWidget({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark, shareOpen]);
+  }, [canRenderPlanet, mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark, shareOpen]);
 
   // 点击今日地皮触发专属奇观交互
   const handleDioramaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -634,17 +670,25 @@ export function CompanionWidget({
           }}
           className="lingyu-no-drag relative flex h-[72px] w-[72px] shrink-0 touch-none cursor-grab items-center justify-center active:cursor-grabbing"
         >
-          <canvas
-            ref={planetCanvasRef}
-            width={PLANET_W}
-            height={PLANET_H}
-            className="h-[56px] w-[56px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform duration-150 hover:scale-105"
-            style={{ imageRendering: 'pixelated' }}
-          />
-          <span
-            className="pointer-events-none absolute right-2 bottom-2 h-2 w-2 border border-[#080b12] bg-[#5be37d]"
-            aria-hidden="true"
-          />
+          {awaitingSnapshot ? (
+            <MiniOrbitLoadingRing />
+          ) : hasInitialError ? (
+            <MiniOrbitLoadingRing error onRetry={() => void fetchSnapshot()} />
+          ) : (
+            <>
+              <canvas
+                ref={planetCanvasRef}
+                width={PLANET_W}
+                height={PLANET_H}
+                className="h-[56px] w-[56px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform duration-150 hover:scale-105"
+                style={{ imageRendering: 'pixelated' }}
+              />
+              <span
+                className="pointer-events-none absolute right-2 bottom-2 h-2 w-2 border border-[#080b12] bg-[#5be37d]"
+                aria-hidden="true"
+              />
+            </>
+          )}
         </div>
 
         {/* 鼠标悬停轻柔浮出的极简像素信息气泡 */}
@@ -653,37 +697,59 @@ export function CompanionWidget({
             data-testid="mini-orbit-tooltip"
             className="px-deck-panel pointer-events-auto flex w-[176px] shrink-0 flex-col gap-1.5 p-2.5 text-[#f3ecda]"
           >
-            <div className="flex items-center justify-between gap-1.5">
-              <span className="font-pixel truncate text-[11px] font-bold text-[#ffcb70]">{planetName}</span>
-              <span className="font-pixel-en shrink-0 text-[10px] text-[#9eb0cf]">{litDays}/30</span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="text-[#9eb0cf]">今日有效</span>
-              <span className="font-bold tabular-nums text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
-            </div>
-            <div className="flex items-baseline justify-between gap-2 text-[11px]">
-              <span className="text-[#9eb0cf]">近 1h 速率</span>
-              <span className="font-bold tabular-nums text-[#5be37d]">
-                {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '静息待命'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-1.5 pt-0.5">
-              <span className="font-pixel-en text-[10px] text-[#9eb0cf]">S{Math.max(1, stageSteps)}</span>
-              <div className="grid flex-1 grid-cols-4 gap-1" aria-label="S1 至 S4 成长进度">
-                {[1, 2, 3, 4].map((step) => (
-                  <span
-                    key={step}
-                    className={`h-2 border border-[#080b12] ${
-                      step <= stageSteps
-                        ? step === 4
-                          ? 'bg-[#ebb043]'
-                          : 'bg-[#5be37d]'
-                        : 'bg-[#1f2b42]'
-                    }`}
-                  />
-                ))}
+            {awaitingSnapshot ? (
+              <div className="flex flex-col gap-1 text-[11px]">
+                <span className="font-pixel text-[#ffcb70]">ORBIT SYNC</span>
+                <span className="text-[#9eb0cf]">正在同步你的星球…</span>
               </div>
-            </div>
+            ) : hasInitialError ? (
+              <div className="flex flex-col gap-2 text-[11px]">
+                <span className="font-bold text-[#ff9b9b]">{loadError || '星球同步失败'}</span>
+                <button
+                  type="button"
+                  disabled={syncing}
+                  onClick={() => void fetchSnapshot()}
+                  className="px-btn-deck-active flex cursor-pointer items-center justify-center gap-1 px-2 py-1 text-[11px] font-bold disabled:opacity-60"
+                >
+                  <PixelIcon name="sync" size={11} />
+                  <span>{syncing ? '重试中…' : '重试'}</span>
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="font-pixel truncate text-[11px] font-bold text-[#ffcb70]">{planetName}</span>
+                  <span className="font-pixel-en shrink-0 text-[10px] text-[#9eb0cf]">{litDays}/30</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="text-[#9eb0cf]">今日有效</span>
+                  <span className="font-bold tabular-nums text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
+                </div>
+                <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="text-[#9eb0cf]">近 1h 速率</span>
+                  <span className="font-bold tabular-nums text-[#5be37d]">
+                    {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '静息待命'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                  <span className="font-pixel-en text-[10px] text-[#9eb0cf]">S{Math.max(1, stageSteps)}</span>
+                  <div className="grid flex-1 grid-cols-4 gap-1" aria-label="S1 至 S4 成长进度">
+                    {[1, 2, 3, 4].map((step) => (
+                      <span
+                        key={step}
+                        className={`h-2 border border-[#080b12] ${
+                          step <= stageSteps
+                            ? step === 4
+                              ? 'bg-[#ebb043]'
+                              : 'bg-[#5be37d]'
+                            : 'bg-[#1f2b42]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -918,7 +984,18 @@ export function CompanionWidget({
             </button>
           )}
 
-          {mode === 'tile' ? (
+          {awaitingSnapshot || hasInitialError ? (
+            <div className="lingyu-no-drag flex h-full w-full items-center justify-center">
+              <PlanetLoadingStage
+                compact
+                isDark={isDesktopApp || petDark}
+                label="正在同步你的星球…"
+                error={hasInitialError ? loadError || '星球同步失败，请重试' : null}
+                retrying={syncing}
+                onRetry={() => void fetchSnapshot()}
+              />
+            </div>
+          ) : mode === 'tile' ? (
             <canvas
               ref={dioramaCanvasRef}
               onClick={handleDioramaClick}
@@ -941,18 +1018,26 @@ export function CompanionWidget({
 
         {/* 底部极简信息条：Web 与桌面端统一默认隐藏，鼠标悬停浮现；只保留名字、天数和 Token */}
         <div className="px-lcd-panel flex w-full items-center justify-between gap-2 px-3 py-1.5 text-xs opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
-              {activeState.tier.code}
+          {awaitingSnapshot || hasInitialError ? (
+            <span className="truncate font-bold text-[#9eb0cf]">
+              {hasInitialError ? (loadError || '星球同步失败') : '正在同步你的星球…'}
             </span>
-            <span className="truncate font-bold text-[#f3ecda]">
-              {mode === 'tile' ? landmarkLabel || `地皮 #${selectedIdx + 1}` : planetName}
-            </span>
-          </div>
-          <div className="flex shrink-0 items-center gap-2 text-[11px]">
-            <span className="font-pixel-en text-[#ffcb70]">{litDays}/30 天</span>
-            <span className="font-pixel-en text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
-          </div>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
+                  {activeState.tier.code}
+                </span>
+                <span className="truncate font-bold text-[#f3ecda]">
+                  {mode === 'tile' ? landmarkLabel || `地皮 #${selectedIdx + 1}` : planetName}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2 text-[11px]">
+                <span className="font-pixel-en text-[#ffcb70]">{litDays}/30 天</span>
+                <span className="font-pixel-en text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
+              </div>
+            </>
+          )}
         </div>
       </div>
 

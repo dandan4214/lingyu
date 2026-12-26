@@ -48,6 +48,8 @@ import {
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { PixelIcon } from '@/components/PixelIcons';
+import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
+import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
 import { YesterdayRecapModal } from '@/components/YesterdayRecapModal';
 import AccountSwitcherModal from '@/components/AccountSwitcherModal';
 import { AccountSettingsDrawer } from '@/components/AccountSettingsDrawer';
@@ -438,6 +440,14 @@ export default function LingyuStudio({
 }) {
   const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
   const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(null);
+  const hasRealSnapshotRef = useRef(false);
+  hasRealSnapshotRef.current = Boolean(realSnapshot);
+  const [initialLoadState, setInitialLoadState] = useState<InitialLoadState>(
+    publicDemo || labMode ? 'ready' : 'loading',
+  );
+  const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
+  const [accountSwitching, setAccountSwitching] = useState(false);
+  const [demoHydrated, setDemoHydrated] = useState(!publicDemo || labMode);
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
@@ -467,9 +477,12 @@ export default function LingyuStudio({
     }
   }, []);
 
-  // 公开体验态：恢复本次会话保存的勘探星球（sessionStorage）
+  // 公开体验态：恢复本次会话保存的勘探星球（sessionStorage）；恢复完成前由 demoHydrated 门控避免首帧闪 LY-2026-A7
   useEffect(() => {
-    if (!publicDemo || labMode || typeof window === 'undefined') return;
+    if (!publicDemo || labMode || typeof window === 'undefined') {
+      setDemoHydrated(true);
+      return;
+    }
     try {
       const savedRaw = window.sessionStorage.getItem('lingyu_public_demo_adoption_v1');
       if (savedRaw) {
@@ -487,6 +500,8 @@ export default function LingyuStudio({
       }
     } catch {
       // ignore storage restrictions
+    } finally {
+      setDemoHydrated(true);
     }
   }, [publicDemo, labMode]);
 
@@ -766,23 +781,32 @@ export default function LingyuStudio({
   // 2.5 真实模式：启动时拉取本地持久化星球档案 + 每秒更新距次日 04:00 定格倒计时
   const refreshRealPlanet = async (showToast = false) => {
     setSyncBusy(true);
+    if (!hasRealSnapshotRef.current) {
+      setInitialLoadState('loading');
+      setInitialLoadError(null);
+    }
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const snap = (await res.json()) as PlanetSnapshotResponse;
-      if (!realSnapshot) {
+      if (!hasRealSnapshotRef.current) {
         const config = generatePlanet(snap.planetSeed, snap.themeOverride === 'auto' ? {} : { themeOverride: snap.themeOverride });
         setSelectedIdx(snap.todayTileIndex ?? config.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
       }
       setRealSnapshot(snap);
       setRealSeedDraft(snap.planetSeed);
+      setInitialLoadState('ready');
+      setInitialLoadError(null);
       if (showToast) {
         setSyncNotice({ text: `已同步：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}` });
       }
     } catch (err) {
-      if (showToast) {
-        const msg = err instanceof Error ? err.message : '网络异常';
-        setSyncNotice({ text: `同步失败（${msg}），请确认 pnpm dev:web 正在运行`, isError: true });
+      const msg = err instanceof Error ? err.message : '网络异常';
+      if (!hasRealSnapshotRef.current) {
+        setInitialLoadState('error');
+        setInitialLoadError(`无法同步星球档案（${msg}），请检查服务后重试`);
+      } else if (showToast) {
+        setSyncNotice({ text: `同步失败（${msg}），已保留当前星球`, isError: true });
       }
     } finally {
       setSyncBusy(false);
@@ -816,6 +840,8 @@ export default function LingyuStudio({
       };
       setRealSnapshot(data.snapshot);
       setRealSeedDraft(data.snapshot.planetSeed);
+      setInitialLoadState('ready');
+      setInitialLoadError(null);
       if (data.snapshot.todayTileIndex !== null) {
         setSelectedIdx(data.snapshot.todayTileIndex);
       }
@@ -846,6 +872,7 @@ export default function LingyuStudio({
 
   const handleSwitchAccount = async (targetAccountId: string) => {
     setAccountBusy(true);
+    setAccountSwitching(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -866,6 +893,8 @@ export default function LingyuStudio({
       setAccounts(data.accounts);
       setRealSnapshot(data.snapshot);
       setRealSeedDraft(data.snapshot.planetSeed);
+      setInitialLoadState('ready');
+      setInitialLoadError(null);
       setViewingArchive(null);
       setDataMode('real');
       setSelectedIdx(data.snapshot.todayTileIndex ?? 0);
@@ -874,6 +903,7 @@ export default function LingyuStudio({
         text: `👤 已切换至「${data.activeAccount.displayName}」的专属星球：${data.activeAccount.planetName}（${data.snapshot.litDays}/30 天）`,
       });
     } finally {
+      setAccountSwitching(false);
       setAccountBusy(false);
     }
   };
@@ -884,6 +914,7 @@ export default function LingyuStudio({
     themeOverride: PlanetTheme | 'auto';
   }) => {
     setAccountBusy(true);
+    setAccountSwitching(true);
     try {
       const res = await fetch('/api/accounts', {
         method: 'POST',
@@ -904,6 +935,8 @@ export default function LingyuStudio({
       setAccounts(data.accounts);
       setRealSnapshot(data.snapshot);
       setRealSeedDraft(data.snapshot.planetSeed);
+      setInitialLoadState('ready');
+      setInitialLoadError(null);
       setViewingArchive(null);
       setDataMode('real');
       setView('planet');
@@ -917,6 +950,7 @@ export default function LingyuStudio({
         text: `✨ 已为「${data.activeAccount.displayName}」开启专属星球：${data.activeAccount.planetName}（${PLANET_THEME_LABELS[data.activeAccount.theme]}）`,
       });
     } finally {
+      setAccountSwitching(false);
       setAccountBusy(false);
     }
   };
@@ -1630,9 +1664,20 @@ export default function LingyuStudio({
     setSurgeProgress(null);
   };
 
+  const stageMode = resolveStudioStageMode({
+    dataMode,
+    publicDemo,
+    labMode,
+    demoHydrated,
+    viewingArchive: Boolean(viewingArchive),
+    hasSnapshot: Boolean(realSnapshot),
+    initialLoadState,
+    accountSwitching,
+  });
+
   // 3D 星球主渲染循环（拖拽/对齐 30fps，静息 20fps；弹窗打开或页面不可见时自动暂停）
   useEffect(() => {
-    if (view !== 'planet') return;
+    if (stageMode !== 'ready' || view !== 'planet') return;
     const cv = planetCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -1682,11 +1727,11 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
+  }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
   // 2.5D 深层生态箱渲染循环（24fps 像素黄金节拍；弹窗打开或后台时暂停，彻底释放主线程）
   useEffect(() => {
-    if (view !== 'tile') return;
+    if (stageMode !== 'ready' || view !== 'tile') return;
     const cv = tileCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -1716,7 +1761,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [view, wind, windDir, curState, anyModalOpen]);
+  }, [stageMode, view, wind, windDir, curState, anyModalOpen]);
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
@@ -2194,19 +2239,23 @@ export default function LingyuStudio({
             <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 h-3.5 w-3.5 border-t-[3px] border-r-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-3.5 w-3.5 border-b-[3px] border-l-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 h-3.5 w-3.5 border-r-[3px] border-b-[3px] border-[var(--fg)]/35" aria-hidden="true" />
-            <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[62%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
-              <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
-              <span className="truncate">
-                {view === 'tile'
-                  ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
-                  : view === 'planet'
-                    ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
-                    : `GALAXY · 个人星系卡带槽`}
-              </span>
-            </div>
-            <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
-              <span>DAY {litDaysNow}/30</span>
-            </div>
+            {stageMode === 'ready' && (
+              <>
+                <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[62%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
+                  <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
+                  <span className="truncate">
+                    {view === 'tile'
+                      ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
+                      : view === 'planet'
+                        ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
+                        : `GALAXY · 个人星系卡带槽`}
+                  </span>
+                </div>
+                <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
+                  <span>DAY {litDaysNow}/30</span>
+                </div>
+              </>
+            )}
           </>
         )}
 
@@ -2320,8 +2369,29 @@ export default function LingyuStudio({
           </div>
         )}
 
-        {/* 舞台核心画布 / 个人星系视图 */}
-        {view === 'galaxy' ? (
+        {/* 舞台核心画布 / 个人星系视图 / 统一像素加载与失败重试态 */}
+        {stageMode !== 'ready' ? (
+          <PlanetLoadingStage
+            isDark={isDark}
+            label={
+              accountSwitching
+                ? '正在切换星主档案…'
+                : publicDemo
+                  ? '正在载入星图…'
+                  : '正在同步你的星球…'
+            }
+            detail={
+              accountSwitching
+                ? '正在读取对应账号的专属星球与星系进度'
+                : publicDemo
+                  ? '正在恢复本次会话的勘探星图'
+                  : '正在读取你的真实星球坐标与 30 天地皮进度'
+            }
+            error={stageMode === 'error' ? (initialLoadError || '无法同步星球档案，请重试') : null}
+            retrying={syncBusy}
+            onRetry={() => void refreshRealPlanet(false)}
+          />
+        ) : view === 'galaxy' ? (
           <GalaxyView
             currentPlanet={{
               planetNumber: realSnapshot?.planetNumber ?? 1,
@@ -2559,7 +2629,40 @@ export default function LingyuStudio({
           <footer className="relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3">
             {/* 左区：LCD 点阵信息副屏 */}
             <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-1.5 px-3 py-2">
-              {publicDemo ? (
+              {stageMode !== 'ready' ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`font-pixel-en shrink-0 border-2 border-[#080b12] px-1.5 py-0.5 text-[10px] font-bold ${
+                          stageMode === 'error'
+                            ? 'bg-[#e05d5d] text-[#fff8f0]'
+                            : 'bg-[#ebb043] text-[#1e1610]'
+                        }`}
+                      >
+                        {stageMode === 'error' ? 'ERR' : 'SYNC'}
+                      </span>
+                      <span className="truncate text-xs font-bold">
+                        {stageMode === 'error'
+                          ? (initialLoadError || '星球同步失败，请点击重试')
+                          : accountSwitching
+                            ? '正在切换星主档案…'
+                            : '正在同步你的星球…'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-10 gap-1" aria-hidden="true">
+                    {Array.from({ length: 10 }, (_, idx) => (
+                      <span
+                        key={idx}
+                        className={`h-2.5 border-2 border-[#080b12] ${
+                          stageMode === 'error' ? 'bg-[#3d232b]' : 'bg-[#1f2b42]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </>
+              ) : publicDemo ? (
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">

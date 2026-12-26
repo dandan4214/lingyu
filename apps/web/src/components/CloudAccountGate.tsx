@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
+import { PlanetLoadingStage } from './PlanetLoadingStage';
 
 type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
@@ -192,17 +193,37 @@ export function CloudAccountGate({
     );
   }
 
-  // 若本会话已登录，路由切回主页加载态不闪现 18 天 Demo，直接轻态等待几百毫秒直到鉴权返回
-  if (allowGuestDemo && hadCloudSession && account.mode === 'loading') {
+  // 鉴权检查完成前统一展示像素加载等候界面，杜绝已登录用户在刷新或新标签页先闪出 18 天默认示范星
+  if (account.mode === 'loading') {
     return (
-      <main className="flex min-h-dvh items-center justify-center bg-[#f4efe4] text-sm text-[#645e6b]">
-        正在同步你的星球…
+      <main className="px-paper-surface flex min-h-dvh items-center justify-center p-4">
+        <PlanetLoadingStage
+          isDark={false}
+          label="正在同步你的星球…"
+          detail="正在核验星主会话与档案状态"
+        />
       </main>
     );
   }
 
-  // 公网托管模式：未登录或检查中默认直接展示免登录公开 Demo，不阻挡首次访问
-  if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'loading' || account.mode === 'error')) {
+  // 本会话已登录但网络抖动导致鉴权失败时，提供像素重试态而非降级到陌生示范星
+  if (allowGuestDemo && hadCloudSession && account.mode === 'error' && !authPromptOpen) {
+    return (
+      <main className="px-paper-surface flex min-h-dvh items-center justify-center p-4">
+        <PlanetLoadingStage
+          isDark={false}
+          error="云端星主会话校验失败，请重试"
+          onRetry={() => {
+            setAccount({ mode: 'loading' });
+            void loadAccount();
+          }}
+        />
+      </main>
+    );
+  }
+
+  // 公网托管模式：确认未登录（或访客会话异常）后展示免登录公开 Demo
+  if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'error')) {
     return (
       <>
         {children({
@@ -241,7 +262,6 @@ export function CloudAccountGate({
         <section aria-labelledby="cloud-account-title" aria-busy={busy} className="flex min-w-0 flex-col justify-center rounded-2xl bg-[#eeebe5] px-5 py-8 sm:px-9 md:rounded-l-none md:px-10 lg:px-14">
           <span aria-hidden="true" className="mb-6 font-pixel text-lg md:hidden">灵屿</span>
           <h1 id="cloud-account-title" ref={headingRef} tabIndex={-1} className="text-2xl font-semibold leading-tight outline-none sm:text-[30px]">{title}</h1>
-          {account.mode === 'loading' && <p role="status" className="mt-4 text-sm text-[#645e6b]">正在连接云端</p>}
           {account.mode === 'error' && (
             <button type="button" className={secondary + ' mt-4 self-start'} onClick={() => void loadAccount()}>连接失败，重试</button>
           )}

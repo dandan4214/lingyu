@@ -18,6 +18,8 @@ import { DIORAMA_H, DIORAMA_W, DioramaRenderer, resolvePlanetTileVisual } from '
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PixelIcon } from '@/components/PixelIcons';
+import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
+import { resolveSharedStageMode } from '@/lib/planetStageState';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -53,8 +55,9 @@ function buildFallbackSamplePayload(): SharedPlanetPayload {
 }
 
 export function SharedPlanetView() {
-  const [payload, setPayload] = useState<SharedPlanetPayload>(() => buildFallbackSamplePayload());
-  const [isFallback, setIsFallback] = useState(true);
+  const [payload, setPayload] = useState<SharedPlanetPayload | null>(null);
+  const [resolved, setResolved] = useState(false);
+  const [isFallback, setIsFallback] = useState(false);
   const [view, setView] = useState<'planet' | 'tile'>('planet');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const [registryTick, setRegistryTick] = useState(0);
@@ -82,6 +85,7 @@ export function SharedPlanetView() {
         setIsFallback(true);
         setSelectedIdx(sample.tiles[0]?.tileIndex ?? 0);
       }
+      setResolved(true);
     };
     parseLocation();
     window.addEventListener('hashchange', parseLocation);
@@ -104,24 +108,30 @@ export function SharedPlanetView() {
     };
   }, []);
 
+  const stageMode = resolveSharedStageMode({ resolved, hasPayload: Boolean(payload) });
+
   const planet = useMemo(
     () =>
-      generatePlanet(
-        payload.planetSeed,
-        payload.themeOverride && payload.themeOverride !== 'auto'
-          ? { themeOverride: payload.themeOverride }
-          : {},
-      ),
-    [payload.planetSeed, payload.themeOverride],
+      payload
+        ? generatePlanet(
+            payload.planetSeed,
+            payload.themeOverride && payload.themeOverride !== 'auto'
+              ? { themeOverride: payload.themeOverride }
+              : {},
+          )
+        : null,
+    [payload],
   );
 
   const tileMap = useMemo(() => {
     const map = new Map<number, SharedPlanetPayload['tiles'][number]>();
+    if (!payload) return map;
     for (const t of payload.tiles) map.set(t.tileIndex, t);
     return map;
-  }, [payload.tiles]);
+  }, [payload]);
 
   const resolvedAll = useMemo(() => {
+    if (!planet) return [];
     return planet.tiles.map((meta, idx) => {
       const rec = tileMap.get(idx);
       const lit = Boolean(rec && rec.tokens >= 1000);
@@ -149,7 +159,7 @@ export function SharedPlanetView() {
       litList[0]!,
     ).st.tier;
   }, [resolvedAll]);
-  const hideMetrics = Boolean(payload.hideMetrics);
+  const hideMetrics = Boolean(payload?.hideMetrics);
 
   const runtimeVisuals = useMemo(() => {
     void registryTick;
@@ -177,7 +187,7 @@ export function SharedPlanetView() {
 
   // 3D 星球主循环
   useEffect(() => {
-    if (view !== 'planet') return;
+    if (stageMode !== 'ready' || !planet || view !== 'planet') return;
     const cv = planetCanvasRef.current;
     if (!cv) return;
     if (cv.width !== PLANET_W || cv.height !== PLANET_H) {
@@ -220,12 +230,12 @@ export function SharedPlanetView() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [view, planet, runtimeTiles, selectedIdx]);
+  }, [stageMode, view, planet, runtimeTiles, selectedIdx]);
 
   // 2.5D 单块地皮参观循环
-  const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
+  const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0] ?? null;
   useEffect(() => {
-    if (view !== 'tile') return;
+    if (stageMode !== 'ready' || !curEntry || view !== 'tile') return;
     const cv = tileCanvasRef.current;
     if (!cv) return;
     if (cv.width !== DIORAMA_W || cv.height !== DIORAMA_H) {
@@ -258,7 +268,7 @@ export function SharedPlanetView() {
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [view, curEntry, registryTick]);
+  }, [stageMode, view, curEntry, registryTick]);
 
   const handlePlanetPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     rotRef.current.dragging = true;
@@ -305,6 +315,39 @@ export function SharedPlanetView() {
     const my = ((e.clientY - rect.top) / rect.height) * DIORAMA_H;
     dr.interactAt(mx, my);
   };
+
+  if (stageMode !== 'ready' || !payload || !planet || !curEntry) {
+    return (
+      <main className="px-observatory-bg flex min-h-dvh w-full flex-col items-center px-3 py-5 sm:px-6 sm:py-7">
+        <header className="flex w-full max-w-5xl flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 border-2 border-[#090d16] bg-[#1b2437] px-3.5 py-2 shadow-[4px_4px_0_#070a12]">
+            <span className="inline-block h-2.5 w-2.5 border border-[#090d16] bg-[#ebb043]" />
+            <span className="font-pixel-en text-xs font-bold tracking-wider text-[#f3ecda]">
+              LINGYU
+            </span>
+            <span className="border-l-2 border-[#314366] pl-2.5 text-xs text-[#ebb043]">
+              正在解码 3D 星图…
+            </span>
+          </div>
+          <Link
+            href="/"
+            className="px-btn-deck-active flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
+          >
+            <PixelIcon name="sprout" size={13} />
+            种一颗星球
+          </Link>
+        </header>
+
+        <section className="px-deck-panel my-5 flex min-h-[420px] w-full max-w-5xl flex-1 items-center justify-center p-4 sm:p-6">
+          <PlanetLoadingStage
+            isDark
+            label="正在解码 3D 星图…"
+            detail="正在解析星主坐标、地貌分布与 30 块奇观状态"
+          />
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className="px-observatory-bg flex min-h-dvh w-full flex-col items-center px-3 py-5 sm:px-6 sm:py-7">
