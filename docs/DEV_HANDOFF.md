@@ -65,3 +65,17 @@
 - 第 1–3 幕采用可灵 4.5 首尾帧生成的像素短片（`apps/web/public/assets/story/act1-drop.mp4`、`act2-grow.mp4`、`act3-planet.mp4` 及对应首帧），每幕播完自动定格由用户点击推进：像素键盘敲码流出的液态 Token 数字流凝滴点亮地皮 → 原地生长至 S4 珊瑚白崖灯塔 → 拉远汇拢 30 块多地貌成星。
 - 第 4 幕（`4. 启程`）由真实 `PlanetRenderer` + `DioramaRenderer` 驱动：先承接 30/30 成熟星球，用户点击后逐块退化归零为 0/30 光秃秃初始星球，锁定第 1 块地皮后以谷歌地图式俯冲放大无缝切入初始地皮，再展示日常 3 步接收说明。
 - 性能优化：为 `LingyuStudio.tsx` 与 `SharedPlanetView.tsx` 的背景声波星尘层（16fps）、2.5D 地皮（24fps）与 3D 星球（拖拽 30fps / 静息 20fps）接入节流，并在打开任意弹窗或页面切后台时暂停底层渲染；将 04:00 倒计时抽离为独立组件 `FreezeCountdownText`，消除每秒整树重渲染。`pnpm typecheck` 与全仓 `35/35` 单测通过；新短片与性能优化待下次重打 `.dmg` 与同步公网部署时一并发布。
+
+## v6.2 全量收口与 macOS 0.2.0 候选包（2026-12-26）
+
+- 桌面端版本号由 `0.1.4` 升至 `0.2.0`（对应 v6.2 里程碑：6 工具含 Antigravity/Kettu 本地采集、Kettu 规范像素 AI 用量看板、微缩自转星球挂件 + 仅菜单栏模式、深空天文测绘仪 2.75s 三标锁三星、分享隐私脱敏默认开关、全仓 5 处防闪屏统一加载/失败重试态及全站去 AI 味绘本命名）。
+- Apple Silicon 安装包已在主工作区通过 `pnpm build:desktop` 重打，并清理旧版 `Lingyu-0.1.4-arm64.dmg` 与 `.blockmap`（仅保留最新正式候选包）：
+  - **版本**：`0.2.0`
+  - **路径**：`desktop/dist/Lingyu-0.2.0-arm64.dmg`
+  - **大小**：`129,741,863` 字节（约 `123.7 MiB` / `128M` 磁盘占用）
+  - **SHA-256**：`7d953d51a5d58e7045f9e3e4c961b10241fe52b376410b195ad8be96190fde34`
+- 挂载 `.dmg` 冒烟核验通过：
+  - `Lingyu.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 为 `0.2.0`；
+  - 包内 `registry.json` 与源码 `apps/web/public/assets/landmarks/registry.json` 逐字节一致（136 套奇观，已含新绘本命名如 `驼铃古驿`、`镜水梯田`）；
+  - 包内 Web standalone（`server.js` 与服务端 chunk）已含最新 6 工具采集逻辑（含 `antigravity-cli`），`app.asar` 已含 `MiniOrbit` 微缩自转星球挂件与仅菜单栏模式。
+- 对外发布文案已按观猹（Watcha）、小红书/即刻、V2EX/GitHub README 三渠道更新于 `docs/发布文案.md`；DMG 仍为未签名/未公证内测候选包，首次打开需执行 `xattr -dr com.apple.quarantine /Applications/Lingyu.app`。托管 SMTP、移动真机与第二台干净 Mac 仍待人工外部复验。
