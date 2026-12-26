@@ -72,10 +72,10 @@
 - Apple Silicon 安装包已在主工作区通过 `pnpm build:desktop` 重打，并清理旧版 `Lingyu-0.1.4-arm64.dmg` 与 `.blockmap`（仅保留最新正式候选包）：
   - **版本**：`0.2.0`
   - **路径**：`desktop/dist/Lingyu-0.2.0-arm64.dmg`
-  - **大小**：`129,741,863` 字节（约 `123.7 MiB` / `128M` 磁盘占用）
-  - **SHA-256**：`7d953d51a5d58e7045f9e3e4c961b10241fe52b376410b195ad8be96190fde34`
+  - **大小**：`129,734,543` 字节（约 `123.7 MiB` / `128M` 磁盘占用）
+  - **SHA-256**：`28b8a45bc7164c9e0e2e9d73caf435704816a2a5db83e34332eed049edeecfd8`
 - 挂载 `.dmg` 冒烟核验通过：
   - `Lingyu.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 为 `0.2.0`；
   - 包内 `registry.json` 与源码 `apps/web/public/assets/landmarks/registry.json` 逐字节一致（136 套奇观，已含新绘本命名如 `驼铃古驿`、`镜水梯田`）；
-  - 包内 Web standalone（`server.js` 与服务端 chunk）已含最新 6 工具采集逻辑（含 `antigravity-cli`），`app.asar` 已含 `MiniOrbit` 微缩自转星球挂件与仅菜单栏模式。
+  - 包内 Web standalone（`server.js` 与静态/服务端 chunk）已含最新 6 工具采集逻辑（含 `antigravity-cli`）、4 方向球面邻接强连通修复（`resolveDirectionalNeighbors`）与地皮 30 格悬停快捷抽屉，`app.asar` 已含 `MiniOrbit` 微缩自转星球挂件与仅菜单栏模式。
 - 对外发布文案已按观猹（Watcha）、小红书/即刻、V2EX/GitHub README 三渠道更新于 `docs/发布文案.md`；DMG 仍为未签名/未公证内测候选包，首次打开需执行 `xattr -dr com.apple.quarantine /Applications/Lingyu.app`。托管 SMTP、移动真机与第二台干净 Mac 仍待人工外部复验。

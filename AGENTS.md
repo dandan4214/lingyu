@@ -132,8 +132,8 @@
   - **全站 17+ 前端组件文案过筛**：逐文件精修 `LingyuStudio`、`PlanetAdoptionModal`、`UsageDashboardModal`、`ShareCardModal`、`SharedPlanetView`、`CompanionWidget`、`GalaxyView`、`TimelineModal`、`SealCeremonyModal`、`YesterdayRecapModal`、`OnboardingModal`、`CloudGrowthIntro`、`GrowthStoryStage`、`AccountSettingsDrawer`、`AccountSwitcherModal`、`MemoryPlanetOfferModal`、`CloudAccountGate`，收短按钮至 2–5 字并消除机械/翻译腔；
   - 补充 64 星类与 136 奇观唯一性及无禁用词单测断言，全仓 `typecheck`、`56/56` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建全部通过并同步部署公网双域名。
 - ✅ **v6.2 macOS 0.2.0 候选包重打与对外发布文案收口（2026-12-26）**：
-  - `desktop/package.json` 版本号由 `0.1.4` 升至 `0.2.0`，在主工作区重打 Apple Silicon 安装包 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`129,741,863` 字节 / 约 `123.7 MiB`，SHA-256：`7d953d51a5d58e7045f9e3e4c961b10241fe52b376410b195ad8be96190fde34`）并清理旧版 `0.1.4` 临时包；
-  - 挂载镜像校验通过：`Info.plist` 为 `0.2.0`、包内 `registry.json` 与源码 136 套逐字节一致（含 `驼铃古驿`/`镜水梯田`）、Web standalone 与 `app.asar` 已含最新 6 工具采集与 `MiniOrbit` 微缩挂件；
+  - `desktop/package.json` 版本号由 `0.1.4` 升至 `0.2.0`，在主工作区重打 Apple Silicon 安装包 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`129,734,543` 字节 / 约 `123.7 MiB`，SHA-256：`28b8a45bc7164c9e0e2e9d73caf435704816a2a5db83e34332eed049edeecfd8`）并清理旧版 `0.1.4` 临时包；
+  - 挂载镜像校验通过：`Info.plist` 为 `0.2.0`、包内 `registry.json` 与源码 136 套逐字节一致（含 `驼铃古驿`/`镜水梯田`）、Web standalone 与 `app.asar` 已含最新 6 工具采集、4 方向球面邻接强连通修复（`resolveDirectionalNeighbors`）、地皮 30 格悬停抽屉与 `MiniOrbit` 微缩挂件；
   - 同步更新 `docs/发布文案.md`（观猹 Watcha、小红书/即刻、V2EX/GitHub README 三渠道）、`docs/DEV_HANDOFF.md` 与 `docs/上线任务表.md`，`pnpm typecheck` 与 `pnpm -r test`（56/56）全绿。
 - ✅ **v6.2 地皮四方向球面全连通修复 + 30 格悬停抽屉 + README 同步（2026-12-26）**：
   - **4 方向球面邻接连通修复**：在 `packages/engine/src/planet.ts` 新增纯函数 `resolveDirectionalNeighbors(tiles, currentIndex)`，基于当前地皮球面中心局部切平面 `(East, North)`（极点 `|cy| > 0.96` 安全回退）从最近 8 个邻地中匹配西北/东北/西南/东南 4 块互不重复的真实邻接块，并内置正反向 BFS 强连通保障；替换 `LingyuStudio.tsx` 原有 `neighborTiles` 截断排序（兼容 `viewingArchive`），并在 `packages/engine/test/engine.test.ts` 新增 30 颗随机种子星球 30/30 全连通 BFS 单测；
