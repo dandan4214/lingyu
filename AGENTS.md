@@ -117,6 +117,10 @@
   - **AI 用量看板对齐 Kettu 本地规范**：`packages/collector/src/parser.ts` 扩展 `UsageInsightsSummary` 与 `estimateEntryCacheSavedUsd`，补齐缓存节省估算（USD）、输入/输出/缓存写入/缓存读取构成、请求数与单次均量、今日 24 小时用量与 30 天同时段均线/最忙时段、同比昨日同一逻辑时刻（无昨日基数安全返回 `null`）；`UsageDashboardModal.tsx` 落地「来自缓存 · 节省 `$x.xx`」与 24 格三色像素分段条、24 小时像素柱状图 + 30 天虚线均线 + 最忙时段标注、同比昨日徽标与底部透明规范脚注，公开 Demo 态全联动；
   - **上线前全栈体检与 P0/P1 修复**：根治「从个人星系或弹窗叠加时打开分享海报观测窗空白」Bug（`LingyuStudio.tsx` 保障首帧必绘 + `ShareCardModal.tsx` 无可见像素时离线即时渲染真实星球兜底）；修复 `CompanionWidget.tsx` 分享弹窗未传 `sharePayload` 导致隐私拨片不联动及弹窗打开未暂停渲染；修复 `/api/feedback` 在 Vercel 只读文件系统写盘 500 EROFS 与 `store.ts` 老 `state.json` 缺省 `hourly`/`days: null` 崩溃；统一按钮断舍离与名实相符（修正 `重看深空测绘仪`、跳过新手引导不再强弹测绘仪、去除 Demo 下拉菜单重复项、`SealCeremonyModal` 显示自定义星名并适配 390px 窄屏与 ESC 关闭）；
   - 全仓 `typecheck`、`50/50` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建、`desktop/*.cjs` 语法检查与无头 Chrome 生产实例全动线/海报/390px 窄屏验收全部通过（0 console error / 0 pageerror / 0 network >= 400）。
+- ✅ **v6.2 闪屏根治与统一像素加载/失败重试态上线（2026-12-26）**：
+  - 新增统一轻量像素加载等候与失败重试组件 `apps/web/src/components/PlanetLoadingStage.tsx`（含桌宠微缩态 `MiniOrbitLoadingRing`）与纯函数状态机 `apps/web/src/lib/planetStageState.ts`；
+  - 一次性根治 4+1 处加载/刷新/失败误闪默认示范星（`LY-2026-A7`）问题：`LingyuStudio.tsx` 补齐 `initialLoadState`、切换账号加载态与公开 Demo `demoHydrated` 门控（且已有真实星时刷新失败原地保留）；`CompanionWidget.tsx`（`/companion`）完整态与微缩态全面接入等待/失败重试态；`SharedPlanetView.tsx`（`/share#p=...`）移除首帧回退构造改为 `resolved` 门控解码；`CloudAccountGate.tsx` 同步收口鉴权 `loading` 态避免已登录用户刷新或新标签页闪出公开 Demo；
+  - 补充 `apps/web/test/planetStageState.test.ts`（5 项状态机回归用例），全仓 `typecheck`、`55/55` 单测、`@lingyu/web` 生产构建与无头 Chrome CDP 实机验收（`/share#p=...`、公开 Demo 刷新、真实模式延迟/500 拦截与重试恢复，0 console error / 0 pageerror）全部通过，并同步部署至公网双域名。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
