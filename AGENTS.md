@@ -126,6 +126,10 @@
   - **64 星类与星体标签重写**：重构 `packages/engine/src/archetypes.ts` 8×8 星类为 64 个互不重名的 3 字清透星名（`绿野星`、`晴湾星`、`青屿海`、`珊瑚角`、`银汐滩`、`星尘海` 等），同步精修 `planet.ts`、`epilogue.ts`、`palettes.ts` 的形态/星环/环绕物/母题与分享结语文案；
   - **全站 17+ 前端组件文案过筛**：逐文件精修 `LingyuStudio`、`PlanetAdoptionModal`、`UsageDashboardModal`、`ShareCardModal`、`SharedPlanetView`、`CompanionWidget`、`GalaxyView`、`TimelineModal`、`SealCeremonyModal`、`YesterdayRecapModal`、`OnboardingModal`、`CloudGrowthIntro`、`GrowthStoryStage`、`AccountSettingsDrawer`、`AccountSwitcherModal`、`MemoryPlanetOfferModal`、`CloudAccountGate`，收短按钮至 2–5 字并消除机械/翻译腔；
   - 补充 64 星类与 136 奇观唯一性及无禁用词单测断言，全仓 `typecheck`、`56/56` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建全部通过并同步部署公网双域名。
+- ✅ **v6.2 macOS 0.2.0 候选包重打与对外发布文案收口（2026-12-26）**：
+  - `desktop/package.json` 版本号由 `0.1.4` 升至 `0.2.0`，在主工作区重打 Apple Silicon 安装包 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`129,741,863` 字节 / 约 `123.7 MiB`，SHA-256：`7d953d51a5d58e7045f9e3e4c961b10241fe52b376410b195ad8be96190fde34`）并清理旧版 `0.1.4` 临时包；
+  - 挂载镜像校验通过：`Info.plist` 为 `0.2.0`、包内 `registry.json` 与源码 136 套逐字节一致（含 `驼铃古驿`/`镜水梯田`）、Web standalone 与 `app.asar` 已含最新 6 工具采集与 `MiniOrbit` 微缩挂件；
+  - 同步更新 `docs/发布文案.md`（观猹 Watcha、小红书/即刻、V2EX/GitHub README 三渠道）、`docs/DEV_HANDOFF.md` 与 `docs/上线任务表.md`，`pnpm typecheck` 与 `pnpm -r test`（56/56）全绿。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
