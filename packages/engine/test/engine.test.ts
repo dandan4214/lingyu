@@ -17,6 +17,7 @@ import {
   HOURLY_HARD_CAP,
   inferAmbienceFromHours,
   PLANET_ARCHETYPES,
+  resolveDirectionalNeighbors,
   resolveTileState,
   sandOasisNormDist,
   TILES_PER_PLANET,
@@ -429,5 +430,53 @@ test('v6.2 阶段 B：generateAdoptionCandidates 确定性、形态/主地貌差
   for (const cand of rareFirst) {
     assert.ok(unseenExpected.has(cand.planet.archetype.primaryMedium), `expected least-seen primary, got ${cand.planet.archetype.primaryMedium}`);
     assert.equal(cand.hasUnseenBiome, false);
+  }
+});
+
+test('resolveDirectionalNeighbors：多颗随机星球 4 方向邻接图 100% 全连通（30/30 可达无死环）且互不重复', () => {
+  const seeds = [
+    'LY-2026-A7',
+    'LY-2026-B1',
+    'LY-2026-C9',
+    'anon-user-01:1:salt',
+    ...Array.from({ length: 26 }, (_, i) => `BFS-CONNECTIVITY-SEED-${i + 1}`),
+  ];
+
+  for (const seed of seeds) {
+    const planet = generatePlanet(seed);
+    const adj = new Map<number, number[]>();
+
+    for (const tile of planet.tiles) {
+      const neighbors = resolveDirectionalNeighbors(planet.tiles, tile.index);
+      assert.equal(neighbors.length, 4, `seed=${seed} tile=${tile.index} should have 4 directional neighbors`);
+
+      const dirs = new Set(neighbors.map((n) => n.direction));
+      assert.equal(dirs.size, 4, `seed=${seed} tile=${tile.index} should cover all 4 directions`);
+
+      const ids = neighbors.map((n) => n.index);
+      assert.equal(new Set(ids).size, 4, `seed=${seed} tile=${tile.index} neighbors must be unique`);
+      assert.ok(!ids.includes(tile.index), `seed=${seed} tile=${tile.index} must not include self`);
+      adj.set(tile.index, ids);
+    }
+
+    // 从任意一块地皮出发沿 4 方向邻接图 BFS，必须能走遍全部 30 块地皮
+    for (let start = 0; start < TILES_PER_PLANET; start++) {
+      const visited = new Set<number>([start]);
+      const queue = [start];
+      while (queue.length > 0) {
+        const cur = queue.shift()!;
+        for (const next of adj.get(cur) ?? []) {
+          if (!visited.has(next)) {
+            visited.add(next);
+            queue.push(next);
+          }
+        }
+      }
+      assert.equal(
+        visited.size,
+        TILES_PER_PLANET,
+        `seed=${seed} from tile #${start + 1} only reached ${visited.size}/${TILES_PER_PLANET} tiles`,
+      );
+    }
   }
 });

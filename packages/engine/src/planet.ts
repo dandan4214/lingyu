@@ -494,3 +494,243 @@ export function findNearestTile(
   }
   return { index: bestIdx, edgeGap: Math.sqrt(secondD2) - Math.sqrt(bestD2) };
 }
+
+export type NeighborDirection = 'nw' | 'ne' | 'sw' | 'se';
+
+export interface DirectionalNeighbor {
+  direction: NeighborDirection;
+  index: number;
+  du: number;
+  dv: number;
+  zIndex: number;
+}
+
+const DIRECTION_SLOTS: ReadonlyArray<{
+  direction: NeighborDirection;
+  tx: number;
+  ty: number;
+  du: number;
+  dv: number;
+  zIndex: number;
+}> = [
+  { direction: 'nw', tx: -Math.SQRT1_2, ty: Math.SQRT1_2, du: -1, dv: 0, zIndex: 2 },
+  { direction: 'ne', tx: Math.SQRT1_2, ty: Math.SQRT1_2, du: 0, dv: -1, zIndex: 2 },
+  { direction: 'sw', tx: -Math.SQRT1_2, ty: -Math.SQRT1_2, du: 0, dv: 1, zIndex: 14 },
+  { direction: 'se', tx: Math.SQRT1_2, ty: -Math.SQRT1_2, du: 1, dv: 0, zIndex: 14 },
+];
+
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  };
+}
+
+function buildTangentBasis(center: Vec3): { east: Vec3; north: Vec3 } {
+  const refUp: Vec3 = Math.abs(center.y) > 0.96 ? { x: 0, y: 0, z: 1 } : { x: 0, y: 1, z: 0 };
+  const east = normalize(cross(refUp, center));
+  const north = normalize(cross(center, east));
+  return { east, north };
+}
+
+function projectToTangentUnit(from: Vec3, to: Vec3, east: Vec3, north: Vec3): { ux: number; uy: number } {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dz = to.z - from.z;
+  const px = dx * east.x + dy * east.y + dz * east.z;
+  const py = dx * north.x + dy * north.y + dz * north.z;
+  const len = Math.hypot(px, py) || 1;
+  return { ux: px / len, uy: py / len };
+}
+
+function computeBaseDirectionalMap(
+  tiles: ReadonlyArray<PlanetTileMeta>,
+): Map<number, DirectionalNeighbor[]> {
+  const byIndex = new Map<number, PlanetTileMeta>();
+  const basisMap = new Map<number, { east: Vec3; north: Vec3 }>();
+  const result = new Map<number, DirectionalNeighbor[]>();
+
+  for (const t of tiles) {
+    byIndex.set(t.index, t);
+    basisMap.set(t.index, buildTangentBasis(t.center));
+  }
+
+  for (const cur of tiles) {
+    const { x: cx, y: cy, z: cz } = cur.center;
+    const { east, north } = basisMap.get(cur.index)!;
+
+    const candidates = tiles
+      .filter((t) => t.index !== cur.index)
+      .map((t) => {
+        const dot = t.center.x * cx + t.center.y * cy + t.center.z * cz;
+        const { ux, uy } = projectToTangentUnit(cur.center, t.center, east, north);
+        return { index: t.index, dot, ux, uy };
+      })
+      .sort((a, b) => b.dot - a.dot)
+      .slice(0, Math.min(8, tiles.length - 1));
+
+    const pairs: Array<{ slotIdx: number; candIdx: number; score: number }> = [];
+    for (let s = 0; s < DIRECTION_SLOTS.length; s++) {
+      const slot = DIRECTION_SLOTS[s]!;
+      for (let c = 0; c < candidates.length; c++) {
+        const cand = candidates[c]!;
+        const align = cand.ux * slot.tx + cand.uy * slot.ty;
+        const score = align + cand.dot * 0.55;
+        pairs.push({ slotIdx: s, candIdx: c, score });
+      }
+    }
+    pairs.sort((a, b) => b.score - a.score);
+
+    const assignedSlot = new Array<DirectionalNeighbor | null>(DIRECTION_SLOTS.length).fill(null);
+    const usedCand = new Set<number>();
+    let filled = 0;
+    const targetCount = Math.min(DIRECTION_SLOTS.length, candidates.length);
+
+    for (const p of pairs) {
+      if (filled >= targetCount) break;
+      if (assignedSlot[p.slotIdx] !== null || usedCand.has(p.candIdx)) continue;
+      const slot = DIRECTION_SLOTS[p.slotIdx]!;
+      const cand = candidates[p.candIdx]!;
+      assignedSlot[p.slotIdx] = {
+        direction: slot.direction,
+        index: cand.index,
+        du: slot.du,
+        dv: slot.dv,
+        zIndex: slot.zIndex,
+      };
+      usedCand.add(p.candIdx);
+      filled++;
+    }
+
+    result.set(
+      cur.index,
+      assignedSlot.filter((item): item is DirectionalNeighbor => item !== null),
+    );
+  }
+
+  // 强连通保障：从首块地皮做正向与反向 BFS，若存在孤立源/汇点（入度或出度断链），
+  // 按球面最近距离将最贴合方向的象限槽指向该块，确保 30 块地皮 100% 强连通无死环。
+  const allIndices = tiles.map((t) => t.index);
+  const root = allIndices[0];
+  if (root === undefined || allIndices.length <= 2) return result;
+
+  const replaceBestDirectionalSlot = (fromIdx: number, targetIdx: number) => {
+    const list = result.get(fromIdx);
+    const fromTile = byIndex.get(fromIdx);
+    const targetTile = byIndex.get(targetIdx);
+    if (!list || !fromTile || !targetTile || list.some((n) => n.index === targetIdx)) return;
+
+    const { east, north } = basisMap.get(fromIdx)!;
+    const { ux, uy } = projectToTangentUnit(fromTile.center, targetTile.center, east, north);
+    let bestPos = 0;
+    let bestAlign = -Infinity;
+    for (let i = 0; i < list.length; i++) {
+      const slot = DIRECTION_SLOTS.find((s) => s.direction === list[i]!.direction);
+      if (!slot) continue;
+      const align = ux * slot.tx + uy * slot.ty;
+      if (align > bestAlign) {
+        bestAlign = align;
+        bestPos = i;
+      }
+    }
+    const prev = list[bestPos]!;
+    list[bestPos] = { ...prev, index: targetIdx };
+  };
+
+  for (let pass = 0; pass < allIndices.length * 2; pass++) {
+    // 1. 正向 BFS：保证 root 可达全部地皮
+    const fwdVisited = new Set<number>([root]);
+    const fwdQueue = [root];
+    while (fwdQueue.length > 0) {
+      const u = fwdQueue.shift()!;
+      for (const nb of result.get(u) ?? []) {
+        if (!fwdVisited.has(nb.index)) {
+          fwdVisited.add(nb.index);
+          fwdQueue.push(nb.index);
+        }
+      }
+    }
+    if (fwdVisited.size < allIndices.length) {
+      let bestFrom = -1;
+      let bestTo = -1;
+      let bestDot = -Infinity;
+      for (const u of fwdVisited) {
+        const cu = byIndex.get(u)!.center;
+        for (const v of allIndices) {
+          if (fwdVisited.has(v)) continue;
+          const cv = byIndex.get(v)!.center;
+          const d = cu.x * cv.x + cu.y * cv.y + cu.z * cv.z;
+          if (d > bestDot) {
+            bestDot = d;
+            bestFrom = u;
+            bestTo = v;
+          }
+        }
+      }
+      if (bestFrom >= 0 && bestTo >= 0) {
+        replaceBestDirectionalSlot(bestFrom, bestTo);
+        continue;
+      }
+    }
+
+    // 2. 反向 BFS：保证全部地皮皆可回到 root（合并即全局强连通）
+    const revAdj = new Map<number, number[]>();
+    for (const u of allIndices) revAdj.set(u, []);
+    for (const u of allIndices) {
+      for (const nb of result.get(u) ?? []) {
+        revAdj.get(nb.index)?.push(u);
+      }
+    }
+    const revVisited = new Set<number>([root]);
+    const revQueue = [root];
+    while (revQueue.length > 0) {
+      const u = revQueue.shift()!;
+      for (const prev of revAdj.get(u) ?? []) {
+        if (!revVisited.has(prev)) {
+          revVisited.add(prev);
+          revQueue.push(prev);
+        }
+      }
+    }
+    if (revVisited.size < allIndices.length) {
+      let bestFrom = -1;
+      let bestTo = -1;
+      let bestDot = -Infinity;
+      for (const u of allIndices) {
+        if (revVisited.has(u)) continue;
+        const cu = byIndex.get(u)!.center;
+        for (const v of revVisited) {
+          const cv = byIndex.get(v)!.center;
+          const d = cu.x * cv.x + cu.y * cv.y + cu.z * cv.z;
+          if (d > bestDot) {
+            bestDot = d;
+            bestFrom = u;
+            bestTo = v;
+          }
+        }
+      }
+      if (bestFrom >= 0 && bestTo >= 0) {
+        replaceBestDirectionalSlot(bestFrom, bestTo);
+        continue;
+      }
+    }
+
+    break;
+  }
+
+  return result;
+}
+
+/**
+ * 基于当前地皮球面中心局部切平面 (East, North)，从球面最近的 8 个真实邻地中
+ * 为左上（西北）、右上（东北）、左下（西南）、右下（东南）4 个视觉封角匹配互不重复的最佳邻接块，
+ * 保证方位直观且 30 块地皮 4-邻接图全连通无局部死环。
+ */
+export function resolveDirectionalNeighbors(
+  tiles: ReadonlyArray<PlanetTileMeta>,
+  currentIndex: number,
+): DirectionalNeighbor[] {
+  if (tiles.length <= 1 || !tiles.some((t) => t.index === currentIndex)) return [];
+  return computeBaseDirectionalMap(tiles).get(currentIndex) ?? [];
+}

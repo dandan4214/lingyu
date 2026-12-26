@@ -102,6 +102,11 @@
   - **四幕引导去水印与自动连播 + 简洁地皮命名 + 个人星系区分回忆星**：重写 `GrowthStoryStage.tsx` 为自然玩家视角文案并实现 1→2→3 幕自动连播；去除奇观名前缀拼接并将 `潮汐寄居蟹巨壳镇` 简名为 `寄居蟹壳镇`；修复星系未显示自定义星名 Bug，并将 0 号回忆星与正式 30 天封存星分离；
   - **全面性能优化与回归**：`dioramaRenderer.ts` 落地单遍高度图与 `TILE_VISUAL_CACHE`（160 项 LRU），`planetRenderer.ts` 落地深空星河云雾/远景星系与日间日晕静态 `Uint32Array` 预烘焙（`0.03ms memcpy`）+ 日间缓移陨石带；修复全仓 `rAF` 首帧负 `dt` 越界 Bug；新增 `LICENSE`（MIT）与 `.github/ISSUE_TEMPLATE/`；全仓 `typecheck`、`39/39` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）与 Vercel 公网双域名同步部署全部通过。
 
+- ✅ **v6.1.1 跨设备深度性能优化与线上发布（2026-12-24）**：
+  - **3D 星球渲染引擎 `PlanetRenderer` 架构级提速**：新增 320×160 球面预烘焙查找表（`SPHERE_LUT_CACHE`，LRU 12 颗星），将形态半径、有机扭曲边界、平滑海拔、精确点击命中与云层密度一次性烘焙缓存，主循环改为 `O(1)` 查表 + 零 GC 标量着色（单帧降至 `~8ms`）；
+  - **地皮渲染器 `DioramaRenderer` 切屏与缩略图加速**：消除 `loadState` + `rebuildSprites` 双倍烘焙，新增 `BAKED_BASE_CACHE`（24 块静态底盘 LRU，切回已看地皮 `~0.6ms`）、1D 轮廓边表（`getFootprintEdgeLut`）、预计算地基高度（`buildHeightCtx`）与 2×2 高度采样；修复 `landmarkStore` 订阅误触发（`awaitingLandmarkAssets` 过滤其他 29 块地皮 PNG 解码事件）；30 块地皮缩略图构建由 `424ms` 降至 `150ms`；
+  - **扭蛋抽取、地皮互换与全仓动画节流**：`PlanetAdoptionModal` 改为打开即后台分片预热 30 块地皮、进入 `dispensing` 立即停掉隐藏物理画布并启用 GPU 合成层；`StageWideIsoGrid` 改为预分配 `Uint32Array` 批量光栅化；`PixelCornerNeighborBlock` 将径向渐隐烘焙进缓存像素并移除 4 层实时 28px 高斯 `drop-shadow`；补齐 `SealCeremonyModal`（24fps）、`PixelLaneTransition`（45fps）及 `wiping` 期间后台画布暂停；全仓 `typecheck`、`39/39` 单测与线上双域名同步部署通过。
+
 - ✅ **v6.2 P0 三件套落地（多工具本地采集底座 + 像素风 AI 用量看板 + 分享隐私脱敏默认开关，2026-12-25）**：
   - **多工具零配置本地采集与看板指标底座**：`packages/collector/src/parser.ts` 与 `scanner.ts` 在 100% 兼容 Claude Code / Codex 增量缓存逻辑基础上，新增 **Gemini CLI**、**OpenCode**、**Cline / Roo Code** 纯本地解析器（缺省目录静默跳过、不读 Keychain、不读对话原文），并聚合 `UsageInsightsSummary`（按工具/模型族拆分、近 1 小时燃烧速率 `tok/min`、缓存命中量、离线静态价目表估算等效 API 价值 USD），严格保持地皮成长口径不变（排除 `cacheReadTokens`）；打通 `store.ts`、`cloud.ts`、`/api/sync`、`/api/usage/hourly` 持久化与旧存档向后兼容；
   - **像素风 AI 用量看板弹窗**：新增 `apps/web/src/components/UsageDashboardModal.tsx` 并在 `LingyuStudio.tsx` 顶栏接入「看板」入口（纳入 `anyModalOpen` 节能暂停底层 Canvas），展示今日实时概览（有效 Token / 燃烧速率 / 等效 API 价值 / 缓存命中量）、30 天地皮活跃热力图与连续活跃天数、工具 & 模型族 12 格像素分格进度条、本机自动发现工具徽章与底部隐私声明；公开 Demo 态自动联动示例分布；
@@ -130,6 +135,10 @@
   - `desktop/package.json` 版本号由 `0.1.4` 升至 `0.2.0`，在主工作区重打 Apple Silicon 安装包 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`129,741,863` 字节 / 约 `123.7 MiB`，SHA-256：`7d953d51a5d58e7045f9e3e4c961b10241fe52b376410b195ad8be96190fde34`）并清理旧版 `0.1.4` 临时包；
   - 挂载镜像校验通过：`Info.plist` 为 `0.2.0`、包内 `registry.json` 与源码 136 套逐字节一致（含 `驼铃古驿`/`镜水梯田`）、Web standalone 与 `app.asar` 已含最新 6 工具采集与 `MiniOrbit` 微缩挂件；
   - 同步更新 `docs/发布文案.md`（观猹 Watcha、小红书/即刻、V2EX/GitHub README 三渠道）、`docs/DEV_HANDOFF.md` 与 `docs/上线任务表.md`，`pnpm typecheck` 与 `pnpm -r test`（56/56）全绿。
+- ✅ **v6.2 地皮四方向球面全连通修复 + 30 格悬停抽屉 + README 同步（2026-12-26）**：
+  - **4 方向球面邻接连通修复**：在 `packages/engine/src/planet.ts` 新增纯函数 `resolveDirectionalNeighbors(tiles, currentIndex)`，基于当前地皮球面中心局部切平面 `(East, North)`（极点 `|cy| > 0.96` 安全回退）从最近 8 个邻地中匹配西北/东北/西南/东南 4 块互不重复的真实邻接块，并内置正反向 BFS 强连通保障；替换 `LingyuStudio.tsx` 原有 `neighborTiles` 截断排序（兼容 `viewingArchive`），并在 `packages/engine/test/engine.test.ts` 新增 30 颗随机种子星球 30/30 全连通 BFS 单测；
+  - **地皮界面右侧 30 格悬停快捷抽屉**：在 `LingyuStudio.tsx` 地皮视图（含回看封存星）右缘新增复古像素竖向拉手与 5×6 像素方阵抽屉（延续日间暖米白 SNES × 夜间深靛蓝街机壳风格），支持桌面端悬停平滑拉出与移动端点击展开/收起，展示 1–30 编号、地貌实色/未点亮虚线格、当前高亮边框、今日「今」标记与悬停预览条，点击任意格复用火箭跃迁动效一键直达；
+  - **GitHub 推送收口**：将 `README.md` 同步更新至 `v6.2`（6 大工具离线采集、Kettu 规范像素 AI 用量看板、微缩自转星球挂件与仅菜单栏模式、深空测绘仪 2.75s 三标锁三星、隐私默认脱敏分享、`v0.2.0` macOS 安装包与公网链接），收口 `AGENTS.md` 并完成全量测试、无头 Chrome 实机验收、主分支快进合入与公网双域名部署。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。

@@ -12,6 +12,7 @@ import {
   MEDIUM_TAXONOMY,
   PLANET_SHAPE_LABELS,
   PLANET_THEME_LABELS,
+  resolveDirectionalNeighbors,
   resolveTileState,
   summarizeDailyNotes,
   type AmbienceType,
@@ -598,6 +599,9 @@ export default function LingyuStudio({
     animate: false,
   });
   const [warpLabel, setWarpLabel] = useState<string | null>(null);
+  const [tileDrawerOpen, setTileDrawerOpen] = useState(false);
+  const [drawerHoverIdx, setDrawerHoverIdx] = useState<number | null>(null);
+  const drawerCloseTimerRef = useRef<number | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const zoomEdgeAccRef = useRef(0);
   const wheelActionsRef = useRef<{
@@ -1515,46 +1519,45 @@ export default function LingyuStudio({
   const curState = curEntry.st;
   const curRec = curEntry.rec;
 
-  // 仅取球面上最近的 4 块邻地做「外缘对半封角」排布：渲染真实邻地的完整黑白光影生态箱复制品！
+  // 按当前地皮球面中心局部切平面 (East, North) 匹配 4 方向真实邻接块，保证方向准确且 30 块全连通无死环
   const neighborTiles = useMemo(() => {
-    const cur = planet.tiles[selectedIdx];
-    if (!cur) return [];
-    const { x: cx, y: cy, z: cz } = cur.center;
+    const directional = resolveDirectionalNeighbors(planet.tiles, selectedIdx);
+    if (directional.length === 0) return [];
     const stepX = ((ISO_RX * 1.76) / DIORAMA_W) * 100;
     const stepY = ((ISO_RY * 1.76) / DIORAMA_H) * 100;
-    const coords: Array<{ du: number; dv: number; zIndex: number }> = [
-      { du: -1, dv: 0, zIndex: 2 },   // 左上封角
-      { du: 0, dv: -1, zIndex: 2 },   // 右上封角
-      { du: 0, dv: 1, zIndex: 14 },   // 左下封角
-      { du: 1, dv: 0, zIndex: 14 },   // 右下封角
-    ];
-    return planet.tiles
-      .filter((t) => t.index !== selectedIdx)
-      .map((t) => ({
-        index: t.index,
-        dot: t.center.x * cx + t.center.y * cy + t.center.z * cz,
-      }))
-      .sort((a, b) => b.dot - a.dot)
-      .slice(0, 4)
-      .map((item, i) => {
-        const entry = resolvedAll[item.index]!;
-        const c = coords[i]!;
-        // 即使邻地暂未点亮，也按其真实蓝图展示丰富黑白光影轮廓，确保四邻内容饱满立体
-        const previewState = entry.lit
-          ? entry.st
-          : resolveTileState(entry.bp, Math.max(entry.rec.tokens, 800_000), entry.meta.revealOrder + 1, entry.rec.ambience);
-        return {
-          index: item.index,
-          du: c.du,
-          dv: c.dv,
-          shiftX: (c.du - c.dv) * stepX,
-          shiftY: (c.du + c.dv) * stepY,
-          zIndex: c.zIndex,
-          tileState: previewState,
-          label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
-        };
-      });
+    return directional.map((item) => {
+      const entry = resolvedAll[item.index]!;
+      // 即使邻地暂未点亮，也按其真实蓝图展示丰富黑白光影轮廓，确保四邻内容饱满立体
+      const previewState = entry.lit
+        ? entry.st
+        : resolveTileState(entry.bp, Math.max(entry.rec.tokens, 800_000), entry.meta.revealOrder + 1, entry.rec.ambience);
+      return {
+        index: item.index,
+        du: item.du,
+        dv: item.dv,
+        shiftX: (item.du - item.dv) * stepX,
+        shiftY: (item.du + item.dv) * stepY,
+        zIndex: item.zIndex,
+        tileState: previewState,
+        label: `#${item.index + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
+      };
+    });
   }, [planet.tiles, selectedIdx, resolvedAll]);
+
+  useEffect(() => {
+    if (view !== 'tile') {
+      setTileDrawerOpen(false);
+      setDrawerHoverIdx(null);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    return () => {
+      if (drawerCloseTimerRef.current !== null) {
+        window.clearTimeout(drawerCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateCurrentTile = (patch: Partial<TileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
@@ -1855,6 +1858,27 @@ export default function LingyuStudio({
         setPhase('idle');
       }, 420);
     }, 430);
+  };
+
+  const jumpToTileFromDrawer = (idx: number) => {
+    if (drawerCloseTimerRef.current !== null) {
+      window.clearTimeout(drawerCloseTimerRef.current);
+      drawerCloseTimerRef.current = null;
+    }
+    setTileDrawerOpen(false);
+    setDrawerHoverIdx(null);
+    if (idx === selectedIdx || phase !== 'idle') return;
+    const entry = resolvedAll[idx];
+    if (!entry) return;
+    const du = idx > selectedIdx ? 1 : -1;
+    hopToNeighbor({
+      index: idx,
+      du,
+      dv: 0,
+      shiftX: du * 24,
+      shiftY: 0,
+      label: `#${idx + 1} · ${MEDIUM_REGISTRY[entry.st.medium].name}`,
+    });
   };
 
   const openTile = (idx: number) => {
@@ -2499,6 +2523,207 @@ export default function LingyuStudio({
 
         {/* 星穹铁道风格：14 条像素泳道错落右→左刷屏转场 */}
         <PixelLaneTransition runId={laneWipe.runId} medium={laneWipe.medium} />
+
+        {/* 地皮视图右侧隐藏式 30 块地皮悬停快捷抽屉（日间暖米白 SNES × 夜间深靛蓝街机壳） */}
+        {view === 'tile' && (
+          <div
+            className="pointer-events-auto absolute top-1/2 right-0 z-30 flex items-center transition-transform duration-200 ease-out"
+            style={{
+              transform: tileDrawerOpen
+                ? 'translate3d(0, -50%, 0)'
+                : 'translate3d(calc(100% - 34px), -50%, 0)',
+            }}
+            onMouseEnter={() => {
+              if (drawerCloseTimerRef.current !== null) {
+                window.clearTimeout(drawerCloseTimerRef.current);
+                drawerCloseTimerRef.current = null;
+              }
+              setTileDrawerOpen(true);
+            }}
+            onMouseLeave={() => {
+              if (drawerCloseTimerRef.current !== null) {
+                window.clearTimeout(drawerCloseTimerRef.current);
+              }
+              drawerCloseTimerRef.current = window.setTimeout(() => {
+                setTileDrawerOpen(false);
+                setDrawerHoverIdx(null);
+                drawerCloseTimerRef.current = null;
+              }, 160);
+            }}
+          >
+            {/* 贴边竖向复古像素拉手 */}
+            <button
+              type="button"
+              data-testid="tile-drawer-handle"
+              aria-expanded={tileDrawerOpen}
+              aria-label={tileDrawerOpen ? '收起 30 块地皮快捷抽屉' : '展开 30 块地皮快捷抽屉'}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (drawerCloseTimerRef.current !== null) {
+                  window.clearTimeout(drawerCloseTimerRef.current);
+                  drawerCloseTimerRef.current = null;
+                }
+                setTileDrawerOpen((v) => !v);
+              }}
+              className={`flex w-[34px] shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-r-0 py-3 transition-colors ${
+                isDark
+                  ? 'border-[#080b12] bg-[#182236] text-[#f3ecda] shadow-[-3px_3px_0_rgba(0,0,0,0.55),inset_1px_1px_0_#314468] hover:bg-[#22304c]'
+                  : 'border-[#2c2520] bg-[#f4efe1] text-[#2c2520] shadow-[-3px_3px_0_rgba(44,37,32,0.4),inset_1px_1px_0_#fffdf5] hover:bg-[#faf6ea]'
+              }`}
+            >
+              <svg width="11" height="11" viewBox="0 0 11 11" aria-hidden="true" className="shrink-0">
+                <rect x="0" y="0" width="3" height="3" fill="currentColor" />
+                <rect x="4" y="0" width="3" height="3" fill="currentColor" />
+                <rect x="8" y="0" width="3" height="3" fill="currentColor" />
+                <rect x="0" y="4" width="3" height="3" fill="currentColor" />
+                <rect x="4" y="4" width="3" height="3" fill="#ebb043" />
+                <rect x="8" y="4" width="3" height="3" fill="currentColor" />
+                <rect x="0" y="8" width="3" height="3" fill="currentColor" />
+                <rect x="4" y="8" width="3" height="3" fill="currentColor" />
+                <rect x="8" y="8" width="3" height="3" fill="currentColor" />
+              </svg>
+              <span className="font-pixel-en text-[10px] leading-none font-bold">
+                #{selectedIdx + 1}
+              </span>
+              <span className="font-pixel-en text-[8px] leading-none opacity-65">/30</span>
+              <span className="text-[10px] leading-none opacity-80" aria-hidden="true">
+                {tileDrawerOpen ? '▸' : '◂'}
+              </span>
+            </button>
+
+            {/* 5×6 像素方阵抽屉主体 */}
+            <div
+              data-testid="tile-drawer-panel"
+              role="region"
+              aria-label="30 块地皮快捷跳转"
+              onClick={(e) => e.stopPropagation()}
+              className={`w-[254px] max-w-[calc(100vw-46px)] border-2 border-r-0 p-2.5 sm:w-[272px] ${
+                isDark
+                  ? 'border-[#080b12] bg-[#141d30] text-[#f3ecda] shadow-[-4px_4px_0_rgba(0,0,0,0.6),inset_2px_2px_0_#263554]'
+                  : 'border-[#2c2520] bg-[#faf6ea] text-[#2c2520] shadow-[-4px_4px_0_rgba(44,37,32,0.45),inset_2px_2px_0_#fffdf5]'
+              }`}
+            >
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-pixel text-xs font-bold tracking-wide">30 块地皮</span>
+                  <span className="font-pixel-en border border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[9px] font-bold text-[#1e1610]">
+                    {litDaysNow}/30
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label="收起地皮抽屉"
+                  onClick={() => {
+                    setTileDrawerOpen(false);
+                    setDrawerHoverIdx(null);
+                  }}
+                  className={`flex h-5 w-5 cursor-pointer items-center justify-center border text-xs leading-none ${
+                    isDark
+                      ? 'border-[#33476c] bg-[#1e2b45] text-[#cbd5e1] hover:bg-[#2a3b5e]'
+                      : 'border-[#2c2520] bg-[#ece4cf] text-[#2c2520] hover:bg-[#e2d7bc]'
+                  }`}
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5">
+                {resolvedAll.map(({ meta, st, lit }, i) => {
+                  const isCurrent = i === selectedIdx;
+                  const isToday =
+                    !viewingArchive && dataMode === 'real' && realSnapshot?.todayTileIndex === i;
+                  const med = MEDIUM_REGISTRY[st.medium];
+                  const tileTitle = lit ? (tileVisuals[i]?.displayTitle ?? st.title) : '未点亮';
+                  return (
+                    <button
+                      key={meta.index}
+                      type="button"
+                      data-testid={`tile-drawer-cell-${i + 1}`}
+                      onMouseEnter={() => setDrawerHoverIdx(i)}
+                      onFocus={() => setDrawerHoverIdx(i)}
+                      onClick={() => jumpToTileFromDrawer(i)}
+                      title={`#${i + 1} · ${med.name} · ${tileTitle}`}
+                      style={lit ? { backgroundColor: med.chip } : undefined}
+                      className={`relative flex h-8 cursor-pointer items-center justify-center border-2 transition-transform active:translate-y-px ${
+                        lit
+                          ? isDark
+                            ? 'border-[#080b12] shadow-[inset_0_2px_0_rgba(255,255,255,0.28)] hover:brightness-110'
+                            : 'border-[#2c2520] shadow-[inset_0_2px_0_rgba(255,255,255,0.34)] hover:brightness-105'
+                          : isDark
+                            ? 'border-dashed border-[#344769] bg-[#0e1524]/85 text-[#7a8eb2] hover:border-[#627dad]'
+                            : 'border-dashed border-[#9b8e78] bg-[#ece4cf]/75 text-[#7a6d5a] hover:border-[#2c2520]'
+                      } ${
+                        isCurrent
+                          ? isDark
+                            ? 'ring-2 ring-[#ebb043] ring-offset-1 ring-offset-[#141d30]'
+                            : 'ring-2 ring-[#d97706] ring-offset-1 ring-offset-[#faf6ea]'
+                          : ''
+                      }`}
+                    >
+                      {!lit && (
+                        <span
+                          aria-hidden="true"
+                          style={{ backgroundColor: med.chip }}
+                          className="absolute bottom-0.5 left-0.5 h-1.5 w-1.5 opacity-60"
+                        />
+                      )}
+                      <span
+                        className={`font-pixel-en text-[10px] leading-none font-bold ${
+                          lit
+                            ? 'rounded-[1px] bg-[#080b12]/65 px-1 py-0.5 text-[#fffdf5]'
+                            : ''
+                        }`}
+                      >
+                        {i + 1}
+                      </span>
+                      {isToday && (
+                        <span
+                          aria-label="今日地皮"
+                          className="absolute -top-1 -right-1 border border-[#080b12] bg-[#ebb043] px-0.5 text-[8px] leading-tight font-bold text-[#1e1610]"
+                        >
+                          今
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* 底部悬停地皮信息条 */}
+              {(() => {
+                const previewIdx = drawerHoverIdx ?? selectedIdx;
+                const previewEntry = resolvedAll[previewIdx] ?? curEntry;
+                const previewMed = MEDIUM_REGISTRY[previewEntry.st.medium];
+                const previewName = previewEntry.lit
+                  ? (tileVisuals[previewIdx]?.displayTitle ?? previewEntry.st.title)
+                  : '未点亮';
+                return (
+                  <div
+                    className={`mt-2 flex items-center justify-between gap-2 border-2 px-2 py-1 text-[11px] ${
+                      isDark
+                        ? 'border-[#080b12] bg-[#0d1422] text-[#e2e8f0]'
+                        : 'border-[#2c2520] bg-[#ece4cf] text-[#2c2520]'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        aria-hidden="true"
+                        style={{ backgroundColor: previewMed.chip }}
+                        className="h-2.5 w-2.5 shrink-0 border border-[#080b12]"
+                      />
+                      <span className="truncate font-medium">
+                        #{previewIdx + 1} {previewMed.name} · {previewName}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[10px] opacity-65">
+                      {previewIdx === selectedIdx ? '当前' : '直达'}
+                    </span>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
 
         {/* 火箭跃迁高空气流穿梭微演出：在板块切换瞬间掠过轻盈像素气流线 + 航线胶囊，彻底消除生硬停顿 */}
         {view === 'tile' && warpLabel && (
