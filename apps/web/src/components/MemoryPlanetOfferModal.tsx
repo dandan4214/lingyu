@@ -64,10 +64,10 @@ export function MemoryPlanetOfferModal({
 
             <div className="space-y-1.5">
               <h2 id="memory-planet-offer-title" className="text-lg font-bold text-[#1e1b18]">
-                你的 0 号回忆星已凝结完成！
+                0 号回忆星做好了！
               </h2>
               <p className="text-xs leading-6 text-[#544d46]">
-                已为你将过去的编程足迹封存为 <strong className="text-[#1e1b18]">{forgedPlanet.planetName}</strong> 并收入个人星系。你的第 1 颗正式星球依然从今天干干净净起步。
+                过去的编程记录已经收进 <strong className="text-[#1e1b18]">{forgedPlanet.planetName}</strong> 并放进个人星系，你的第 1 颗正式星球还是从今天干干净净开始。
               </p>
             </div>
 
@@ -92,7 +92,7 @@ export function MemoryPlanetOfferModal({
                 onClick={onCloseAfterForge}
                 className="px-console-btn cursor-pointer px-3.5 py-2 text-xs font-bold"
               >
-                返回今日地皮
+                回到今天
               </button>
               <button
                 type="button"
@@ -100,7 +100,7 @@ export function MemoryPlanetOfferModal({
                 className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-4 py-2 text-xs font-bold"
               >
                 <PixelIcon name="planet" size={13} />
-                <span>立即参观回忆星</span>
+                <span>去看看</span>
               </button>
             </div>
           </div>
@@ -123,7 +123,7 @@ export function MemoryPlanetOfferModal({
                 发现你过去 {offer.pastDays} 天的 AI 编程足迹
               </h2>
               <p className="text-xs leading-6 text-[#544d46]">
-                要不要把这段历史记录先凝结成一颗专属的 <strong className="text-[#1e1b18]">「0 号回忆星」</strong>，送进你的个人星系作为见面礼？
+                要不要先把这段记录做成一颗 <strong className="text-[#1e1b18]">「0 号回忆星」</strong>，收进个人星系留个纪念？
               </p>
             </div>
 
@@ -169,7 +169,7 @@ export function MemoryPlanetOfferModal({
                   onClick={() => setConfirmingSkip(true)}
                   className="px-console-btn cursor-pointer px-3 py-2 text-xs font-bold disabled:opacity-50"
                 >
-                  不了，从今天从零开始
+                  从今天开始
                 </button>
               )}
 
@@ -180,7 +180,7 @@ export function MemoryPlanetOfferModal({
                 className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-50"
               >
                 <PixelIcon name="sparkle" size={13} />
-                <span>{busy ? '正在凝结星辰…' : '凝结 0 号回忆星'}</span>
+                <span>{busy ? '生成中…' : '生成回忆星'}</span>
               </button>
             </div>
           </div>

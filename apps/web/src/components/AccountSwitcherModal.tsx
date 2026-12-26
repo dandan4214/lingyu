@@ -86,10 +86,10 @@ export default function AccountSwitcherModal({
           <div>
             <div className="flex items-center gap-2">
               <PixelIcon name="cassette" size={15} />
-              <h2 className="font-pixel text-sm font-bold">存档卡带仓</h2>
+              <h2 className="font-pixel text-sm font-bold">切换存档</h2>
             </div>
             <p className="mt-1 text-xs opacity-75">
-              每个星主独立保存专属星球与星系，互不串扰
+              每个账号独立保存星球与星系，互不影响
             </p>
           </div>
           <button
@@ -104,7 +104,7 @@ export default function AccountSwitcherModal({
 
         {/* 已有存档卡带列表 */}
         <div className="flex flex-col gap-2">
-          <div className="font-pixel text-[11px] opacity-75">已插入的存档（{accounts.length}）</div>
+          <div className="font-pixel text-[11px] opacity-75">已有存档（{accounts.length}）</div>
           {accounts.map((acc) => {
             const isActive = acc.id === activeAccountId;
             return (
@@ -149,7 +149,7 @@ export default function AccountSwitcherModal({
 
         {/* 新建极简存档卡带 */}
         <form onSubmit={(e) => void handleSubmit(e)} className="px-deck-well flex flex-col gap-3 p-3.5">
-          <div className="font-pixel text-xs font-bold">新建星主存档</div>
+          <div className="font-pixel text-xs font-bold">新建存档</div>
 
           <div className="flex flex-wrap items-center gap-1.5">
             {AVATAR_CHOICES.map((em) => (

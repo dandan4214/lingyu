@@ -54,7 +54,7 @@ function getLocalClockSky(now: Date): {
     };
   }
   return {
-    label: '深夜星穹',
+    label: '深夜星光',
     icon: '🌙',
     timeText,
     skyOverlay: 'radial-gradient(circle at 50% 18%, rgba(129, 140, 248, 0.24), transparent 60%)',
@@ -80,7 +80,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(74, 222, 128, 0.28)',
     accent: '#86efac',
     badgeBg: 'rgba(134, 239, 172, 0.16)',
-    subtitle: '生机翠陆 · 翡翠标本号',
+    subtitle: '绿野生态 · 翡翠号',
   },
   archipelago: {
     bgGradient: 'linear-gradient(155deg, #103a54 0%, #0b263c 52%, #071624 100%)',
@@ -88,7 +88,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(56, 189, 248, 0.3)',
     accent: '#7dd3fc',
     badgeBg: 'rgba(125, 211, 252, 0.16)',
-    subtitle: '蔚蓝群岛 · 沧海标本号',
+    subtitle: '蔚蓝群岛 · 晴海号',
   },
   desert_oasis: {
     bgGradient: 'linear-gradient(155deg, #493018 0%, #2d1e10 52%, #191109 100%)',
@@ -96,7 +96,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(251, 191, 36, 0.26)',
     accent: '#fcd34d',
     badgeBg: 'rgba(252, 211, 77, 0.16)',
-    subtitle: '金色流沙 · 绿洲标本号',
+    subtitle: '沙海绿洲 · 金沙号',
   },
   frost_tundra: {
     bgGradient: 'linear-gradient(155deg, #1c3a56 0%, #12253a 52%, #09131f 100%)',
@@ -104,7 +104,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(125, 211, 252, 0.3)',
     accent: '#bae6fd',
     badgeBg: 'rgba(186, 230, 253, 0.16)',
-    subtitle: '极地冰原 · 霜晶标本号',
+    subtitle: '冰雪冻原 · 霜晶号',
   },
   volcanic: {
     bgGradient: 'linear-gradient(155deg, #421a16 0%, #271011 52%, #14080a 100%)',
@@ -112,7 +112,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(249, 115, 22, 0.28)',
     accent: '#fb923c',
     badgeBg: 'rgba(251, 146, 60, 0.16)',
-    subtitle: '炽焰地壳 · 熔核标本号',
+    subtitle: '火山熔岩 · 赤焰号',
   },
   ice_fire: {
     bgGradient: 'linear-gradient(155deg, #2d1e38 0%, #1a1b30 52%, #0e1c2c 100%)',
@@ -120,7 +120,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(244, 114, 182, 0.26)',
     accent: '#fda4af',
     badgeBg: 'rgba(253, 164, 175, 0.16)',
-    subtitle: '冰火双极 · 奇点标本号',
+    subtitle: '冰火双面 · 双生号',
   },
   toxic_mire: {
     bgGradient: 'linear-gradient(155deg, #2e1c47 0%, #1c132d 52%, #0d1a16 100%)',
@@ -128,7 +128,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(168, 85, 247, 0.28)',
     accent: '#c084fc',
     badgeBg: 'rgba(192, 132, 252, 0.16)',
-    subtitle: '荧光菌泽 · 孢子标本号',
+    subtitle: '荧光菌泽 · 孢子号',
   },
   astral_sea: {
     bgGradient: 'linear-gradient(155deg, #1b2454 0%, #101536 52%, #07091a 100%)',
@@ -136,7 +136,7 @@ const THEME_CURATOR_PALETTE: Record<
     haloColor: 'rgba(129, 140, 248, 0.3)',
     accent: '#a5b4fc',
     badgeBg: 'rgba(165, 180, 252, 0.16)',
-    subtitle: '液态星海 · 星穹标本号',
+    subtitle: '星尘夜海 · 星海号',
   },
 };
 
@@ -394,7 +394,7 @@ export function SealCeremonyModal({
 
           <div className="relative z-10 flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold tracking-wide text-white/75">附属标本档案</span>
+              <span className="text-[11px] font-semibold tracking-wide text-white/75">星球档案</span>
               <button
                 type="button"
                 onClick={onClose}
@@ -412,7 +412,7 @@ export function SealCeremonyModal({
                 </div>
               </div>
               <div className="rounded-lg border border-white/10 bg-white/8 px-2 py-1.5">
-                <div className="text-[10px] text-white/60">单日巅峰</div>
+                <div className="text-[10px] text-white/60">单日最高</div>
                 <div className="font-mono text-xs font-bold">{fmtTokens(peakDayTokens)}</div>
               </div>
               <div className="rounded-lg border border-white/10 bg-white/8 px-2 py-1.5">
@@ -476,11 +476,11 @@ export function SealCeremonyModal({
               {busy
                 ? '封存中…'
                 : isSandboxPreview
-                  ? '✨ 完成展柜预览'
-                  : `🌌 封存入星系`}
+                  ? '结束预览'
+                  : '收入星系'}
             </button>
             <p className="text-center text-[10px] text-white/55">
-              悬停左侧展柜可 3D 赏玩玻璃光影
+              移到左侧展柜上可转动光影
             </p>
           </div>
         </div>

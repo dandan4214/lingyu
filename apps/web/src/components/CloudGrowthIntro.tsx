@@ -24,7 +24,7 @@ export function CloudGrowthIntro({ onRegister, onLogin }: { onRegister: () => vo
 
         <GrowthStoryStage
           variant="pre-auth"
-          finishLabel="开始养成 · 邮箱注册"
+          finishLabel="邮箱注册"
           onFinish={onRegister}
           onSkip={onRegister}
         />

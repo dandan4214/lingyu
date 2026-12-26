@@ -163,7 +163,7 @@ export function PlanetAdoptionModal({
   const [showcaseThumbs, setShowcaseThumbs] = useState<BakedPlanetThumb[]>([]);
   const [candidateThumbs, setCandidateThumbs] = useState<Array<string | null>>([null, null, null]);
   const [telemetryText, setTelemetryText] = useState('RA 04h 18m // DEC +14°22\'');
-  const [scanTicker, setScanTicker] = useState('扫描星域深空光谱…');
+  const [scanTicker, setScanTicker] = useState('正在扫视这片星海…');
 
   phaseRef.current = phase;
 
@@ -670,21 +670,21 @@ export function PlanetAdoptionModal({
     scanStartMsRef.current = performance.now();
     setPhase('scanning');
     setLockedCount(0);
-    setScanTicker('深空星海光谱巡航中，正在检索异形轨道星体…');
+    setScanTicker('正在星海里寻觅合适的星球…');
 
     const t1 = window.setTimeout(() => {
       setLockedCount(1);
-      setScanTicker(`已锁定目标 01 · ${candidates[0].planet.archetype.label}，继续捕获…`);
+      setScanTicker(`找到第 1 颗 · ${candidates[0].planet.archetype.label}`);
     }, Math.round(LOCK_TIMES_SEC[0] * 1000));
 
     const t2 = window.setTimeout(() => {
       setLockedCount(2);
-      setScanTicker(`已锁定目标 02 · ${candidates[1].planet.archetype.label}，继续捕获…`);
+      setScanTicker(`找到第 2 颗 · ${candidates[1].planet.archetype.label}`);
     }, Math.round(LOCK_TIMES_SEC[1] * 1000));
 
     const t3 = window.setTimeout(() => {
       setLockedCount(3);
-      setScanTicker('3/3 目标全部锁定 · 正在切换至精密三选一观测台');
+      setScanTicker('3 颗候选星已就位，马上开启观测');
     }, Math.round(LOCK_TIMES_SEC[2] * 1000));
 
     const t4 = window.setTimeout(() => {
@@ -727,7 +727,7 @@ export function PlanetAdoptionModal({
     e.preventDefault();
     const trimmed = nameInput.trim().replace(/\s+/g, ' ').slice(0, 24);
     if (!trimmed) {
-      setErrorMsg('请先为选定星球拟定一个专属名称（1–24 字）');
+      setErrorMsg('先给这颗星球起个名字吧（1–24 字）');
       return;
     }
     setErrorMsg(null);
@@ -740,7 +740,7 @@ export function PlanetAdoptionModal({
       });
     } catch (err) {
       setPhase('selecting');
-      setErrorMsg(err instanceof Error ? err.message : '落户锁定失败，请稍后重试');
+      setErrorMsg(err instanceof Error ? err.message : '命名保存失败，请稍后再试');
     } finally {
       setSubmitting(false);
     }
@@ -773,10 +773,10 @@ export function PlanetAdoptionModal({
             <span className="font-pixel truncate text-sm font-bold">
               第 #{String(planetNumber).padStart(2, '0')} 颗星球 ·{' '}
               {phase === 'preview'
-                ? '深空星海测绘仪'
+                ? '星海观测仪'
                 : phase === 'scanning'
-                  ? '雷达巡航捕获中'
-                  : '轨道目标确认与授名'}
+                  ? '正在寻找星球'
+                  : '选星与命名'}
             </span>
           </div>
           {onDismiss && !submitting && (
@@ -818,7 +818,7 @@ export function PlanetAdoptionModal({
 
               <div className="pointer-events-none absolute right-3.5 bottom-2 left-3.5 z-10 flex items-center justify-between text-[10px] text-[#9eb0cf]">
                 <span className="truncate">
-                  {phase === 'scanning' ? scanTicker : '6 种异形星体 × 64 种双生态组合 × 环绕星轨'}
+                  {phase === 'scanning' ? scanTicker : '6 种星体 · 64 种地貌 · 各异星环'}
                 </span>
                 <span className="font-pixel-en shrink-0">{telemetryText}</span>
               </div>
@@ -844,7 +844,7 @@ export function PlanetAdoptionModal({
                       </span>
                     </div>
                     <div className="mt-1 truncate text-[11px] font-medium">
-                      {locked ? cand.planet.archetype.label : '待雷达锁定…'}
+                      {locked ? cand.planet.archetype.label : '等待发现…'}
                     </div>
                   </div>
                 );
@@ -853,8 +853,7 @@ export function PlanetAdoptionModal({
 
             <div className="px-deck-well flex flex-col gap-2 p-2.5 text-xs leading-relaxed">
               <div>
-                <strong>测绘说明：</strong>
-                每次勘探将基于本星序号锁定 3 颗形态与主生态各异的候选萌芽星，选定并命名后即开启 30 天专属培育周期。
+                每次会挑出 3 颗形态与地貌各不相同的候选星，选定并命名后开启 30 天养成。
               </div>
             </div>
 
@@ -865,7 +864,7 @@ export function PlanetAdoptionModal({
               className="px-console-btn-amber flex w-full cursor-pointer items-center justify-center gap-2 py-2.5 text-sm font-bold disabled:opacity-75"
             >
               <PixelIcon name="sparkle" size={14} />
-              <span>{phase === 'scanning' ? '深空雷达巡航对焦中…' : '启动星海勘探'}</span>
+              <span>{phase === 'scanning' ? '正在寻星…' : '开始寻星'}</span>
             </button>
           </div>
         ) : (
@@ -908,7 +907,7 @@ export function PlanetAdoptionModal({
                 />
 
                 <div className="pointer-events-none mt-0.5 text-[10px] text-[#8ea2c4]">
-                  按住拖动可 360° 检视星体形态与星环投影
+                  按住拖动可 360° 转着看
                 </div>
               </div>
 
@@ -924,7 +923,7 @@ export function PlanetAdoptionModal({
                         data-testid="unseen-biome-badge"
                         className="shrink-0 border border-[#5be37d]/70 bg-[#10261b] px-1.5 py-0.5 text-[10px] font-medium text-[#8ef5a8]"
                       >
-                        未探索生态
+                        新地貌
                       </span>
                     )}
                   </div>
@@ -940,7 +939,7 @@ export function PlanetAdoptionModal({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">双生态色带</dt>
+                    <dt className="text-[#8ea2c4]">地貌组合</dt>
                     <dd className="flex items-center gap-1.5 font-semibold text-[#f3ecda]">
                       <span
                         className="inline-block h-2.5 w-2.5 border border-[#080b12]"
@@ -952,19 +951,19 @@ export function PlanetAdoptionModal({
                       />
                       <span>
                         {activePlanet.archetype.isPure
-                          ? `纯境${primaryMediumCfg.name}`
+                          ? `纯${primaryMediumCfg.name}`
                           : `${primaryMediumCfg.name} × ${secondaryMediumCfg.name}`}
                       </span>
                     </dd>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">行星环系</dt>
+                    <dt className="text-[#8ea2c4]">星环</dt>
                     <dd className="font-semibold text-[#f3ecda]">{PLANET_RING_LABELS[activePlanet.ring]}</dd>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">轨道环绕物</dt>
+                    <dt className="text-[#8ea2c4]">环绕物</dt>
                     <dd className="truncate text-right font-semibold text-[#f3ecda]">{orbitLabels || '无'}</dd>
                   </div>
 
@@ -975,7 +974,7 @@ export function PlanetAdoptionModal({
                 </dl>
 
                 <div className="border-t border-[#263552] pt-2 text-[11px] leading-relaxed text-[#8ea2c4]">
-                  每日有效 Token 喂养 1 块地皮，次日 04:00 定格，集满 30 块封存进个人星系。
+                  每天有效 Token 养大 1 块地皮，次日 04:00 定格，满 30 块收进星系。
                 </div>
               </div>
             </div>
@@ -1045,9 +1044,9 @@ export function PlanetAdoptionModal({
             {/* 落户授名表单 */}
             <div className="flex flex-col gap-1.5">
               <label htmlFor="lingyu-adoption-name" className="text-xs font-bold">
-                为选定目标（0{selectedSlot + 1} · {activePlanet.archetype.label}）拟定专属星名
+                给这颗星起个名字（0{selectedSlot + 1} · {activePlanet.archetype.label}）
                 <span className="ml-1.5 font-normal opacity-70">
-                  {isDemoMode ? '（本次浏览会话生效，可随时恢复默认演示）' : '（落户后永久锁定，不可再改）'}
+                  {isDemoMode ? '（本次体验有效，可随时重置）' : '（确认后锁定，不可更改）'}
                 </span>
               </label>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -1060,7 +1059,7 @@ export function PlanetAdoptionModal({
                     setNameInput(e.target.value);
                     setErrorMsg(null);
                   }}
-                  placeholder="请输入专属星球名称（如：微光之屿）"
+                  placeholder="比如：微光之屿、晚风小星"
                   disabled={submitting}
                   autoFocus
                   className="min-w-0 flex-1 border-2 border-[var(--console-ink)] bg-[var(--card)] px-3 py-2 text-sm font-bold text-[var(--fg)] outline-none focus:border-[#ebb043]"
@@ -1071,14 +1070,14 @@ export function PlanetAdoptionModal({
                   className="px-console-btn-amber shrink-0 cursor-pointer px-4 py-2 text-sm font-bold disabled:opacity-60"
                 >
                   {submitting
-                    ? '正在落户锁定…'
+                    ? '正在保存…'
                     : readOnlyPreview
-                      ? '完成勘探预览'
-                      : '确认落户 · 点亮第 1 块地皮'}
+                      ? '结束预览'
+                      : '就选这颗'}
                 </button>
               </div>
               {readOnlyPreview && (
-                <div className="text-[11px] opacity-70">当前为已锁名星球的观测预览，不会修改正式星名与种子。</div>
+                <div className="text-[11px] opacity-70">预览模式，不会改动你当前的星球。</div>
               )}
             </div>
 

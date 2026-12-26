@@ -46,8 +46,8 @@ const ACTS: readonly ActMeta[] = [
     title: '每次写下的代码，都会化作微光落进土地',
     readyDetail: '你与 AI 的每一次协作，都会凝成一滴星光。点击画面中的水滴，点亮今天的土地——仅统计有效用量，绝不读取代码原文。',
     doneDetail: '满 1,000 有效 Token，今天的地皮便会悄悄破土，最初的轮廓在眼前苏醒。',
-    triggerLabel: '点亮第一滴微光',
-    nextLabel: '下一步：看它长大',
+    triggerLabel: '点亮第一滴',
+    nextLabel: '看它长大',
     canvasHint: '点击水滴，点亮地皮',
     videoSrc: '/assets/story/act1-drop.mp4',
     readyPoster: '/assets/story/act1-poster.jpg',
@@ -59,8 +59,8 @@ const ACTS: readonly ActMeta[] = [
     title: '持续编码，奇观会在原地向上生长',
     readyDetail: '同一天内产生的有效用量，都会不断滋养今天这块地皮。点击继续注入能量，看它从最初的雏形长成完整奇观。',
     doneDetail: '珊瑚白崖灯塔已长至满阶。今天的每一分专注，都会完整沉淀在这块专属土地上。',
-    triggerLabel: '继续滋养地皮',
-    nextLabel: '下一步：汇聚成星',
+    triggerLabel: '继续浇灌',
+    nextLabel: '汇拢成星',
     canvasHint: '点击注入能量',
     videoSrc: '/assets/story/act2-grow.mp4',
     readyPoster: '/assets/story/act2-poster.png',
@@ -72,8 +72,8 @@ const ACTS: readonly ActMeta[] = [
     title: '30 个写码的日子，汇成一颗专属星球',
     readyDetail: '每天凌晨 04:00 定格当日记忆。点击拉远视角，看 30 块不同地貌的土地彼此靠拢，拼成只属于你的像素星球。',
     doneDetail: '30 块地皮合拢成星，它将被正式封存并归档进你的个人星系，随后开启下一颗新星的旅程。',
-    triggerLabel: '汇拢 30 块地皮',
-    nextLabel: '下一步：启程领养',
+    triggerLabel: '拼成星球',
+    nextLabel: '领养星球',
     canvasHint: '点击汇拢成星',
     videoSrc: '/assets/story/act3-planet.mp4',
     readyPoster: '/assets/story/act3-poster.png',
@@ -85,9 +85,9 @@ const ACTS: readonly ActMeta[] = [
     title: '现在，轮到你开启第一颗星球',
     readyDetail: '属于你的专属星球正在星海深处等待唤醒。点击下方按钮，降落到你的第一块土地，开始记录这段写码旅程。',
     doneDetail: '第一块土地已就绪。日常写代码时，有效用量会自动汇聚于此，次日凌晨 04:00 定格并开启下一块。',
-    triggerLabel: '开启我的第一颗星球',
-    nextLabel: '进入领养仪式',
-    canvasHint: '点击开启我的第一颗星球',
+    triggerLabel: '唤醒我的星球',
+    nextLabel: '去选星球',
+    canvasHint: '点击唤醒我的星球',
     readyPoster: '/assets/story/act4-poster.png',
     donePoster: '/assets/story/act2-poster.png',
   },
@@ -839,7 +839,7 @@ export function GrowthStoryStage({
               >
                 <p>
                   <strong className={isPreAuth ? 'text-[#241f2e]' : 'text-[#ffdb92]'}>1. 本机读取：</strong>
-                  自动扫描 Claude Code / Codex 日志，只汇总有效 Token，不上传代码。
+                  自动扫描本机 AI 编程日志，只汇总有效 Token，不上传代码。
                 </p>
                 <p>
                   <strong className={isPreAuth ? 'text-[#241f2e]' : 'text-[#ffdb92]'}>2. 自动滴灌：</strong>
@@ -893,7 +893,7 @@ export function GrowthStoryStage({
                     : 'min-h-9 cursor-pointer font-semibold text-[#b8c6e8] underline underline-offset-4'
                 }
               >
-                从头观看引导
+                从头看
               </button>
             </div>
             <button

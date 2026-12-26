@@ -364,7 +364,7 @@ export function GalaxyView({
           <div>
             <h1 className="text-xl font-bold">🌌 个人星系</h1>
             <p className="text-xs text-[var(--mute)]">
-              每点亮 30 块地皮即可封存一颗专属星球并归档进星系；点击任意已封存星球可重新回看
+              每满 30 块地皮就能封存一颗星球，点任意一颗都能随时回看
             </p>
           </div>
           {canShowDemo && (
@@ -380,7 +380,7 @@ export function GalaxyView({
                   : 'border-[var(--line)] bg-[var(--card)] text-[var(--mute)] hover:text-[var(--fg)]'
               }`}
             >
-              {showDemoExhibition ? '✨ 正在预览 6 颗多星球样板展' : '✨ 开启 6 颗多星球展览预览'}
+              {showDemoExhibition ? '关闭样板展' : '看样板星系'}
             </button>
           )}
         </div>
@@ -411,7 +411,7 @@ export function GalaxyView({
                   onClick={onOpenSealCeremony}
                   className="px-console-btn-amber cursor-pointer px-3.5 py-1.5 text-xs font-bold"
                 >
-                  ✨ 打开 2.5D 亚克力展柜
+                  ✨ 打开展柜
                 </button>
               )}
               <button
@@ -447,18 +447,18 @@ export function GalaxyView({
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between text-xs font-bold text-[var(--mute)]">
             <span>
-              ✦ 星系卡带槽（已封存 {displayList.length} 颗
-              {showDemoExhibition && formalArchived.length === 0 ? ' · 样板展览预览' : ''}）
+              ✦ 已封存星球（{displayList.length} 颗
+              {showDemoExhibition && formalArchived.length === 0 ? ' · 样板预览' : ''}）
             </span>
           </div>
           {displayList.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--line)] bg-[var(--card)]/30 py-12 text-center">
               <div className="text-2xl opacity-60">✦</div>
-              <div className="text-sm font-bold">空星位 · 尚未封存星球</div>
+              <div className="text-sm font-bold">还没有封存的星球</div>
               <p className="max-w-sm text-xs text-[var(--mute)]">
                 {canShowDemo
-                  ? '点亮 30 块地皮即可正式封存，或点击右上角开启多星球样板展预览效果。'
-                  : '每天写代码点亮一块像素地皮，集满 30 块即可封存你的第一颗专属星球。'}
+                  ? '集满 30 块地皮即可正式封存，也可以点右上角先看看样板星系。'
+                  : '每天写代码点亮一块像素地皮，满 30 块就会收进这里。'}
               </p>
             </div>
           ) : (
@@ -485,9 +485,9 @@ export function GalaxyView({
               className="flex w-full cursor-pointer items-center justify-between text-xs font-bold"
             >
               <span>
-                📼 历史写码回忆星（首次同步本机旧日志自动凝结，不计入正式 30 天封存 · {memoryPlanets.length} 颗）
+                📼 0 号回忆星（由历史旧日志生成，不占正式封存 · {memoryPlanets.length} 颗）
               </span>
-              <span>{showMemoryPlanets ? '收起 ▴' : '展开查看 ▾'}</span>
+              <span>{showMemoryPlanets ? '收起 ▴' : '展开 ▾'}</span>
             </button>
             {showMemoryPlanets && (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -683,8 +683,8 @@ export function ShareCardModal({
         ctx.font = `700 13px ${CARD_FONT}`;
         const tagPrefix =
           epilogue.notesSummary && epilogue.notesSummary.focusTags.length > 0
-            ? `足迹总结 · ${epilogue.notesSummary.focusTags.join(' / ')}`
-            : '足迹手记';
+            ? `星球小记 · ${epilogue.notesSummary.focusTags.join(' / ')}`
+            : '星球小记';
         ctx.fillText(tagPrefix, 58, dnaY + 78, leftW - 20);
         ctx.fillStyle = pal.fg;
         ctx.font = `400 14px ${CARD_FONT}`;
@@ -873,7 +873,7 @@ export function ShareCardModal({
         });
         ctx.fillStyle = pal.accent;
         ctx.font = `700 12px ${CARD_FONT}`;
-        ctx.fillText('足迹总结', rx + 10, dnaY + 72);
+        ctx.fillText('星球小记', rx + 10, dnaY + 72);
         ctx.fillStyle = pal.fg;
         ctx.font = `400 13px ${CARD_FONT}`;
         const clippedWide = wideNoteLine.length > 26 ? `${wideNoteLine.slice(0, 25)}…` : wideNoteLine;
@@ -980,7 +980,7 @@ export function ShareCardModal({
                 className="px-btn-stamp flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold"
               >
                 <PixelIcon name={copied === 'url' ? 'check' : 'copy'} size={12} />
-                {copied === 'url' ? '已复制链接' : '复制 3D 链接'}
+                {copied === 'url' ? '已复制' : '复制链接'}
               </button>
               <a
                 href={effectiveShareUrl}
@@ -1001,7 +1001,7 @@ export function ShareCardModal({
             <PixelIcon name="shield" size={14} className="text-[#2d7a4f]" />
             <span className="font-semibold">隐藏 Token 数值（隐私模式）</span>
             <span className="hidden text-[11px] text-[#6b5e51] sm:inline">
-              {hideMetrics ? '仅展示成长阶梯与点亮进度，不暴露真实用量' : '海报与 3D 链接将展示具体有效 Token 数值'}
+              {hideMetrics ? '只展示成长阶梯和天数，不显示具体用量' : '海报和 3D 链接会显示具体有效 Token'}
             </span>
           </div>
           <button
@@ -1119,7 +1119,7 @@ export function ShareCardModal({
                     className="px-btn-paper flex cursor-pointer items-center gap-1.5 px-3.5 py-2 text-xs font-bold"
                   >
                     <PixelIcon name={copied === 'link' ? 'check' : 'copy'} size={13} />
-                    {copied === 'link' ? '已复制配文与链接' : '复制配文'}
+                    {copied === 'link' ? '已复制' : '复制配文'}
                   </button>
                   <a
                     href={cardDataUrl || '#'}

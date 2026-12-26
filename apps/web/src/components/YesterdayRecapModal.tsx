@@ -187,7 +187,7 @@ export function YesterdayRecapModal({
                   setNoteDraft(e.target.value);
                   setSavedTip(false);
                 }}
-                placeholder="记一句昨天干了什么、Token 主要用在哪…"
+                placeholder="记一句昨天忙了什么…"
                 className="min-w-0 flex-1 border border-[#b9a98e] bg-white px-2.5 py-1.5 text-xs text-[#241d18] outline-none focus:border-[#2c2520]"
               />
               <button

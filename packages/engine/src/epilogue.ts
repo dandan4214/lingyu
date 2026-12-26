@@ -47,36 +47,36 @@ export interface PlanetEpilogue {
 
 const AMBIENCE_POETRY: Record<AmbienceType, { adj: string; scene: string; vibe: string }> = {
   morning: {
-    adj: '晨曦微光里的',
-    scene: '你习惯在清晨第一缕薄雾尚未散去时敲下灵感',
-    vibe: '带着露水般的清醒与笃定',
+    adj: '清晨微光里的',
+    scene: '你习惯在清晨薄雾未散时打开编辑器',
+    vibe: '带着晨露般的清醒',
   },
   noon: {
-    adj: '正午晴空下的',
-    scene: '你在日光最明朗的时刻专注推进每一段构想',
-    vibe: '沉稳、明亮、充满生长的力量',
+    adj: '午后晴空下的',
+    scene: '你在日光最亮的时候一步步推进手头的事',
+    vibe: '踏实又明亮',
   },
   dusk: {
-    adj: '暮色琥珀中的',
-    scene: '你总在日落霞光漫过窗台时迎来思绪的丰收',
-    vibe: '温柔而炽热地把零散想法织成星图',
+    adj: '黄昏晚霞中的',
+    scene: '你总在日落霞光漫过窗台时迎来灵感',
+    vibe: '温柔又专注',
   },
   night: {
-    adj: '深夜星穹下的',
-    scene: '当整座城市沉入梦乡，你的屏幕仍亮着不熄的星火',
-    vibe: '安静、深邃，像独自点亮一座宇宙灯塔',
+    adj: '深夜星光下的',
+    scene: '当整座城市睡着，你的屏幕还亮着暖光',
+    vibe: '安静而笃定',
   },
 };
 
 const THEME_SOUL: Record<PlanetTheme, { noun: string; imagery: string }> = {
-  terran: { noun: '生机沃土', imagery: '山谷、森林与碧海在指尖次第苏醒' },
-  archipelago: { noun: '蔚蓝群岛', imagery: '珊瑚礁、潮汐磨坊与海风灯塔连成群岛航线' },
-  desert_oasis: { noun: '流金绿洲', imagery: '炽烈沙海里绽放出风车、泉眼与古老遗迹' },
-  frost_tundra: { noun: '极光冰境', imagery: '晶莹雪松与极光穹顶封存了最澄澈的思考' },
-  volcanic: { noun: '炽焰熔核', imagery: '黑曜齿轮与地热炉火锻造出高密度的创造能量' },
-  ice_fire: { noun: '冰火双生', imagery: '冷峻理性与滚烫灵感在同一颗星球上奇迹共存' },
-  toxic_mire: { noun: '荧光秘沼', imagery: '幽绿孢子与奇异生灵在迷雾深处悄然繁衍' },
-  astral_sea: { noun: '星辉幻海', imagery: '八音盒、星轨列车与银河摩天轮悬浮在无垠夜空' },
+  terran: { noun: '绿野生态', imagery: '山谷、树林与晴海一块块长了出来' },
+  archipelago: { noun: '蔚蓝群岛', imagery: '珊瑚礁、水车坊与灯塔连成海岛航线' },
+  desert_oasis: { noun: '沙海绿洲', imagery: '金色沙丘里长出了风车、泉眼与古驿' },
+  frost_tundra: { noun: '冰雪冻原', imagery: '雪松、冰屋与极光把冬日留在了星面上' },
+  volcanic: { noun: '火山熔岩', imagery: '黑曜锻坊与地热炉火点亮了整片山谷' },
+  ice_fire: { noun: '冰火双面', imagery: '清冽冰原与滚烫熔岩在同一颗星上相遇' },
+  toxic_mire: { noun: '荧光菌泽', imagery: '荧光蘑菇与萤火小径在雾气里悄悄发亮' },
+  astral_sea: { noun: '星尘夜海', imagery: '八音盒、银河列车与摩天轮漂浮在夜空中' },
 };
 
 const MEDIUM_LABEL_CN: Record<MediumType, string> = {
@@ -84,10 +84,10 @@ const MEDIUM_LABEL_CN: Record<MediumType, string> = {
   water: '深蓝海洋',
   coast: '阳光滨海',
   sand: '金色沙原',
-  lava: '熔岩火域',
-  swamp: '荧光幽沼',
+  lava: '火山熔岩',
+  swamp: '荧光菌沼',
   ice: '极地冰海',
-  starlight: '星辉秘境',
+  starlight: '液态星海',
 };
 
 function fmtEnergy(v: number): string {
@@ -143,12 +143,12 @@ export function summarizeDailyNotes(rawNotes?: DailyNoteEntry[] | null): DailyNo
   let summaryLine: string;
   if (cleaned.length === 1) {
     const only = cleaned[0]!.text;
-    summaryLine = `留下了 1 条今日足迹：「${only.length > 42 ? `${only.slice(0, 41)}…` : only}」。`;
+    summaryLine = `留下了 1 条今日小记：「${only.length > 42 ? `${only.slice(0, 41)}…` : only}」。`;
   } else if (focusTags.length > 0) {
-    summaryLine = `共写下 ${cleaned.length} 天创造手记，Token 主要投入在「${focusTags.join(' · ')}」等方向。`;
+    summaryLine = `共写下 ${cleaned.length} 天小记，主要忙于「${focusTags.join(' · ')}」。`;
   } else {
     const latest = cleaned[cleaned.length - 1]!.text;
-    summaryLine = `共记录了 ${cleaned.length} 天成长足迹，最近记下：「${latest.length > 34 ? `${latest.slice(0, 33)}…` : latest}」。`;
+    summaryLine = `共记下 ${cleaned.length} 天足迹，最近一条写着：「${latest.length > 34 ? `${latest.slice(0, 33)}…` : latest}」。`;
   }
 
   return {
@@ -171,26 +171,26 @@ export function generatePlanetEpilogue(input: PlanetEpilogueInput): PlanetEpilog
   const isComplete = input.litDays >= 30;
   const headlinePool = isComplete
     ? [
-        `「${amb.adj}${soul.noun}终章」`,
-        `「献给第 #${input.planetNumber} 颗被点亮的星」`,
-        `「${amb.adj}三十日创造力标本」`,
+        `「${amb.adj}${soul.noun}」`,
+        `「第 #${input.planetNumber} 颗封存小星」`,
+        `「${amb.adj}三十天成长记录」`,
       ]
     : [
-        `「正在生长的${soul.noun}」`,
-        `「${amb.adj}灵屿生长手记」`,
-        `「第 #${input.planetNumber} 颗星球的第 ${Math.max(1, input.litDays)} 页」`,
+        `「正在长大的${soul.noun}」`,
+        `「${amb.adj}星球日记」`,
+        `「第 #${input.planetNumber} 颗星的第 ${Math.max(1, input.litDays)} 天」`,
       ];
   const headline = headlinePool[h % headlinePool.length]!;
 
   const peakNote =
     input.peakDayTokens && input.peakDayTokens >= 100_000
-      ? `最炽热的一天曾倾注 ${fmtEnergy(input.peakDayTokens)} Token，`
+      ? `最忙的一天用掉了 ${fmtEnergy(input.peakDayTokens)} Token，`
       : '';
 
   const notesSummary = summarizeDailyNotes(input.dailyNotes);
   const bodyBase = isComplete
-    ? `${amb.scene}。历经整整 30 个有效创造日，你以 ${fmtEnergy(input.totalTokens)} Token 浇灌出这颗以${topMediumStr}为主调的「${input.planetName}」——${peakNote}${soul.imagery}。愿这枚被时间封存的微缩宇宙，记住你每一段${amb.vibe}的旅程。`
-    : `${amb.scene}。截至目前，你已点亮 ${input.litDays}/30 块生态地皮，累计汇聚 ${fmtEnergy(input.totalTokens)} Token——${peakNote}${soul.imagery}。每一次与 AI 的深度共创，都在悄悄把这片${topMediumStr}推向更丰盈的明天。`;
+    ? `${amb.scene}。30 个活跃日、累计 ${fmtEnergy(input.totalTokens)} Token，养出了这颗以${topMediumStr}为主的「${input.planetName}」——${peakNote}${soul.imagery}。愿这颗收进星系的小星球，替你记住这段${amb.vibe}的时光。`
+    : `${amb.scene}。已经点亮 ${input.litDays}/30 块地皮，累计 ${fmtEnergy(input.totalTokens)} Token——${peakNote}${soul.imagery}。每天敲下的代码，都在慢慢把这片${topMediumStr}养得更热闹。`;
   const body = notesSummary ? `${bodyBase} ${notesSummary.summaryLine}` : bodyBase;
 
   const signature = isComplete
@@ -198,8 +198,8 @@ export function generatePlanetEpilogue(input: PlanetEpilogueInput): PlanetEpilog
     : `PLANET #${String(input.planetNumber).padStart(2, '0')} · ${input.litDays}/30 DAYS LIT · ${fmtEnergy(input.totalTokens)} TOKENS`;
 
   const tagline = isComplete
-    ? `我用 30 天的 AI 创造力（${fmtEnergy(input.totalTokens)} Token），在「灵屿」亲手封存了第 #${input.planetNumber} 颗像素星球「${input.planetName}」！`
-    : `我在「灵屿」把每天的 AI Token 养成 2.5D 像素星球：已点亮 ${input.litDays}/30 天，累计 ${fmtEnergy(input.totalTokens)} Token 🪐`;
+    ? `用 30 天的 AI 编程用量（${fmtEnergy(input.totalTokens)} Token），在灵屿养成了第 #${input.planetNumber} 颗像素星球「${input.planetName}」`
+    : `我在灵屿把每天的 AI 用量养成像素星球：已点亮 ${input.litDays}/30 天，累计 ${fmtEnergy(input.totalTokens)} Token 🪐`;
 
   return { headline, body, signature, tagline, notesSummary };
 }

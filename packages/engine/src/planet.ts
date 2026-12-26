@@ -21,42 +21,42 @@ const SYLLABLES = [
 ];
 
 export const PLANET_THEME_LABELS: Record<PlanetTheme, string> = {
-  terran: '类地生态星',
-  archipelago: '深海群岛星',
-  desert_oasis: '沙海绿洲星',
-  frost_tundra: '冰雪冻原星',
-  volcanic: '熔岩炼狱星',
-  ice_fire: '冰火双面星',
-  toxic_mire: '迷雾菌泽星',
-  astral_sea: '星尘秘境星',
+  terran: '绿野生态',
+  archipelago: '蔚蓝群岛',
+  desert_oasis: '沙海绿洲',
+  frost_tundra: '冰雪冻原',
+  volcanic: '火山熔岩',
+  ice_fire: '冰火双面',
+  toxic_mire: '荧光菌泽',
+  astral_sea: '星尘夜海',
 };
 
 export const PLANET_SHAPE_LABELS: Record<PlanetShape, string> = {
-  sphere: '经典球星',
-  oblate: '赤道扁星',
-  rocky: '浮空岩星',
-  rounded_cube: '圆角魔方星',
-  crystal_poly: '多面晶核星',
-  terrace_belt: '赤道浮台星',
+  sphere: '圆球星',
+  oblate: '扁圆星',
+  rocky: '浮岩星',
+  rounded_cube: '方块星',
+  crystal_poly: '晶石星',
+  terrace_belt: '环台星',
 };
 
 export const PLANET_RING_LABELS: Record<PlanetRingType, string> = {
-  none: '无行星环',
+  none: '无星环',
   single: '单层星环',
-  double: '双层卡西尼环',
-  asteroid_belt: '碎岩陨石带',
-  cloud_ribbon: '云朵星河带',
+  double: '双层星环',
+  asteroid_belt: '碎石星带',
+  cloud_ribbon: '云朵星带',
 };
 
 export const PLANET_ORBIT_LABELS: Record<PlanetOrbitKind, string> = {
-  crater_moon: '环形山月',
-  ice_shard: '冰晶碎月',
-  floating_isle: '漂浮小岛',
-  airship: '像素飞艇',
-  balloon: '星海气球',
-  observatory: '轨道天文台',
-  comet: '拖尾彗星',
-  beacon_buoy: '星海灯塔',
+  crater_moon: '小月亮',
+  ice_shard: '冰晶月',
+  floating_isle: '浮空小岛',
+  airship: '小飞艇',
+  balloon: '热气球',
+  observatory: '观星台',
+  comet: '小彗星',
+  beacon_buoy: '星海浮标',
 };
 
 export interface AdoptionCandidate {

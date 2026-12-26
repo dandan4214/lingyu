@@ -118,8 +118,8 @@ export function AccountSettingsDrawer({
       >
         <div className="flex items-center justify-between border-b-2 border-[var(--console-ink)] pb-3">
           <div>
-            <h2 className="font-pixel text-sm font-bold">系统卡带与设置</h2>
-            <p className="text-[11px] opacity-75">采集连接、数据同步与成长档案</p>
+            <h2 className="font-pixel text-sm font-bold">账号与设置</h2>
+            <p className="text-[11px] opacity-75">数据同步、时间轴与反馈</p>
           </div>
           <button
             type="button"
@@ -165,7 +165,7 @@ export function AccountSettingsDrawer({
               </span>
               <div className="min-w-0">
                 <div className="truncate text-xs font-bold">{currentAccount?.displayName ?? '默认星主'}</div>
-                <div className="text-[11px] text-[var(--console-lcd-mute)]">本地独立存档卡带</div>
+                <div className="text-[11px] text-[var(--console-lcd-mute)]">本地独立存档</div>
               </div>
             </div>
             <button
@@ -176,7 +176,7 @@ export function AccountSettingsDrawer({
               }}
               className="px-btn-deck shrink-0 cursor-pointer px-2.5 py-1 text-xs font-bold"
             >
-              切换卡带
+              切换存档
             </button>
           </section>
         )}
@@ -269,7 +269,7 @@ export function AccountSettingsDrawer({
           >
             <span className="flex items-center gap-2">
               <PixelIcon name="card" size={13} />
-              <span>30 天成长时间轴</span>
+              <span>30 天时间轴</span>
             </span>
             <span>›</span>
           </button>
@@ -284,7 +284,7 @@ export function AccountSettingsDrawer({
             >
               <span className="flex items-center gap-2">
                 <PixelIcon name="cassette" size={13} />
-                <span>查看昨日定格回顾</span>
+                <span>昨日回顾</span>
               </span>
               <span>›</span>
             </button>
@@ -299,7 +299,7 @@ export function AccountSettingsDrawer({
           >
             <span className="flex items-center gap-2">
               <PixelIcon name="sprout" size={13} />
-              <span>重看成长引导短片</span>
+              <span>重看引导</span>
             </span>
             <span>›</span>
           </button>
@@ -314,7 +314,7 @@ export function AccountSettingsDrawer({
             >
               <span className="flex items-center gap-2">
                 <PixelIcon name="sparkle" size={13} />
-                <span>重看深空测绘仪</span>
+                <span>星海观测仪</span>
               </span>
               <span>›</span>
             </button>
@@ -330,14 +330,14 @@ export function AccountSettingsDrawer({
           >
             <span className="flex items-center gap-1.5">
               <PixelIcon name="note" size={12} />
-              <span>点击反馈（Bug / 未收录内容）</span>
+              <span>问题反馈</span>
             </span>
             <span>{feedbackExpanded ? '收起 ▴' : '展开 ▾'}</span>
           </button>
           {feedbackExpanded && (
             <div className="mt-2.5 flex flex-col gap-2">
               <p className="text-[11px] opacity-75">
-                遇到异常、未收录的 AI 工具或有体验建议，可以直接提交给开发者查验。
+                遇到 Bug、未收录的 AI 工具或有想法，都可以直接发给我们。
               </p>
               <div className="grid grid-cols-3 gap-1 text-[11px]">
                 {([

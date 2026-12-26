@@ -57,7 +57,7 @@ export function OnboardingModal({ open, onClose, onStart, publicDemo, desktop, f
       {open && (
         <GrowthStoryStage
           variant="modal"
-          finishLabel={finishLabel ?? '开始种下第一块地皮'}
+          finishLabel={finishLabel ?? '开始种星球'}
           onFinish={onStart}
           onSkip={onClose}
           dailyModeNote={dailyModeNote}

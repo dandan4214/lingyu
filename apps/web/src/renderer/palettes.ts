@@ -118,7 +118,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#98704e', '#645147'],
     sleep: '#8d9688',
     chip: '#6fa04e',
-    subsurfaceLabel: '分层沃土 / 地下发光水晶洞穴与宝石矿',
+    subsurfaceLabel: '分层沃土 · 水晶洞与宝石矿',
   },
   coast: {
     id: 'coast',
@@ -129,18 +129,18 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#a88c66', '#695d54'],
     sleep: '#8c999c',
     chip: '#6ca89e',
-    subsurfaceLabel: '沙滩延沙 / 陆地延岩 / 浅海鱼群',
+    subsurfaceLabel: '浅海鱼群 · 沙滩与礁岩',
   },
   water: {
     id: 'water',
-    name: '纯水域',
+    name: '水域',
     icon: '🌊',
     top: ['#4d9bb8', '#62b2cf', '#3d86a3'],
     sideL: ['#2b6885', '#184259'],
     sideR: ['#3a7f9e', '#215673'],
     sleep: '#728894',
     chip: '#4d9bb8',
-    subsurfaceLabel: '透明水下鱼群 / 水母 / 珊瑚 / 沉船',
+    subsurfaceLabel: '水下鱼群 · 水母、珊瑚与沉船',
   },
   lava: {
     id: 'lava',
@@ -151,7 +151,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#322a33', '#231d24'],
     sleep: '#6e6060',
     chip: '#d65a31',
-    subsurfaceLabel: '火山地壳 / 发光岩浆囊 / 紫晶洞',
+    subsurfaceLabel: '火山地壳 · 岩浆囊与紫晶洞',
   },
   swamp: {
     id: 'swamp',
@@ -162,7 +162,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#424a44', '#342c3d'],
     sleep: '#717378',
     chip: '#73608a',
-    subsurfaceLabel: '深层荧光孢子囊 / 沉没白骨与上升毒泡',
+    subsurfaceLabel: '荧光孢子 · 暗水与气泡',
   },
   sand: {
     id: 'sand',
@@ -173,7 +173,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#c99e5d', '#946f3f'],
     sleep: '#a89f8d',
     chip: '#d4ae6a',
-    subsurfaceLabel: '沙漠考古地层 / 远古化石与地下暗河',
+    subsurfaceLabel: '沙层剖面 · 化石与地下暗河',
   },
   starlight: {
     id: 'starlight',
@@ -184,7 +184,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#26305c', '#192042'],
     sleep: '#6b7085',
     chip: '#5468b5',
-    subsurfaceLabel: '深空星海 / 旋转星云与浮晶',
+    subsurfaceLabel: '深空星海 · 星云与浮晶',
   },
   ice: {
     id: 'ice',
@@ -195,7 +195,7 @@ export const MEDIUM_REGISTRY: Record<MediumType, MediumVisualConfig> = {
     sideR: ['#85bad1', '#518ca8'],
     sleep: '#93a2aa',
     chip: '#88c2d6',
-    subsurfaceLabel: '透明冰壁 / 冰下暗流与极地鱼群',
+    subsurfaceLabel: '透明冰壁 · 冰下暗流与鱼群',
   },
 };
 

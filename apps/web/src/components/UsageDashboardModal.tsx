@@ -603,7 +603,7 @@ export function UsageDashboardModal({
           </div>
 
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
-            <span className="text-[11px] text-[var(--console-lcd-mute)]">近 1 小时燃烧速率</span>
+            <span className="text-[11px] text-[var(--console-lcd-mute)]">近 1 小时速率</span>
             <div className="text-xl font-bold tracking-tight text-[#ffcb70] tabular-nums sm:text-2xl">
               {fmtTokens(burnRate)}
               <span className="ml-1 text-xs font-normal text-[var(--console-lcd-mute)]">tok/min</span>
@@ -614,7 +614,7 @@ export function UsageDashboardModal({
           </div>
 
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
-            <span className="text-[11px] text-[var(--console-lcd-mute)]">今日等效 API 价值</span>
+            <span className="text-[11px] text-[var(--console-lcd-mute)]">今日约合费用</span>
             <div className="text-xl font-bold tracking-tight text-[#52d18c] tabular-nums sm:text-2xl">
               {fmtUsd(todayUsd)}
             </div>
@@ -879,13 +879,13 @@ export function UsageDashboardModal({
               </div>
             ) : (
               <div className="border border-dashed border-[#314366] p-3 text-xs text-[var(--console-lcd-mute)]">
-                暂未采集到多工具拆分记录。点击右上角「立即扫描」离线汇总本机日志。
+                还没有多工具记录，点右上角「立即扫描」即可从本机日志汇总。
               </div>
             )}
 
             <div className="border-t border-[#26344f] pt-2.5">
               <div className="mb-1.5 text-[11px] text-[var(--console-lcd-mute)]">
-                本机自动发现工具（零配置）
+                本机已发现的工具
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {ALL_TOOLS.map((tool) => {
@@ -937,7 +937,7 @@ export function UsageDashboardModal({
               </div>
             ) : (
               <div className="border border-dashed border-[#314366] p-3 text-xs text-[var(--console-lcd-mute)]">
-                完成一次本地日志扫描后，将自动按模型族汇总分布与等效 API 价值。
+                扫描一次本机日志后，这里会按模型显示用量与估算费用。
               </div>
             )}
           </div>
@@ -947,9 +947,9 @@ export function UsageDashboardModal({
         <footer className="px-deck-well flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs">
           <span className="inline-flex items-center gap-2">
             <PixelIcon name="shield" size={14} className="shrink-0 text-[#52d18c]" />
-            <span>费用按离线 API 价目表估算 · 纯本地离线日志统计 · 04:00 切日</span>
+            <span>费用按离线价目表估算 · 仅本机解析 · 04:00 切日</span>
           </span>
-          <span className="text-[11px] opacity-75">不读取、不上传代码与对话原文</span>
+          <span className="text-[11px] opacity-75">不读取、不上传代码和对话原文</span>
         </footer>
       </div>
     </div>

@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { generatePlanet } from '@lingyu/engine';
 import { computeAlignAngles } from '../src/renderer/planetRenderer.ts';
 
@@ -26,4 +29,25 @@ test('computeAlignAngles：任意球面地皮中心均沿最短路径精确正�
       assert.ok(z2 > 0.999, `z2=${z2}`);
     }
   }
+});
+
+test('136 套奇观命名唯一、非空、简短自然且无 AI 味禁用词', () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const regPath = path.resolve(dir, '../public/assets/landmarks/registry.json');
+  const reg = JSON.parse(fs.readFileSync(regPath, 'utf8')) as {
+    landmarks: Array<{ id: string; name: string }>;
+  };
+  const banned = ['秘境', '圣境', '圣丘', '圣坛', '穹顶', '苍穹', '星辉', '矩阵', '赋能', '沉浸', '水化', '冰雪大世界', '佛怒', '奇观'];
+  assert.equal(reg.landmarks.length, 136);
+  const seen = new Set<string>();
+  for (const lm of reg.landmarks) {
+    const name = (lm.name ?? '').trim();
+    assert.ok(name.length >= 3 && name.length <= 7, `unexpected landmark name length (${lm.id}): ${name}`);
+    assert.ok(!seen.has(name), `duplicate landmark name: ${name}`);
+    seen.add(name);
+    for (const bad of banned) {
+      assert.ok(!name.includes(bad), `landmark ${lm.id} contains banned word ${bad}: ${name}`);
+    }
+  }
+  assert.equal(seen.size, 136);
 });

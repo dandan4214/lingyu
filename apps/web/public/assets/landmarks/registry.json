@@ -3,7 +3,7 @@
   "landmarks": [
     {
       "id": "great-pyramid",
-      "name": "黄金大金字塔",
+      "name": "黄金金字塔",
       "subtitle": "古沙界碑 → 阶梯祭坛 → 黄金金字塔 → 太阳神殿",
       "theme": "desert",
       "medium": "sand",
@@ -115,8 +115,8 @@
     },
     {
       "id": "crescent-oasis",
-      "name": "月牙绿洲圣殿",
-      "subtitle": "荒漠泉眼 → 棕榈泉驿 → 月牙圣殿 → 星海椰林园林",
+      "name": "月牙绿洲",
+      "subtitle": "荒漠泉眼 → 棕榈泉驿 → 月牙泉亭 → 星海椰林园林",
       "theme": "desert",
       "medium": "sand",
       "category": "sanctuary",
@@ -155,7 +155,7 @@
         },
         {
           "stage": 3,
-          "label": "月牙圣殿",
+          "label": "月牙泉亭",
           "minRichness": 0.58,
           "src": "/assets/landmarks/desert/crescent-oasis/stage_3.png",
           "glows": [
@@ -236,8 +236,8 @@
     },
     {
       "id": "dragonblood-mesa",
-      "name": "塔法龙血树圣丘",
-      "subtitle": "岩缝萌芽 → 幼树抽枝 → 参天古树 → 圣树林境",
+      "name": "龙血树台",
+      "subtitle": "岩缝萌芽 → 幼树抽枝 → 参天古树 → 古树林台",
       "theme": "desert",
       "medium": "sand",
       "category": "nature",
@@ -303,7 +303,7 @@
         },
         {
           "stage": 4,
-          "label": "圣树林境",
+          "label": "古树林台",
           "minRichness": 0.82,
           "src": "/assets/landmarks/desert/dragonblood-mesa/stage_4.png",
           "glows": [
@@ -361,7 +361,7 @@
     },
     {
       "id": "sky-balloon-port",
-      "name": "沙海热气球港",
+      "name": "沙海气球港",
       "subtitle": "系留风袋 → 充气热气球 → 双球飞艇港 → 四球天空舰队",
       "theme": "desert",
       "medium": "sand",
@@ -547,8 +547,8 @@
     },
     {
       "id": "monument-triad",
-      "name": "星轨拱门圣坛",
-      "subtitle": "孤立沙拱门 → 水镜双拱廊 → 错位星仪廊 → 实时旋转星轨圣殿",
+      "name": "星轨石拱",
+      "subtitle": "孤立沙拱门 → 水镜双拱廊 → 错位星仪廊 → 旋转星轨石廊",
       "theme": "desert",
       "medium": "sand",
       "category": "wonder",
@@ -592,7 +592,7 @@
         },
         {
           "stage": 4,
-          "label": "星轨圣殿",
+          "label": "星轨石廊",
           "minRichness": 0.82,
           "src": "/assets/landmarks/desert/monument-triad/stage_4.png",
           "glows": [
@@ -645,7 +645,7 @@
     },
     {
       "id": "sandstone-citadel",
-      "name": "风蚀砂岩古城",
+      "name": "砂岩古城",
       "subtitle": "孤立哨塔 → 散落沙村 → 错落古城 → 不夜烟火商都",
       "theme": "desert",
       "medium": "sand",
@@ -790,7 +790,7 @@
     },
     {
       "id": "cactus-bloom-valley",
-      "name": "巨型仙人掌花谷",
+      "name": "仙人掌花谷",
       "subtitle": "沙地幼球 → 抽臂花苞 → 野性仙人掌群 → 广域擎天夜昙谷",
       "theme": "desert",
       "medium": "sand",
@@ -892,7 +892,7 @@
     },
     {
       "id": "dune-lighthouse",
-      "name": "沙海领航灯塔",
+      "name": "沙海灯塔",
       "subtitle": "石堆烽火 → 砂岩瞭望塔 → 琥珀灯塔 → 双环星塔",
       "theme": "desert",
       "medium": "sand",
@@ -972,7 +972,7 @@
     },
     {
       "id": "redrock-arch",
-      "name": "风蚀红石巨拱",
+      "name": "红岩风铃拱",
       "subtitle": "风蚀红岩峰 → 穿孔红石拱 → 宏伟红石巨拱 → 悬崖风铃商道",
       "theme": "desert",
       "medium": "sand",
@@ -1070,7 +1070,7 @@
     },
     {
       "id": "caravan-bazaar",
-      "name": "沙漠马戏大帐篷",
+      "name": "沙海马戏帐",
       "subtitle": "孤立小彩棚 → 中型马戏帐 → 沙漠大马戏团 → 星夜璀璨马戏城",
       "theme": "desert",
       "medium": "sand",
@@ -1150,8 +1150,8 @@
     },
     {
       "id": "starlight-saltflat",
-      "name": "黄金狮身人面像",
-      "subtitle": "沙埋侧首 → 半出土卧狮 → 砂岩狮身人面像 → 蓝金法老圣像",
+      "name": "黄金狮身像",
+      "subtitle": "沙埋侧首 → 半出土卧狮 → 砂岩狮身人面像 → 蓝金法老雕像",
       "theme": "desert",
       "medium": "sand",
       "category": "wonder",
@@ -1236,7 +1236,7 @@
     },
     {
       "id": "desert-aqueduct",
-      "name": "引水拱桥渡槽",
+      "name": "引水拱桥",
       "subtitle": "干涸石墩 → 单孔渡槽 → 三连拱桥 → 飞瀑空中水渠",
       "theme": "desert",
       "medium": "sand",
@@ -1317,7 +1317,7 @@
     },
     {
       "id": "windcatcher-farm",
-      "name": "沙原大风车谷仓",
+      "name": "沙原风车坊",
       "subtitle": "绿苗石圃 → 圆石磨坊 → 巨翼大风车 → 丰收风车庄园",
       "theme": "desert",
       "medium": "sand",
@@ -1396,7 +1396,7 @@
     },
     {
       "id": "desert-hotspring",
-      "name": "龙蝇沸腾岩浆池",
+      "name": "龙蝇熔岩池",
       "subtitle": "焦黑裂隙 → 岩浆白骨 → 幼蝇环池 → 龙蝇飞翔沸腾熔岩口",
       "theme": "lava",
       "medium": "lava",
@@ -1506,7 +1506,7 @@
     },
     {
       "id": "amber-leviathan",
-      "name": "巨兽骸骨墓场",
+      "name": "琥珀兽骨丘",
       "subtitle": "沙中双角 → 出土兽骨 → 巨颅显露 → 琥珀古兽墓场",
       "theme": "desert",
       "medium": "sand",
@@ -1570,8 +1570,8 @@
     },
     {
       "id": "glass-conservatory",
-      "name": "拱形玻璃温室大棚",
-      "subtitle": "迷你育苗罩 → 单拱玻璃大棚 → 三连拱大温室 → 发光生态星穹",
+      "name": "沙原玻璃棚",
+      "subtitle": "迷你育苗罩 → 单拱玻璃大棚 → 三连拱大温室 → 发光温室花房",
       "theme": "desert",
       "medium": "sand",
       "category": "sanctuary",
@@ -1759,7 +1759,7 @@
     },
     {
       "id": "terraced-rice-mill",
-      "name": "元阳水化梯田",
+      "name": "镜水梯田",
       "subtitle": "山顶茅草屋 → 青瓦水车舍 → 露台青瓦磨坊 → 哈尼重檐水车磨坊",
       "theme": "land",
       "medium": "land",
@@ -1941,7 +1941,7 @@
     },
     {
       "id": "pirate-shipwreck-cove",
-      "name": "搁浅巨型涡轮轮船",
+      "name": "搁浅蒸汽船",
       "subtitle": "礁石铁锚 → 钢铁船身 → 双囱蒸汽轮 → 巨型明轮涡轮母舰",
       "theme": "coast",
       "medium": "coast",
@@ -2027,7 +2027,7 @@
     },
     {
       "id": "leviathan-coral-reef",
-      "name": "广域层叠珊瑚大礁",
+      "name": "层叠珊瑚礁",
       "subtitle": "浅海珊瑚芽 → 双礁桌珊瑚 → 广域珊瑚带 → 大堡礁珊瑚花园",
       "theme": "water",
       "medium": "water",
@@ -2159,7 +2159,7 @@
     },
     {
       "id": "salt-stack-whirlpool",
-      "name": "亚特兰蒂斯海神废墟",
+      "name": "海神遗迹",
       "subtitle": "沉没断柱 → 海蚀魔法坛 → 亚特兰蒂斯堡 → 海神星环魔法殿",
       "theme": "water",
       "medium": "water",
@@ -2260,7 +2260,7 @@
     },
     {
       "id": "floating-raft-village",
-      "name": "水上浮排渔村",
+      "name": "浮排渔村",
       "subtitle": "独屋木排 → 折角作业台 → 回湾船埠 → 双翼水巷",
       "theme": "water",
       "medium": "water",
@@ -2431,7 +2431,7 @@
     },
     {
       "id": "sunflower-windmill-farm",
-      "name": "向日葵风车谷仓",
+      "name": "向日葵风车",
       "subtitle": "破土葵芽 → 散落葵丛 → 满谷葵海风车 → 向日葵王风车谷仓",
       "theme": "land",
       "medium": "land",
@@ -2516,8 +2516,8 @@
     },
     {
       "id": "giant-banyan-treehouse",
-      "name": "森境双屋巨树屋",
-      "subtitle": "古榕幼树 → 木台树梯 → 暖灯主树屋 → 吊桥双屋森境巨树",
+      "name": "古榕双树屋",
+      "subtitle": "古榕幼树 → 木台树梯 → 暖灯主树屋 → 吊桥双屋古榕巨树",
       "theme": "land",
       "medium": "land",
       "category": "wonder",
@@ -2598,7 +2598,7 @@
     },
     {
       "id": "botanical-glass-dome",
-      "name": "多边形植物园玻璃花房",
+      "name": "琉璃花房",
       "subtitle": "六角花罩 → 多边形花房 → 棕榈植物园 → 皇家八角玻璃植物园",
       "theme": "land",
       "medium": "land",
@@ -2688,8 +2688,8 @@
     },
     {
       "id": "megalith-stonehenge-ring",
-      "name": "远古宏伟巨石阵",
-      "subtitle": "巨石断碑 → 残缺石门 → 错落巨石阵 → 史前沧桑巨石圣阵",
+      "name": "远古巨石阵",
+      "subtitle": "巨石断碑 → 残缺石门 → 错落巨石阵 → 远古巨石环阵",
       "theme": "land",
       "medium": "land",
       "category": "wonder",
@@ -2745,7 +2745,7 @@
     },
     {
       "id": "clocktower-town-square",
-      "name": "红砖钟楼喷泉广场",
+      "name": "红砖钟楼",
       "subtitle": "石砌喷泉 → 砖塔小钟 → 广场大钟楼 → 欧式钟楼小镇广场",
       "theme": "land",
       "medium": "land",
@@ -2810,7 +2810,7 @@
     },
     {
       "id": "sea-stack-natural-arch",
-      "name": "海蚀象鼻天然石拱",
+      "name": "象鼻海崖",
       "subtitle": "海岸菱岩 → 穿洞海崖 → 绿苔象鼻拱 → 海崖不规则象鼻巨拱",
       "theme": "coast",
       "medium": "coast",
@@ -2887,7 +2887,7 @@
     },
     {
       "id": "harbor-wooden-crane-pier",
-      "name": "长板海港市集码头",
+      "name": "海港鱼市",
       "subtitle": "石堤木板 → 泊船栈桥 → 渔港鱼市 → 繁华长板泊船大市集",
       "theme": "coast",
       "medium": "coast",
@@ -2973,7 +2973,7 @@
     },
     {
       "id": "kelp-forest-sanctuary",
-      "name": "深海巨藻森林",
+      "name": "深海巨藻林",
       "subtitle": "海底藻根 → 破水巨藻 → 散落藻丛 → 扎根深海的广域巨藻林",
       "theme": "water",
       "medium": "water",
@@ -3070,7 +3070,7 @@
     },
     {
       "id": "sunken-galleon-treasure",
-      "name": "深海幽灵帆船",
+      "name": "幽灵帆船",
       "subtitle": "幽灵船首 → 双桅残舰 → 破帆幽灵船 → 沧海三桅幽灵巨帆船",
       "theme": "water",
       "medium": "water",
@@ -3151,7 +3151,7 @@
     },
     {
       "id": "hydrothermal-black-smoker",
-      "name": "深海热泉黑烟囱",
+      "name": "海底黑烟囱",
       "subtitle": "海底裂缝 → 矿物烟囱 → 红管虫丛 → 深海热泉生态群",
       "theme": "water",
       "medium": "water",
@@ -3278,7 +3278,7 @@
     },
     {
       "id": "crystal-jellyfish-bell",
-      "name": "深海荧光水母群",
+      "name": "荧光水母群",
       "subtitle": "破水幼母 → 双星海月 → 浮海巨母 → 半潜发光巨水母星海",
       "theme": "water",
       "medium": "water",
@@ -3389,7 +3389,7 @@
     },
     {
       "id": "giant-pearl-clam-palace",
-      "name": "深海巨贝珍珠宫",
+      "name": "巨贝珍珠宫",
       "subtitle": "微启珍珠贝 → 初绽珠核 → 双瓣珠阶 → 巨贝珍珠宫",
       "theme": "water",
       "medium": "water",
@@ -3555,7 +3555,7 @@
     },
     {
       "id": "abyssal-octopus-lair",
-      "name": "深海巨型章鱼巢穴",
+      "name": "深海章鱼巢",
       "subtitle": "岩洞巨眼 → 触腕缠柱 → 深海章鱼巢 → 活体触腕迷宫",
       "theme": "water",
       "medium": "water",
@@ -3694,7 +3694,7 @@
     },
     {
       "id": "crystal-manta-school",
-      "name": "深海巨型水晶鳐鱼群",
+      "name": "水晶鳐鱼群",
       "subtitle": "晶鳐幼体 → 游弋鳐影 → 成年晶鳐 → 领航晶鳐天穹",
       "theme": "water",
       "medium": "water",
@@ -3843,7 +3843,7 @@
     },
     {
       "id": "flame-fern-primeval-forest",
-      "name": "火焰巨蕨原始森林",
+      "name": "火焰巨蕨林",
       "subtitle": "岩缝火芽 → 烈焰幼蕨 → 羽叶火蕨林 → 火焰巨蕨原林",
       "theme": "lava",
       "medium": "lava",
@@ -3995,7 +3995,7 @@
     },
     {
       "id": "magma-beetle-nest",
-      "name": "熔岩甲虫巢穴",
+      "name": "熔岩甲虫巢",
       "subtitle": "岩缝虫洞 → 熔矿虫丘 → 连环黑曜巢 → 熔岩甲虫母巢",
       "theme": "lava",
       "medium": "lava",
@@ -4140,7 +4140,7 @@
     },
     {
       "id": "volcanic-lizard-habitat",
-      "name": "火山巨型蜥蜴栖息地",
+      "name": "火山巨蜥岩",
       "subtitle": "岩边小蜥 → 红晶幼蜥 → 盘岩晶脊蜥 → 火山晶脊巨蜥",
       "theme": "lava",
       "medium": "lava",
@@ -4412,8 +4412,8 @@
     },
     {
       "id": "sea-turtle-lagoon",
-      "name": "海龟产卵碧蓝湾",
-      "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 远古珊瑚巨龟圣湾",
+      "name": "海龟碧蓝湾",
+      "subtitle": "沙滩龟蛋窝 → 幼龟入海 → 椰影双龟湾 → 珊瑚巨龟海湾",
       "theme": "coast",
       "medium": "coast",
       "category": "nature",
@@ -4525,7 +4525,7 @@
     },
     {
       "id": "coastal-salt-pan-windmill",
-      "name": "海风盐田风车栈",
+      "name": "海风盐田",
       "subtitle": "木框卤水池 → 阶梯粉白盐田 → 提水白风车 → 双风车彩盐栈道",
       "theme": "coast",
       "medium": "coast",
@@ -4612,7 +4612,7 @@
     },
     {
       "id": "tropical-tiki-beach-bar",
-      "name": "热带棕榈提基海滩吧",
+      "name": "棕榈海滩吧",
       "subtitle": "椰影冲浪板 → 竹编遮阳亭 → 篝火提基吧 → 双层棕榈海滩营地",
       "theme": "coast",
       "medium": "coast",
@@ -4739,7 +4739,7 @@
     },
     {
       "id": "cliffside-tidal-watermill",
-      "name": "海崖潮汐水车磨坊",
+      "name": "潮汐水车坊",
       "subtitle": "海崖石基 → 临海木水轮 → 崖壁磨坊屋 → 双轮潮汐引水磨坊",
       "theme": "coast",
       "medium": "coast",
@@ -4830,8 +4830,8 @@
     },
     {
       "id": "whale-fall-rib-cove",
-      "name": "搁浅巨鲸珊瑚肋骨湾",
-      "subtitle": "半露鲸骨 → 搁浅鲸首 → 巨鲸肋骨拱廊 → 荧光珊瑚鲸落圣湾",
+      "name": "珊瑚鲸落湾",
+      "subtitle": "半露鲸骨 → 搁浅鲸首 → 巨鲸肋骨拱廊 → 荧光珊瑚鲸落湾",
       "theme": "coast",
       "medium": "coast",
       "category": "nature",
@@ -4937,7 +4937,7 @@
     },
     {
       "id": "giant-pumpkin-king-patch",
-      "name": "丰收巨型南瓜王瓜田",
+      "name": "丰收南瓜田",
       "subtitle": "泥土嫩蔓 → 黄金小瓜 → 稻草南瓜田 → 巨型发光南瓜王瓜田",
       "theme": "land",
       "medium": "land",
@@ -5027,7 +5027,7 @@
     },
     {
       "id": "bamboo-koi-courtyard",
-      "name": "中式青瓦竹林锦鲤园",
+      "name": "竹林锦鲤园",
       "subtitle": "竹笋水潭 → 青石曲桥 → 飞檐水榭 → 青瓦竹林锦鲤园林",
       "theme": "land",
       "medium": "land",
@@ -5153,7 +5153,7 @@
     },
     {
       "id": "honeycomb-flower-estate",
-      "name": "蜂巢黄金花海庄园",
+      "name": "蜂巢花海",
       "subtitle": "花丛蜂箱 → 琥珀蜂塔 → 紫金花海 → 黄金巨型蜂巢花海庄园",
       "theme": "land",
       "medium": "land",
@@ -5254,8 +5254,8 @@
     },
     {
       "id": "magma-phoenix-pyre-nest",
-      "name": "熔岩凤凰雕塑祭坛",
-      "subtitle": "圣火石座 → 金羽石碑 → 凤凰石像坛 → 涅槃凤凰鎏金巨像圣殿",
+      "name": "熔岩凤凰台",
+      "subtitle": "圣火石座 → 金羽石碑 → 凤凰石像坛 → 鎏金凤凰石台",
       "theme": "lava",
       "medium": "lava",
       "category": "wonder",
@@ -5363,7 +5363,7 @@
     },
     {
       "id": "geothermal-obsidian-gearworks",
-      "name": "地热黑曜齿轮锻造水车",
+      "name": "黑曜锻坊",
       "subtitle": "铁砧基座 → 熔岩铁轮 → 双齿轮锻坊 → 地热黑曜齿轮锻造巨厂",
       "theme": "lava",
       "medium": "lava",
@@ -5456,7 +5456,7 @@
     },
     {
       "id": "crimson-obsidian-geode-forest",
-      "name": "炽晶黑曜巨石晶簇林",
+      "name": "黑曜晶簇林",
       "subtitle": "黑曜晶芽 → 琉璃双晶 → 黑曜晶洞林 → 炽金黑曜琉璃巨晶簇",
       "theme": "lava",
       "medium": "lava",
@@ -5593,8 +5593,8 @@
     },
     {
       "id": "celestial-constellation-whale",
-      "name": "星海游弋银蓝天鲸",
-      "subtitle": "星云尾鳍 → 幼鲸跃星 → 银鲸巡游 → 星座月白天鲸奇观",
+      "name": "星海银鲸",
+      "subtitle": "星云尾鳍 → 幼鲸跃星 → 银鲸巡游 → 月白天鲸巡游",
       "theme": "starlight",
       "medium": "starlight",
       "category": "nature",
@@ -5708,7 +5708,7 @@
     },
     {
       "id": "stardust-quill-library",
-      "name": "星尘巨型羽毛笔图书馆",
+      "name": "羽笔图书馆",
       "subtitle": "露天书台 → 拱窗阅览亭 → 双层藏书楼 → 星尘鹅毛笔大图书馆",
       "theme": "starlight",
       "medium": "starlight",
@@ -5822,7 +5822,7 @@
     },
     {
       "id": "abyssal-anglerfish-trench",
-      "name": "深海发光灯笼鱼沉渊巢",
+      "name": "灯笼鱼深渊",
       "subtitle": "幽蓝诱饵灯 → 幼鱼巡渊 → 巨型灯笼鱼 → 深海发光灯笼鱼沉渊巢",
       "theme": "water",
       "medium": "water",
@@ -5956,7 +5956,7 @@
     },
     {
       "id": "sea-otter-shell-raft-cove",
-      "name": "漂浮海獭贝壳木筏湾",
+      "name": "海獭贝壳湾",
       "subtitle": "仰泳小海獭 → 牵手海獭 → 贝壳木筏湾 → 治愈海獭贝壳乐园湾",
       "theme": "water",
       "medium": "water",
@@ -6058,7 +6058,7 @@
     },
     {
       "id": "obsidian-forge",
-      "name": "黑曜熔炉高塔",
+      "name": "黑曜熔炉塔",
       "subtitle": "炽热石砧 → 黑曜铁匠炉 → 火山熔炉塔 → 星火巨炉天工殿",
       "theme": "lava",
       "medium": "lava",
@@ -6168,7 +6168,7 @@
     },
     {
       "id": "volcano-caldera-shrine",
-      "name": "赤炎火山神龛",
+      "name": "火山神龛",
       "subtitle": "岩浆石堆 → 黑曜火盆阵 → 阶梯神殿 → 熔岩飞流神龛坛",
       "theme": "lava",
       "medium": "lava",
@@ -6262,8 +6262,8 @@
     },
     {
       "id": "magma-bridge-gate",
-      "name": "炽焰熔岩瀑布拱桥",
-      "subtitle": "熔岩火口 → 火柱石阶 → 熔岩拱桥 → 熔岩飞瀑圣拱",
+      "name": "熔岩瀑桥",
+      "subtitle": "熔岩火口 → 火柱石阶 → 熔岩拱桥 → 熔岩飞瀑拱桥",
       "theme": "lava",
       "medium": "lava",
       "category": "wonder",
@@ -6383,7 +6383,7 @@
     },
     {
       "id": "volcanic-fossil-bed",
-      "name": "熔岩古生化石床",
+      "name": "火山化石床",
       "subtitle": "菊石岩板 → 三叶虫化石 → 火山小恐龙 → 太古巨龙翼骨",
       "theme": "lava",
       "medium": "lava",
@@ -6507,8 +6507,8 @@
     },
     {
       "id": "giant-glow-mushroom",
-      "name": "擎天荧光巨菇",
-      "subtitle": "紫孢菌芽 → 三朵荧光菇 → 巨型蘑菇屋 → 千菇荧光秘境",
+      "name": "荧光巨菇",
+      "subtitle": "紫孢菌芽 → 三朵荧光菇 → 巨型蘑菇屋 → 千菇荧光林",
       "theme": "swamp",
       "medium": "swamp",
       "category": "nature",
@@ -6557,7 +6557,7 @@
         },
         {
           "stage": 4,
-          "label": "千菇秘境",
+          "label": "千菇幽谷",
           "minRichness": 0.82,
           "src": "/assets/landmarks/swamp/giant-glow-mushroom/stage_4.png",
           "glows": [
@@ -6616,7 +6616,7 @@
     },
     {
       "id": "tentacle-bog-pit",
-      "name": "深沼章鱼巨怪坑",
+      "name": "深沼章鱼坑",
       "subtitle": "暗瞳沼洼 → 四腕破沼 → 章鱼探头 → 深渊章鱼王",
       "theme": "swamp",
       "medium": "swamp",
@@ -6689,7 +6689,7 @@
     },
     {
       "id": "spore-lantern-bridge",
-      "name": "孢子灯廊木桥",
+      "name": "孢子灯廊桥",
       "subtitle": "沼泽拱桥 → 灯笼木桥 → 幻紫风雨廊桥 → 宏伟荧光灯廊大桥",
       "theme": "swamp",
       "medium": "swamp",
@@ -6786,7 +6786,7 @@
     },
     {
       "id": "walrus-igloo-camp",
-      "name": "极光彩窗冰屋村",
+      "name": "彩窗冰屋村",
       "subtitle": "冰面钓屋 → 双屋渔营 → 四屋错落村 → 广域极光冰屋聚落",
       "theme": "ice",
       "medium": "ice",
@@ -6883,7 +6883,7 @@
     },
     {
       "id": "snowy-pine-village",
-      "name": "雪松暖灯村落",
+      "name": "雪松暖灯村",
       "subtitle": "孤立雪屋 → 散落双屋 → 广域雪松村 → 错落暖灯极地雪镇",
       "theme": "ice",
       "medium": "ice",
@@ -6991,7 +6991,7 @@
     },
     {
       "id": "nordic-snowglobe-village",
-      "name": "北欧冬日飘雪水晶球",
+      "name": "飘雪水晶球",
       "subtitle": "雪松水晶球 → 暖灯木屋雪球 → 圣诞小镇雪球 → 北欧童话八音盒雪球",
       "theme": "ice",
       "medium": "ice",
@@ -7109,8 +7109,8 @@
     },
     {
       "id": "starlight-astrolabe",
-      "name": "星海浑天巨仪",
-      "subtitle": "星能基座 → 单环星仪 → 双塔全息仪 → 科幻星海浑天圣仪",
+      "name": "星海浑天仪",
+      "subtitle": "星能基座 → 单环星仪 → 双塔全息仪 → 星海浑天仪",
       "theme": "starlight",
       "medium": "starlight",
       "category": "wonder",
@@ -7183,7 +7183,7 @@
     },
     {
       "id": "crescent-moon-cradle",
-      "name": "星湾荧光圣树",
+      "name": "月湾荧光树",
       "subtitle": "星尘嫩芽 → 尖顶星树 → 荧光垂须树 → 庞大阿凡达荧光神树",
       "theme": "starlight",
       "medium": "starlight",
@@ -7312,7 +7312,7 @@
     },
     {
       "id": "floating-star-citadel",
-      "name": "浮空星海云端灯塔城",
+      "name": "云端星灯城",
       "subtitle": "浮石小塔 → 双塔星桥 → 错落星阁 → 悬浮星云尖顶星灯天空之城",
       "theme": "starlight",
       "medium": "starlight",
@@ -7426,8 +7426,8 @@
     },
     {
       "id": "crescent-star-anchor",
-      "name": "悬星水晶宫殿",
-      "subtitle": "悬星水晶拱 → 双塔悬星门 → 悬星水晶宫 → 强极光千星圣殿",
+      "name": "悬星水晶宫",
+      "subtitle": "悬星水晶拱 → 双塔悬星门 → 悬星水晶宫 → 极光悬星水晶宫",
       "theme": "starlight",
       "medium": "starlight",
       "category": "wonder",
@@ -7545,7 +7545,7 @@
     },
     {
       "id": "carnivorous-pitcher-grove",
-      "name": "沼泽大嘴食人花",
+      "name": "大嘴食人花",
       "subtitle": "食人幼苞 → 蔓延藤花 → 巨口花丛 → 正面巨口食人花王丛",
       "theme": "swamp",
       "medium": "swamp",
@@ -7605,7 +7605,7 @@
     },
     {
       "id": "spider-silk-canopy-web",
-      "name": "幽瞳巨蛛洞穴网",
+      "name": "巨蛛丝网洞",
       "subtitle": "蛛丝小洞 → 探爪蛛巢 → 半地蛛网 → 巨蛛探头满地蛛网洞",
       "theme": "swamp",
       "medium": "swamp",
@@ -7670,8 +7670,8 @@
     },
     {
       "id": "nordic-stave-chapel",
-      "name": "圣诞暖光北欧教堂",
-      "subtitle": "木礼拜堂 → 暖灯雪堂 → 圣诞松教堂 → 圣诞暖光北欧圣堂",
+      "name": "雪夜木教堂",
+      "subtitle": "木礼拜堂 → 暖灯雪堂 → 圣诞松教堂 → 雪夜暖光木教堂",
       "theme": "ice",
       "medium": "ice",
       "category": "wonder",
@@ -7738,8 +7738,8 @@
     },
     {
       "id": "ice-sculpture-carousel",
-      "name": "极地冰雪大世界冰雕宫",
-      "subtitle": "冰雕拱门 → 双塔冰门 → 三塔冰宫 → 哈尔滨冰雪大世界冰雕城堡",
+      "name": "冰雕雪宫",
+      "subtitle": "冰雕拱门 → 双塔冰门 → 三塔冰宫 → 冰雕雪宫城堡",
       "theme": "ice",
       "medium": "ice",
       "category": "wonder",
@@ -7781,7 +7781,7 @@
         },
         {
           "stage": 4,
-          "label": "冰雪大世界城堡",
+          "label": "冰雕雪宫城堡",
           "minRichness": 0.82,
           "src": "/assets/landmarks/ice/ice-sculpture-carousel/stage_4.png",
           "glows": [
@@ -7836,7 +7836,7 @@
     },
     {
       "id": "frozen-waterfall-cliff",
-      "name": "极地蓝冰山大裂谷",
+      "name": "蓝冰大裂谷",
       "subtitle": "幽蓝冰裂 → 双脊裂谷 → 冰桥绝壁 → 极地蓝冰山幽青大裂谷",
       "theme": "ice",
       "medium": "ice",
@@ -7944,7 +7944,7 @@
     },
     {
       "id": "constellation-harp-arch",
-      "name": "星弦扬琴竖琴门",
+      "name": "星弦竖琴门",
       "subtitle": "星弦小琴 → 曲颈星琴 → 雕花扬琴 → 银河奏鸣星弦竖琴门",
       "theme": "starlight",
       "medium": "starlight",
@@ -8036,7 +8036,7 @@
     },
     {
       "id": "nebula-crystal-lotus",
-      "name": "月光水晶大莲花台",
+      "name": "月光水晶莲",
       "subtitle": "月光花芽 → 双生荧光花 → 紫晶莲瓣 → 漂浮月白紫晶大莲台",
       "theme": "starlight",
       "medium": "starlight",
@@ -8147,7 +8147,7 @@
     },
     {
       "id": "astral-hourglass-tower",
-      "name": "星尘聚沙巨沙漏",
+      "name": "星尘巨沙漏",
       "subtitle": "星尘小漏 → 银框沙漏 → 宙光沙漏塔 → 逆转时空星尘巨漏",
       "theme": "starlight",
       "medium": "starlight",
@@ -8204,7 +8204,7 @@
     },
     {
       "id": "celestial-sundial-plaza",
-      "name": "宇宙星历黄金日晷广场",
+      "name": "黄金星日晷",
       "subtitle": "星盘石刻 → 黄金晷针 → 四柱日晷 → 宇宙星历大理石黄金日晷广场",
       "theme": "starlight",
       "medium": "starlight",
@@ -8308,7 +8308,7 @@
     },
     {
       "id": "comet-rail-station",
-      "name": "银河星轨列车站",
+      "name": "银河列车站",
       "subtitle": "星光双轨 → 复古候车站 → 钟楼拱棚站 → 魔法银河9¾列车站",
       "theme": "starlight",
       "medium": "starlight",
@@ -8396,7 +8396,7 @@
     },
     {
       "id": "starlight-mirror-fountain",
-      "name": "星海巨池阶梯涌泉",
+      "name": "星池阶梯泉",
       "subtitle": "单层星池 → 双阶银池 → 三阶光池 → 超大星海满水涌泉池",
       "theme": "starlight",
       "medium": "starlight",
@@ -8461,7 +8461,7 @@
     },
     {
       "id": "dreamcatcher-star-loom",
-      "name": "银河巨型星光摩天轮",
+      "name": "银河摩天轮",
       "subtitle": "星轮支架 → 观星小轮 → 彩舱摩天轮 → 实时转动银河摩天轮",
       "theme": "starlight",
       "medium": "starlight",
@@ -8529,7 +8529,7 @@
     },
     {
       "id": "polar-icebreaker-harbor",
-      "name": "极地蒸汽破冰船港",
+      "name": "破冰船港",
       "subtitle": "冰面浮标 → 冰间水道 → 破冰船首 → 蒸汽破冰科考船港",
       "theme": "ice",
       "medium": "ice",
@@ -8626,8 +8626,8 @@
     },
     {
       "id": "blue-ice-hotspring-valley",
-      "name": "雪原沸腾蓝冰温泉谷",
-      "subtitle": "雪地热泉眼 → 蓝冰温泉池 → 雾汽温泉石潭 → 极地蓝冰温泉圣谷",
+      "name": "蓝冰温泉谷",
+      "subtitle": "雪地热泉眼 → 蓝冰温泉池 → 雾汽温泉石潭 → 极地蓝冰温泉谷",
       "theme": "ice",
       "medium": "ice",
       "category": "nature",
@@ -8761,7 +8761,7 @@
     },
     {
       "id": "frozen-mammoth-glacier",
-      "name": "远古猛犸象冰封遗迹",
+      "name": "冰封猛犸象",
       "subtitle": "冰尖象牙 → 融冰象首 → 冰壁巨影 → 冰川猛犸象遗迹",
       "theme": "ice",
       "medium": "ice",
@@ -8858,7 +8858,7 @@
     },
     {
       "id": "aurora-reindeer-sleigh-post",
-      "name": "极光驯鹿雪橇驿站",
+      "name": "驯鹿雪橇驿",
       "subtitle": "雪地路标 → 驯鹿围栏 → 木构雪橇库 → 极光驯鹿起飞驿站",
       "theme": "ice",
       "medium": "ice",
@@ -8961,8 +8961,8 @@
     },
     {
       "id": "glacial-whale-breach",
-      "name": "冰川鲸尾破冰奇观",
-      "subtitle": "冰裂水圈 → 巨鲸背鳍 → 破冰巨尾 → 极地蓝鲸跃冰奇观",
+      "name": "破冰鲸尾",
+      "subtitle": "冰裂水圈 → 巨鲸背鳍 → 破冰巨尾 → 蓝鲸破冰跃海",
       "theme": "ice",
       "medium": "ice",
       "category": "nature",
@@ -9002,7 +9002,7 @@
         },
         {
           "stage": 4,
-          "label": "蓝鲸跃冰奇观",
+          "label": "蓝鲸跃冰盛景",
           "minRichness": 0.82,
           "src": "/assets/landmarks/ice/glacial-whale-breach/stage_4.png",
           "glows": [
@@ -9050,7 +9050,7 @@
     },
     {
       "id": "swamp-witch-cauldron-tree",
-      "name": "沼泽女巫炼金营地",
+      "name": "沼泽女巫屋",
       "subtitle": "女巫药锅 → 枯枝营地 → 女巫熬药 → 沼泽女巫炼金木屋营地",
       "theme": "swamp",
       "medium": "swamp",
@@ -9213,7 +9213,7 @@
     },
     {
       "id": "giant-toad-lotus-throne",
-      "name": "远古巨蛙荷叶王座",
+      "name": "荷叶巨蛙座",
       "subtitle": "泥洼小莲 → 幼蛙蹲踞 → 巨莲石蛙 → 远古苔冠巨蛙王座",
       "theme": "swamp",
       "medium": "swamp",
@@ -9290,8 +9290,8 @@
     },
     {
       "id": "glow-log-firefly-tunnel",
-      "name": "腐木荧光萤火虫圣树",
-      "subtitle": "倒伏苔木 → 菌丝空洞 → 荧光树干拱桥 → 萤火虫腐木圣树隧道",
+      "name": "萤火树洞桥",
+      "subtitle": "倒伏苔木 → 菌丝空洞 → 荧光树干拱桥 → 萤火虫树洞拱桥",
       "theme": "swamp",
       "medium": "swamp",
       "category": "nature",
@@ -9412,7 +9412,7 @@
     },
     {
       "id": "sunken-gator-totem-altar",
-      "name": "毒沼巨鳄湿地",
+      "name": "巨鳄湿地",
       "subtitle": "潜鳄露目 → 泥岸幼鳄 → 巨鳄潜伏 → 巨鳄盘踞大沼泽",
       "theme": "swamp",
       "medium": "swamp",
@@ -9514,7 +9514,7 @@
     },
     {
       "id": "venom-alchemy-distillery",
-      "name": "炼金蒸汽毒液蒸馏厂",
+      "name": "蒸汽炼金坊",
       "subtitle": "玻璃药瓶 → 铜管蒸馏架 → 双球提炼塔 → 毒沼蒸汽炼金蒸馏厂",
       "theme": "swamp",
       "medium": "swamp",
@@ -9637,7 +9637,7 @@
     },
     {
       "id": "conch-shell-concert-hall",
-      "name": "巨型海螺壳音乐厅",
+      "name": "海螺音乐厅",
       "subtitle": "沙滩彩螺 → 半埋巨螺 → 螺旋舞台 → 巨型海螺壳露天音乐厅",
       "theme": "coast",
       "medium": "coast",
@@ -9733,7 +9733,7 @@
     },
     {
       "id": "coastal-drift-bottle-post",
-      "name": "巨型漂流瓶秘境湾",
+      "name": "漂流瓶海湾",
       "subtitle": "沙滩小瓶 → 三瓶随波 → 斜插大瓶 → 巨型斜插海面发光漂流瓶群湾",
       "theme": "coast",
       "medium": "coast",
@@ -9834,7 +9834,7 @@
     },
     {
       "id": "tuscan-vineyard-winery",
-      "name": "托斯卡纳葡萄酒庄园",
+      "name": "葡萄庄园",
       "subtitle": "葡萄藤架 → 石砌酒窖 → 橡木桶院 → 托斯卡纳丝柏葡萄酒庄园",
       "theme": "land",
       "medium": "land",
@@ -9938,8 +9938,8 @@
     },
     {
       "id": "fire-lotus-lava-springs",
-      "name": "佛怒红莲火山花原",
-      "subtitle": "火莲幼苞 → 红莲初绽 → 遍地红莲 → 佛怒火莲巨型红莲花海",
+      "name": "赤莲火原",
+      "subtitle": "火莲幼苞 → 红莲初绽 → 遍地红莲 → 漫原赤莲花海",
       "theme": "lava",
       "medium": "lava",
       "category": "wonder",
@@ -10002,7 +10002,7 @@
         },
         {
           "stage": 4,
-          "label": "佛怒红莲海",
+          "label": "赤莲海",
           "minRichness": 0.82,
           "src": "/assets/landmarks/lava/fire-lotus-lava-springs/stage_4.png",
           "glows": [
@@ -10057,8 +10057,8 @@
     },
     {
       "id": "ember-crimson-maple-grove",
-      "name": "焦土红叶烈焰枫树林",
-      "subtitle": "灰烬红苗 → 炽枝小枫 → 双生火枫 → 焦土烈焰红枫圣林",
+      "name": "焦土红枫林",
+      "subtitle": "灰烬红苗 → 炽枝小枫 → 双生火枫 → 焦土红枫林",
       "theme": "lava",
       "medium": "lava",
       "category": "nature",
@@ -10163,7 +10163,7 @@
     },
     {
       "id": "ghost-pumpkin-scarecrow-bog",
-      "name": "幽灵南瓜灯稻草人迷雾田",
+      "name": "南瓜雾田",
       "subtitle": "鬼火南瓜 → 枯草木架 → 提灯稻草人 → 幽灵南瓜灯稻草人迷雾田",
       "theme": "swamp",
       "medium": "swamp",
@@ -10302,7 +10302,7 @@
     },
     {
       "id": "giant-glow-lotus-pavilion",
-      "name": "巨型发光睡莲水上亭台",
+      "name": "夜光王莲亭",
       "subtitle": "荧光荷叶 → 夜光睡莲 → 王莲踏石 → 巨型发光王莲水上飞檐竹亭",
       "theme": "swamp",
       "medium": "swamp",
@@ -10395,7 +10395,7 @@
     },
     {
       "id": "polar-bear-glacier-den",
-      "name": "北极熊冰川浮冰之家",
+      "name": "白熊浮冰",
       "subtitle": "雪洞冰块 → 探头幼熊 → 母子冰窟 → 北极熊冰川浮冰温馨之家",
       "theme": "ice",
       "medium": "ice",
@@ -10465,7 +10465,7 @@
     },
     {
       "id": "silk-road-caravan-inn",
-      "name": "沙漠丝绸之路骆驼商队驿站",
+      "name": "驼铃古驿",
       "subtitle": "篝火帐篷 → 驼队货垛 → 砖砌旅舍 → 丝绸之路彩毯商队大驿站",
       "theme": "sand",
       "medium": "sand",
@@ -10544,7 +10544,7 @@
     },
     {
       "id": "danxia-yardang-arch",
-      "name": "风蚀魔鬼城丹霞石林拱门",
+      "name": "丹霞石拱",
       "subtitle": "赭红岩柱 → 风蚀蘑菇岩 → 双峰石崖 → 夕阳丹霞石林巨型拱门",
       "theme": "sand",
       "medium": "sand",
@@ -10624,7 +10624,7 @@
     },
     {
       "id": "starlight-balloon-port",
-      "name": "银河热气球星港码头",
+      "name": "银河气球港",
       "subtitle": "星石浮台 → 锚链塔柱 → 泊位廊桥 → 银河热气球星港码头",
       "theme": "starlight",
       "medium": "starlight",
@@ -10730,7 +10730,7 @@
     },
     {
       "id": "starlight-origami-fleet",
-      "name": "星海纸船与银河折纸舰队",
+      "name": "星海折纸船",
       "subtitle": "发光纸船 → 星灯小舟 → 折纸千纸鹤 → 银河月白折纸大帆船舰队",
       "theme": "starlight",
       "medium": "starlight",
@@ -10814,7 +10814,7 @@
     },
     {
       "id": "stardust-music-box-stage",
-      "name": "星尘音乐盒旋转水晶芭蕾台",
+      "name": "星尘八音盒",
       "subtitle": "鎏金发条座 → 机械音梳盒 → 星图敞盖盒 → 星尘水晶芭蕾八音盒",
       "theme": "starlight",
       "medium": "starlight",
@@ -10930,8 +10930,8 @@
     },
     {
       "id": "constellation-glass-observatory",
-      "name": "星座玻璃花房观星亭",
-      "subtitle": "星石矮台 → 拱形星窗 → 银蓝穹顶 → 星座玻璃花房黄铜望远镜观星台",
+      "name": "星座观星亭",
+      "subtitle": "星石矮台 → 拱形星窗 → 银蓝玻璃顶 → 星座玻璃花房黄铜望远镜观星台",
       "theme": "starlight",
       "medium": "starlight",
       "category": "wonder",
@@ -10963,7 +10963,7 @@
         },
         {
           "stage": 3,
-          "label": "银蓝穹顶",
+          "label": "银蓝玻璃顶",
           "minRichness": 0.58,
           "src": "/assets/landmarks/starlight/constellation-glass-observatory/stage_3.png",
           "glows": [
@@ -11162,7 +11162,7 @@
     },
     {
       "id": "dallol-sulfur-springs",
-      "name": "达洛尔硫磺彩泉",
+      "name": "硫磺彩泉",
       "subtitle": "硫磺黄斑 → 硫磺小丘 → 彩泉梯池 → 彩色盐柱群",
       "theme": "lava",
       "medium": "lava",
@@ -11266,7 +11266,7 @@
     },
     {
       "id": "basalt-giants-causeway",
-      "name": "玄武岩巨人堤道",
+      "name": "巨人堤道",
       "subtitle": "六棱石面 → 石柱初升 → 阶梯柱阵 → 熔岩穿缝堤道",
       "theme": "lava",
       "medium": "lava",
@@ -11384,7 +11384,7 @@
     },
     {
       "id": "lava-minecart-foundry",
-      "name": "熔岩矿车轨道矿坑",
+      "name": "熔岩矿车坑",
       "subtitle": "黑曜矿洞口 → 铁轨铺设 → 炽矿矿车 → 熔岩栈桥矿坑",
       "theme": "lava",
       "medium": "lava",
@@ -11487,7 +11487,7 @@
     },
     {
       "id": "santorini-cliff-town",
-      "name": "圣托里尼蓝顶崖城",
+      "name": "蓝顶白崖城",
       "subtitle": "海岸白崖 → 崖畔白屋 → 蓝顶教堂 → 层叠蓝顶崖城",
       "theme": "coast",
       "medium": "coast",
@@ -11597,7 +11597,7 @@
     },
     {
       "id": "mangrove-stilt-houses",
-      "name": "红树林高脚屋",
+      "name": "红树高脚屋",
       "subtitle": "气根探水 → 翠绿林冠 → 水上高脚木屋 → 白鹭红树水乡",
       "theme": "coast",
       "medium": "coast",
@@ -11715,7 +11715,7 @@
     },
     {
       "id": "surf-shack-barrel-wave",
-      "name": "冲浪小屋与巨浪",
+      "name": "冲浪小屋",
       "subtitle": "沙滩木棚 → 冲浪板架 → 碧海浪头 → 巨浪浪管冲浪",
       "theme": "coast",
       "medium": "coast",
@@ -11819,7 +11819,7 @@
     {
       "id": "puffin-sea-cliff",
       "name": "海鹦悬崖",
-      "subtitle": "海礁初露 → 翠顶筑巢 → 海拱栖崖 → 海鹦悬崖圣地",
+      "subtitle": "海礁初露 → 翠顶筑巢 → 海拱栖崖 → 海鹦悬崖栖地",
       "theme": "coast",
       "medium": "coast",
       "category": "nature",
@@ -11868,7 +11868,7 @@
         },
         {
           "stage": 4,
-          "label": "海鹦悬崖圣地",
+          "label": "海鹦悬崖栖地",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/puffin-sea-cliff/stage_4.png",
           "animFx": [
@@ -11920,8 +11920,8 @@
     },
     {
       "id": "moai-statue-coast",
-      "name": "摩艾石像海岸",
-      "subtitle": "倒伏巨石 → 孤立石像 → 海岸石像阵 → 红帽摩艾圣坛",
+      "name": "摩艾石像岸",
+      "subtitle": "倒伏巨石 → 孤立石像 → 海岸石像阵 → 红帽摩艾石像阵",
       "theme": "coast",
       "medium": "coast",
       "category": "wonder",
@@ -11963,7 +11963,7 @@
         },
         {
           "stage": 4,
-          "label": "红帽摩艾圣坛",
+          "label": "红帽摩艾石像阵",
           "minRichness": 0.82,
           "src": "/assets/landmarks/coast/moai-statue-coast/stage_4.png",
           "glows": [
@@ -12015,7 +12015,7 @@
     },
     {
       "id": "bald-cypress-knees",
-      "name": "落羽杉气根林",
+      "name": "落羽杉林",
       "subtitle": "拱根幼杉 → 双杉涉水 → 垂挂松萝 → 浓雾古杉林",
       "theme": "swamp",
       "medium": "swamp",
@@ -12109,7 +12109,7 @@
     },
     {
       "id": "wisp-lantern-boardwalk",
-      "name": "鬼火引路小径",
+      "name": "鬼火栈道",
       "subtitle": "腐木栈道 → 孤灯鬼火 → 鬼火成列 → 幽境石门小径",
       "theme": "swamp",
       "medium": "swamp",
@@ -12306,7 +12306,7 @@
     },
     {
       "id": "slime-mold-network",
-      "name": "黏菌荧光网络",
+      "name": "荧光黏菌网",
       "subtitle": "荧光菌点 → 脉络分支 → 地铁图菌网 → 发光子实体网",
       "theme": "swamp",
       "medium": "swamp",
@@ -12412,7 +12412,7 @@
     },
     {
       "id": "beaver-log-dam",
-      "name": "河狸水坝湿地",
+      "name": "河狸木坝",
       "subtitle": "湿地小溪 → 跨河木坝 → 河狸木屋 → 蓄水飞瀑河狸湿地",
       "theme": "swamp",
       "medium": "swamp",
@@ -12491,7 +12491,7 @@
     },
     {
       "id": "emperor-penguin-colony",
-      "name": "帝企鹅繁殖地",
+      "name": "帝企鹅冰原",
       "subtitle": "浮冰寒原 → 企鹅小队 → 企鹅栖息群 → 帝企鹅育儿大群",
       "theme": "ice",
       "medium": "ice",
@@ -12584,7 +12584,7 @@
     },
     {
       "id": "ice-fishing-camp",
-      "name": "冰钓帐篷营地",
+      "name": "冰钓暖帐",
       "subtitle": "冰原钻孔 → 钓竿暖炉 → 暖光冰钓帐篷 → 极地冰钓营地",
       "theme": "ice",
       "medium": "ice",
@@ -12787,7 +12787,7 @@
     {
       "id": "frozen-bubble-lake",
       "name": "冰封气泡湖",
-      "subtitle": "澄澈冰面 → 初层冰泡 → 多层叠泡 → 冰下发光鱼奇观",
+      "subtitle": "澄澈冰面 → 初层冰泡 → 多层叠泡 → 冰下发光鱼群",
       "theme": "ice",
       "medium": "ice",
       "category": "nature",
@@ -12829,7 +12829,7 @@
         },
         {
           "stage": 4,
-          "label": "冰下发光鱼奇观",
+          "label": "冰下发光鱼群",
           "minRichness": 0.82,
           "src": "/assets/landmarks/ice/frozen-bubble-lake/stage_4.png",
           "glows": [
@@ -12884,7 +12884,7 @@
     },
     {
       "id": "snowman-workshop",
-      "name": "雪人工坊广场",
+      "name": "雪人工坊",
       "subtitle": "滚雪堆 → 围巾雪人 → 雪人家族 → 雪人工坊狂欢",
       "theme": "ice",
       "medium": "ice",
@@ -12962,7 +12962,7 @@
     },
     {
       "id": "hobbit-hill-burrows",
-      "name": "霍比特圆门山丘洞屋",
+      "name": "圆门草丘屋",
       "subtitle": "翠绿草丘 → 圆木洞门 → 烟囱菜园 → 多户山丘村落",
       "theme": "land",
       "medium": "land",
@@ -13151,7 +13151,7 @@
     },
     {
       "id": "great-wall-beacon-tower",
-      "name": "烽火长城段",
+      "name": "烽火长城",
       "subtitle": "夯土烽墩 → 连绵砖墙 → 敌楼长城 → 烽火狼烟万里长城",
       "theme": "land",
       "medium": "land",
@@ -13222,7 +13222,7 @@
     },
     {
       "id": "red-barn-sheep-pasture",
-      "name": "红谷仓羊群牧场",
+      "name": "红谷仓牧场",
       "subtitle": "围栏草坡 → 经典红谷仓 → 筒仓干草卷 → 羊群牧场庄园",
       "theme": "land",
       "medium": "land",
@@ -13312,8 +13312,8 @@
     },
     {
       "id": "giant-dandelion-meadow",
-      "name": "巨型蒲公英草原",
-      "subtitle": "嫩绿幼芽 → 灿烂黄花 → 绒白花球 → 擎天蒲公英奇观",
+      "name": "蒲公英草原",
+      "subtitle": "嫩绿幼芽 → 灿烂黄花 → 绒白花球 → 满坡绒白蒲公英",
       "theme": "land",
       "medium": "land",
       "category": "nature",
@@ -13362,7 +13362,7 @@
         },
         {
           "stage": 4,
-          "label": "擎天蒲公英奇观",
+          "label": "满坡绒白蒲公英",
           "minRichness": 0.82,
           "src": "/assets/landmarks/land/giant-dandelion-meadow/stage_4.png",
           "glows": [
@@ -13439,7 +13439,7 @@
     },
     {
       "id": "moated-drawbridge-castle",
-      "name": "中世纪山丘古堡",
+      "name": "山丘古堡",
       "subtitle": "石阶拱门基座 → 城墙圆塔庭院 → 钴蓝尖顶主堡 → 欧式童话山丘古堡",
       "theme": "land",
       "medium": "land",
@@ -13543,8 +13543,8 @@
     },
     {
       "id": "nautilus-subsea-dome",
-      "name": "鹦鹉螺海底实验穹顶",
-      "subtitle": "深海锚桩 → 透明观测穹顶 → 连通管廊 → 潜艇停靠基地",
+      "name": "鹦鹉螺海底舱",
+      "subtitle": "深海锚桩 → 透明海底舱 → 连通管廊 → 潜艇停靠基地",
       "theme": "water",
       "medium": "water",
       "category": "wonder",
@@ -13570,7 +13570,7 @@
         },
         {
           "stage": 2,
-          "label": "透明观测穹顶",
+          "label": "透明海底舱",
           "minRichness": 0.28,
           "src": "/assets/landmarks/water/nautilus-subsea-dome/stage_2.png",
           "glows": [
@@ -13672,7 +13672,7 @@
     },
     {
       "id": "abyssal-maelstrom-vortex",
-      "name": "大漩涡深渊",
+      "name": "深海大漩涡",
       "subtitle": "水面涡纹 → 旋转涡流 → 漂木漩涡 → 无底深渊漩涡",
       "theme": "water",
       "medium": "water",

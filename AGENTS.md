@@ -121,6 +121,11 @@
   - 新增统一轻量像素加载等候与失败重试组件 `apps/web/src/components/PlanetLoadingStage.tsx`（含桌宠微缩态 `MiniOrbitLoadingRing`）与纯函数状态机 `apps/web/src/lib/planetStageState.ts`；
   - 一次性根治 4+1 处加载/刷新/失败误闪默认示范星（`LY-2026-A7`）问题：`LingyuStudio.tsx` 补齐 `initialLoadState`、切换账号加载态与公开 Demo `demoHydrated` 门控（且已有真实星时刷新失败原地保留）；`CompanionWidget.tsx`（`/companion`）完整态与微缩态全面接入等待/失败重试态；`SharedPlanetView.tsx`（`/share#p=...`）移除首帧回退构造改为 `resolved` 门控解码；`CloudAccountGate.tsx` 同步收口鉴权 `loading` 态避免已登录用户刷新或新标签页闪出公开 Demo；
   - 补充 `apps/web/test/planetStageState.test.ts`（5 项状态机回归用例），全仓 `typecheck`、`55/55` 单测、`@lingyu/web` 生产构建与无头 Chrome CDP 实机验收（`/share#p=...`、公开 Demo 刷新、真实模式延迟/500 拦截与重试恢复，0 console error / 0 pageerror）全部通过，并同步部署至公网双域名。
+- ✅ **v6.2 全站命名与去 AI 味文案精修重构（2026-12-26）**：
+  - **136 套奇观名重写**：精修 `apps/web/public/assets/landmarks/registry.json` 全部 136 套展示名至 3–6 字自然好念的温暖绘本风（如 `驼铃古驿`、`丹霞石拱`、`星尘八音盒`、`琉璃花房`、`镜水梯田`、`冰雕雪宫`、`赤莲火原`、`破冰鲸尾`、`白熊浮冰`、`南瓜雾田`、`黑曜锻坊`），严格不改动 `id`、`medium`、`file` 与目录结构，并清理 `subtitle`/阶段标签中的 AI 味禁用词；
+  - **64 星类与星体标签重写**：重构 `packages/engine/src/archetypes.ts` 8×8 星类为 64 个互不重名的 3 字清透星名（`绿野星`、`晴湾星`、`青屿海`、`珊瑚角`、`银汐滩`、`星尘海` 等），同步精修 `planet.ts`、`epilogue.ts`、`palettes.ts` 的形态/星环/环绕物/母题与分享结语文案；
+  - **全站 17+ 前端组件文案过筛**：逐文件精修 `LingyuStudio`、`PlanetAdoptionModal`、`UsageDashboardModal`、`ShareCardModal`、`SharedPlanetView`、`CompanionWidget`、`GalaxyView`、`TimelineModal`、`SealCeremonyModal`、`YesterdayRecapModal`、`OnboardingModal`、`CloudGrowthIntro`、`GrowthStoryStage`、`AccountSettingsDrawer`、`AccountSwitcherModal`、`MemoryPlanetOfferModal`、`CloudAccountGate`，收短按钮至 2–5 字并消除机械/翻译腔；
+  - 补充 64 星类与 136 奇观唯一性及无禁用词单测断言，全仓 `typecheck`、`56/56` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建全部通过并同步部署公网双域名。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。

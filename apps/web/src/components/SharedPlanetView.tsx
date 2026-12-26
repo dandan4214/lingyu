@@ -341,8 +341,8 @@ export function SharedPlanetView() {
         <section className="px-deck-panel my-5 flex min-h-[420px] w-full max-w-5xl flex-1 items-center justify-center p-4 sm:p-6">
           <PlanetLoadingStage
             isDark
-            label="正在解码 3D 星图…"
-            detail="正在解析星主坐标、地貌分布与 30 块奇观状态"
+            label="正在打开星球…"
+            detail="正在还原这颗星球的 30 块地皮"
           />
         </section>
       </main>
@@ -511,7 +511,7 @@ export function SharedPlanetView() {
               {hideMetrics && (
                 <div className="flex items-center gap-1.5 border-2 border-[#2c2520] bg-[#d8eedf] px-2.5 py-1.5 text-[11px] font-semibold text-[#1f5c3a]">
                   <PixelIcon name="shield" size={12} />
-                  <span>星主已开启隐私模式，隐藏具体 Token 数值</span>
+                  <span>已开启隐私模式，隐藏具体 Token 数值</span>
                 </div>
               )}
 

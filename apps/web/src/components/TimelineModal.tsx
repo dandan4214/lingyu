@@ -93,7 +93,7 @@ export function TimelineModal({
               <h2 className="font-pixel text-sm font-bold">{planetName} · 30 天成长时间轴</h2>
             </div>
             <p className="mt-1 text-xs opacity-75">
-              已点亮 {litCount} / 30 天 · 累计有效 Token {fmtTokens(totalTokens)} · 点击任意地块直达生态箱
+              已点亮 {litCount} / 30 天 · 累计有效 Token {fmtTokens(totalTokens)} · 点任意一天可看当天地皮
             </p>
           </div>
           <button
@@ -109,7 +109,7 @@ export function TimelineModal({
         {/* 24 小时作息 LCD 点阵热力图 */}
         <div className="px-lcd-panel flex flex-col gap-2 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-pixel font-bold text-[#ffcb70]">24H 编码作息雷达</span>
+            <span className="font-pixel font-bold text-[#ffcb70]">24 小时活跃时段</span>
             <span className="text-[11px] text-[var(--console-lcd-mute)]">
               🌅 05–10 清晨 · ☀️ 11–16 正午 · 🌇 17–20 黄昏 · 🌙 21–04 深夜
             </span>

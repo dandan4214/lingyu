@@ -200,7 +200,7 @@ export function CloudAccountGate({
         <PlanetLoadingStage
           isDark={false}
           label="正在同步你的星球…"
-          detail="正在核验星主会话与档案状态"
+          detail="正在核验登录状态"
         />
       </main>
     );
@@ -256,7 +256,7 @@ export function CloudAccountGate({
           {/* 使用灵屿现有奇观，保留原像素边缘。 */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/assets/landmarks/starlight/starlight-origami-fleet/stage_4.png" width="180" height="148" alt="" className="mx-auto aspect-auto h-auto w-[72%] [image-rendering:pixelated]" />
-          <p className="max-w-[16rem] text-base leading-7 text-[#ded9e8]">用 Claude Code 或 Codex，让每天的 Token 用量长出一颗像素星球。</p>
+          <p className="max-w-[16rem] text-base leading-7 text-[#ded9e8]">让每天的 AI 编程用量，慢慢长出一颗像素星球。</p>
         </div>
 
         <section aria-labelledby="cloud-account-title" aria-busy={busy} className="flex min-w-0 flex-col justify-center rounded-2xl bg-[#eeebe5] px-5 py-8 sm:px-9 md:rounded-l-none md:px-10 lg:px-14">
@@ -322,7 +322,7 @@ export function CloudAccountGate({
           ) : (
             <>
               <p className="mt-3 text-sm leading-6 text-[#645e6b]">
-                {registering ? '用邮箱注册，接收验证码即可在多台设备养成同一颗星球。' : '登录后，本机会同步小时 Token 用量到你的星球。'}
+                {registering ? '用邮箱注册，接收验证码即可在多台设备养成同一颗星球。' : '登录后，本机用量会自动同步到你的星球。'}
               </p>
               <form key={view} onSubmit={submitForm} className="mt-6 grid gap-4">
                 <label className="grid gap-2 text-sm font-medium">

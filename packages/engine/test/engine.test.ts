@@ -289,7 +289,7 @@ test('v6：星体形态扩容、环绕物种类随机分布、每日一句话卡
   assert.ok(epi.notesSummary);
   assert.equal(epi.notesSummary!.noteCount, 3);
   assert.ok(epi.notesSummary!.focusTags.length >= 2);
-  assert.ok(epi.body.includes('共写下 3 天创造手记'));
+  assert.ok(epi.body.includes('共写下 3 天小记'));
 
   const encoded = encodeSharedPlanet({
     planetNumber: 1,
@@ -306,16 +306,23 @@ test('v6：星体形态扩容、环绕物种类随机分布、每日一句话卡
 });
 
 test('8×8 = 64 种主次地貌星球生态种类完整、命名唯一且真实驱动 30 块地皮', () => {
+  const banned = ['秘境', '圣境', '圣丘', '圣坛', '穹顶', '苍穹', '星辉', '矩阵', '赋能', '沉浸', '水化', '冰雪大世界', '佛怒', '奇观'];
   assert.equal(PLANET_ARCHETYPES.length, 64);
+  for (const a of PLANET_ARCHETYPES) {
+    assert.ok(a.label.trim().length >= 3 && a.label.trim().length <= 4, `unexpected archetype length: ${a.label}`);
+    for (const bad of banned) {
+      assert.ok(!a.label.includes(bad), `archetype ${a.id} contains banned word ${bad}: ${a.label}`);
+    }
+  }
   const uniqueNames = new Set(PLANET_ARCHETYPES.map((a) => a.label));
   assert.equal(uniqueNames.size, 64);
 
   const pure = generatePlanet('TEST-PURE-SAND', { archetypeId: 'sand_x_sand' });
-  assert.equal(pure.archetype.label, '无垠金漠星');
+  assert.equal(pure.archetype.label, '金沙星');
   assert.ok(pure.tiles.every((t) => t.medium === 'sand'));
 
   const dual = generatePlanet('TEST-DUAL-SAND-STAR', { archetypeId: 'sand_x_starlight' });
-  assert.equal(dual.archetype.label, '沙海星尘星');
+  assert.equal(dual.archetype.label, '星沙原');
   const media = new Set(dual.tiles.map((t) => t.medium));
   assert.ok(media.has('sand') && media.has('starlight'));
   assert.equal(media.size, 2);

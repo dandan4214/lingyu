@@ -728,7 +728,7 @@ export function CompanionWidget({
                 <div className="flex items-baseline justify-between gap-2 text-[11px]">
                   <span className="text-[#9eb0cf]">近 1h 速率</span>
                   <span className="font-bold tabular-nums text-[#5be37d]">
-                    {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '静息待命'}
+                    {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '休息中'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-1.5 pt-0.5">
@@ -779,7 +779,7 @@ export function CompanionWidget({
             className="px-console-tab-active flex cursor-pointer items-center gap-1 px-2.5 py-1"
           >
             <PixelIcon name="planet" size={12} />
-            <span>微缩自转星球</span>
+            <span>微缩小球</span>
           </button>
           <button
             type="button"
@@ -787,7 +787,7 @@ export function CompanionWidget({
             className="px-console-tab flex cursor-pointer items-center gap-1 px-2.5 py-1"
           >
             <PixelIcon name="pet" size={12} />
-            <span>完整陪伴小窗</span>
+            <span>陪伴小窗</span>
           </button>
           <button
             type="button"
@@ -818,7 +818,7 @@ export function CompanionWidget({
         </div>
 
         <div className="px-hud-pill relative z-10 mt-8 max-w-sm px-3 py-1.5 text-center text-xs">
-          悬停微缩星球查看今日 Token、近 1h 燃烧速率与 S1–S4 进度；按住可自由拖动并吸附屏幕边缘。
+          悬停看今日用量与进度，按住可拖动贴边。
         </div>
       </main>
     );
@@ -999,7 +999,7 @@ export function CompanionWidget({
             <canvas
               ref={dioramaCanvasRef}
               onClick={handleDioramaClick}
-              title="点击地皮奇观触发专属像素互动"
+              title="点一点试试互动"
               className="lingyu-no-drag h-auto max-h-[305px] max-w-full cursor-pointer drop-shadow-[0_14px_22px_rgba(0,0,0,0.42)]"
               style={{ imageRendering: 'pixelated' }}
             />

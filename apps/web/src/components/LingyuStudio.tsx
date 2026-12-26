@@ -2169,7 +2169,7 @@ export default function LingyuStudio({
                         className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
                       >
                         <PixelIcon name="cassette" size={13} />
-                        <span>昨日定格回顾</span>
+                        <span>昨日回顾</span>
                       </button>
                     )}
                     <button
@@ -2181,7 +2181,7 @@ export default function LingyuStudio({
                       className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
                     >
                       <PixelIcon name="sprout" size={13} />
-                      <span>观看成长引导</span>
+                      <span>观看引导</span>
                     </button>
                     <button
                       type="button"
@@ -2198,7 +2198,7 @@ export default function LingyuStudio({
                         className="flex items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
                       >
                         <PixelIcon name="pet" size={13} />
-                        <span>体验悬浮桌宠</span>
+                        <span>悬浮桌宠</span>
                       </Link>
                     )}
                     {!publicDemo && (
@@ -2212,7 +2212,7 @@ export default function LingyuStudio({
                         className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
                       >
                         <PixelIcon name="sync" size={13} />
-                        <span>账号与采集设置</span>
+                        <span>账号与设置</span>
                       </button>
                     )}
                   </div>
@@ -2248,7 +2248,7 @@ export default function LingyuStudio({
                       ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
                       : view === 'planet'
                         ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
-                        : `GALAXY · 个人星系卡带槽`}
+                        : `GALAXY · 个人星系`}
                   </span>
                 </div>
                 <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
@@ -2375,17 +2375,17 @@ export default function LingyuStudio({
             isDark={isDark}
             label={
               accountSwitching
-                ? '正在切换星主档案…'
+                ? '正在切换账号…'
                 : publicDemo
-                  ? '正在载入星图…'
+                  ? '正在载入星球…'
                   : '正在同步你的星球…'
             }
             detail={
               accountSwitching
-                ? '正在读取对应账号的专属星球与星系进度'
+                ? '正在读取对应账号的星球与进度'
                 : publicDemo
-                  ? '正在恢复本次会话的勘探星图'
-                  : '正在读取你的真实星球坐标与 30 天地皮进度'
+                  ? '正在载入演示星球'
+                  : '正在读取你的星球与 30 天进度'
             }
             error={stageMode === 'error' ? (initialLoadError || '无法同步星球档案，请重试') : null}
             retrying={syncBusy}
@@ -2731,7 +2731,7 @@ export default function LingyuStudio({
                         {displayPlanetName} · {PLANET_SHAPE_LABELS[planet.shape]}
                       </span>
                     </div>
-                    <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点击像素格直达地皮</span>
+                    <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点像素格看地皮</span>
                   </div>
                   <div
                     className="grid grid-cols-15 gap-1"
@@ -2841,7 +2841,7 @@ export default function LingyuStudio({
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name="sparkle" size={13} />
-                    <span>勘探专属星</span>
+                    <span>选我的星球</span>
                   </button>
                   {demoPlanetName && (
                     <button
@@ -2959,7 +2959,7 @@ export default function LingyuStudio({
                       className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                     >
                       <PixelIcon name="sparkle" size={13} />
-                      <span>铭刻星名</span>
+                      <span>给星球起名</span>
                     </button>
                   )}
                   {!viewingArchive && !realSettingsLocked && litDaysNow === 0 && (
@@ -2978,7 +2978,7 @@ export default function LingyuStudio({
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name={planetDark ? 'sun' : 'moon'} size={13} />
-                    <span>{planetDark ? '白昼星域' : '深空星夜'}</span>
+                    <span>{planetDark ? '白昼' : '星夜'}</span>
                   </button>
                 </>
               ) : (
@@ -2991,7 +2991,7 @@ export default function LingyuStudio({
                   className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
                 >
                   <PixelIcon name="planet" size={13} />
-                  <span>回到当前星球</span>
+                  <span>回到星球</span>
                 </button>
               )}
             </div>
@@ -3210,23 +3210,23 @@ export default function LingyuStudio({
                       onClick={() => setAdoptionOpen(true)}
                       className="shrink-0 cursor-pointer rounded-md border border-[var(--line)] px-2 py-0.5 text-[11px] text-[var(--fg)] transition hover:bg-[var(--pill)]"
                     >
-                      ✨ 铭刻星名
+                      ✨ 给星球起名
                     </button>
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1 text-[11px] text-[var(--mute)]">
                   <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">{PLANET_THEME_LABELS[planet.theme]}</span>
                   <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">{PLANET_SHAPE_LABELS[planet.shape]}</span>
-                  {planet.ring === 'cloud_ribbon' && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">云朵星河带</span>}
-                  {planet.ring === 'asteroid_belt' && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">小行星带</span>}
-                  {(planet.ring === 'single' || planet.ring === 'double') && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">行星环</span>}
+                  {planet.ring === 'cloud_ribbon' && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">云朵星带</span>}
+                  {planet.ring === 'asteroid_belt' && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">碎石星带</span>}
+                  {(planet.ring === 'single' || planet.ring === 'double') && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">星环</span>}
                   {planet.moons.length > 0 && <span className="rounded-full bg-[var(--pill)] px-2 py-0.5">环绕物 ×{planet.moons.length}</span>}
                 </div>
               </div>
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs text-[var(--mute)]">
-                  <span>30 块地皮实时矩阵</span>
+                  <span>30 块地皮一览</span>
                   <span>点击直达</span>
                 </div>
                 <div className="grid grid-cols-6 gap-1.5">
@@ -3558,7 +3558,7 @@ export default function LingyuStudio({
                   const categoryGroups = [
                     { key: 'wonder', title: '🏛️ 奇观建筑', items: biomeLandmarks.filter((l) => l.category === 'wonder') },
                     { key: 'nature', title: '🌿 自然生态', items: biomeLandmarks.filter((l) => l.category === 'nature') },
-                    { key: 'sanctuary', title: '🏮 聚落秘境', items: biomeLandmarks.filter((l) => l.category === 'sanctuary') },
+                    { key: 'sanctuary', title: '🏮 聚落风光', items: biomeLandmarks.filter((l) => l.category === 'sanctuary') },
                     { key: 'other', title: '✨ 其他奇观', items: biomeLandmarks.filter((l) => !knownCats.has(l.category)) },
                   ].filter((g) => g.items.length > 0);
 
