@@ -79,6 +79,7 @@ declare global {
       onSwitchMode: (cb: (mode: 'tile' | 'planet') => void) => () => void;
       onPetStyleChange?: (cb: (style: 'full' | 'mini') => void) => () => void;
       onMiniTooltipSide?: (cb: (side: 'left' | 'right') => void) => () => void;
+      onMiniTooltipLayout?: (cb: (layout: { side?: 'left' | 'right'; vAlign?: 'top' | 'bottom' }) => void) => () => void;
       onSyncDone?: (cb: (info: { ok: boolean; at?: string; summary?: string }) => void) => () => void;
     };
   }
@@ -95,6 +96,7 @@ export function CompanionWidget({
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
   const [miniHovered, setMiniHovered] = useState(false);
   const [miniTooltipSide, setMiniTooltipSide] = useState<'left' | 'right'>('right');
+  const [miniTooltipVAlign, setMiniTooltipVAlign] = useState<'top' | 'bottom'>('top');
   const [miniWebPos, setMiniWebPos] = useState<{ x: number; y: number } | null>(null);
   const miniDragRef = useRef<{
     pointerId: number;
@@ -180,11 +182,16 @@ export function CompanionWidget({
     const unsubSide = window.lingyuDesktop?.onMiniTooltipSide?.((side) => {
       setMiniTooltipSide(side === 'left' ? 'left' : 'right');
     });
+    const unsubLayout = window.lingyuDesktop?.onMiniTooltipLayout?.((layout) => {
+      if (layout?.side) setMiniTooltipSide(layout.side === 'left' ? 'left' : 'right');
+      if (layout?.vAlign) setMiniTooltipVAlign(layout.vAlign === 'bottom' ? 'bottom' : 'top');
+    });
     return () => {
       document.documentElement.classList.remove('lingyu-pet-transparent');
       unsub?.();
       unsubStyle?.();
       unsubSide?.();
+      unsubLayout?.();
     };
   }, []);
 
@@ -540,8 +547,9 @@ export function CompanionWidget({
   const handleMiniPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const curX = miniWebPos?.x ?? (typeof window !== 'undefined' ? window.innerWidth / 2 - 36 : 120);
-    const curY = miniWebPos?.y ?? (typeof window !== 'undefined' ? window.innerHeight / 2 - 36 : 120);
+    const rect = e.currentTarget.getBoundingClientRect();
+    const curX = miniWebPos?.x ?? Math.round(rect.left);
+    const curY = miniWebPos?.y ?? Math.round(rect.top);
     miniDragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
@@ -569,7 +577,7 @@ export function CompanionWidget({
       const nextX = Math.min(window.innerWidth - 76, Math.max(8, Math.round(drag.originX + dx)));
       const nextY = Math.min(window.innerHeight - 76, Math.max(8, Math.round(drag.originY + dy)));
       setMiniWebPos({ x: nextX, y: nextY });
-      setMiniTooltipSide(nextX > window.innerWidth - 260 ? 'left' : 'right');
+      setMiniTooltipSide(nextX > window.innerWidth - 268 ? 'left' : 'right');
     }
   };
 
@@ -599,7 +607,7 @@ export function CompanionWidget({
       if (snappedY <= threshold) snappedY = 8;
       else if (snappedY > maxY) snappedY = maxY;
       setMiniWebPos({ x: snappedX, y: snappedY });
-      setMiniTooltipSide(snappedX > window.innerWidth - 260 ? 'left' : 'right');
+      setMiniTooltipSide(snappedX > window.innerWidth - 268 ? 'left' : 'right');
     } else if (!wasDrag) {
       setMiniHovered((h) => !h);
     }
@@ -640,15 +648,23 @@ export function CompanionWidget({
   );
 
   if (petStyle === 'mini') {
+    const tooltipVerticalClass = isDesktopApp
+      ? miniTooltipVAlign === 'bottom'
+        ? 'bottom-0'
+        : 'top-0'
+      : miniWebPos && miniWebPos.y < 36
+        ? 'top-0'
+        : miniWebPos && typeof window !== 'undefined' && miniWebPos.y > window.innerHeight - 130
+          ? 'bottom-0'
+          : 'top-1/2 -translate-y-1/2';
+
     const miniOrbitNode = (
       <div
         onMouseEnter={() => handleMiniHoverChange(true)}
         onMouseLeave={() => handleMiniHoverChange(false)}
-        className={`relative flex items-start gap-2 ${
-          miniTooltipSide === 'left' ? 'flex-row-reverse' : 'flex-row'
-        }`}
+        className="relative h-[72px] w-[72px] shrink-0"
       >
-        {/* 56px 紧凑微缩自转像素星球本体：单击唤起主工作台，按住自由拖动并支持边缘吸附 */}
+        {/* 56px 紧凑微缩自转像素星球本体：以自身固定尺寸为唯一布局锚点，悬停时 0px 位移 */}
         <div
           role="button"
           tabIndex={0}
@@ -681,7 +697,7 @@ export function CompanionWidget({
                 ref={planetCanvasRef}
                 width={PLANET_W}
                 height={PLANET_H}
-                className="h-[56px] w-[56px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)] transition-transform duration-150 hover:scale-105"
+                className="h-[56px] w-[56px] drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
                 style={{ imageRendering: 'pixelated' }}
               />
               <span
@@ -692,65 +708,71 @@ export function CompanionWidget({
           )}
         </div>
 
-        {/* 鼠标悬停轻柔浮出的极简像素信息气泡 */}
+        {/* 鼠标悬停浮出的极简像素信息气泡：absolute 脱离文档流 + pl-3/pr-3 无缝透明桥接热区 */}
         {miniHovered && (
           <div
-            data-testid="mini-orbit-tooltip"
-            className="px-deck-panel pointer-events-auto flex w-[176px] shrink-0 flex-col gap-1.5 p-2.5 text-[#f3ecda]"
+            className={`pointer-events-auto absolute z-30 ${tooltipVerticalClass} ${
+              miniTooltipSide === 'left' ? 'right-full pr-3' : 'left-full pl-3'
+            }`}
           >
-            {awaitingSnapshot ? (
-              <div className="flex flex-col gap-1 text-[11px]">
-                <span className="font-pixel text-[#ffcb70]">ORBIT SYNC</span>
-                <span className="text-[#9eb0cf]">正在同步你的星球…</span>
-              </div>
-            ) : hasInitialError ? (
-              <div className="flex flex-col gap-2 text-[11px]">
-                <span className="font-bold text-[#ff9b9b]">{loadError || '星球同步失败'}</span>
-                <button
-                  type="button"
-                  disabled={syncing}
-                  onClick={() => void fetchSnapshot()}
-                  className="px-btn-deck-active flex cursor-pointer items-center justify-center gap-1 px-2 py-1 text-[11px] font-bold disabled:opacity-60"
-                >
-                  <PixelIcon name="sync" size={11} />
-                  <span>{syncing ? '重试中…' : '重试'}</span>
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="font-pixel truncate text-[11px] font-bold text-[#ffcb70]">{planetName}</span>
-                  <span className="font-pixel-en shrink-0 text-[10px] text-[#9eb0cf]">{litDays}/30</span>
+            <div
+              data-testid="mini-orbit-tooltip"
+              className="px-deck-panel flex w-[176px] flex-col gap-1.5 p-2.5 text-[#f3ecda]"
+            >
+              {awaitingSnapshot ? (
+                <div className="flex flex-col gap-1 text-[11px]">
+                  <span className="font-pixel text-[#ffcb70]">ORBIT SYNC</span>
+                  <span className="text-[#9eb0cf]">正在同步你的星球…</span>
                 </div>
-                <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="text-[#9eb0cf]">今日有效</span>
-                  <span className="font-bold tabular-nums text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
+              ) : hasInitialError ? (
+                <div className="flex flex-col gap-2 text-[11px]">
+                  <span className="font-bold text-[#ff9b9b]">{loadError || '星球同步失败'}</span>
+                  <button
+                    type="button"
+                    disabled={syncing}
+                    onClick={() => void fetchSnapshot()}
+                    className="px-btn-deck-active flex cursor-pointer items-center justify-center gap-1 px-2 py-1 text-[11px] font-bold disabled:opacity-60"
+                  >
+                    <PixelIcon name="sync" size={11} />
+                    <span>{syncing ? '重试中…' : '重试'}</span>
+                  </button>
                 </div>
-                <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="text-[#9eb0cf]">近 1h 速率</span>
-                  <span className="font-bold tabular-nums text-[#5be37d]">
-                    {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '休息中'}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-1.5 pt-0.5">
-                  <span className="font-pixel-en text-[10px] text-[#9eb0cf]">S{Math.max(1, stageSteps)}</span>
-                  <div className="grid flex-1 grid-cols-4 gap-1" aria-label="S1 至 S4 成长进度">
-                    {[1, 2, 3, 4].map((step) => (
-                      <span
-                        key={step}
-                        className={`h-2 border border-[#080b12] ${
-                          step <= stageSteps
-                            ? step === 4
-                              ? 'bg-[#ebb043]'
-                              : 'bg-[#5be37d]'
-                            : 'bg-[#1f2b42]'
-                        }`}
-                      />
-                    ))}
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="font-pixel truncate text-[11px] font-bold text-[#ffcb70]">{planetName}</span>
+                    <span className="font-pixel-en shrink-0 text-[10px] text-[#9eb0cf]">{litDays}/30</span>
                   </div>
-                </div>
-              </>
-            )}
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="text-[#9eb0cf]">今日有效</span>
+                    <span className="font-bold tabular-nums text-[#f3ecda]">{fmtTokens(todayTokens)} TOK</span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                    <span className="text-[#9eb0cf]">近 1h 速率</span>
+                    <span className="font-bold tabular-nums text-[#5be37d]">
+                      {burnRatePerMin > 0 ? `${fmtTokens(burnRatePerMin)}/min` : '休息中'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-1.5 pt-0.5">
+                    <span className="font-pixel-en text-[10px] text-[#9eb0cf]">S{Math.max(1, stageSteps)}</span>
+                    <div className="grid flex-1 grid-cols-4 gap-1" aria-label="S1 至 S4 成长进度">
+                      {[1, 2, 3, 4].map((step) => (
+                        <span
+                          key={step}
+                          className={`h-2 border border-[#080b12] ${
+                            step <= stageSteps
+                              ? step === 4
+                                ? 'bg-[#ebb043]'
+                                : 'bg-[#5be37d]'
+                              : 'bg-[#1f2b42]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -758,7 +780,11 @@ export function CompanionWidget({
 
     if (isDesktopApp) {
       return (
-        <main className="flex h-screen w-screen items-start justify-start overflow-hidden bg-transparent p-1.5 select-none">
+        <main
+          className={`flex h-screen w-screen overflow-hidden bg-transparent p-1.5 select-none ${
+            miniTooltipSide === 'left' ? 'justify-end' : 'justify-start'
+          } ${miniTooltipVAlign === 'bottom' ? 'items-end' : 'items-start'}`}
+        >
           {miniOrbitNode}
         </main>
       );

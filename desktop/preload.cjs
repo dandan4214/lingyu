@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld('lingyuDesktop', {
     ipcRenderer.on('lingyu:mini-tooltip-side', handler);
     return () => ipcRenderer.removeListener('lingyu:mini-tooltip-side', handler);
   },
+  onMiniTooltipLayout: (cb) => {
+    const handler = (_ev, layout) => cb(layout);
+    ipcRenderer.on('lingyu:mini-tooltip-layout', handler);
+    return () => ipcRenderer.removeListener('lingyu:mini-tooltip-layout', handler);
+  },
   onSyncDone: (cb) => {
     const handler = (_ev, info) => cb(info);
     ipcRenderer.on('lingyu:sync-done', handler);

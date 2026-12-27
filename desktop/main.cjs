@@ -9,6 +9,7 @@ const {
   loadDesktopPrefs,
   saveDesktopPrefs,
   snapMiniOrbitPosition,
+  computeMiniHoverLayout,
   createPixelPlanetPngBuffer,
   buildStartupErrorHtml,
   terminateProcessTree,
@@ -46,7 +47,7 @@ const DATA_DIR = process.env.LINGYU_DATA_DIR || (app.isPackaged
 const FULL_PET_W = 420;
 const FULL_PET_H = 430;
 const MINI_COLLAPSED_SIZE = 84;
-const MINI_HOVER_W = 264;
+const MINI_HOVER_W = 272;
 const MINI_HOVER_H = 128;
 
 let petWindow = null;
@@ -95,6 +96,31 @@ function getDefaultMiniAnchor() {
   };
 }
 
+function syncMiniTooltipLayout(anchor) {
+  const display = screen.getDisplayMatching({
+    x: anchor.x,
+    y: anchor.y,
+    width: MINI_COLLAPSED_SIZE,
+    height: MINI_COLLAPSED_SIZE,
+  });
+  const layout = computeMiniHoverLayout({
+    anchor,
+    workArea: display.workArea,
+    collapsedSize: MINI_COLLAPSED_SIZE,
+    hoverW: MINI_HOVER_W,
+    hoverH: MINI_HOVER_H,
+  });
+  miniTooltipSide = layout.side;
+  if (petWindow && !petWindow.isDestroyed()) {
+    petWindow.webContents.send('lingyu:mini-tooltip-side', layout.side);
+    petWindow.webContents.send('lingyu:mini-tooltip-layout', {
+      side: layout.side,
+      vAlign: layout.vAlign,
+    });
+  }
+  return layout;
+}
+
 function applyPetWindowStyle(style) {
   const nextStyle = style === 'mini' ? 'mini' : 'full';
   desktopPrefs = { ...desktopPrefs, petStyle: nextStyle };
@@ -121,6 +147,7 @@ function applyPetWindowStyle(style) {
       },
       false,
     );
+    syncMiniTooltipLayout(miniAnchorPos);
   } else {
     petWindow.setResizable(true);
     if (typeof petWindow.setFocusable === 'function') petWindow.setFocusable(true);
@@ -149,24 +176,10 @@ function applyMiniHover(hovered) {
 
   const anchor = miniAnchorPos ?? getDefaultMiniAnchor();
   miniAnchorPos = anchor;
-  const display = screen.getDisplayMatching({
-    x: anchor.x,
-    y: anchor.y,
-    width: MINI_COLLAPSED_SIZE,
-    height: MINI_COLLAPSED_SIZE,
-  });
-  const workArea = display.workArea;
 
   if (miniHovered) {
-    const side = anchor.x + MINI_HOVER_W > workArea.x + workArea.width ? 'left' : 'right';
-    miniTooltipSide = side;
-    const x =
-      side === 'left'
-        ? Math.max(workArea.x, anchor.x - (MINI_HOVER_W - MINI_COLLAPSED_SIZE))
-        : anchor.x;
-    const y = Math.min(workArea.y + workArea.height - MINI_HOVER_H, Math.max(workArea.y, anchor.y));
-    petWindow.webContents.send('lingyu:mini-tooltip-side', side);
-    petWindow.setBounds({ x: Math.round(x), y: Math.round(y), width: MINI_HOVER_W, height: MINI_HOVER_H }, false);
+    const layout = syncMiniTooltipLayout(anchor);
+    petWindow.setBounds(layout.bounds, false);
   } else {
     petWindow.setBounds(
       {
@@ -422,6 +435,13 @@ function createPetWindow(requestedStyle) {
     if (!isMainFrame || errorCode === -3) return;
     if (validatedURL && !validatedURL.startsWith(BASE_URL)) return;
     void handleRendererLoadFailure('pet');
+  });
+
+  petWindow.webContents.on('did-finish-load', () => {
+    if (desktopPrefs.petStyle === 'mini') {
+      miniAnchorPos = miniAnchorPos ?? getDefaultMiniAnchor();
+      syncMiniTooltipLayout(miniAnchorPos);
+    }
   });
 
   petWindow.loadURL(`${PET_URL}&petStyle=${targetStyle}`);
@@ -845,6 +865,7 @@ ipcMain.on('lingyu:mini-drag-end', () => {
   desktopPrefs = { ...desktopPrefs, miniPos: snapped };
   saveDesktopPrefs(DATA_DIR, desktopPrefs);
   petWindow.setPosition(snapped.x, snapped.y, false);
+  syncMiniTooltipLayout(snapped);
 });
 ipcMain.on('lingyu:set-size', (_ev, { w, h }) => {
   if (petWindow && !petWindow.isDestroyed()) {

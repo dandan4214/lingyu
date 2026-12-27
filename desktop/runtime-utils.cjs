@@ -458,6 +458,38 @@ function snapMiniOrbitPosition({ x, y, width, height, workArea, threshold = 28, 
   return { x: nextX, y: nextY };
 }
 
+/**
+ * 计算微缩星球悬停展开时的窗口边界与对齐方向，确保小球在屏幕上的物理坐标 0px 位移：
+ * - side === 'right'：向右扩宽且 x 不变，渲染端 justify-start
+ * - side === 'left'：向左平移 hoverW - collapsedSize 并扩宽，渲染端 justify-end
+ * - vAlign === 'top'：向下扩高且 y 不变，渲染端 items-start
+ * - vAlign === 'bottom'：向上平移 hoverH - collapsedSize 并扩高，渲染端 items-end
+ */
+function computeMiniHoverLayout({
+  anchor,
+  workArea,
+  collapsedSize = 84,
+  hoverW = 272,
+  hoverH = 128,
+}) {
+  const ax = Math.round(anchor.x);
+  const ay = Math.round(anchor.y);
+  const side = ax + hoverW > workArea.x + workArea.width ? 'left' : 'right';
+  const vAlign = ay + hoverH > workArea.y + workArea.height ? 'bottom' : 'top';
+  const x = side === 'left' ? ax - (hoverW - collapsedSize) : ax;
+  const y = vAlign === 'bottom' ? ay - (hoverH - collapsedSize) : ay;
+  return {
+    side,
+    vAlign,
+    bounds: {
+      x: Math.round(x),
+      y: Math.round(y),
+      width: hoverW,
+      height: hoverH,
+    },
+  };
+}
+
 module.exports = {
   buildAugmentedEnv,
   resolveExecutableInPath,
@@ -466,6 +498,7 @@ module.exports = {
   loadDesktopPrefs,
   saveDesktopPrefs,
   snapMiniOrbitPosition,
+  computeMiniHoverLayout,
   createPixelPlanetPngBuffer,
   buildStartupErrorHtml,
   terminateProcessTree,

@@ -42,6 +42,17 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     threshold?: number;
     margin?: number;
   }) => { x: number; y: number };
+  computeMiniHoverLayout: (opts: {
+    anchor: { x: number; y: number };
+    workArea: { x: number; y: number; width: number; height: number };
+    collapsedSize?: number;
+    hoverW?: number;
+    hoverH?: number;
+  }) => {
+    side: 'left' | 'right';
+    vAlign: 'top' | 'bottom';
+    bounds: { x: number; y: number; width: number; height: number };
+  };
   createPixelPlanetPngBuffer: (size?: number) => Buffer;
   buildStartupErrorHtml: (opts: { port?: number; reason?: string; logs?: string }) => string;
 };
@@ -125,4 +136,51 @@ test('v6.2 阶段 B：桌面端仅菜单栏偏好持久化与微缩星球边缘�
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('桌面端微缩星球悬停扩窗四象限计算：小球屏幕物理坐标严格 0px 位移', () => {
+  const workArea = { x: 0, y: 25, width: 1440, height: 875 };
+  const pad = 6;
+  const orbSize = 72;
+  const collapsed = 84;
+  const hoverW = 272;
+  const hoverH = 128;
+
+  const checkZeroDisplacement = (anchor: { x: number; y: number }, expectedSide: 'left' | 'right', expectedVAlign: 'top' | 'bottom') => {
+    const layout = runtimeUtils.computeMiniHoverLayout({
+      anchor,
+      workArea,
+      collapsedSize: collapsed,
+      hoverW,
+      hoverH,
+    });
+    assert.equal(layout.side, expectedSide);
+    assert.equal(layout.vAlign, expectedVAlign);
+
+    // 折叠态小球屏幕坐标
+    const beforeLeft = anchor.x + pad;
+    const beforeTop = anchor.y + pad;
+
+    // 展开态小球屏幕坐标（side=left 时 justify-end，vAlign=bottom 时 items-end）
+    const afterLeft =
+      layout.side === 'left'
+        ? layout.bounds.x + layout.bounds.width - pad - orbSize
+        : layout.bounds.x + pad;
+    const afterTop =
+      layout.vAlign === 'bottom'
+        ? layout.bounds.y + layout.bounds.height - pad - orbSize
+        : layout.bounds.y + pad;
+
+    assert.equal(afterLeft - beforeLeft, 0);
+    assert.equal(afterTop - beforeTop, 0);
+  };
+
+  // 左上角：向右+向下展开
+  checkZeroDisplacement({ x: 6, y: 31 }, 'right', 'top');
+  // 右上角：向左+向下展开
+  checkZeroDisplacement({ x: 1440 - 84 - 6, y: 31 }, 'left', 'top');
+  // 左下角：向右+向上展开
+  checkZeroDisplacement({ x: 6, y: 25 + 875 - 84 - 6 }, 'right', 'bottom');
+  // 右下角：向左+向上展开
+  checkZeroDisplacement({ x: 1440 - 84 - 6, y: 25 + 875 - 84 - 6 }, 'left', 'bottom');
 });
