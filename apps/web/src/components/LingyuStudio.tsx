@@ -560,7 +560,6 @@ export default function LingyuStudio({
   const [planetZoom, setPlanetZoom] = useState(1);
   const [tileZoom, setTileZoom] = useState(TILE_DEFAULT_ZOOM);
   const [sidebarOpen, setSidebarOpen] = useState(labMode);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [notePopoverOpen, setNotePopoverOpen] = useState(false);
   const [demoPresetIdx, setDemoPresetIdx] = useState(0);
@@ -2028,7 +2027,7 @@ export default function LingyuStudio({
         {/* 纯净用户端：复古游戏机顶部机身面板（与电视屏幕分离，零遮挡） */}
         {!labMode && (
           <header className={`relative z-30 flex flex-wrap items-center justify-between gap-2 px-2 py-0.5 ${isDesktopApp ? 'lingyu-drag-region pl-16' : ''}`}>
-            {/* 左侧：电源呼吸灯 + 品牌铭牌 + 账号像素键 */}
+            {/* 左侧：电源呼吸灯 + 品牌铭牌 */}
             <div className="lingyu-no-drag flex items-center gap-2">
               <span className="px-console-led shrink-0" title={publicDemo ? '体验模式在线' : '本机采集监听在线'} />
               <button
@@ -2061,24 +2060,6 @@ export default function LingyuStudio({
                   <span className="hidden sm:inline">登录同步</span>
                 </button>
               )}
-              {!publicDemo && (() => {
-                const curAcc = accounts.find((a) => a.id === activeAccountId);
-                const label = cloud ? (cloudEmail?.split('@')[0] || '云端星主') : (curAcc?.displayName ?? '星主');
-                return (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (!cloud) void refreshAccounts();
-                      setSettingsDrawerOpen(true);
-                    }}
-                    title="星主账号与系统设置"
-                    className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
-                  >
-                    <span>{cloud ? '🪐' : (curAcc?.avatarEmoji ?? '🪐')}</span>
-                    <span className="hidden max-w-[92px] truncate sm:inline">{label}</span>
-                  </button>
-                );
-              })()}
             </div>
 
             {/* 中间：3 档实体卡带主导航 */}
@@ -2163,89 +2144,24 @@ export default function LingyuStudio({
               )}
               <button
                 type="button"
-                aria-label="更多功能"
-                aria-expanded={moreMenuOpen}
-                onClick={() => setMoreMenuOpen((v) => !v)}
-                className="px-console-btn flex cursor-pointer items-center justify-center px-2 py-1"
+                aria-label="设置"
+                aria-expanded={settingsDrawerOpen}
+                title={cloud && !publicDemo ? `设置（云端已连接：${cloudEmail || '云端星主'}）` : '设置'}
+                onClick={() => {
+                  if (!publicDemo && !cloud) void refreshAccounts();
+                  setSettingsDrawerOpen(true);
+                }}
+                className="px-console-btn relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
               >
-                <PixelIcon name="menu" size={14} />
+                <PixelIcon name="gear" size={13} />
+                <span className="hidden sm:inline">设置</span>
+                {cloud && !publicDemo && (
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 bg-[#5be37d]"
+                    aria-hidden="true"
+                  />
+                )}
               </button>
-              {moreMenuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setMoreMenuOpen(false)} />
-                  <div className="px-deck-panel absolute top-9 left-0 z-40 flex w-48 max-w-[calc(100vw-2rem)] flex-col gap-1 p-1.5 text-xs text-[#f3ecda] sm:right-0 sm:left-auto">
-                    {!publicDemo && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setTimelineOpen(true);
-                        }}
-                        className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                      >
-                        <PixelIcon name="card" size={13} />
-                        <span>30 天时间轴</span>
-                      </button>
-                    )}
-                    {!publicDemo && latestFrozenRecapEntry && !viewingArchive && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          setRecapOpen(true);
-                        }}
-                        className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                      >
-                        <PixelIcon name="cassette" size={13} />
-                        <span>昨日回顾</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMoreMenuOpen(false);
-                        setOnboardingOpen(true);
-                      }}
-                      className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                    >
-                      <PixelIcon name="sprout" size={13} />
-                      <span>观看引导</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setScanlinesOn((v) => !v)}
-                      className="flex cursor-pointer items-center justify-between border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                    >
-                      <span>CRT 扫描线</span>
-                      <span className="font-pixel-en text-[10px] text-[#ebb043]">{scanlinesOn ? 'ON' : 'OFF'}</span>
-                    </button>
-                    {publicDemo && (
-                      <Link
-                        href="/companion"
-                        onClick={() => setMoreMenuOpen(false)}
-                        className="flex items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                      >
-                        <PixelIcon name="pet" size={13} />
-                        <span>悬浮桌宠</span>
-                      </Link>
-                    )}
-                    {!publicDemo && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMoreMenuOpen(false);
-                          void refreshAccounts();
-                          setSettingsDrawerOpen(true);
-                        }}
-                        className="flex cursor-pointer items-center gap-2 border border-transparent px-2.5 py-1.5 text-left hover:border-[#41567d] hover:bg-[#25324b]"
-                      >
-                        <PixelIcon name="sync" size={13} />
-                        <span>账号与设置</span>
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
             </div>
           </header>
         )}
@@ -4143,14 +4059,16 @@ export default function LingyuStudio({
         onCreate={handleCreateAccount}
       />
 
-      {!labMode && !publicDemo && (
+      {!labMode && (
         <AccountSettingsDrawer
           open={settingsDrawerOpen}
           onClose={() => setSettingsDrawerOpen(false)}
+          publicDemo={publicDemo}
           cloud={cloud}
           cloudEmail={cloudEmail}
           cloudLogoutBusy={cloudLogoutBusy}
           onCloudLogout={onCloudLogout}
+          onCloudLogin={onCloudLogin}
           isDesktopApp={isDesktopApp}
           currentAccount={accounts.find((a) => a.id === activeAccountId)}
           currentLogicalDate={realSnapshot?.currentLogicalDate}
@@ -4167,8 +4085,10 @@ export default function LingyuStudio({
           onOpenTimeline={() => setTimelineOpen(true)}
           onOpenOnboarding={() => setOnboardingOpen(true)}
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}
-          canOpenRecap={Boolean(latestFrozenRecapEntry && !viewingArchive)}
+          canOpenRecap={Boolean(!publicDemo && latestFrozenRecapEntry && !viewingArchive)}
           onOpenRecap={() => setRecapOpen(true)}
+          scanlinesOn={scanlinesOn}
+          onToggleScanlines={() => setScanlinesOn((v) => !v)}
           onCopyCollectCmd={(cmd) => {
             void navigator.clipboard?.writeText(cmd);
             setSyncNotice({ text: `已复制采集命令：${cmd}` });
