@@ -158,6 +158,10 @@
   - **联系作者邮箱（`AccountSettingsDrawer.tsx`、`PixelIcons.tsx`）**：在「04 画面与反馈」问题反馈下方新增带像素信封图标的常驻联系栏 `联系作者：421467016@qq.com`（支持 `mailto:` 直链与一键复制→「已复制」状态切换），折叠/展开问题反馈均清晰可见，桌面与 390px 窄屏零溢出；
   - **性能与资源释放隐患清零**：`ambientEngine.ts` 静音淡出后自动 `AudioContext.suspend()` 降功耗（补齐回归单测）；`PlanetAdoptionModal.tsx` 消除 0.2s 光学对焦 `rAF` 内逐帧 `createElement('canvas')` 分配并支持 `Escape` 关闭；`LingyuStudio.tsx`、`ShareCardModal.tsx`（含 `Escape` 关闭）与 `SharedPlanetView.tsx`（补齐卸载 `dioramaRef.dispose()`）全部收口定时器与资源释放；修复日间暖米白主题下反馈/测绘仪错误提示条低对比度；
   - **UI / 美术观感主动精修**：统一顶栏所有按钮与声控器为 `h-8` 像素齐平高度并优化 390px 窄屏为双行紧凑主机布局；清理舞台残留非像素 `rounded-full` 毛玻璃胶囊改用 `px-hud-pill`；公开 Demo 星球视图新增「白昼 / 星夜」切换按钮；升级 `ShareCardModal.tsx` 画中画为真双视角无遮挡构图（地皮态叠加 `ORBIT` 3D 星球微窗、星球态叠加 `MACRO` 奇观微距窗）；校准 `UsageDashboardModal.tsx` 演示 24h 柱状图与 30 天均线比例；提升 `PlanetAdoptionModal.tsx` 深空候选槽与参数面板对比度；全仓 `typecheck`、`67/67` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`desktop/*.cjs` 语法检查与两轮无头 Chrome 1440×900 / 390×844 实机目视复验（0 console error / 0 pageerror / 0 network >= 400）全部通过；已同步部署公网双域名（8 项核心端点均 HTTP 200），并在主工作区覆盖重打最终版 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`129,907,226` 字节 / 约 `123.9 MiB`，SHA-256：`5fb9ecd2d624e9ecf0991f7e5d38eacf0e2afe8b676cbc83c51c1283290c3f48`）。
+- ✅ **v6.2 分享海报米哈游 H5 典藏卡视觉彻底重构与弹窗瘦身（2026-12-28）**：
+  - **彻底推翻表格化海报，重塑典藏级视觉构图（`ShareCardModal.tsx`）**：全面移除旧版 `MACRO / ORBIT` 画中画、三联粗黑边指标框、四层嵌套厚边框、邮戳块、粗框 30 格方阵与超大二维码；重做竖版 `900×1400` 与横版 `1440×860` 双画幅，68–75% 视觉面积留给 100% 透明底锐利像素星球自由呼吸，辅以 1px 细星轨圆弧、柔和母题大气光晕、避让文字区的稀疏星点与四角微星芒单层 1px 画框；
+  - **双主题各自打磨到极致（默认「星海」暗夜 / 一键切「绘本」暖米）**：星海版采用深靛蓝全画幅渐变星空 + 淡金星尘星座进度带；绘本版采用 `#f6efe2` 细纹艺术纸 + 藏书票式双细金环深空圆窗，零粗黑框与脏晕；下方极简杂志封面大字星名 + 一行轻信息 + 纤细 30 点星尘连线 + 底栏金句/每日一句话与安静小巧的 `114×114px` 锐利二维码；
+  - **分享弹窗瘦身**：将原 4 层顶部控制条精简为唯一 1 条紧凑顶栏（`竖版/横版/徽章` · `星海/绘本` · `隐藏数字` 紧凑拨片 + 关闭）与底部一排主次分明操作栏，打开弹窗即 80% 面积直出海报预览；通过 `typecheck`、全仓单测、`@lingyu/web` 生产构建及两轮无头 Chrome 1440×900 / 390×844 弹窗 + 4 张实导高清 PNG 逐张目视复验。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。
