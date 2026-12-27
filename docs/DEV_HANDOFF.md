@@ -72,8 +72,8 @@
 - Apple Silicon 安装包已在主工作区通过 `pnpm build:desktop` 重打，并清理旧版 `Lingyu-0.1.4-arm64.dmg` 与 `.blockmap`（仅保留最新正式候选包）：
   - **版本**：`0.2.0`
   - **路径**：`desktop/dist/Lingyu-0.2.0-arm64.dmg`
-  - **大小**：`129,900,815` 字节（约 `123.9 MiB`，2026-12-28 完成分享海报米哈游 H5 典藏卡视觉彻底重构与弹窗顶栏瘦身后终版覆盖重打）
-  - **SHA-256**：`459a230bf4c00ccade7e5be8bfbba6da29fb5ed0b10855f4cf73765d790204f6`
+  - **大小**：`128,156,603` 字节（约 `122.2 MiB`，2026-12-28 完成小机器人浮动波浪加载页、16-bit 复古卡带 × JRPG 分享海报、全站用户端 0 系统 Emoji 清扫与纯正 32×32 硬核像素品牌图标替换后终版覆盖重打）
+  - **SHA-256**：`d725dbe7e06511ecc5b99969d1607d05d1959533b6d02a17c9d94b8b16aaeb15`
 - 挂载 `.dmg` 冒烟核验通过：
   - `Lingyu.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 为 `0.2.0`；
   - 包内 `registry.json` 与源码 `apps/web/public/assets/landmarks/registry.json` 逐字节一致（136 套奇观，已含新绘本命名如 `驼铃古驿`、`镜水梯田`）；
