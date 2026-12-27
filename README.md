@@ -2,7 +2,7 @@
 
 把每日 AI Coding 的真实 Token 用量，长成一颗可以探索、收藏与分享的 2.5D 像素星球。
 
-[打开公开体验版](https://lingyu.dandantv.site/) · [桌宠演示页](https://lingyu.dandantv.site/companion) · [查看上线任务表](docs/上线任务表.md)
+[打开公开体验版](https://lingyu.dandantv.site/) · [桌宠演示页](https://lingyu.dandantv.site/companion) · [使用说明与常见问题](docs/使用说明.md) · [查看上线任务表](docs/上线任务表.md)
 
 ## 核心特性（v6.2）
 
