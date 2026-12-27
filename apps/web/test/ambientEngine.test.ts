@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { MediumType } from '@lingyu/engine';
 import {
   AmbientSoundEngine,
+  BIOME_LOWPASS_CUTOFF_HZ,
   BIOME_SOUNDSCAPE_LABELS,
   DEFAULT_AUDIO_PREFERENCES,
   clampVolume,
@@ -11,24 +12,42 @@ import {
   playUiChime,
 } from '../src/audio/ambientEngine.ts';
 
-const ALL_BIOMES: MediumType[] = [
-  'coast',
-  'water',
-  'land',
-  'sand',
-  'lava',
-  'swamp',
-  'ice',
-  'starlight',
-];
+const EXPECTED_ASMR_LABELS: Record<MediumType, string> = {
+  water: '水域 · 远海缓浪',
+  coast: '滨海 · 潮拍礁岸',
+  swamp: '毒沼 · 暖沼咕嘟',
+  land: '陆地 · 林风拂叶',
+  sand: '流沙 · 沙漏细流',
+  lava: '岩浆 · 熔流低涌',
+  ice: '冰海 · 冰川轻吟',
+  starlight: '星海 · 深空星息',
+};
 
-test('BIOME_SOUNDSCAPE_LABELS 完整覆盖 8 大地貌且无空文案', () => {
+const ALL_BIOMES = Object.keys(EXPECTED_ASMR_LABELS) as MediumType[];
+
+test('默认音量为 0.35 且 8 大地貌低通截止频率均在 350Hz–1400Hz 暖色区间', () => {
+  assert.equal(DEFAULT_AUDIO_PREFERENCES.volume, 0.35);
+  assert.equal(DEFAULT_AUDIO_PREFERENCES.ambientEnabled, true);
+  assert.equal(DEFAULT_AUDIO_PREFERENCES.lofiEnabled, true);
+
+  for (const biome of ALL_BIOMES) {
+    const cutoff = BIOME_LOWPASS_CUTOFF_HZ[biome];
+    assert.ok(
+      cutoff >= 350 && cutoff <= 1400,
+      `expected ${biome} lowpass cutoff in [350, 1400], got ${cutoff}`,
+    );
+  }
+  assert.ok(BIOME_LOWPASS_CUTOFF_HZ.coast <= 1350);
+});
+
+test('BIOME_SOUNDSCAPE_LABELS 完整覆盖 8 大地貌 ASMR 声景名且文案一致', () => {
   for (const biome of ALL_BIOMES) {
     const meta = BIOME_SOUNDSCAPE_LABELS[biome];
     assert.ok(meta, `missing soundscape meta for ${biome}`);
     assert.ok(meta.title.length > 0);
     assert.ok(meta.subtitle.length > 0);
-    assert.equal(getBiomeSoundscapeLabel(biome), meta.fullLabel);
+    assert.equal(meta.fullLabel, EXPECTED_ASMR_LABELS[biome]);
+    assert.equal(getBiomeSoundscapeLabel(biome), EXPECTED_ASMR_LABELS[biome]);
   }
 });
 
@@ -64,11 +83,13 @@ test('AmbientSoundEngine 在 SSR/无 AudioContext 环境下默认静音、状态
   assert.equal(initial.supported, false);
   assert.equal(initial.biome, 'lava');
   assert.equal(initial.isDark, true);
-  assert.equal(initial.volume, DEFAULT_AUDIO_PREFERENCES.volume);
+  assert.equal(initial.volume, 0.35);
 
   const states: string[] = [];
   const unsubscribe = engine.subscribe((next) => {
-    states.push(`${next.biome}:${next.isDark ? 'dark' : 'day'}:${next.volume}:${next.ambientEnabled}:${next.lofiEnabled}`);
+    states.push(
+      `${next.biome}:${next.isDark ? 'dark' : 'day'}:${next.volume}:${next.ambientEnabled}:${next.lofiEnabled}`,
+    );
   });
 
   // 无浏览器 AudioContext 时开启不会抛错，且保持静音

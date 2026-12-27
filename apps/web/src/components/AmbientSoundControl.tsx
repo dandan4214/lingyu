@@ -210,7 +210,7 @@ export function AmbientSoundControl({
               onClick={() => engineRef.current.setAmbientEnabled(!audio.ambientEnabled)}
               className="flex w-full cursor-pointer items-center justify-between gap-2 py-0.5 text-left"
             >
-              <span>环境白噪音</span>
+              <span>自然 ASMR</span>
               <span
                 className={`inline-block border px-1.5 py-0.5 text-[10px] font-bold ${
                   audio.ambientEnabled
