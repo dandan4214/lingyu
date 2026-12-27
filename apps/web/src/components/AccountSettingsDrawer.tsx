@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
 import { trackEvent } from '@/lib/analytics';
 import type { AccountSummary } from '@/server/accounts';
+
+const AUTHOR_EMAIL = '421467016@qq.com';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -85,6 +87,32 @@ export function AccountSettingsDrawer({
   const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean } | null>(null);
   const [cliExpanded, setCliExpanded] = useState(false);
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
+  const emailCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (emailCopyTimerRef.current !== null) {
+        window.clearTimeout(emailCopyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyAuthorEmail = async () => {
+    try {
+      await navigator.clipboard.writeText(AUTHOR_EMAIL);
+      setEmailCopied(true);
+      if (emailCopyTimerRef.current !== null) {
+        window.clearTimeout(emailCopyTimerRef.current);
+      }
+      emailCopyTimerRef.current = window.setTimeout(() => {
+        setEmailCopied(false);
+        emailCopyTimerRef.current = null;
+      }, 1800);
+    } catch {
+      // 剪贴板权限受限时静默降级，用户仍可直接点击 mailto 链接
+    }
+  };
 
   const handleSubmitFeedback = async () => {
     const trimmed = feedbackContent.trim();
@@ -480,8 +508,8 @@ export function AccountSettingsDrawer({
                   <div
                     className={`border-2 px-2 py-1 text-[11px] break-words ${
                       feedbackStatus.isError
-                        ? 'border-rose-500 bg-rose-950/60 text-rose-200'
-                        : 'border-[#5be37d] bg-emerald-950/60 text-[#a9f5bc]'
+                        ? 'border-[#e05d5d] bg-[#2b141a] text-[#ffd4dc]'
+                        : 'border-[#5be37d] bg-[#10261b] text-[#a9f5bc]'
                     }`}
                   >
                     {feedbackStatus.text}
@@ -497,6 +525,32 @@ export function AccountSettingsDrawer({
                 </button>
               </div>
             )}
+          </div>
+
+          {/* 联系作者邮箱（折叠/展开问题反馈均常驻可见） */}
+          <div className="px-deck-well flex items-center justify-between gap-2 px-3 py-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold opacity-80">
+                <PixelIcon name="mail" size={12} />
+                <span>联系作者</span>
+              </div>
+              <a
+                href={`mailto:${AUTHOR_EMAIL}`}
+                className="mt-0.5 block truncate font-mono text-xs font-bold underline decoration-[var(--console-ink)]/40 underline-offset-2 hover:text-[#b8681f] dark:hover:text-[#ffcb70]"
+              >
+                {AUTHOR_EMAIL}
+              </a>
+            </div>
+            <button
+              type="button"
+              onClick={() => void handleCopyAuthorEmail()}
+              aria-label="复制联系作者邮箱"
+              className={`shrink-0 cursor-pointer px-2.5 py-1 text-[11px] font-bold ${
+                emailCopied ? 'px-console-btn-amber' : 'px-console-btn'
+              }`}
+            >
+              {emailCopied ? '已复制' : '复制'}
+            </button>
           </div>
 
           {/* 请灵屿喝杯咖啡（默认折叠、克制无打扰） */}

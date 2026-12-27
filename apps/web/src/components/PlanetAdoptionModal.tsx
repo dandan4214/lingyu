@@ -208,6 +208,15 @@ export function PlanetAdoptionModal({
     return () => clearTimers();
   }, [open, planet.seed, planetNumber]);
 
+  useEffect(() => {
+    if (!open || !onDismiss) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) onDismiss();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onDismiss, submitting]);
+
   // 异步离线烘焙深空巡航样片 + 3 颗候选星微缩图，保证打开零卡顿
   useEffect(() => {
     if (!open || typeof document === 'undefined') return;
@@ -581,6 +590,8 @@ export function PlanetAdoptionModal({
     scratchCanvas.width = PLANET_W;
     scratchCanvas.height = PLANET_H;
     const scratchCtx = scratchCanvas.getContext('2d');
+    const lowCanvas = document.createElement('canvas');
+    const lctx = lowCanvas.getContext('2d');
 
     focusSnapStartRef.current = performance.now();
 
@@ -603,11 +614,15 @@ export function PlanetAdoptionModal({
       }
 
       const focusElapsed = ts - focusSnapStartRef.current;
-      if (focusElapsed < 200 && scratchCtx) {
-        // 0.2s 光学对焦锐化：粗像素块 → 锐利原生像素
+      if (focusElapsed < 200 && scratchCtx && lctx) {
+        // 0.2s 光学对焦锐化：粗像素块 → 锐利原生像素（复用预分配画布，零 DOM 分配）
         const factor = focusElapsed < 90 ? 4 : 2;
         const lowW = Math.floor(PLANET_W / factor);
         const lowH = Math.floor(PLANET_H / factor);
+        if (lowCanvas.width !== lowW || lowCanvas.height !== lowH) {
+          lowCanvas.width = lowW;
+          lowCanvas.height = lowH;
+        }
         rendererRef.current!.renderFrame(
           scratchCtx,
           imgData,
@@ -621,17 +636,12 @@ export function PlanetAdoptionModal({
           elapsed,
           true,
         );
-        const lowCanvas = document.createElement('canvas');
-        lowCanvas.width = lowW;
-        lowCanvas.height = lowH;
-        const lctx = lowCanvas.getContext('2d');
-        if (lctx) {
-          lctx.imageSmoothingEnabled = false;
-          lctx.drawImage(scratchCanvas, 0, 0, lowW, lowH);
-          ctx.imageSmoothingEnabled = false;
-          ctx.clearRect(0, 0, PLANET_W, PLANET_H);
-          ctx.drawImage(lowCanvas, 0, 0, PLANET_W, PLANET_H);
-        }
+        lctx.imageSmoothingEnabled = false;
+        lctx.clearRect(0, 0, lowW, lowH);
+        lctx.drawImage(scratchCanvas, 0, 0, lowW, lowH);
+        ctx.imageSmoothingEnabled = false;
+        ctx.clearRect(0, 0, PLANET_W, PLANET_H);
+        ctx.drawImage(lowCanvas, 0, 0, PLANET_W, PLANET_H);
       } else {
         rendererRef.current!.renderFrame(
           ctx,
@@ -932,19 +942,19 @@ export function PlanetAdoptionModal({
                       </span>
                     )}
                   </div>
-                  <div className="font-pixel-en text-[10px] text-[#8ea2c4]">
+                  <div className="font-pixel-en text-[10px] text-[#a8bcdb]">
                     SEED {activePlanet.seed}
                   </div>
                 </div>
 
                 <dl className="flex flex-col gap-2 text-[11px]">
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">星体形态</dt>
+                    <dt className="text-[#a8bcdb]">星体形态</dt>
                     <dd className="font-semibold text-[#f3ecda]">{PLANET_SHAPE_LABELS[activePlanet.shape]}</dd>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">地貌组合</dt>
+                    <dt className="text-[#a8bcdb]">地貌组合</dt>
                     <dd className="flex items-center gap-1.5 font-semibold text-[#f3ecda]">
                       <span
                         className="inline-block h-2.5 w-2.5 border border-[#080b12]"
@@ -963,22 +973,22 @@ export function PlanetAdoptionModal({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">星环</dt>
+                    <dt className="text-[#a8bcdb]">星环</dt>
                     <dd className="font-semibold text-[#f3ecda]">{PLANET_RING_LABELS[activePlanet.ring]}</dd>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">环绕物</dt>
+                    <dt className="text-[#a8bcdb]">环绕物</dt>
                     <dd className="truncate text-right font-semibold text-[#f3ecda]">{orbitLabels || '无'}</dd>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#8ea2c4]">首块地皮</dt>
+                    <dt className="text-[#a8bcdb]">首块地皮</dt>
                     <dd className="font-semibold text-[#a9f5bc]">{firstMediumCfg.name}</dd>
                   </div>
                 </dl>
 
-                <div className="border-t border-[#263552] pt-2 text-[11px] leading-relaxed text-[#8ea2c4]">
+                <div className="border-t border-[#263552] pt-2 text-[11px] leading-relaxed text-[#a8bcdb]">
                   每天有效 Token 养大 1 块地皮，次日 04:00 定格，满 30 块收进星系。
                 </div>
               </div>
@@ -1001,7 +1011,7 @@ export function PlanetAdoptionModal({
                     className={`relative flex cursor-pointer items-center gap-2 border px-2 py-1.5 text-left transition-colors ${
                       active
                         ? 'border-[#ebb043] bg-[#18243b] text-[#f3ecda]'
-                        : 'border-[#273654] bg-[#0f1726] text-[#9eb0cf] hover:border-[#4c6696] hover:bg-[#141f33]'
+                        : 'border-[#2c3f63] bg-[#10192b] text-[#c2d4f0] hover:border-[#5a79b0] hover:bg-[#16233a]'
                     }`}
                   >
                     {/* 选中态 1px 像素角框高亮 */}
@@ -1029,7 +1039,7 @@ export function PlanetAdoptionModal({
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`font-pixel-en text-[10px] ${active ? 'text-[#ebb043]' : 'text-[#6e84aa]'}`}>
+                        <span className={`font-pixel-en text-[10px] ${active ? 'text-[#ebb043]' : 'text-[#8aa2ca]'}`}>
                           0{idx + 1}
                         </span>
                         {cand.hasUnseenBiome && (
@@ -1037,7 +1047,7 @@ export function PlanetAdoptionModal({
                         )}
                       </div>
                       <div className="truncate text-[11px] font-bold">{cand.planet.archetype.label}</div>
-                      <div className="truncate text-[10px] opacity-75">
+                      <div className="truncate text-[10px] text-[#9ab0d4]">
                         {PLANET_SHAPE_LABELS[cand.planet.shape]}
                       </div>
                     </div>
@@ -1087,7 +1097,7 @@ export function PlanetAdoptionModal({
             </div>
 
             {errorMsg && (
-              <div className="border-2 border-rose-500 bg-rose-950/60 px-3 py-1.5 text-xs text-rose-200">
+              <div className="border-2 border-[#e05d5d] bg-[#2b141a] px-3 py-1.5 text-xs text-[#ffd4dc]">
                 {errorMsg}
               </div>
             )}

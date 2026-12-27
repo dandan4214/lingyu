@@ -119,3 +119,87 @@ test('AmbientSoundEngine 在 SSR/无 AudioContext 环境下默认静音、状态
 
   unsubscribe();
 });
+
+test('AmbientSoundEngine 静音后会在淡出结束挂起 AudioContext，且 close() 清理定时器', async () => {
+  let suspendCount = 0;
+  let resumeCount = 0;
+  let closeCount = 0;
+
+  const makeParam = () => ({
+    value: 0,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    setTargetAtTime() {},
+    cancelScheduledValues() {},
+  });
+
+  const makeNode = () => ({
+    gain: makeParam(),
+    frequency: makeParam(),
+    Q: makeParam(),
+    threshold: makeParam(),
+    knee: makeParam(),
+    ratio: makeParam(),
+    attack: makeParam(),
+    release: makeParam(),
+    type: 'sine',
+    loop: false,
+    buffer: null as unknown,
+    connect() {},
+    disconnect() {},
+    start() {},
+    stop() {},
+  });
+
+  class MockAudioContext {
+    state: AudioContextState = 'running';
+    currentTime = 0;
+    sampleRate = 44100;
+    destination = {};
+    createGain = () => makeNode();
+    createBiquadFilter = () => makeNode();
+    createDynamicsCompressor = () => makeNode();
+    createOscillator = () => makeNode();
+    createBufferSource = () => makeNode();
+    createBuffer = (_ch: number, len: number) => ({
+      getChannelData: () => new Float32Array(len),
+    });
+    suspend = async () => {
+      suspendCount += 1;
+      this.state = 'suspended';
+    };
+    resume = async () => {
+      resumeCount += 1;
+      this.state = 'running';
+    };
+    close = async () => {
+      closeCount += 1;
+      this.state = 'closed';
+    };
+  }
+
+  const g = globalThis as unknown as { window?: Record<string, unknown> };
+  const prevWindow = g.window;
+  g.window = { AudioContext: MockAudioContext };
+
+  try {
+    const engine = new AmbientSoundEngine('coast', false);
+    const ok = await engine.setEnabled(true);
+    assert.equal(ok, true);
+
+    await engine.setEnabled(false);
+    await new Promise((r) => setTimeout(r, 320));
+    assert.equal(suspendCount, 1, '静音淡出后应自动 suspend AudioContext 释放 CPU');
+
+    const okAgain = await engine.setEnabled(true);
+    assert.equal(okAgain, true);
+    assert.equal(resumeCount, 1, '再次开启应调用 resume 恢复 AudioContext');
+
+    engine.close();
+    assert.equal(closeCount, 1, 'close() 应释放底层 AudioContext');
+  } finally {
+    if (prevWindow === undefined) delete g.window;
+    else g.window = prevWindow;
+  }
+});

@@ -179,6 +179,7 @@ export class AmbientSoundEngine {
   private cleanupTimers = new Set<ReturnType<typeof setTimeout>>();
 
   private lofiTimer: ReturnType<typeof setTimeout> | null = null;
+  private suspendTimer: ReturnType<typeof setTimeout> | null = null;
   private lofiChordIdx = 0;
 
   constructor(initialBiome: MediumType = 'coast', initialDark = false) {
@@ -1099,15 +1100,33 @@ export class AmbientSoundEngine {
     this.lofiBus.gain.setTargetAtTime(lofiTarget, now, Math.max(0.04, rampSec * 0.35));
   }
 
+  private clearSuspendTimer(): void {
+    if (this.suspendTimer) {
+      clearTimeout(this.suspendTimer);
+      this.suspendTimer = null;
+    }
+  }
+
   async setEnabled(enabled: boolean): Promise<boolean> {
     if (!enabled) {
       this.state = { ...this.state, enabled: false };
       this.stopLofiLoop();
       this.applyBusGains(0.2);
+      this.clearSuspendTimer();
+      if (this.ctx && this.ctx.state === 'running') {
+        const ctxRef = this.ctx;
+        this.suspendTimer = setTimeout(() => {
+          this.suspendTimer = null;
+          if (!this.state.enabled && this.ctx === ctxRef && ctxRef.state === 'running') {
+            void ctxRef.suspend().catch(() => {});
+          }
+        }, 260);
+      }
       this.emit();
       return false;
     }
 
+    this.clearSuspendTimer();
     const ctx = this.ensureContext();
     if (!ctx) {
       this.state = { ...this.state, supported: false, enabled: false };
@@ -1234,6 +1253,7 @@ export class AmbientSoundEngine {
 
   close(): void {
     this.stopLofiLoop();
+    this.clearSuspendTimer();
     for (const timer of this.cleanupTimers) {
       clearTimeout(timer);
     }

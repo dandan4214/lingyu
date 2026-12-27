@@ -358,63 +358,59 @@ function inferStageFromTierLabel(tierLabel: string): 1 | 2 | 3 | 4 {
   return 4;
 }
 
-/** 绘制像素切角「奇观特写微距小窗」（双视角同框：星球 + 真实奇观画中画） */
+/** 绘制像素切角「双视角画中画小窗」（星球态显示奇观微距，地皮态显示 3D 星球缩略） */
 function drawLandmarkMacroPip(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  art: HTMLImageElement | HTMLCanvasElement,
   winX: number,
   winY: number,
   winW: number,
   winH: number,
-  landmarkTitle: string,
+  captionTitle: string,
+  badgeTag: string,
   accentColor: string,
   compact: boolean,
 ) {
-  const pipW = compact ? 116 : 138;
-  const pipH = compact ? 104 : 122;
+  const pipW = compact ? 114 : 138;
+  const pipH = compact ? 104 : 124;
   const px = winX + winW - pipW - 14;
   const py = winY + winH - pipH - 14;
 
-  // 1px 像素引线 + 星球侧微小瞄准点
-  const leadStartX = px - 22;
-  const leadStartY = py + 16;
-  ctx.fillStyle = accentColor;
-  ctx.fillRect(leadStartX - 3, leadStartY - 3, 6, 6);
-  ctx.fillStyle = '#fff5d6';
-  ctx.fillRect(leadStartX - 1, leadStartY - 1, 2, 2);
-  ctx.fillStyle = accentColor;
-  ctx.fillRect(leadStartX + 3, leadStartY, 19, 1);
-
-  // 硬投影 + 切角像素画框
-  ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
+  // 硬投影 + 双层切角像素画框
+  ctx.fillStyle = 'rgba(4, 7, 15, 0.84)';
   ctx.fillRect(px + 4, py + 4, pipW, pipH);
   ctx.fillStyle = accentColor;
   ctx.fillRect(px + 3, py, pipW - 6, pipH);
   ctx.fillRect(px, py + 3, pipW, pipH - 6);
-  ctx.fillStyle = '#0d1424';
+  ctx.fillStyle = '#0b1222';
   ctx.fillRect(px + 4, py + 2, pipW - 8, pipH - 4);
   ctx.fillRect(px + 2, py + 4, pipW - 4, pipH - 8);
 
-  // 顶部微型坐标标
-  ctx.fillStyle = 'rgba(235, 176, 67, 0.22)';
-  ctx.fillRect(px + 6, py + 6, 10, 2);
-  ctx.fillRect(px + 6, py + 6, 2, 10);
+  // 顶部微型坐标标 + 模式角标
+  ctx.fillStyle = 'rgba(235, 176, 67, 0.32)';
+  ctx.fillRect(px + 6, py + 6, 8, 2);
+  ctx.fillRect(px + 6, py + 6, 2, 8);
+  ctx.fillStyle = accentColor;
+  ctx.font = `700 8px ${WORDMARK_FONT}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(badgeTag, px + pipW - 7, py + 14);
+  ctx.textAlign = 'left';
 
-  // 真实奇观 PNG（严格最近邻无模糊）
+  // 真实像素精灵 / 3D 星球画布（严格最近邻无模糊）
   const labelBarH = 24;
   const artPadX = 10;
-  const artTop = py + 8;
+  const artTop = py + 14;
   const artMaxW = pipW - artPadX * 2;
-  const artMaxH = pipH - labelBarH - 12;
-  const nw = img.naturalWidth || img.width;
-  const nh = img.naturalHeight || img.height;
+  const artMaxH = pipH - labelBarH - 18;
+  const nw = art instanceof HTMLImageElement ? (art.naturalWidth || art.width) : art.width;
+  const nh = art instanceof HTMLImageElement ? (art.naturalHeight || art.height) : art.height;
   if (nw > 0 && nh > 0) {
     ctx.imageSmoothingEnabled = false;
     const scale = Math.min(artMaxW / nw, artMaxH / nh);
     const dw = Math.max(1, Math.round(nw * scale));
     const dh = Math.max(1, Math.round(nh * scale));
     ctx.drawImage(
-      img,
+      art,
       Math.round(px + (pipW - dw) / 2),
       Math.round(artTop + (artMaxH - dh) / 2),
       dw,
@@ -422,13 +418,13 @@ function drawLandmarkMacroPip(
     );
   }
 
-  // 底部奇观铭牌条
-  ctx.fillStyle = 'rgba(8, 12, 22, 0.92)';
+  // 底部铭牌条
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.94)';
   ctx.fillRect(px + 3, py + pipH - labelBarH - 2, pipW - 6, labelBarH);
   ctx.fillStyle = accentColor;
   ctx.fillRect(px + 3, py + pipH - labelBarH - 2, pipW - 6, 1);
 
-  const label = landmarkTitle.length > 7 ? `${landmarkTitle.slice(0, 6)}…` : landmarkTitle;
+  const label = captionTitle.length > 7 ? `${captionTitle.slice(0, 6)}…` : captionTitle;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f5ecd8';
   ctx.font = `700 ${compact ? 11 : 12}px ${CARD_FONT}`;
@@ -531,6 +527,24 @@ export function ShareCardModal({
   const [fontsReady, setFontsReady] = useState(0);
   const [landmarkImg, setLandmarkImg] = useState<HTMLImageElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!open || typeof window === 'undefined') return;
@@ -674,10 +688,17 @@ export function ShareCardModal({
     const flags =
       litFlags && litFlags.length === 30 ? litFlags : Array.from({ length: 30 }, (_, i) => i < litDays);
     const rawSrc = sourceCanvasRef.current;
+    const isTileSource = Boolean(rawSrc && rawSrc.width > 0 && rawSrc.height > 0 && rawSrc.width !== rawSrc.height);
     const src =
       rawSrc && rawSrc.width > 0 && rawSrc.height > 0 && hasVisiblePixels(rawSrc)
         ? prepareTransparentSourceCanvas(rawSrc)
         : renderFallbackPlanetCanvas(planetSeed, theme, flags);
+    // 真双视角画中画：主画面是 2.5D 地皮时，画中画展示 3D 星球总览；主画面是 3D 星球时，画中画展示奇观特写
+    const pipArt: HTMLImageElement | HTMLCanvasElement | null = isTileSource
+      ? renderFallbackPlanetCanvas(planetSeed, theme, flags)
+      : landmarkImg;
+    const pipCaption = isTileSource ? '3D 星球' : (landmarkName || MEDIUM_CN[medium]);
+    const pipTag = isTileSource ? 'ORBIT' : 'MACRO';
     const themeLabel = PLANET_THEME_LABELS[theme] ?? '生态星';
     const specimenCode =
       planetNumber === 0 ? `MEM-00 / ${planetSeed}` : `NO.${String(planetNumber).padStart(2, '0')} / ${planetSeed}`;
@@ -746,33 +767,36 @@ export function ShareCardModal({
       // 观测窗四角像素取景框
       drawViewfinderMarks(ctx, winX + 16, winY + 16, winW - 32, winH - 32, 'rgba(235, 176, 67, 0.55)');
 
-      // 实时像素星球 / 地皮画布（最近邻无损锐利放大）
+      // 实时像素星球 / 地皮画布（最近邻无损锐利放大，轻微向左上避让右下角画中画小窗，构图零遮挡）
       if (src && src.width > 0 && src.height > 0) {
         ctx.imageSmoothingEnabled = false;
-        const maxW = winW - 56;
-        const maxH = winH - 42;
+        const maxW = winW - (pipArt ? 78 : 56);
+        const maxH = winH - (pipArt ? 56 : 42);
         const scale = Math.min(maxW / src.width, maxH / src.height);
         const dw = Math.round(src.width * scale);
         const dh = Math.round(src.height * scale);
+        const offsetX = pipArt ? -18 : 0;
+        const offsetY = pipArt ? -12 : 0;
         ctx.drawImage(
           src,
-          Math.round(winX + (winW - dw) / 2),
-          Math.round(winY + (winH - dh) / 2),
+          Math.round(winX + (winW - dw) / 2 + offsetX),
+          Math.round(winY + (winH - dh) / 2 + offsetY),
           dw,
           dh,
         );
       }
 
-      // 右下角叠加：像素切角「奇观特写微距小窗」（双视角同框）
-      if (landmarkImg) {
+      // 右下角叠加：像素切角双视角画中画小窗
+      if (pipArt) {
         drawLandmarkMacroPip(
           ctx,
-          landmarkImg,
+          pipArt,
           winX,
           winY,
           winW,
           winH,
-          landmarkName || MEDIUM_CN[medium],
+          pipCaption,
+          pipTag,
           '#ebb043',
           false,
         );
@@ -961,27 +985,30 @@ export function ShareCardModal({
 
       if (src && src.width > 0 && src.height > 0) {
         ctx.imageSmoothingEnabled = false;
-        const maxBox = 368;
+        const maxBox = pipArt ? 346 : 368;
         const scale = Math.min(maxBox / src.width, maxBox / src.height);
         const dw = Math.round(src.width * scale);
         const dh = Math.round(src.height * scale);
+        const offsetX = pipArt ? -14 : 0;
+        const offsetY = pipArt ? -14 : 0;
         ctx.drawImage(
           src,
-          Math.round(winX + (winW - dw) / 2),
-          Math.round(winY + (winH - dh) / 2),
+          Math.round(winX + (winW - dw) / 2 + offsetX),
+          Math.round(winY + (winH - dh) / 2 + offsetY),
           dw,
           dh,
         );
       }
-      if (landmarkImg) {
+      if (pipArt) {
         drawLandmarkMacroPip(
           ctx,
-          landmarkImg,
+          pipArt,
           winX,
           winY,
           winW,
           winH,
-          landmarkName || MEDIUM_CN[medium],
+          pipCaption,
+          pipTag,
           '#ebb043',
           true,
         );
@@ -1162,7 +1189,13 @@ export function ShareCardModal({
     try {
       await navigator.clipboard.writeText(text);
       setCopied(kind);
-      setTimeout(() => setCopied(null), 2000);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopied(null);
+        copyTimerRef.current = null;
+      }, 2000);
     } catch {
       // ignore
     }

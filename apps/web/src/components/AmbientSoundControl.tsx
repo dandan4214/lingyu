@@ -118,7 +118,7 @@ export function AmbientSoundControl({
       onMouseLeave={handleLeave}
     >
       <div
-        className={`inline-flex items-center ${
+        className={`inline-flex items-stretch ${compact ? 'h-7' : 'h-8'} ${
           audio.enabled ? 'px-console-btn-amber' : 'px-console-btn'
         }`}
       >
@@ -129,7 +129,7 @@ export function AmbientSoundControl({
           aria-pressed={audio.enabled}
           title={audio.enabled ? `正在播放：${soundscapeLabel}（点击静音）` : `开启声景：${soundscapeLabel}`}
           className={`flex cursor-pointer items-center justify-center ${
-            compact ? 'px-1.5 py-1' : 'px-2 py-1'
+            compact ? 'px-1.5' : 'px-2'
           }`}
         >
           <PixelIcon name={audio.enabled ? 'soundOn' : 'soundOff'} size={compact ? 12 : 13} />
@@ -144,7 +144,7 @@ export function AmbientSoundControl({
           aria-expanded={open}
           title="展开声景与 Lofi 设置"
           className={`flex cursor-pointer items-center justify-center border-l border-current/20 ${
-            compact ? 'px-1 py-1 text-[9px]' : 'px-1 py-1 text-[10px]'
+            compact ? 'px-1 text-[9px]' : 'px-1.5 text-[10px]'
           } leading-none opacity-80 hover:opacity-100`}
         >
           ▾

@@ -67,7 +67,18 @@ export function SharedPlanetView() {
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
   const dioramaRef = useRef<DioramaRenderer | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
   const rotRef = useRef({ y: 0.45, x: 0.24, dragging: false, lastX: 0, lastY: 0, moved: 0 });
+
+  useEffect(() => {
+    return () => {
+      dioramaRef.current?.dispose();
+      dioramaRef.current = null;
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const parseLocation = () => {
@@ -369,7 +380,13 @@ export function SharedPlanetView() {
             onClick={() => {
               void navigator.clipboard?.writeText(window.location.href);
               setCopied(true);
-              setTimeout(() => setCopied(false), 1800);
+              if (copyTimerRef.current !== null) {
+                window.clearTimeout(copyTimerRef.current);
+              }
+              copyTimerRef.current = window.setTimeout(() => {
+                setCopied(false);
+                copyTimerRef.current = null;
+              }, 1800);
             }}
             className="px-btn-deck flex cursor-pointer items-center gap-1.5 px-3 py-2 text-xs font-bold"
           >

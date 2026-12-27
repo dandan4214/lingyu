@@ -169,13 +169,13 @@ function buildDemoInsights(todayTokens: number, totalTokens: number, litDays: nu
     0.03, 0.02, 0.03, 0.03, 0.02, 0,
   ];
   const hourlyToday = weights.map((w) => Math.round(safeToday * w));
-  const avgDayBase = Math.max(180_000, Math.round(safeTotal / Math.max(1, litDays)));
+  const avgDayBase = Math.max(120_000, Math.round(safeToday * 0.92));
   const hourlyAvg30d = weights.map((w, h) =>
     Math.round(avgDayBase * (w > 0 ? w * (0.85 + ((h % 3) * 0.12)) : 0)),
   );
   const hourlyBaselineAvg = Math.round(avgDayBase / 11);
 
-  const yesterdaySameTime = Math.round(Math.max(120_000, avgDayBase * 0.78));
+  const yesterdaySameTime = Math.round(Math.max(40_000, safeToday * 0.88));
   const todayVsYesterdayPct = Math.round(((safeToday - yesterdaySameTime) / yesterdaySameTime) * 100);
 
   return {
@@ -518,7 +518,7 @@ export function UsageDashboardModal({
         role="dialog"
         aria-modal="true"
         aria-label="AI 用量看板"
-        className="px-console-chassis relative flex max-h-[92dvh] w-full max-w-4xl flex-col gap-3.5 overflow-y-auto p-3.5 sm:p-5"
+        className="px-console-chassis relative flex max-h-[92dvh] w-full max-w-4xl flex-col gap-3 overflow-y-auto p-3 sm:p-4"
         onClick={(e) => e.stopPropagation()}
       >
         {/* 顶栏 */}
@@ -696,7 +696,7 @@ export function UsageDashboardModal({
             )}
           </div>
 
-          <div className="relative h-24 border-2 border-[#080b12] bg-[#0c121e] px-1.5 pt-2 pb-1">
+          <div className="relative h-20 border-2 border-[#080b12] bg-[#0c121e] px-1.5 pt-2 pb-1">
             {/* 30 天平均水平虚线基线 */}
             {hourlyBaselineAvg > 0 && (
               <div

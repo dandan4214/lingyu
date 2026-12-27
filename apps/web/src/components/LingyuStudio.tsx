@@ -410,7 +410,7 @@ function PixelCornerNeighborBlock({
           height={DIORAMA_H}
           className="pixel-canvas h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
-        <span className="pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[var(--line)]/60 bg-[var(--card)]/88 px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)] opacity-0 shadow-sm backdrop-blur transition-all duration-200 group-hover:opacity-100">
+        <span className="px-hud-pill pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 text-[11px] font-bold opacity-0 transition-opacity duration-200 group-hover:opacity-100">
           🚀 {label}
         </span>
       </button>
@@ -552,6 +552,7 @@ export default function LingyuStudio({
   const [surgeRunning, setSurgeRunning] = useState(false);
   const [surgeProgress, setSurgeProgress] = useState<{ tileIndex: number; stage: number } | null>(null);
   const surgeTimersRef = useRef<number[]>([]);
+  const transitionTimersRef = useRef<number[]>([]);
   const [recapOpen, setRecapOpen] = useState(false);
   const [shareOrigin, setShareOrigin] = useState('https://lingyu.dandantv.site');
   const [hoverInfo, setHoverInfo] = useState<{ idx: number; x: number; y: number } | null>(null);
@@ -675,6 +676,8 @@ export default function LingyuStudio({
     return () => {
       for (const t of surgeTimersRef.current) window.clearTimeout(t);
       surgeTimersRef.current = [];
+      for (const t of transitionTimersRef.current) window.clearTimeout(t);
+      transitionTimersRef.current = [];
     };
   }, []);
 
@@ -759,9 +762,10 @@ export default function LingyuStudio({
         playUiChime('grow');
         if (index === DEMO_GROWTH_STEPS.length - 1) {
           setSurgeRunning(false);
-          window.setTimeout(() => {
+          const interactTimer = window.setTimeout(() => {
             dioramaRendererRef.current?.interactAt(DIORAMA_W / 2, DIORAMA_H / 2);
           }, 560);
+          surgeTimersRef.current.push(interactTimer);
           setSyncNotice({
             text: '地皮已长到 S4。点「分享」可以生成 3D 星球链接。',
           });
@@ -1822,14 +1826,23 @@ export default function LingyuStudio({
     };
   }, [view]);
 
+  const scheduleTransitionTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      transitionTimersRef.current = transitionTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    transitionTimersRef.current.push(id);
+    return id;
+  };
+
   const triggerPixelWipe = (medium: MediumType, onMidpoint: () => void) => {
     setPhase('wiping');
     setLaneWipe((prev) => ({ runId: prev.runId + 1, medium }));
     // 第 290ms 时全部 14 条泳道 100% 遮盖画面，在此刻静默切换视图（整体 ~580ms，节奏清晰利落！）
-    window.setTimeout(() => {
+    scheduleTransitionTimer(() => {
       onMidpoint();
     }, 290);
-    window.setTimeout(() => {
+    scheduleTransitionTimer(() => {
       setPhase('idle');
     }, 590);
   };
@@ -1844,11 +1857,11 @@ export default function LingyuStudio({
     // 1. 立即原地变身火箭点火，垂直加速冲向太空
     dioramaRendererRef.current?.launchRobotRocket(dirX, dirY);
     // 2. 180ms 后镜头随火箭升空，旧板块柔和下沉淡出，高空气流线掠过
-    window.setTimeout(() => {
+    scheduleTransitionTimer(() => {
       setStagePan({ x: -nb.shiftX * 0.08, y: 14, scaleMul: 0.93, opacity: 0, animate: true });
     }, 180);
     // 3. 430ms 时镜头处于高空云层（opacity: 0，完全无跳变），无感切换至新板块并由上往下柔和浮现，同时火箭从正上方缓慢垂直降落！
-    window.setTimeout(() => {
+    scheduleTransitionTimer(() => {
       setStagePan({ x: nb.shiftX * 0.06, y: -10, scaleMul: 0.95, opacity: 0, animate: false });
       setSelectedIdx(nb.index);
       if (!resolvedAll[nb.index]?.lit) {
@@ -1859,7 +1872,7 @@ export default function LingyuStudio({
           setStagePan({ x: 0, y: 0, scaleMul: 1, opacity: 1, animate: true });
         });
       });
-      window.setTimeout(() => {
+      scheduleTransitionTimer(() => {
         setWarpLabel(null);
         setPhase('idle');
       }, 420);
@@ -2028,16 +2041,16 @@ export default function LingyuStudio({
           </>
         )}
 
-        {/* 纯净用户端：复古游戏机顶部机身面板（与电视屏幕分离，零遮挡） */}
+        {/* 纯净用户端：复古游戏机顶部机身面板（移动端紧凑双行，桌面端经典三栏对齐） */}
         {!labMode && (
-          <header className={`relative z-30 flex flex-wrap items-center justify-between gap-2 px-2 py-0.5 ${isDesktopApp ? 'lingyu-drag-region pl-16' : ''}`}>
+          <header className={`relative z-30 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-1.5 py-0.5 sm:px-2 ${isDesktopApp ? 'lingyu-drag-region pl-16' : ''}`}>
             {/* 左侧：电源呼吸灯 + 品牌铭牌 */}
-            <div className="lingyu-no-drag flex items-center gap-2">
+            <div className="lingyu-no-drag order-1 flex items-center gap-1.5 sm:gap-2">
               <span className="px-console-led shrink-0" title={publicDemo ? '体验模式在线' : '本机采集监听在线'} />
               <button
                 type="button"
                 onClick={() => openTile(selectedIdx)}
-                className="px-console-plate font-pixel-en flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs"
+                className="px-console-plate font-pixel-en flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs sm:px-2.5"
               >
                 <img
                   src="/assets/lingyu-icon.png"
@@ -2047,7 +2060,7 @@ export default function LingyuStudio({
                 />
                 <span>LINGYU-01</span>
                 {publicDemo && (
-                  <span className="border border-[#080b12] bg-[#ebb043] px-1 text-[10px] font-bold text-[#1e1610]">
+                  <span className="hidden border border-[#080b12] bg-[#ebb043] px-1 text-[10px] font-bold text-[#1e1610] sm:inline">
                     DEMO
                   </span>
                 )}
@@ -2057,7 +2070,7 @@ export default function LingyuStudio({
                   type="button"
                   onClick={onCloudLogin}
                   title="登录云端账号，同步电脑端养成的真实星球"
-                  className="px-console-btn-amber flex cursor-pointer items-center gap-1 px-2.5 py-1 text-xs font-bold"
+                  className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1 px-2 text-xs font-bold sm:px-2.5"
                 >
                   <span>🪐</span>
                   <span className="sm:hidden">登录</span>
@@ -2066,12 +2079,12 @@ export default function LingyuStudio({
               )}
             </div>
 
-            {/* 中间：3 档实体卡带主导航 */}
-            <nav aria-label="主视图切换" className="lingyu-no-drag px-console-cartridge inline-flex items-center gap-1 p-1 text-xs font-bold">
+            {/* 中间：3 档实体卡带主导航（移动端独立铺满第二行，桌面端居中） */}
+            <nav aria-label="主视图切换" className="lingyu-no-drag px-console-cartridge order-3 grid w-full grid-cols-3 items-center gap-1 p-1 text-xs font-bold md:order-2 md:inline-flex md:w-auto">
               <button
                 type="button"
                 onClick={() => openTile(selectedIdx)}
-                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 ${view === 'tile' ? 'px-console-tab-active' : 'px-console-tab'}`}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'tile' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
                 <PixelIcon name="tile" size={13} />
                 <span>今日地皮</span>
@@ -2079,7 +2092,7 @@ export default function LingyuStudio({
               <button
                 type="button"
                 onClick={() => (view === 'tile' ? backToPlanet() : setView('planet'))}
-                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 ${view === 'planet' ? 'px-console-tab-active' : 'px-console-tab'}`}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'planet' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
                 <PixelIcon name="planet" size={13} />
                 <span>我的星球</span>
@@ -2087,20 +2100,20 @@ export default function LingyuStudio({
               <button
                 type="button"
                 onClick={() => setView('galaxy')}
-                className={`flex cursor-pointer items-center gap-1.5 px-3 py-1 ${view === 'galaxy' ? 'px-console-tab-active' : 'px-console-tab'}`}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'galaxy' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
                 <PixelIcon name="badge" size={13} />
                 <span>个人星系</span>
               </button>
             </nav>
 
-            {/* 右侧：实体功能按键组 */}
-            <div className="lingyu-no-drag relative flex items-center gap-1.5">
+            {/* 右侧：实体功能按键组（统一 h-8 像素齐平高度） */}
+            <div className="lingyu-no-drag order-2 relative flex items-center gap-1.5 md:order-3">
               {!publicDemo && !viewingArchive && litDaysNow >= 30 && (
                 <button
                   type="button"
                   onClick={() => setSealOpen(true)}
-                  className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1 text-xs font-bold"
+                  className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-bold sm:px-3"
                 >
                   <PixelIcon name="sparkle" size={13} />
                   <span>封存星球</span>
@@ -2111,15 +2124,15 @@ export default function LingyuStudio({
                 type="button"
                 onClick={() => setDashboardOpen(true)}
                 title="打开 AI 用量看板"
-                className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
+                className="px-console-btn flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
               >
                 <PixelIcon name="chart" size={13} />
-                <span>看板</span>
+                <span className="hidden sm:inline">看板</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
-                className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1 text-xs font-bold"
+                className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-bold sm:px-3"
               >
                 <PixelIcon name="link" size={13} />
                 <span>分享</span>
@@ -2130,7 +2143,7 @@ export default function LingyuStudio({
                     type="button"
                     onClick={() => window.lingyuDesktop?.togglePet?.()}
                     title="唤出或隐藏独立透明悬浮桌宠窗口"
-                    className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
+                    className="px-console-btn flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
                     <PixelIcon name="pet" size={13} />
                     <span className="hidden sm:inline">桌宠</span>
@@ -2139,7 +2152,7 @@ export default function LingyuStudio({
                   <Link
                     href="/companion"
                     title="打开悬浮陪伴桌宠"
-                    className="px-console-btn flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
+                    className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
                     <PixelIcon name="pet" size={13} />
                     <span className="hidden sm:inline">桌宠</span>
@@ -2155,7 +2168,7 @@ export default function LingyuStudio({
                   if (!publicDemo && !cloud) void refreshAccounts();
                   setSettingsDrawerOpen(true);
                 }}
-                className="px-console-btn relative flex cursor-pointer items-center gap-1.5 px-2.5 py-1 text-xs font-bold"
+                className="px-console-btn relative flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
               >
                 <PixelIcon name="gear" size={13} />
                 <span className="hidden sm:inline">设置</span>
@@ -2663,7 +2676,7 @@ export default function LingyuStudio({
                 className="absolute top-0 h-28 w-[2px] bg-gradient-to-b from-transparent via-sky-400/60 to-transparent"
               />
             ))}
-            <div className="absolute top-20 left-1/2 -translate-x-1/2 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/90 px-3.5 py-1 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur">
+            <div className="px-hud-pill absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 text-xs font-bold">
               🚀 轨道跃迁 · {warpLabel}
             </div>
           </div>
@@ -2992,6 +3005,16 @@ export default function LingyuStudio({
                     <PixelIcon name="sparkle" size={13} />
                     <span>选我的星球</span>
                   </button>
+                  {view === 'planet' && (
+                    <button
+                      type="button"
+                      onClick={() => setPlanetDark((d) => !d)}
+                      className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
+                    >
+                      <PixelIcon name={planetDark ? 'sun' : 'moon'} size={13} />
+                      <span>{planetDark ? '白昼' : '星夜'}</span>
+                    </button>
+                  )}
                   {demoPlanetName && (
                     <button
                       type="button"
