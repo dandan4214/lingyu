@@ -30,6 +30,7 @@ import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PixelIcon } from '@/components/PixelIcons';
+import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { MiniOrbitLoadingRing, PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveCompanionStageMode } from '@/lib/planetStageState';
 import type { PlanetSnapshotResponse } from '@/server/store';
@@ -869,6 +870,11 @@ export function CompanionWidget({
           </div>
 
           <div className="lingyu-no-drag flex items-center gap-1.5 whitespace-nowrap">
+            <AmbientSoundControl
+              biome={activeState.medium}
+              isDark={isDesktopApp || petDark}
+              compact
+            />
             <button
               type="button"
               onClick={() => switchPetStyle('mini')}

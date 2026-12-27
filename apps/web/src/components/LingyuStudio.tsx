@@ -40,6 +40,8 @@ import { SealCeremonyModal } from '@/components/SealCeremonyModal';
 import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { UsageDashboardModal } from '@/components/UsageDashboardModal';
+import { AmbientSoundControl } from '@/components/AmbientSoundControl';
+import { playUiChime } from '@/audio/ambientEngine';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal, type PlanetAdoptionSelection } from '@/components/PlanetAdoptionModal';
 import {
@@ -753,6 +755,7 @@ export default function LingyuStudio({
           prev.map((rec, i) => (i === targetIdx ? { ...rec, tokens: step.tokens } : rec)),
         );
         setSurgeProgress({ tileIndex: targetIdx, stage: index + 1 });
+        playUiChime('grow');
         if (index === DEMO_GROWTH_STEPS.length - 1) {
           setSurgeRunning(false);
           window.setTimeout(() => {
@@ -2118,6 +2121,7 @@ export default function LingyuStudio({
                   <span>封存星球</span>
                 </button>
               )}
+              <AmbientSoundControl biome={curState.medium} isDark={isDark} />
               <button
                 type="button"
                 onClick={() => setDashboardOpen(true)}

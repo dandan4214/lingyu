@@ -139,6 +139,10 @@
   - **4 方向球面邻接连通修复**：在 `packages/engine/src/planet.ts` 新增纯函数 `resolveDirectionalNeighbors(tiles, currentIndex)`，基于当前地皮球面中心局部切平面 `(East, North)`（极点 `|cy| > 0.96` 安全回退）从最近 8 个邻地中匹配西北/东北/西南/东南 4 块互不重复的真实邻接块，并内置正反向 BFS 强连通保障；替换 `LingyuStudio.tsx` 原有 `neighborTiles` 截断排序（兼容 `viewingArchive`），并在 `packages/engine/test/engine.test.ts` 新增 30 颗随机种子星球 30/30 全连通 BFS 单测；
   - **地皮界面右侧 30 格悬停快捷抽屉**：在 `LingyuStudio.tsx` 地皮视图（含回看封存星）右缘新增复古像素竖向拉手与 5×6 像素方阵抽屉（延续日间暖米白 SNES × 夜间深靛蓝街机壳风格），支持桌面端悬停平滑拉出与移动端点击展开/收起，展示 1–30 编号、地貌实色/未点亮虚线格、当前高亮边框、今日「今」标记与悬停预览条，点击任意格复用火箭跃迁动效一键直达；
   - **GitHub 推送收口**：将 `README.md` 同步更新至 `v6.2`（6 大工具离线采集、Kettu 规范像素 AI 用量看板、微缩自转星球挂件与仅菜单栏模式、深空测绘仪 2.75s 三标锁三星、隐私默认脱敏分享、`v0.2.0` macOS 安装包与公网链接），收口 `AGENTS.md` 并完成全量测试、无头 Chrome 实机验收、主分支快进合入与公网双域名部署。
+- ✅ **v6.2 上线终极封版（8 大地貌联动白噪音 × 轻柔 Lofi 引擎 + 高辨识度 4 奇观 OG 封面 + 双视角升级版分享海报，2026-12-27）**：
+  - **纯 Web Audio API 地貌声景 × Lofi 氛围乐引擎**：新增 `apps/web/src/audio/ambientEngine.ts`（SSR 安全、零外链音频、默认静音、`localStorage` 持久化偏好、完整节点/定时器清理），内置 8 大地貌专属环境白噪音（1.2s 平滑交叉淡入淡出）+ 昼夜自适应柔和五声电钢琴 Lofi 和弦垫音 + 极克制微交互音效 `playUiChime('lock' | 'grow' | 'select')`；新增 `apps/web/src/components/AmbientSoundControl.tsx`（顶栏 1 枚像素喇叭按钮 + 自动边界对齐声景浮层），接入 `LingyuStudio.tsx` 与 `CompanionWidget.tsx` 完整态，并补齐 `apps/web/test/ambientEngine.test.ts` 单测；
+  - **OG / Twitter 社交转发元信息与 4 奇观像素封面**：补全 `apps/web/src/app/layout.tsx` 与 `/share/page.tsx` 的 OpenGraph / Twitter `summary_large_image` 元信息，程序化合成 1200×630 高锐度像素封面 `apps/web/public/og-cover.png`（4 套真实 S4 奇观 `NEAREST` 清晰拼贴 + 星球轨道徽记），并更新 `docs/发布文案.md`；
+  - **双视角分享海报升级（`ShareCardModal.tsx`）**：主观测窗右下角新增像素切角「奇观特写微距小窗」（真实奇观 PNG + 1px 引线标注）、右上角新增日间星际邮戳 / 夜间天文台观测徽章、二维码引导文案升级为「扫码 360° 转动这颗像素星球」；全量 `typecheck`、`61/61` 单测、`audit_landmarks_qa.py`（0 Error / 0 Warning）、`@lingyu/web` 生产构建与无头 Chrome 桌面/390px 窄屏/海报实机验收全部通过。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。

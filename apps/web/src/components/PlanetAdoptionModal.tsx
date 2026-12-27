@@ -17,6 +17,7 @@ import { MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { PixelIcon } from './PixelIcons';
+import { playUiChime } from '@/audio/ambientEngine';
 
 export interface PlanetAdoptionSelection {
   candidateIndex: 0 | 1 | 2;
@@ -674,16 +675,19 @@ export function PlanetAdoptionModal({
 
     const t1 = window.setTimeout(() => {
       setLockedCount(1);
+      playUiChime('lock');
       setScanTicker(`找到第 1 颗 · ${candidates[0].planet.archetype.label}`);
     }, Math.round(LOCK_TIMES_SEC[0] * 1000));
 
     const t2 = window.setTimeout(() => {
       setLockedCount(2);
+      playUiChime('lock');
       setScanTicker(`找到第 2 颗 · ${candidates[1].planet.archetype.label}`);
     }, Math.round(LOCK_TIMES_SEC[1] * 1000));
 
     const t3 = window.setTimeout(() => {
       setLockedCount(3);
+      playUiChime('lock');
       setScanTicker('3 颗候选星已就位，马上开启观测');
     }, Math.round(LOCK_TIMES_SEC[2] * 1000));
 
@@ -698,6 +702,7 @@ export function PlanetAdoptionModal({
   const handleSelectCandidate = (idx: 0 | 1 | 2) => {
     if (submitting || selectedSlot === idx) return;
     setSelectedSlot(idx);
+    playUiChime('select');
     setErrorMsg(null);
     focusSnapStartRef.current = performance.now();
   };

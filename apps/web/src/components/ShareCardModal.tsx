@@ -17,6 +17,7 @@ import {
 } from '@lingyu/engine';
 import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
+import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PixelIcon } from '@/components/PixelIcons';
 
 export interface ShareCardProps {
@@ -348,6 +349,154 @@ function drawCartridgeGrooves(
   }
 }
 
+/** 根据 tierLabel 推导奇观展示阶梯（1..4） */
+function inferStageFromTierLabel(tierLabel: string): 1 | 2 | 3 | 4 {
+  if (/L7|S4/i.test(tierLabel)) return 4;
+  if (/L[56]|S3/i.test(tierLabel)) return 3;
+  if (/L[34]|S2/i.test(tierLabel)) return 2;
+  return 4;
+}
+
+/** 绘制像素切角「奇观特写微距小窗」（双视角同框：星球 + 真实奇观画中画） */
+function drawLandmarkMacroPip(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  winX: number,
+  winY: number,
+  winW: number,
+  winH: number,
+  landmarkTitle: string,
+  accentColor: string,
+  compact: boolean,
+) {
+  const pipW = compact ? 116 : 138;
+  const pipH = compact ? 104 : 122;
+  const px = winX + winW - pipW - 14;
+  const py = winY + winH - pipH - 14;
+
+  // 1px 像素引线 + 星球侧微小瞄准点
+  const leadStartX = px - 22;
+  const leadStartY = py + 16;
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(leadStartX - 3, leadStartY - 3, 6, 6);
+  ctx.fillStyle = '#fff5d6';
+  ctx.fillRect(leadStartX - 1, leadStartY - 1, 2, 2);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(leadStartX + 3, leadStartY, 19, 1);
+
+  // 硬投影 + 切角像素画框
+  ctx.fillStyle = 'rgba(4, 7, 15, 0.78)';
+  ctx.fillRect(px + 4, py + 4, pipW, pipH);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(px + 3, py, pipW - 6, pipH);
+  ctx.fillRect(px, py + 3, pipW, pipH - 6);
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(px + 4, py + 2, pipW - 8, pipH - 4);
+  ctx.fillRect(px + 2, py + 4, pipW - 4, pipH - 8);
+
+  // 顶部微型坐标标
+  ctx.fillStyle = 'rgba(235, 176, 67, 0.22)';
+  ctx.fillRect(px + 6, py + 6, 10, 2);
+  ctx.fillRect(px + 6, py + 6, 2, 10);
+
+  // 真实奇观 PNG（严格最近邻无模糊）
+  const labelBarH = 24;
+  const artPadX = 10;
+  const artTop = py + 8;
+  const artMaxW = pipW - artPadX * 2;
+  const artMaxH = pipH - labelBarH - 12;
+  const nw = img.naturalWidth || img.width;
+  const nh = img.naturalHeight || img.height;
+  if (nw > 0 && nh > 0) {
+    ctx.imageSmoothingEnabled = false;
+    const scale = Math.min(artMaxW / nw, artMaxH / nh);
+    const dw = Math.max(1, Math.round(nw * scale));
+    const dh = Math.max(1, Math.round(nh * scale));
+    ctx.drawImage(
+      img,
+      Math.round(px + (pipW - dw) / 2),
+      Math.round(artTop + (artMaxH - dh) / 2),
+      dw,
+      dh,
+    );
+  }
+
+  // 底部奇观铭牌条
+  ctx.fillStyle = 'rgba(8, 12, 22, 0.92)';
+  ctx.fillRect(px + 3, py + pipH - labelBarH - 2, pipW - 6, labelBarH);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(px + 3, py + pipH - labelBarH - 2, pipW - 6, 1);
+
+  const label = landmarkTitle.length > 7 ? `${landmarkTitle.slice(0, 6)}…` : landmarkTitle;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5ecd8';
+  ctx.font = `700 ${compact ? 11 : 12}px ${CARD_FONT}`;
+  ctx.fillText(label, px + pipW / 2, py + pipH - 9, pipW - 12);
+  ctx.textAlign = 'left';
+}
+
+/** 绘制复古星际邮戳（日间明信片）/ 天文台观测徽章（夜间深靛蓝） */
+function drawStarCalendarStamp(
+  ctx: CanvasRenderingContext2D,
+  rightX: number,
+  topY: number,
+  planetNumber: number,
+  biomeColor: string,
+  accentColor: string,
+  isPaper: boolean,
+  borderColor: string,
+) {
+  const stampW = 112;
+  const stampH = 54;
+  const sx = rightX - stampW;
+  const sy = topY;
+  const codeText = planetNumber === 0 ? 'MEM-00' : `#${String(planetNumber).padStart(3, '0')}`;
+
+  if (isPaper) {
+    // 日间暖米白：复古星际明信片邮戳 + 左侧像素波纹邮戳线
+    ctx.fillStyle = 'rgba(44, 37, 32, 0.25)';
+    for (let r = 0; r < 3; r++) {
+      const ly = sy + 14 + r * 11;
+      for (let seg = 0; seg < 4; seg++) {
+        ctx.fillRect(sx - 34 + seg * 8, ly + (seg % 2 === 0 ? 0 : 2), 5, 2);
+      }
+    }
+    ctx.fillStyle = '#f8f2e2';
+    ctx.fillRect(sx, sy, stampW, stampH);
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1, sy + 1, stampW - 2, stampH - 2);
+    ctx.strokeRect(sx + 5, sy + 5, stampW - 10, stampH - 10);
+
+    ctx.fillStyle = biomeColor;
+    ctx.fillRect(sx + 11, sy + 12, 8, 8);
+    ctx.fillStyle = accentColor;
+    ctx.font = `700 10px ${WORDMARK_FONT}`;
+    ctx.fillText('STAR POST', sx + 24, sy + 19);
+
+    ctx.fillStyle = borderColor;
+    ctx.font = `700 17px ${WORDMARK_FONT}`;
+    ctx.fillText(codeText, sx + 12, sy + 42);
+  } else {
+    // 夜间深靛蓝：复古天文台观测徽章
+    ctx.fillStyle = '#0d1424';
+    ctx.fillRect(sx, sy, stampW, stampH);
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx + 1, sy + 1, stampW - 2, stampH - 2);
+    ctx.fillStyle = biomeColor;
+    ctx.fillRect(sx + 4, sy + 4, 4, stampH - 8);
+
+    ctx.fillStyle = accentColor;
+    ctx.font = `700 10px ${WORDMARK_FONT}`;
+    ctx.fillText('OBS LOG', sx + 15, sy + 19);
+
+    ctx.fillStyle = '#f3ecda';
+    ctx.font = `700 17px ${WORDMARK_FONT}`;
+    ctx.fillText(codeText, sx + 15, sy + 42);
+  }
+}
+
 export function ShareCardModal({
   open,
   onClose,
@@ -379,7 +528,44 @@ export function ShareCardModal({
   const [cardDataUrl, setCardDataUrl] = useState<string>('');
   const [copied, setCopied] = useState<'md' | 'link' | 'url' | null>(null);
   const [fontsReady, setFontsReady] = useState(0);
+  const [landmarkImg, setLandmarkImg] = useState<HTMLImageElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined') return;
+    let cancelled = false;
+    void landmarkStore.ensureRegistry().then((reg) => {
+      if (cancelled || !reg) return;
+      const targetStage = inferStageFromTierLabel(tierLabel);
+      const exact =
+        reg.landmarks.find((lm) => lm.medium === medium && lm.name === landmarkName) ??
+        reg.landmarks.find((lm) => lm.name === landmarkName) ??
+        reg.landmarks.find((lm) => lm.medium === medium);
+      if (!exact) {
+        setLandmarkImg(null);
+        return;
+      }
+      const spec =
+        exact.stages.find((s) => s.stage === targetStage) ??
+        exact.stages[exact.stages.length - 1];
+      if (!spec?.src) {
+        setLandmarkImg(null);
+        return;
+      }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        if (!cancelled) setLandmarkImg(img);
+      };
+      img.onerror = () => {
+        if (!cancelled) setLandmarkImg(null);
+      };
+      img.src = spec.src;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, medium, landmarkName, tierLabel]);
 
   useEffect(() => {
     if (!open || typeof document === 'undefined' || !('fonts' in document)) return;
@@ -576,15 +762,41 @@ export function ShareCardModal({
         );
       }
 
-      // 4. 星球主标题 + 生态母题像素铭牌
+      // 右下角叠加：像素切角「奇观特写微距小窗」（双视角同框）
+      if (landmarkImg) {
+        drawLandmarkMacroPip(
+          ctx,
+          landmarkImg,
+          winX,
+          winY,
+          winW,
+          winH,
+          landmarkName || MEDIUM_CN[medium],
+          '#ebb043',
+          false,
+        );
+      }
+
+      // 4. 星球主标题 + 生态母题像素铭牌 + 右侧复古星际邮戳/观测徽章
       const titleY = 651;
       ctx.fillStyle = pal.fg;
       ctx.font = `700 38px ${CARD_FONT}`;
-      ctx.fillText(planetName, 48, titleY, W - 96);
+      ctx.fillText(planetName, 48, titleY, W - 260);
 
       ctx.fillStyle = pal.mute;
       ctx.font = `400 19px ${CARD_FONT}`;
       ctx.fillText(themeLabel, 48, titleY + 32);
+
+      drawStarCalendarStamp(
+        ctx,
+        W - 48,
+        618,
+        planetNumber,
+        MEDIUM_COLORS[medium],
+        pal.accent,
+        isPaper,
+        pal.border,
+      );
 
       // 6. 三联实体数据铭牌（隐私模式隐藏具体 Token 数字，替换为成长阶梯与奇观状态）
       const statY = 716;
@@ -696,8 +908,8 @@ export function ShareCardModal({
       drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
       ctx.textAlign = 'center';
       ctx.fillStyle = pal.mute;
-      ctx.font = `400 16px ${CARD_FONT}`;
-      ctx.fillText('扫码看星球', qrX + qrSize / 2, botY + qrSize + 22);
+      ctx.font = `700 13px ${CARD_FONT}`;
+      ctx.fillText('扫码 360° 转动这颗像素星球', qrX + qrSize / 2, botY + qrSize + 21, qrSize + 18);
       ctx.textAlign = 'left';
     } else {
       // ========== 横版：星际存档卡带 / 像素登机牌 1080×600 ==========
@@ -760,6 +972,19 @@ export function ShareCardModal({
           dh,
         );
       }
+      if (landmarkImg) {
+        drawLandmarkMacroPip(
+          ctx,
+          landmarkImg,
+          winX,
+          winY,
+          winW,
+          winH,
+          landmarkName || MEDIUM_CN[medium],
+          '#ebb043',
+          true,
+        );
+      }
       // 中间像素撕票虚线
       const splitX = 492;
       ctx.fillStyle = pal.mute;
@@ -777,14 +1002,25 @@ export function ShareCardModal({
       ctx.fillText('LINGYU', rx, 66);
       drawCartridgeGrooves(ctx, rx + rw - 110, 48, 110, pal.grooveDark, pal.grooveLight);
 
-      // 主标题 + 母题标签
+      // 主标题 + 母题标签 + 右上星际邮戳/观测徽章
       ctx.fillStyle = pal.fg;
       ctx.font = `700 38px ${CARD_FONT}`;
-      ctx.fillText(planetName, rx, 137, rw);
+      ctx.fillText(planetName, rx, 137, rw - 160);
 
       ctx.fillStyle = pal.accent;
       ctx.font = `400 15px ${CARD_FONT}`;
       ctx.fillText(themeLabel, rx, 173);
+
+      drawStarCalendarStamp(
+        ctx,
+        rx + rw,
+        108,
+        planetNumber,
+        MEDIUM_COLORS[medium],
+        pal.accent,
+        isPaper,
+        pal.border,
+      );
 
       // 三项核心指标（隐私模式隐藏具体 Token 数值，优雅展示成长阶梯与奇观）
       const statY = 209;
@@ -883,8 +1119,8 @@ export function ShareCardModal({
       drawPixelQrCode(ctx, effectiveShareUrl, qrX, botY, qrSize, pal.qrFg, pal.qrBg, pal.border);
       ctx.textAlign = 'center';
       ctx.fillStyle = pal.mute;
-      ctx.font = `400 16px ${CARD_FONT}`;
-      ctx.fillText('扫码看星球', qrX + qrSize / 2, botY + qrSize + 22);
+      ctx.font = `700 13px ${CARD_FONT}`;
+      ctx.fillText('扫码 360° 转动这颗像素星球', qrX + qrSize / 2, botY + qrSize + 21, qrSize + 18);
       ctx.textAlign = 'left';
     }
 
@@ -899,6 +1135,7 @@ export function ShareCardModal({
     cardTheme,
     hideMetrics,
     fontsReady,
+    landmarkImg,
     planetNumber,
     planetSeed,
     planetName,
