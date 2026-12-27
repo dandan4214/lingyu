@@ -51,7 +51,7 @@ import {
 } from '@/components/MemoryPlanetOfferModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
-import { PixelIcon } from '@/components/PixelIcons';
+import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
 import { YesterdayRecapModal } from '@/components/YesterdayRecapModal';
@@ -410,8 +410,9 @@ function PixelCornerNeighborBlock({
           height={DIORAMA_H}
           className="pixel-canvas h-full w-full transition-transform duration-300 group-hover:scale-[1.03]"
         />
-        <span className="px-hud-pill pointer-events-none absolute top-[54%] left-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap px-2.5 py-1 text-[11px] font-bold opacity-0 transition-opacity duration-200 group-hover:opacity-100">
-          🚀 {label}
+        <span className="px-hud-pill pointer-events-none absolute top-[54%] left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1 whitespace-nowrap px-2.5 py-1 text-[11px] font-bold opacity-0 transition-opacity duration-200 group-hover:opacity-100">
+          <PixelIcon name="rocket" size={11} />
+          <span>{label}</span>
         </span>
       </button>
     </div>
@@ -860,7 +861,7 @@ export default function LingyuStudio({
       void refreshAccounts();
       if (data.memoryPlanetCreated) {
         setSyncNotice({
-          text: `🎞️ 发现 ${data.memoryPlanetCreated.litDays} 天历史足迹，已凝结为 0 号「${data.memoryPlanetCreated.planetName}」收藏进星系！今日启程第 1 颗星球`,
+          text: `发现 ${data.memoryPlanetCreated.litDays} 天历史足迹，已凝结为 0 号「${data.memoryPlanetCreated.planetName}」收藏进星系！今日启程第 1 颗星球`,
         });
       } else {
         const filesCount =
@@ -871,7 +872,7 @@ export default function LingyuStudio({
           (data.opencodeFilesScanned ?? 0) +
           (data.clineFilesScanned ?? 0);
         setSyncNotice({
-          text: `✅ 已扫描 ${filesCount} 份本地日志 · 已亮 ${data.snapshot.litDays}/30 天（新破土 ${data.newlyLitCount} 块 · 今日 ${fmtTokens(data.snapshot.todayTokens)}）`,
+          text: `已扫描 ${filesCount} 份本地日志 · 已亮 ${data.snapshot.litDays}/30 天（新破土 ${data.newlyLitCount} 块 · 今日 ${fmtTokens(data.snapshot.todayTokens)}）`,
         });
       }
     } catch (err) {
@@ -912,7 +913,7 @@ export default function LingyuStudio({
       setSelectedIdx(data.snapshot.todayTileIndex ?? 0);
       setAccountModalOpen(false);
       setSyncNotice({
-        text: `👤 已切换至「${data.activeAccount.displayName}」的专属星球：${data.activeAccount.planetName}（${data.snapshot.litDays}/30 天）`,
+        text: `已切换至「${data.activeAccount.displayName}」的专属星球：${data.activeAccount.planetName}（${data.snapshot.litDays}/30 天）`,
       });
     } finally {
       setAccountSwitching(false);
@@ -959,7 +960,7 @@ export default function LingyuStudio({
         setAdoptionOpen(true);
       }
       setSyncNotice({
-        text: `✨ 已为「${data.activeAccount.displayName}」开启专属星球：${data.activeAccount.planetName}（${PLANET_THEME_LABELS[data.activeAccount.theme]}）`,
+        text: `已为「${data.activeAccount.displayName}」开启专属星球：${data.activeAccount.planetName}（${PLANET_THEME_LABELS[data.activeAccount.theme]}）`,
       });
     } finally {
       setAccountSwitching(false);
@@ -995,8 +996,8 @@ export default function LingyuStudio({
       setSyncNotice({
         text:
           data.newlyLitCount > 0
-            ? `🎉 破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
-            : `✨ 已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
+            ? `破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
+            : `已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
       });
     } catch (err) {
       const raw = err instanceof Error ? err.message : '';
@@ -1015,7 +1016,7 @@ export default function LingyuStudio({
     }
     if (realSettingsLocked) {
       setSyncNotice({
-        text: '🔒 当前真实星球已破土，种子与母题已永久锁定（防止奇观换芯）；请切至「创意沙盒」体验其他星球。',
+        text: '当前真实星球已破土，种子与母题已永久锁定（防止奇观换芯）；请切至「创意沙盒」体验其他星球。',
         isError: true,
       });
       return;
@@ -1033,7 +1034,7 @@ export default function LingyuStudio({
         const snap = (await res.json()) as PlanetSnapshotResponse;
         setRealSnapshot(snap);
         setRealSeedDraft(snap.planetSeed);
-        setSyncNotice({ text: `✨ 已更新开局星球基因：${snap.planetSeed}` });
+        setSyncNotice({ text: `已更新开局星球基因：${snap.planetSeed}` });
       } else {
         const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
         if (realSnapshot) setRealSeedDraft(realSnapshot.planetSeed);
@@ -1214,7 +1215,7 @@ export default function LingyuStudio({
       if (data?.snapshot) setRealSnapshot(data.snapshot);
       if (data?.memoryPlanet) {
         setForgedMemoryPlanet(data.memoryPlanet);
-        setSyncNotice({ text: `✨ 已凝结 0 号回忆星「${data.memoryPlanet.planetName}」收入个人星系！` });
+        setSyncNotice({ text: `已凝结 0 号回忆星「${data.memoryPlanet.planetName}」收入个人星系！` });
       } else {
         setMemoryOfferOpen(false);
       }
@@ -1266,7 +1267,7 @@ export default function LingyuStudio({
         }
       }
       trackEvent('adoption_complete', { mode: 'demo' });
-      setSyncNotice({ text: `✨ 已落户专属星球「${cleaned}」，可继续模拟成长或生成带名分享链接` });
+      setSyncNotice({ text: `已落户专属星球「${cleaned}」，可继续模拟成长或生成带名分享链接` });
       return;
     }
     const res = await fetch('/api/planet/name', {
@@ -1286,7 +1287,7 @@ export default function LingyuStudio({
     setRealSeedDraft(updated.planetSeed);
     setAdoptionOpen(false);
     trackEvent('adoption_complete', { mode: 'real' });
-    setSyncNotice({ text: `✨ 已正式落户并锁定专属星球「${updated.planetName}」！` });
+    setSyncNotice({ text: `已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
   };
 
@@ -1312,7 +1313,7 @@ export default function LingyuStudio({
     const cleaned = note.trim().slice(0, 120);
     if (dataMode !== 'real' || publicDemo) {
       setDemoTileNotes((prev) => ({ ...prev, [target.tileIndex]: cleaned }));
-      setSyncNotice({ text: cleaned ? '📝 已为这块地皮记下一句话，生成分享卡时会自动提炼总结！' : '已清空该地皮一句话记录' });
+      setSyncNotice({ text: cleaned ? '已为这块地皮记下一句话，生成分享卡时会自动提炼总结！' : '已清空该地皮一句话记录' });
       return;
     }
     const res = await fetch('/api/tile/note', {
@@ -1330,7 +1331,7 @@ export default function LingyuStudio({
     }
     const updated = (await res.json()) as PlanetSnapshotResponse;
     setRealSnapshot(updated);
-    setSyncNotice({ text: cleaned ? '📝 已写入每日一句话，生成分享卡与封存时将自动汇总！' : '已清空该地皮一句话记录' });
+    setSyncNotice({ text: cleaned ? '已写入每日一句话，生成分享卡与封存时将自动汇总！' : '已清空该地皮一句话记录' });
   };
 
   // 3.1 每日「昨日 04:00 定格回顾卡」：真实模式下找到最新一块已定格地皮，每个逻辑日首次打开自动轻弹一次
@@ -1410,7 +1411,7 @@ export default function LingyuStudio({
   const handleConfirmSeal = async () => {
     if (dataMode !== 'real') {
       setSealOpen(false);
-      setSyncNotice({ text: '预览完成！切回「🌱 真实养成」点亮 30 天即可正式封存星球。' });
+      setSyncNotice({ text: '预览完成！切回「真实养成」点亮 30 天即可正式封存星球。' });
       return;
     }
     setSyncBusy(true);
@@ -1431,7 +1432,7 @@ export default function LingyuStudio({
       setSealOpen(false);
       setView('galaxy');
       setSyncNotice({
-        text: `🌌 第 ${data.archived.planetNumber} 颗星球「${data.archived.planetName}」已封存入星系，第 ${data.snapshot.planetNumber} 颗星球已启程！`,
+        text: `第 ${data.archived.planetNumber} 颗星球「${data.archived.planetName}」已封存入星系，第 ${data.snapshot.planetNumber} 颗星球已启程！`,
       });
     } catch (err) {
       setSyncNotice({ text: `封存失败：${err instanceof Error ? err.message : '请重试'}`, isError: true });
@@ -2072,7 +2073,7 @@ export default function LingyuStudio({
                   title="登录云端账号，同步电脑端养成的真实星球"
                   className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1 px-2 text-xs font-bold sm:px-2.5"
                 >
-                  <span>🪐</span>
+                  <PixelIcon name="planet" size={13} />
                   <span className="sm:hidden">登录</span>
                   <span className="hidden sm:inline">登录同步</span>
                 </button>
@@ -2245,7 +2246,7 @@ export default function LingyuStudio({
                   title="切换或新建独立星主账号（每个账号独享专属星球）"
                   className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
                 >
-                  <span>{curAcc?.avatarEmoji ?? '🪐'}</span>
+                  <PixelAvatarIcon avatar={curAcc?.avatarEmoji} size={14} />
                   <span className="max-w-[92px] truncate">{curAcc?.displayName ?? '默认星主'}</span>
                   <span className="text-[10px] text-[var(--mute)]">▾</span>
                 </button>
@@ -2317,8 +2318,9 @@ export default function LingyuStudio({
         {/* 回看已封存历史星球的顶部提示条（窄屏横向平铺单行，不挤压成竖排圆球） */}
         {viewingArchive && view !== 'galaxy' && (
           <div className="px-hud-pill pointer-events-auto absolute top-13 right-3 left-3 z-20 flex items-center justify-between gap-2 px-2.5 py-1.5 text-[11px] sm:top-14 sm:right-auto sm:left-1/2 sm:max-w-[520px] sm:-translate-x-1/2 sm:px-3">
-            <span className="min-w-0 truncate font-medium">
-              🔭 回看 #{viewingArchive.planetNumber}「{viewingArchive.planetName}」
+            <span className="flex min-w-0 items-center gap-1.5 truncate font-medium">
+              <PixelIcon name="telescope" size={12} />
+              <span className="truncate">回看 #{viewingArchive.planetNumber}「{viewingArchive.planetName}」</span>
             </span>
             <button
               type="button"
@@ -2676,8 +2678,9 @@ export default function LingyuStudio({
                 className="absolute top-0 h-28 w-[2px] bg-gradient-to-b from-transparent via-sky-400/60 to-transparent"
               />
             ))}
-            <div className="px-hud-pill absolute top-16 left-1/2 -translate-x-1/2 px-3 py-1 text-xs font-bold">
-              🚀 轨道跃迁 · {warpLabel}
+            <div className="px-hud-pill absolute top-16 left-1/2 flex -translate-x-1/2 items-center gap-1.5 px-3 py-1 text-xs font-bold">
+              <PixelIcon name="rocket" size={12} />
+              <span>轨道跃迁 · {warpLabel}</span>
             </div>
           </div>
         )}
@@ -2710,10 +2713,15 @@ export default function LingyuStudio({
                 : 'px-hud-pill pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-full whitespace-nowrap px-2.5 py-1 text-xs font-bold'
             }
           >
-            地皮 #{hoverInfo.idx + 1} · {MEDIUM_REGISTRY[resolvedAll[hoverInfo.idx]!.st.medium].icon}{' '}
-            {resolvedAll[hoverInfo.idx]!.lit
-              ? `${tileVisuals[hoverInfo.idx]?.displayTitle ?? resolvedAll[hoverInfo.idx]!.st.title} · ${fmtTokens(resolvedAll[hoverInfo.idx]!.st.tokens)}`
-              : '未点亮（点击俯冲进入）'}
+            <span className="inline-flex items-center gap-1">
+              <span>地皮 #{hoverInfo.idx + 1} ·</span>
+              <PixelIcon name={MEDIUM_PIXEL_ICON[resolvedAll[hoverInfo.idx]!.st.medium]} size={12} />
+              <span>
+                {resolvedAll[hoverInfo.idx]!.lit
+                  ? `${tileVisuals[hoverInfo.idx]?.displayTitle ?? resolvedAll[hoverInfo.idx]!.st.title} · ${fmtTokens(resolvedAll[hoverInfo.idx]!.st.tokens)}`
+                  : '未点亮（点击俯冲进入）'}
+              </span>
+            </span>
           </div>
         )}
 

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { PixelIcon } from '@/components/PixelIcons';
+import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { trackEvent } from '@/lib/analytics';
 import type { AccountSummary } from '@/server/accounts';
 
@@ -193,8 +193,8 @@ export function AccountSettingsDrawer({
           {publicDemo ? (
             <div className="px-lcd-panel flex flex-col gap-2.5 p-3">
               <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-lg">
-                  🪐
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
+                  <PixelAvatarIcon avatar="planet" size={24} />
                 </span>
                 <div className="min-w-0">
                   <div className="text-xs font-bold">云端账号</div>
@@ -222,8 +222,8 @@ export function AccountSettingsDrawer({
               {cloud ? (
                 <div className="px-lcd-panel flex items-center justify-between gap-2 p-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-lg">
-                      🪐
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
+                      <PixelAvatarIcon avatar="planet" size={24} />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold">{cloudEmail || '云端星主'}</div>
@@ -250,8 +250,8 @@ export function AccountSettingsDrawer({
               ) : (
                 <div className="px-lcd-panel flex items-center justify-between gap-2 p-3">
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-lg">
-                      {currentAccount?.avatarEmoji ?? '🪐'}
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
+                      <PixelAvatarIcon avatar={currentAccount?.avatarEmoji} size={24} />
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold">{currentAccount?.displayName ?? '默认星主'}</div>

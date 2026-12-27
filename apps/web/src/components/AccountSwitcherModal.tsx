@@ -2,10 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { PLANET_THEME_LABELS, type PlanetTheme } from '@lingyu/engine';
-import { PixelIcon } from '@/components/PixelIcons';
+import { PIXEL_AVATAR_CHOICES, PixelAvatarIcon, PixelIcon, type PixelAvatarId } from '@/components/PixelIcons';
 import type { AccountSummary } from '@/server/accounts';
-
-const AVATAR_CHOICES = ['🪐', '🚀', '🌙', '🌋', '❄️', '🏝️', '🍄', '✨'];
 
 function fmtTokens(n: number): string {
   if (n >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
@@ -37,7 +35,7 @@ export default function AccountSwitcherModal({
   onCreate,
 }: AccountSwitcherModalProps) {
   const [name, setName] = useState('');
-  const [emoji, setEmoji] = useState('🚀');
+  const [avatarId, setAvatarId] = useState<PixelAvatarId>('planet');
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,7 +59,7 @@ export default function AccountSwitcherModal({
     try {
       await onCreate({
         displayName: name.trim(),
-        avatarEmoji: emoji,
+        avatarEmoji: avatarId,
         themeOverride: 'auto',
       });
       setName('');
@@ -115,8 +113,8 @@ export default function AccountSwitcherModal({
                 }`}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-lg">
-                    {acc.avatarEmoji}
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
+                    <PixelAvatarIcon avatar={acc.avatarEmoji} size={24} />
                   </span>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -152,18 +150,19 @@ export default function AccountSwitcherModal({
           <div className="font-pixel text-xs font-bold">新建存档</div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {AVATAR_CHOICES.map((em) => (
+            {PIXEL_AVATAR_CHOICES.map((id) => (
               <button
-                key={em}
+                key={id}
                 type="button"
-                onClick={() => setEmoji(em)}
-                className={`flex h-8 w-8 cursor-pointer items-center justify-center border-2 text-sm transition ${
-                  emoji === em
+                aria-label={`选择像素头像 ${id}`}
+                onClick={() => setAvatarId(id)}
+                className={`flex h-8 w-8 cursor-pointer items-center justify-center border-2 transition ${
+                  avatarId === id
                     ? 'border-[var(--console-ink)] bg-[#ebb043] shadow-[2px_2px_0_var(--console-ink)]'
                     : 'border-[var(--console-ink)]/50 bg-[var(--console-btn-bg)] hover:border-[var(--console-ink)]'
                 }`}
               >
-                {em}
+                <PixelAvatarIcon avatar={id} size={20} />
               </button>
             ))}
           </div>

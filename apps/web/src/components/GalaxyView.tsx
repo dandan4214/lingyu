@@ -17,6 +17,7 @@ import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
+import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import type { ArchivedPlanetRecord, HydratedTileRecord } from '@/server/store';
 
 function fmtTokens(v: number): string {
@@ -280,16 +281,18 @@ function MiniAcrylicPlanetCard({
               type="button"
               onClick={onOpenCase}
               style={{ backgroundColor: pal.accent }}
-              className="flex-1 cursor-pointer rounded-lg py-1 text-[11px] font-semibold text-zinc-950 transition hover:brightness-105"
+              className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-semibold text-zinc-950 transition hover:brightness-105"
             >
-              ✨ 亚克力展柜
+              <PixelIcon name="sparkle" size={11} />
+              <span>亚克力展柜</span>
             </button>
             <button
               type="button"
               onClick={onInspect}
-              className="flex-1 cursor-pointer rounded-lg border border-white/20 bg-white/10 py-1 text-[11px] font-medium text-white transition hover:bg-white/20"
+              className="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-white/20 bg-white/10 py-1 text-[11px] font-medium text-white transition hover:bg-white/20"
             >
-              🔭 回看星体
+              <PixelIcon name="telescope" size={11} />
+              <span>回看星体</span>
             </button>
           </div>
         </div>
@@ -362,7 +365,10 @@ export function GalaxyView({
       <div className="flex w-full max-w-5xl flex-col gap-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold">🌌 个人星系</h1>
+            <h1 className="flex items-center gap-2 text-xl font-bold">
+              <PixelIcon name="galaxy" size={20} />
+              <span>个人星系</span>
+            </h1>
             <p className="text-xs text-[var(--mute)]">
               每满 30 块地皮就能封存一颗星球，点任意一颗都能随时回看
             </p>
@@ -389,8 +395,8 @@ export function GalaxyView({
         <div className="px-lcd-panel flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center border-2 border-[#080b12] bg-[#25324b] text-2xl">
-                🪐
+              <div className="flex h-11 w-11 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
+                <PixelAvatarIcon avatar="planet" size={28} />
               </div>
               <div>
                 <div className="flex items-center gap-2">
@@ -409,9 +415,10 @@ export function GalaxyView({
               {(currentPlanet.litDays >= 30 || isSandboxMode) && (
                 <button
                   onClick={onOpenSealCeremony}
-                  className="px-console-btn-amber cursor-pointer px-3.5 py-1.5 text-xs font-bold"
+                  className="px-console-btn-amber flex cursor-pointer items-center gap-1 px-3.5 py-1.5 text-xs font-bold"
                 >
-                  ✨ 打开展柜
+                  <PixelIcon name="sparkle" size={12} />
+                  <span>打开展柜</span>
                 </button>
               )}
               <button
@@ -446,14 +453,19 @@ export function GalaxyView({
         {/* 多星球亚克力标本展览墙（3 列陈列） */}
         <div className="flex flex-col gap-3">
           <div className="flex items-center justify-between text-xs font-bold text-[var(--mute)]">
-            <span>
-              ✦ 已封存星球（{displayList.length} 颗
-              {showDemoExhibition && formalArchived.length === 0 ? ' · 样板预览' : ''}）
+            <span className="flex items-center gap-1.5">
+              <PixelIcon name="planet" size={13} />
+              <span>
+                已封存星球（{displayList.length} 颗
+                {showDemoExhibition && formalArchived.length === 0 ? ' · 样板预览' : ''}）
+              </span>
             </span>
           </div>
           {displayList.length === 0 ? (
             <div className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-[var(--line)] bg-[var(--card)]/30 py-12 text-center">
-              <div className="text-2xl opacity-60">✦</div>
+              <div className="opacity-65">
+                <PixelIcon name="galaxy" size={28} />
+              </div>
               <div className="text-sm font-bold">还没有封存的星球</div>
               <p className="max-w-sm text-xs text-[var(--mute)]">
                 {canShowDemo
@@ -484,8 +496,9 @@ export function GalaxyView({
               onClick={() => setShowMemoryPlanets((v) => !v)}
               className="flex w-full cursor-pointer items-center justify-between text-xs font-bold"
             >
-              <span>
-                📼 0 号回忆星（由历史旧日志生成，不占正式封存 · {memoryPlanets.length} 颗）
+              <span className="flex items-center gap-1.5">
+                <PixelIcon name="cassette" size={13} />
+                <span>0 号回忆星（由历史旧日志生成，不占正式封存 · {memoryPlanets.length} 颗）</span>
               </span>
               <span>{showMemoryPlanets ? '收起 ▴' : '展开 ▾'}</span>
             </button>

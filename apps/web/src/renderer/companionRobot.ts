@@ -247,6 +247,77 @@ const PROCEDURAL_SHEET = buildProceduralRobotSheet();
 let customSheet: RobotFramePixel[][][] | null = null;
 let customSheetTried = false;
 
+/** 获取灵屿像素小机器人指定动作行与帧号的像素列表（供加载舞台、分享海报等复用同源精灵） */
+export function getRobotSpritePixels(row: RobotAnimRow, frame: number): readonly RobotFramePixel[] {
+  const sheet = customSheet ?? PROCEDURAL_SHEET;
+  const rowFrames = sheet[row] ?? sheet[0]!;
+  const idx = ((Math.floor(frame) % rowFrames.length) + rowFrames.length) % rowFrames.length;
+  return rowFrames[idx]!;
+}
+
+/**
+ * 将灵屿 16×16 同源像素小机器人以整数倍锐利缩放绘制到 Canvas 2D。
+ * `anchorX, anchorY` 为脚底中心锚点（对应像素网格 x=8, y=15）。
+ */
+export function drawRobotSprite2D(
+  ctx: CanvasRenderingContext2D,
+  row: RobotAnimRow,
+  frame: number,
+  anchorX: number,
+  anchorY: number,
+  scale: number,
+  opts?: {
+    flipX?: boolean;
+    outlineColor?: string;
+    emissiveGlow?: boolean;
+  },
+): void {
+  const pixels = getRobotSpritePixels(row, frame);
+  const s = Math.max(1, Math.round(scale));
+  const flip = Boolean(opts?.flipX);
+  const ax = Math.round(anchorX);
+  const ay = Math.round(anchorY);
+
+  if (opts?.outlineColor) {
+    const occupied = new Set<string>();
+    for (const p of pixels) {
+      const px = flip ? -p.x - 1 : p.x;
+      occupied.add(`${px},${p.y}`);
+    }
+    const outlineSet = new Set<string>();
+    ctx.fillStyle = opts.outlineColor;
+    for (const p of pixels) {
+      const px = flip ? -p.x - 1 : p.x;
+      const py = p.y;
+      const neighbors: [number, number][] = [
+        [px - 1, py],
+        [px + 1, py],
+        [px, py - 1],
+        [px, py + 1],
+      ];
+      for (const [nx, ny] of neighbors) {
+        const key = `${nx},${ny}`;
+        if (!occupied.has(key) && !outlineSet.has(key)) {
+          outlineSet.add(key);
+          ctx.fillRect(ax + nx * s, ay + ny * s, s, s);
+        }
+      }
+    }
+  }
+
+  for (const p of pixels) {
+    const px = flip ? -p.x - 1 : p.x;
+    const dx = ax + px * s;
+    const dy = ay + p.y * s;
+    if (opts?.emissiveGlow && p.emissive) {
+      ctx.fillStyle = `rgba(${p.c[0]}, ${p.c[1]}, ${p.c[2]}, 0.32)`;
+      ctx.fillRect(dx - Math.max(1, Math.floor(s * 0.5)), dy - Math.max(1, Math.floor(s * 0.5)), s * 2, s * 2);
+    }
+    ctx.fillStyle = `rgb(${p.c[0]}, ${p.c[1]}, ${p.c[2]})`;
+    ctx.fillRect(dx, dy, s, s);
+  }
+}
+
 function tryLoadCustomRobotSheet(): void {
   if (customSheetTried || typeof window === 'undefined') return;
   customSheetTried = true;

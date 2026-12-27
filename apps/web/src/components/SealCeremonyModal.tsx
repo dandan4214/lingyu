@@ -11,6 +11,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
+import { MEDIUM_PIXEL_ICON, PixelIcon, type PixelIconName } from '@/components/PixelIcons';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -19,7 +20,7 @@ function fmtTokens(v: number): string {
 /** 根据电脑当前本地时间推导实时天光色调层（清晨 / 正午 / 黄昏 / 深夜） */
 function getLocalClockSky(now: Date): {
   label: string;
-  icon: string;
+  iconName: PixelIconName;
   timeText: string;
   skyOverlay: string;
   modalBg: string;
@@ -29,7 +30,7 @@ function getLocalClockSky(now: Date): {
   if (h >= 5 && h <= 10) {
     return {
       label: '清晨天光',
-      icon: '🌅',
+      iconName: 'sunrise',
       timeText,
       skyOverlay: 'radial-gradient(circle at 26% 18%, rgba(255, 206, 158, 0.32), transparent 56%)',
       modalBg: 'radial-gradient(circle at 50% 25%, rgba(62, 52, 74, 0.78), rgba(16, 18, 28, 0.86))',
@@ -38,7 +39,7 @@ function getLocalClockSky(now: Date): {
   if (h >= 11 && h <= 16) {
     return {
       label: '正午晴空',
-      icon: '☀️',
+      iconName: 'sun',
       timeText,
       skyOverlay: 'radial-gradient(circle at 30% 16%, rgba(186, 230, 253, 0.28), transparent 58%)',
       modalBg: 'radial-gradient(circle at 50% 20%, rgba(28, 52, 74, 0.76), rgba(11, 18, 28, 0.86))',
@@ -47,7 +48,7 @@ function getLocalClockSky(now: Date): {
   if (h >= 17 && h <= 20) {
     return {
       label: '黄昏暮色',
-      icon: '🌇',
+      iconName: 'sunset',
       timeText,
       skyOverlay: 'radial-gradient(circle at 72% 20%, rgba(251, 146, 92, 0.32), transparent 58%)',
       modalBg: 'radial-gradient(circle at 55% 24%, rgba(66, 36, 46, 0.8), rgba(14, 12, 22, 0.88))',
@@ -55,7 +56,7 @@ function getLocalClockSky(now: Date): {
   }
   return {
     label: '深夜星光',
-    icon: '🌙',
+    iconName: 'moon',
     timeText,
     skyOverlay: 'radial-gradient(circle at 50% 18%, rgba(129, 140, 248, 0.24), transparent 60%)',
     modalBg: 'radial-gradient(circle at 50% 30%, rgba(18, 22, 46, 0.82), rgba(6, 8, 16, 0.92))',
@@ -323,7 +324,10 @@ export function SealCeremonyModal({
               </span>
               <div className="flex items-center gap-1.5">
                 <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-white/80">
-                  {clockSky.icon} {clockSky.timeText} {clockSky.label}
+                  <span className="inline-flex items-center gap-1">
+                    <PixelIcon name={clockSky.iconName} size={11} />
+                    <span>{clockSky.timeText} {clockSky.label}</span>
+                  </span>
                 </span>
                 <span
                   style={{ backgroundColor: pal.badgeBg, color: pal.accent }}
@@ -397,10 +401,11 @@ export function SealCeremonyModal({
               <span className="text-[11px] font-semibold tracking-wide text-white/75">星球档案</span>
               <button
                 type="button"
+                aria-label="关闭"
                 onClick={onClose}
-                className="cursor-pointer rounded-full border border-white/20 px-2 py-0.5 text-[11px] text-white/75 hover:bg-white/10 hover:text-white"
+                className="flex cursor-pointer items-center justify-center rounded-full border border-white/20 px-2 py-1 text-[11px] text-white/75 hover:bg-white/10 hover:text-white"
               >
-                ✕
+                <PixelIcon name="close" size={10} />
               </button>
             </div>
 
@@ -440,8 +445,9 @@ export function SealCeremonyModal({
               });
               return (
                 <div className="rounded-xl border border-white/12 bg-black/25 p-2.5">
-                  <div className="mb-1 text-[10px] font-semibold tracking-wide" style={{ color: pal.accent }}>
-                    ✦ 星球结语 · {epilogue.headline}
+                  <div className="mb-1 flex items-center gap-1 text-[10px] font-semibold tracking-wide" style={{ color: pal.accent }}>
+                    <PixelIcon name="sparkle" size={10} />
+                    <span>星球结语 · {epilogue.headline}</span>
                   </div>
                   <p className="text-[10.5px] leading-relaxed text-white/80">
                     {epilogue.body}
@@ -456,9 +462,10 @@ export function SealCeremonyModal({
                 {entries.slice(0, 5).map(([m, count]) => (
                   <span
                     key={m}
-                    className="rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-white/90"
+                    className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/10 px-1.5 py-0.5 text-white/90"
                   >
-                    {MEDIUM_REGISTRY[m].icon} {MEDIUM_REGISTRY[m].name} ×{count}
+                    <PixelIcon name={MEDIUM_PIXEL_ICON[m]} size={10} />
+                    <span>{MEDIUM_REGISTRY[m].name} ×{count}</span>
                   </span>
                 ))}
               </div>

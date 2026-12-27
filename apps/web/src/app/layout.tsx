@@ -14,7 +14,10 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: OG_TITLE,
   description: OG_DESCRIPTION,
-  icons: { icon: '/assets/lingyu-icon.png' },
+  icons: {
+    icon: '/assets/lingyu-icon.png',
+    apple: '/assets/lingyu-icon.png',
+  },
   openGraph: {
     type: 'website',
     locale: 'zh_CN',

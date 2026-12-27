@@ -1,7 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
+import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 
 export interface PlanetLoadingStageProps {
   label?: string;
@@ -16,35 +17,163 @@ export interface PlanetLoadingStageProps {
 }
 
 /**
- * 统一像素风加载等候与失败重试舞台：
- * - 延续灵屿暖米白 SNES / 深靛蓝观星机视觉体系；
- * - 加载态展示克制的深空像素星轨脉冲，绝不渲染任何假星球；
- * - 失败态展示清晰中文说明与硬边像素「重试」按钮。
+ * 轻盈通透的像素小机器人加载与失败重试舞台：
+ * - 无厚重套娃方框，自然融入当前日/夜主题背景；
+ * - 中央展示灵屿同源 16×16 像素小机器人多帧演出（欢快小跑 / 轻浮推进 / 开心挥手）+ 脚下柔和像素影子；
+ * - 下方柔和中文提示 + 6 颗像素点正弦波浪轻盈起伏；
+ * - 卸载时严格清理 requestAnimationFrame。
  */
 export function PlanetLoadingStage({
-  label = '正在同步你的星球…',
+  label = '正在同步你的星球',
   detail,
   isDark = false,
   compact = false,
   error = null,
   onRetry,
-  retryLabel = '重试',
+  retryLabel = '重新加载',
   retrying = false,
   className = '',
 }: PlanetLoadingStageProps) {
   const isError = Boolean(error);
-  const frameClass = isDark
-    ? 'border-[3px] border-[#090d16] bg-[#1b2437] text-[#f3ecda] shadow-[inset_2px_2px_0_#314366,inset_-2px_-2px_0_#101624,5px_5px_0_#070a12]'
-    : 'border-[3px] border-[#2c2520] bg-[#faf6ea] text-[#2c2520] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#dfd6bf,5px_5px_0_#2c2520]';
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  const screenClass = isDark
-    ? 'border-2 border-[#080c14] bg-[#0e1420] shadow-[inset_2px_2px_0_rgba(0,0,0,0.55)]'
-    : 'border-2 border-[#2c2520] bg-[#141c2c] shadow-[inset_2px_2px_0_rgba(0,0,0,0.48)]';
+  const spriteScale = compact ? 3 : 4; // compact: 48px, normal: 64px
+  const canvasW = compact ? 76 : 108;
+  const canvasH = compact ? 68 : 92;
 
-  const subTextClass = isDark ? 'text-[#9eb0cf]' : 'text-[#6b5e51]';
-  const badgeBg = isError
-    ? 'bg-[#e05d5d] text-[#fff8f0]'
-    : 'bg-[#ebb043] text-[#1e1610]';
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let startTs = 0;
+    let disposed = false;
+
+    const drawFrame = (elapsedSec: number) => {
+      ctx.clearRect(0, 0, canvasW, canvasH);
+      ctx.imageSmoothingEnabled = false;
+
+      const cx = Math.floor(canvasW / 2);
+      const groundY = canvasH - (compact ? 10 : 12);
+      const outline = isDark ? '#090e1c' : '#2c2520';
+
+      let row: RobotAnimRow = 1;
+      let frameIdx = 0;
+      let liftY = 0;
+      let driftX = 0;
+      let flipX = false;
+
+      if (isError) {
+        // 失败态：小机器人停下来待机眨眼，头顶飘一枚柔和像素提示泡
+        row = 0;
+        frameIdx = Math.floor(elapsedSec * 2) % 4;
+        liftY = 0;
+      } else if (reducedMotion) {
+        row = 4;
+        frameIdx = 0;
+      } else {
+        // 6.4 秒轻快循环：欢快小跑 (3.0s) → 开心挥手 (1.4s) → 推进器轻浮 (2.0s)
+        const cycle = elapsedSec % 6.4;
+        if (cycle < 3.0) {
+          row = 1;
+          frameIdx = Math.floor(cycle * 6.5) % 4;
+          driftX = Math.round(Math.sin((cycle / 3.0) * Math.PI * 2) * (compact ? 4 : 6));
+          flipX = Math.cos((cycle / 3.0) * Math.PI * 2) < 0;
+          liftY = frameIdx % 2 === 1 ? 2 : 0;
+        } else if (cycle < 4.4) {
+          row = 4;
+          frameIdx = Math.floor((cycle - 3.0) * 4.2) % 2;
+          liftY = frameIdx === 0 ? 4 : 0;
+        } else {
+          row = 2;
+          const t = cycle - 4.4;
+          frameIdx = Math.floor(t * 6) % 4;
+          liftY = Math.round(4 + Math.sin(t * Math.PI * 2.5) * 3);
+        }
+      }
+
+      // 脚下柔和像素椭圆影子（随腾空高度微妙收缩）
+      const shadowShrink = Math.min(4, Math.floor(liftY * 0.6));
+      const shadowW = (compact ? 26 : 36) - shadowShrink * 2;
+      const shadowH = compact ? 5 : 6;
+      const sx = cx + driftX;
+      ctx.fillStyle = isDark ? 'rgba(4, 7, 15, 0.52)' : 'rgba(44, 37, 32, 0.16)';
+      ctx.fillRect(Math.round(sx - shadowW / 2) + 3, groundY - 2, Math.max(8, shadowW - 6), shadowH);
+      ctx.fillRect(Math.round(sx - shadowW / 2), groundY - 1, Math.max(12, shadowW), shadowH - 2);
+
+      // 绘制灵屿同源 16×16 像素小机器人
+      drawRobotSprite2D(
+        ctx,
+        row,
+        frameIdx,
+        sx,
+        groundY - 2 - liftY,
+        spriteScale,
+        {
+          flipX,
+          outlineColor: outline,
+          emissiveGlow: isDark && !isError,
+        },
+      );
+
+      // 失败态在天线右上绘制极简像素「!」气泡
+      if (isError) {
+        const bx = sx + (compact ? 14 : 20);
+        const by = groundY - (compact ? 48 : 66) + Math.round(Math.sin(elapsedSec * 3.5) * 1.5);
+        const px = compact ? 2 : 3;
+        ctx.fillStyle = outline;
+        ctx.fillRect(bx - px, by - px, px * 5, px * 7);
+        ctx.fillStyle = '#e05d5d';
+        ctx.fillRect(bx, by, px * 3, px * 5);
+        ctx.fillStyle = '#fff8ee';
+        ctx.fillRect(bx + px, by + px * 0.5, px, px * 2.5);
+        ctx.fillRect(bx + px, by + px * 3.8, px, px);
+      } else if (!reducedMotion && row === 4) {
+        // 开心挥手时偶尔闪两颗极小像素星芒
+        const sparkleOn = Math.floor(elapsedSec * 5) % 2 === 0;
+        if (sparkleOn) {
+          const sp = compact ? 2 : 3;
+          ctx.fillStyle = isDark ? '#ffe47a' : '#e09b2d';
+          const lx = sx - (compact ? 24 : 34);
+          const ly = groundY - (compact ? 38 : 52);
+          ctx.fillRect(lx, ly - sp, sp, sp * 3);
+          ctx.fillRect(lx - sp, ly, sp * 3, sp);
+        }
+      }
+    };
+
+    if (reducedMotion) {
+      drawFrame(0);
+      return;
+    }
+
+    const loop = (ts: number) => {
+      if (disposed) return;
+      if (!startTs) startTs = ts;
+      const elapsedSec = Math.max(0, (ts - startTs) / 1000);
+      drawFrame(elapsedSec);
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [canvasW, canvasH, compact, isDark, isError, spriteScale]);
+
+  const titleColor = isDark ? 'text-[#f3ecda]' : 'text-[#2c2520]';
+  const subTextColor = isDark ? 'text-[#9eb0cf]' : 'text-[#6b5e51]';
+  const dotColor = isDark ? '#7ef3ff' : '#d98a2b';
+  const dotAltColor = isDark ? '#ffe47a' : '#2c2520';
+
+  const cleanLabel = label.replace(/[…\.]+$/u, '');
 
   return (
     <div
@@ -52,157 +181,61 @@ export function PlanetLoadingStage({
       data-stage-status={isError ? 'error' : 'loading'}
       role={isError ? 'alert' : 'status'}
       aria-live="polite"
-      className={`flex w-full items-center justify-center ${compact ? 'p-2' : 'p-4'} ${className}`}
+      className={`flex w-full items-center justify-center ${compact ? 'px-2 py-3' : 'px-4 py-6'} ${className}`}
     >
       <style>{`
-        @keyframes lyOrbitBlink {
-          0%, 100% { opacity: 0.35; }
-          50% { opacity: 1; }
-        }
-        @keyframes lyOrbitSpin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-        @keyframes lyBarStep {
-          0% { opacity: 0.25; }
-          40% { opacity: 1; }
-          100% { opacity: 0.25; }
+        @keyframes lyWaveDot {
+          0%, 100% {
+            transform: translateY(0px);
+            opacity: 0.45;
+          }
+          35% {
+            transform: translateY(-6px);
+            opacity: 1;
+          }
+          65% {
+            transform: translateY(1px);
+            opacity: 0.65;
+          }
         }
         @media (prefers-reduced-motion: reduce) {
-          .ly-orbit-spin, .ly-orbit-blink, .ly-bar-step {
+          .ly-wave-dot {
             animation: none !important;
+            opacity: 0.85 !important;
           }
         }
       `}</style>
 
       <div
-        className={`relative flex flex-col items-center text-center ${frameClass} ${
-          compact ? 'w-full max-w-[280px] gap-2.5 p-3.5' : 'w-full max-w-[360px] gap-3.5 px-6 py-5'
+        className={`flex flex-col items-center text-center ${
+          compact ? 'max-w-[260px] gap-2' : 'max-w-[340px] gap-3'
         }`}
       >
-        {/* 四角极简像素螺丝钉 */}
-        <span
-          className={`pointer-events-none absolute top-1.5 left-1.5 h-1.5 w-1.5 ${isDark ? 'bg-[#314366]' : 'bg-[#cfc5ab]'}`}
+        {/* 灵屿同源像素小机器人演出舞台（透明融入当前日/夜主题） */}
+        <canvas
+          ref={canvasRef}
+          width={canvasW}
+          height={canvasH}
           aria-hidden="true"
-        />
-        <span
-          className={`pointer-events-none absolute top-1.5 right-1.5 h-1.5 w-1.5 ${isDark ? 'bg-[#314366]' : 'bg-[#cfc5ab]'}`}
-          aria-hidden="true"
-        />
-        <span
-          className={`pointer-events-none absolute bottom-1.5 left-1.5 h-1.5 w-1.5 ${isDark ? 'bg-[#314366]' : 'bg-[#cfc5ab]'}`}
-          aria-hidden="true"
-        />
-        <span
-          className={`pointer-events-none absolute right-1.5 bottom-1.5 h-1.5 w-1.5 ${isDark ? 'bg-[#314366]' : 'bg-[#cfc5ab]'}`}
-          aria-hidden="true"
+          className="block select-none"
+          style={{
+            width: `${canvasW}px`,
+            height: `${canvasH}px`,
+            imageRendering: 'pixelated',
+          }}
         />
 
-        {/* 顶部像素铭牌 */}
-        <div className="flex items-center gap-2">
-          <span
-            className={`font-pixel-en border-2 border-[#080b12] px-1.5 py-0.5 text-[10px] font-bold tracking-wider ${badgeBg}`}
-          >
-            {isError ? 'SIGNAL LOST' : 'ORBIT SYNC'}
-          </span>
-          <span
-            className={`inline-block h-2 w-2 border border-[#080b12] ${
-              isError ? 'bg-[#e05d5d]' : 'ly-orbit-blink bg-[#5be37d]'
-            }`}
-            style={!isError ? { animation: 'lyOrbitBlink 1.2s steps(2) infinite' } : undefined}
-          />
-        </div>
-
-        {/* 深空像素观测窗：加载态显示像素星轨脉冲，失败态显示像素信号中断图标，绝不绘制假星球 */}
-        <div
-          className={`relative flex items-center justify-center ${screenClass} ${
-            compact ? 'h-16 w-16' : 'h-24 w-24'
-          }`}
-        >
-          <span className="pointer-events-none absolute top-1 left-1 h-2 w-2 border-t-2 border-l-2 border-[#ebb043]/60" />
-          <span className="pointer-events-none absolute top-1 right-1 h-2 w-2 border-t-2 border-r-2 border-[#ebb043]/60" />
-          <span className="pointer-events-none absolute bottom-1 left-1 h-2 w-2 border-b-2 border-l-2 border-[#ebb043]/60" />
-          <span className="pointer-events-none absolute right-1 bottom-1 h-2 w-2 border-r-2 border-b-2 border-[#ebb043]/60" />
-
-          {isError ? (
-            <svg
-              width={compact ? 36 : 48}
-              height={compact ? 36 : 48}
-              viewBox="0 0 24 24"
-              shapeRendering="crispEdges"
-              aria-hidden="true"
-            >
-              {/* 外围断开星轨 */}
-              <rect x="7" y="3" width="10" height="2" fill="#41567d" />
-              <rect x="7" y="19" width="10" height="2" fill="#41567d" />
-              <rect x="3" y="7" width="2" height="4" fill="#41567d" />
-              <rect x="19" y="13" width="2" height="4" fill="#41567d" />
-              {/* 中央像素感叹号 */}
-              <rect x="11" y="6" width="2" height="7" fill="#ebb043" />
-              <rect x="11" y="15" width="2" height="2" fill="#e05d5d" />
-            </svg>
-          ) : (
-            <div className="relative flex items-center justify-center">
-              <svg
-                width={compact ? 42 : 58}
-                height={compact ? 42 : 58}
-                viewBox="0 0 24 24"
-                shapeRendering="crispEdges"
-                aria-hidden="true"
-              >
-                {/* 静态等距像素星轨环 */}
-                <rect x="8" y="3" width="8" height="1" fill="#314366" />
-                <rect x="5" y="4" width="3" height="1" fill="#314366" />
-                <rect x="16" y="4" width="3" height="1" fill="#314366" />
-                <rect x="4" y="5" width="1" height="3" fill="#314366" />
-                <rect x="19" y="5" width="1" height="3" fill="#314366" />
-                <rect x="3" y="8" width="1" height="8" fill="#314366" />
-                <rect x="20" y="8" width="1" height="8" fill="#314366" />
-                <rect x="4" y="16" width="1" height="3" fill="#314366" />
-                <rect x="19" y="16" width="1" height="3" fill="#314366" />
-                <rect x="5" y="19" width="3" height="1" fill="#314366" />
-                <rect x="16" y="19" width="3" height="1" fill="#314366" />
-                <rect x="8" y="20" width="8" height="1" fill="#314366" />
-                {/* 十字星标刻度 */}
-                <rect x="11" y="6" width="2" height="1" fill="#5be37d" opacity="0.65" />
-                <rect x="11" y="17" width="2" height="1" fill="#5be37d" opacity="0.65" />
-                <rect x="6" y="11" width="1" height="2" fill="#5be37d" opacity="0.65" />
-                <rect x="17" y="11" width="1" height="2" fill="#5be37d" opacity="0.65" />
-                {/* 核心脉冲星点 */}
-                <rect
-                  x="10"
-                  y="10"
-                  width="4"
-                  height="4"
-                  fill="#ebb043"
-                  className="ly-orbit-blink"
-                  style={{ animation: 'lyOrbitBlink 1.1s steps(2) infinite' }}
-                />
-                <rect x="11" y="11" width="2" height="2" fill="#fff2c2" />
-              </svg>
-              {/* 像素卫星沿轨道步进旋转 */}
-              <div
-                className="ly-orbit-spin pointer-events-none absolute inset-0"
-                style={{ animation: 'lyOrbitSpin 2.4s steps(12) infinite' }}
-                aria-hidden="true"
-              >
-                <span className="absolute top-0.5 left-1/2 h-2 w-2 -translate-x-1/2 border border-[#080b12] bg-[#5be37d]" />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 状态文案 */}
+        {/* 清晰柔和的中文提示 */}
         <div className="flex flex-col items-center gap-1">
-          <p className={`font-bold ${compact ? 'text-xs' : 'text-sm'}`}>
-            {isError ? error : label}
+          <p className={`font-semibold tracking-wide ${titleColor} ${compact ? 'text-xs' : 'text-[15px]'}`}>
+            {isError ? error : cleanLabel}
           </p>
           {!isError && detail && (
-            <p className={`text-xs leading-relaxed ${subTextClass}`}>{detail}</p>
+            <p className={`text-xs leading-relaxed ${subTextColor}`}>{detail}</p>
           )}
         </div>
 
-        {/* 加载态：8 格像素步进计量条；失败态：硬边像素重试按钮 */}
+        {/* 加载态：6 颗像素点依次正弦波浪轻盈起伏；失败态：硬边像素重新加载按钮 */}
         {isError ? (
           onRetry && (
             <button
@@ -211,20 +244,30 @@ export function PlanetLoadingStage({
               onClick={onRetry}
               className={`${
                 isDark ? 'px-btn-deck-active' : 'px-btn-stamp'
-              } flex cursor-pointer items-center gap-1.5 px-4 py-1.5 text-xs font-bold disabled:opacity-60`}
+              } mt-1 flex cursor-pointer items-center gap-1.5 px-4 py-1.5 text-xs font-bold disabled:opacity-60`}
             >
               <PixelIcon name="sync" size={12} />
-              <span>{retrying ? '正在重试…' : retryLabel}</span>
+              <span>{retrying ? '正在加载…' : retryLabel}</span>
             </button>
           )
         ) : (
-          <div className="grid w-full max-w-[180px] grid-cols-8 gap-1" aria-hidden="true">
-            {Array.from({ length: 8 }, (_, idx) => (
+          <div
+            data-testid="planet-loading-dots"
+            className="flex items-center justify-center gap-2 pt-1"
+            aria-hidden="true"
+          >
+            {Array.from({ length: 6 }, (_, idx) => (
               <span
                 key={idx}
-                className="ly-bar-step h-2 border border-[#080b12] bg-[#5be37d]"
+                className="ly-wave-dot inline-block"
                 style={{
-                  animation: `lyBarStep 1.2s steps(2) ${(idx * 0.14).toFixed(2)}s infinite`,
+                  width: compact ? '5px' : '6px',
+                  height: compact ? '5px' : '6px',
+                  backgroundColor: idx % 2 === 0 ? dotColor : dotAltColor,
+                  boxShadow: isDark
+                    ? '1px 1px 0 rgba(5, 8, 16, 0.75)'
+                    : '1px 1px 0 rgba(44, 37, 32, 0.28)',
+                  animation: `lyWaveDot 1.35s ease-in-out ${(idx * 0.13).toFixed(2)}s infinite`,
                 }}
               />
             ))}
@@ -283,7 +326,7 @@ export function MiniOrbitLoadingRing({
             y="7"
             width="4"
             height="4"
-            fill="#5be37d"
+            fill="#7ef3ff"
             className="ly-mini-pulse"
             style={{ animation: 'lyMiniPulse 1.1s steps(2) infinite' }}
           />

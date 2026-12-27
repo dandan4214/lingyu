@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo } from 'react';
 import type { AmbienceType, MediumType } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, MEDIUM_REGISTRY } from '@/renderer/palettes';
-import { PixelIcon } from '@/components/PixelIcons';
+import { AMBIENCE_PIXEL_ICON, MEDIUM_PIXEL_ICON, PixelIcon } from '@/components/PixelIcons';
 
 export interface TimelineDayItem {
   tileIndex: number;
@@ -21,13 +21,6 @@ export interface TimelineDayItem {
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
 }
-
-const AMB_ICON: Record<AmbienceType, string> = {
-  morning: '🌅',
-  noon: '☀️',
-  dusk: '🌇',
-  night: '🌙',
-};
 
 export function TimelineModal({
   open,
@@ -110,8 +103,11 @@ export function TimelineModal({
         <div className="px-lcd-panel flex flex-col gap-2 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-pixel font-bold text-[#ffcb70]">24 小时活跃时段</span>
-            <span className="text-[11px] text-[var(--console-lcd-mute)]">
-              🌅 05–10 清晨 · ☀️ 11–16 正午 · 🌇 17–20 黄昏 · 🌙 21–04 深夜
+            <span className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--console-lcd-mute)]">
+              <span className="inline-flex items-center gap-1"><PixelIcon name="sunrise" size={11} /> 05–10 清晨</span>
+              <span className="inline-flex items-center gap-1"><PixelIcon name="sun" size={11} /> 11–16 正午</span>
+              <span className="inline-flex items-center gap-1"><PixelIcon name="sunset" size={11} /> 17–20 黄昏</span>
+              <span className="inline-flex items-center gap-1"><PixelIcon name="moon" size={11} /> 21–04 深夜</span>
             </span>
           </div>
           <div
@@ -164,7 +160,16 @@ export function TimelineModal({
               >
                 <div className="flex items-center justify-between text-[11px]">
                   <span className="font-pixel-en font-bold">D{String(it.revealOrder + 1).padStart(2, '0')}</span>
-                  <span>{it.lit ? `${AMB_ICON[it.ambience]} ${med.icon}` : '—'}</span>
+                  <span className="inline-flex items-center gap-1">
+                    {it.lit ? (
+                      <>
+                        <PixelIcon name={AMBIENCE_PIXEL_ICON[it.ambience]} size={11} />
+                        <PixelIcon name={MEDIUM_PIXEL_ICON[it.medium]} size={11} />
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </span>
                 </div>
                 <div className="truncate text-[11px] font-bold">
                   {it.lit ? it.title : `#${it.tileIndex + 1} 未破土`}
