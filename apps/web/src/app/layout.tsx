@@ -3,6 +3,7 @@ import '@fontsource/fusion-pixel-12px-proportional-sc';
 import '@fontsource/silkscreen/400.css';
 import '@fontsource/silkscreen/700.css';
 import './globals.css';
+import { UmamiAnalytics } from '@/components/UmamiAnalytics';
 
 const SITE_URL = 'https://lingyu.dandantv.site';
 const OG_TITLE = '灵屿 Lingyu · 把每天写代码的 AI Token 养成 2.5D 像素星球';
@@ -42,6 +43,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <body className="min-h-screen antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900">
+        <UmamiAnalytics />
         {children}
       </body>
     </html>

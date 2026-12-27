@@ -29,7 +29,8 @@ export type PixelIconName =
   | 'shield'
   | 'soundOn'
   | 'soundOff'
-  | 'gear';
+  | 'gear'
+  | 'coffee';
 
 export function PixelIcon({
   name,
@@ -347,6 +348,19 @@ export function PixelIcon({
           <rect x="5" y="10" width="6" height="1" />
           <rect x="5" y="6" width="1" height="4" />
           <rect x="10" y="6" width="1" height="4" />
+        </>
+      )}
+      {name === 'coffee' && (
+        <>
+          <rect x="5" y="1" width="1" height="2" />
+          <rect x="8" y="1" width="1" height="2" />
+          <rect x="2" y="5" width="9" height="2" />
+          <rect x="2" y="7" width="9" height="4" />
+          <rect x="3" y="11" width="7" height="2" />
+          <rect x="11" y="6" width="3" height="1" />
+          <rect x="13" y="7" width="1" height="3" />
+          <rect x="11" y="10" width="3" height="1" />
+          <rect x="2" y="14" width="10" height="1" />
         </>
       )}
     </svg>

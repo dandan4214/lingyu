@@ -42,6 +42,7 @@ import { ShareCardModal } from '@/components/ShareCardModal';
 import { UsageDashboardModal } from '@/components/UsageDashboardModal';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { playUiChime } from '@/audio/ambientEngine';
+import { trackEvent } from '@/lib/analytics';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal, type PlanetAdoptionSelection } from '@/components/PlanetAdoptionModal';
 import {
@@ -700,6 +701,7 @@ export default function LingyuStudio({
 
   /** 舒展的 4 阶互动成长演示：提前预加载 S1–S4 奇观资产，让访客清清楚楚看完整段破土→奇境演变 */
   const runTokenSurgeDemo = () => {
+    if (publicDemo) trackEvent('demo_grow_click');
     for (const t of surgeTimersRef.current) window.clearTimeout(t);
     surgeTimersRef.current = [];
 
@@ -1259,6 +1261,7 @@ export default function LingyuStudio({
           // ignore
         }
       }
+      trackEvent('adoption_complete', { mode: 'demo' });
       setSyncNotice({ text: `✨ 已落户专属星球「${cleaned}」，可继续模拟成长或生成带名分享链接` });
       return;
     }
@@ -1278,6 +1281,7 @@ export default function LingyuStudio({
     setRealSnapshot(updated);
     setRealSeedDraft(updated.planetSeed);
     setAdoptionOpen(false);
+    trackEvent('adoption_complete', { mode: 'real' });
     setSyncNotice({ text: `✨ 已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
   };

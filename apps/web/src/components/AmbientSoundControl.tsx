@@ -8,6 +8,7 @@ import {
   type AmbientAudioState,
 } from '@/audio/ambientEngine';
 import { PixelIcon } from '@/components/PixelIcons';
+import { trackEvent } from '@/lib/analytics';
 
 export interface AmbientSoundControlProps {
   biome: MediumType;
@@ -97,6 +98,8 @@ export function AmbientSoundControl({
   };
 
   const handleToggleSound = () => {
+    const nextEnabled = !audio.enabled;
+    trackEvent('sound_toggle', { enabled: nextEnabled });
     void engineRef.current.toggle();
   };
 

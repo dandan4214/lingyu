@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
+import { trackEvent } from '@/lib/analytics';
 import type { AccountSummary } from '@/server/accounts';
 
 function fmtTokens(v: number): string {
@@ -83,6 +84,7 @@ export function AccountSettingsDrawer({
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean } | null>(null);
   const [cliExpanded, setCliExpanded] = useState(false);
+  const [sponsorExpanded, setSponsorExpanded] = useState(false);
 
   const handleSubmitFeedback = async () => {
     const trimmed = feedbackContent.trim();
@@ -493,6 +495,52 @@ export function AccountSettingsDrawer({
                 >
                   {feedbackBusy ? '提交中…' : '提交反馈'}
                 </button>
+              </div>
+            )}
+          </div>
+
+          {/* 请灵屿喝杯咖啡（默认折叠、克制无打扰） */}
+          <div className="px-deck-well p-3">
+            <button
+              type="button"
+              aria-expanded={sponsorExpanded}
+              onClick={() => {
+                setSponsorExpanded((prev) => {
+                  const next = !prev;
+                  if (next) trackEvent('sponsor_expand');
+                  return next;
+                });
+              }}
+              className="flex w-full cursor-pointer items-center justify-between text-xs font-bold opacity-90 hover:opacity-100"
+            >
+              <span className="flex items-center gap-1.5">
+                <PixelIcon name="coffee" size={12} />
+                <span>请灵屿喝杯咖啡</span>
+              </span>
+              <span>{sponsorExpanded ? '收起 ▴' : '展开 ▾'}</span>
+            </button>
+            {sponsorExpanded && (
+              <div className="mt-2.5 flex flex-col items-center gap-2.5">
+                <div className="w-full space-y-1.5 text-[11px] leading-relaxed opacity-85">
+                  <p>灵屿是我的第一个独立产品，核心功能永久免费。</p>
+                  <p>
+                    如果这些像素小星球陪你度过了不错的写代码时光，欢迎请我喝杯咖啡，帮灵屿早日补上 Apple 签名公证和更多新奇观。
+                  </p>
+                </div>
+                <div className="flex justify-center py-0.5">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/assets/wechat-sponsor-qr.jpg"
+                    alt="微信赞赏码：请灵屿喝杯咖啡"
+                    width={184}
+                    height={184}
+                    loading="lazy"
+                    className="h-[184px] w-[184px] border-2 border-[var(--console-ink)] bg-white object-contain p-1.5"
+                  />
+                </div>
+                <p className="text-center text-[10px] opacity-65">
+                  纯自愿支持，不影响任何功能使用。
+                </p>
               </div>
             )}
           </div>

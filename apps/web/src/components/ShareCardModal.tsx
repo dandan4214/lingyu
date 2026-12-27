@@ -19,6 +19,7 @@ import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PixelIcon } from '@/components/PixelIcons';
+import { trackEvent } from '@/lib/analytics';
 
 export interface ShareCardProps {
   open: boolean;
@@ -1213,7 +1214,10 @@ export function ShareCardModal({
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
-                onClick={() => void copyText(effectiveShareUrl, 'url')}
+                onClick={() => {
+                  trackEvent('share_action', { action: 'copy_link' });
+                  void copyText(effectiveShareUrl, 'url');
+                }}
                 className="px-btn-stamp flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold"
               >
                 <PixelIcon name={copied === 'url' ? 'check' : 'copy'} size={12} />
@@ -1361,7 +1365,11 @@ export function ShareCardModal({
                   <a
                     href={cardDataUrl || '#'}
                     onClick={(e) => {
-                      if (!cardDataUrl) e.preventDefault();
+                      if (!cardDataUrl) {
+                        e.preventDefault();
+                        return;
+                      }
+                      trackEvent('share_action', { action: 'save_poster' });
                     }}
                     download={`lingyu-${cardTheme}-${tab}-planet-${planetNumber}-${planetSeed}.png`}
                     className="px-btn-stamp inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold"

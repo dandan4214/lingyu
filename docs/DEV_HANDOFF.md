@@ -72,8 +72,8 @@
 - Apple Silicon 安装包已在主工作区通过 `pnpm build:desktop` 重打，并清理旧版 `Lingyu-0.1.4-arm64.dmg` 与 `.blockmap`（仅保留最新正式候选包）：
   - **版本**：`0.2.0`
   - **路径**：`desktop/dist/Lingyu-0.2.0-arm64.dmg`
-  - **大小**：`129,883,431` 字节（约 `123.9 MiB`，2026-12-27 顶栏去重与四分组设置抽屉重构后终版覆盖重打，已含右上角唯一「设置」入口与四分组抽屉、8 大地貌温暖 ASMR 自然声景 + 远方海鸥/林鸟轻鸣 + 柔化 Lofi、4 奇观 OG 封面与双视角升级版分享海报）
-  - **SHA-256**：`371ba13e0151ff4a0c97645a94be4081d07741fafc7cc9917a5bfbaa593dae9c`
+  - **大小**：`129,936,062` 字节（约 `123.9 MiB`，2026-12-27 接入设置抽屉「请灵屿喝杯咖啡」赞赏面板与公网专属 Umami 无 Cookie 轻量埋点后终版覆盖重打；赞赏码 `wechat-sponsor-qr.jpg` 已打入包内且桌面端零外发统计）
+  - **SHA-256**：`3369fa737e6c394462557bc60a56e91442c1996908561ae081d5bdcc7d6a9124`
 - 挂载 `.dmg` 冒烟核验通过：
   - `Lingyu.app/Contents/Info.plist` 的 `CFBundleShortVersionString` 为 `0.2.0`；
   - 包内 `registry.json` 与源码 `apps/web/public/assets/landmarks/registry.json` 逐字节一致（136 套奇观，已含新绘本命名如 `驼铃古驿`、`镜水梯田`）；
