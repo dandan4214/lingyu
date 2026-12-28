@@ -1,6 +1,9 @@
 import Link from 'next/link';
 import LingyuStudio from '@/components/LingyuStudio';
 
+// The same build can serve an internal workspace or a public preview.
+export const dynamic = 'force-dynamic';
+
 export default function LabPage() {
   if (process.env.LINGYU_PUBLIC_DEMO === '1') {
     return (
