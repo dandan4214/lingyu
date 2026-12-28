@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildTileBlueprint,
   generateAdoptionCandidates,
+  generatePlanet,
   PLANET_ORBIT_LABELS,
   PLANET_RING_LABELS,
   PLANET_SHAPE_LABELS,
@@ -36,15 +37,43 @@ export interface PlanetAdoptionModalProps {
 
 type ScanPhase = 'scanning' | 'ready' | 'sealing';
 
-const SCAN_DURATION_MS = 1450;
+// 2.75 秒深空巡航 + 三标依次锁三星节奏（全屏无框版）
+const SCAN_TOTAL_MS = 2750;
+const DOCK_START_SEC: readonly [number, number, number] = [1.0, 1.32, 1.66];
+const LOCK_TIMES_SEC: readonly [number, number, number] = [1.45, 1.85, 2.25];
 
-const STARFIELD = Array.from({ length: 46 }, (_, idx) => ({
+const CRUISE_W = 960;
+const CRUISE_H = 360;
+const THUMB_PX = 160;
+const DOCK_NORM_X: readonly [number, number, number] = [1 / 6, 3 / 6, 5 / 6];
+
+const SHOWCASE_SEEDS: ReadonlyArray<string> = [
+  'OBS-CRYSTAL-01',
+  'OBS-CUBE-07',
+  'OBS-BELT-12',
+  'OBS-RING-19',
+  'OBS-ROCK-23',
+  'OBS-STAR-31',
+];
+
+const STARFIELD = Array.from({ length: 48 }, (_, idx) => ({
   left: ((idx * 37 + 7) % 96) + 2,
   top: ((idx * 53 + 11) % 92) + 4,
   size: idx % 6 === 0 ? 3 : 2,
   color: idx % 3 === 0 ? '#8ef0ff' : idx % 3 === 1 ? '#ffebaa' : '#b7c7e8',
   opacity: idx % 4 === 0 ? 0.42 : 0.2,
 }));
+
+const bakedThumbCache = new Map<string, HTMLCanvasElement>();
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function easeOutCubic(t: number): number {
+  const u = 1 - clamp01(t);
+  return 1 - u * u * u;
+}
 
 function buildPreviewRuntimeTiles(planet: PlanetConfig): PlanetTileRuntime[] {
   return planet.tiles.map((t, idx) => {
@@ -65,6 +94,36 @@ function buildPreviewRuntimeTiles(planet: PlanetConfig): PlanetTileRuntime[] {
   });
 }
 
+function bakePlanetThumb(planet: PlanetConfig, sharedRenderer: PlanetRenderer): HTMLCanvasElement {
+  const cached = bakedThumbCache.get(planet.seed);
+  if (cached) return cached;
+
+  const full = document.createElement('canvas');
+  full.width = PLANET_W;
+  full.height = PLANET_H;
+  const fctx = full.getContext('2d');
+  const out = document.createElement('canvas');
+  out.width = THUMB_PX;
+  out.height = THUMB_PX;
+  const octx = out.getContext('2d');
+
+  if (fctx && octx) {
+    const imgData = fctx.createImageData(PLANET_W, PLANET_H);
+    const runtime = buildPreviewRuntimeTiles(planet);
+    sharedRenderer.renderFrame(fctx, imgData, planet, runtime, 0.45, 0.22, -1, -1, true, 1.2, true);
+    octx.imageSmoothingEnabled = false;
+    octx.clearRect(0, 0, THUMB_PX, THUMB_PX);
+    octx.drawImage(full, 0, 0, PLANET_W, PLANET_H, 0, 0, THUMB_PX, THUMB_PX);
+  }
+
+  if (bakedThumbCache.size > 48) {
+    const oldest = bakedThumbCache.keys().next().value;
+    if (oldest) bakedThumbCache.delete(oldest);
+  }
+  bakedThumbCache.set(planet.seed, out);
+  return out;
+}
+
 function summarizeOrbitFeature(planet: PlanetConfig): string {
   const parts: string[] = [];
   if (planet.ring && planet.ring !== 'none') {
@@ -79,6 +138,39 @@ function summarizeOrbitFeature(planet: PlanetConfig): string {
     parts.push(kinds.join(' / '));
   }
   return parts.length > 0 ? parts.join(' · ') : '澄澈无环深空';
+}
+
+/** 绘制 1px 像素雷达标框与 01/02/03 编号 */
+function drawRadarBracket(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  halfSize: number,
+  slotIndex: number,
+  locked: boolean,
+): void {
+  const x0 = Math.round(cx - halfSize);
+  const y0 = Math.round(cy - halfSize);
+  const x1 = Math.round(cx + halfSize);
+  const y1 = Math.round(cy + halfSize);
+  const arm = 12;
+  const col = locked ? '#ffdb92' : '#7ef3ff';
+
+  ctx.fillStyle = col;
+  // 四角 1px 雷达标框
+  ctx.fillRect(x0, y0, arm, 2);
+  ctx.fillRect(x0, y0, 2, arm);
+  ctx.fillRect(x1 - arm, y0, arm, 2);
+  ctx.fillRect(x1 - 2, y0, 2, arm);
+  ctx.fillRect(x0, y1 - 2, arm, 2);
+  ctx.fillRect(x0, y1 - arm, 2, arm);
+  ctx.fillRect(x1 - arm, y1 - 2, arm, 2);
+  ctx.fillRect(x1 - 2, y1 - arm, 2, arm);
+
+  // 右上角极简 01/02/03 编号
+  ctx.font = 'bold 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillStyle = col;
+  ctx.fillText(`0${slotIndex + 1}`, x1 - 18, y0 - 6);
 }
 
 export function PlanetAdoptionModal({
@@ -103,12 +195,13 @@ export function PlanetAdoptionModal({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const cruiseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([null, null, null]);
   const scanTimersRef = useRef<number[]>([]);
   const phaseRef = useRef<ScanPhase>(phase);
   phaseRef.current = phase;
 
-  // 打开时重置并启动全屏扫射（reducedMotion 下直接进入 ready）
+  // 打开时启动 2.75s 全屏巡航三标锁三星（reducedMotion 下直接进入 ready）
   useEffect(() => {
     for (const id of scanTimersRef.current) window.clearTimeout(id);
     scanTimersRef.current = [];
@@ -135,12 +228,12 @@ export function PlanetAdoptionModal({
     setPhase('scanning');
 
     scanTimersRef.current.push(
-      window.setTimeout(() => setLockedCount(1), 420),
-      window.setTimeout(() => setLockedCount(2), 820),
-      window.setTimeout(() => setLockedCount(3), 1180),
+      window.setTimeout(() => setLockedCount(1), Math.round(LOCK_TIMES_SEC[0] * 1000)),
+      window.setTimeout(() => setLockedCount(2), Math.round(LOCK_TIMES_SEC[1] * 1000)),
+      window.setTimeout(() => setLockedCount(3), Math.round(LOCK_TIMES_SEC[2] * 1000)),
       window.setTimeout(() => {
         setPhase('ready');
-      }, SCAN_DURATION_MS),
+      }, SCAN_TOTAL_MS),
     );
 
     return () => {
@@ -161,6 +254,101 @@ export function PlanetAdoptionModal({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onDismiss, submitting]);
 
+  // 2.75s 全屏星海巡航 + 三标依次锁三星 Canvas 演出（纯透明底融入 #13192b）
+  useEffect(() => {
+    if (!open || phase !== 'scanning') return;
+    const cv = cruiseCanvasRef.current;
+    const ctx = cv?.getContext('2d');
+    if (!cv || !ctx) return;
+
+    const sharedRenderer = new PlanetRenderer();
+    const showcaseThumbs = SHOWCASE_SEEDS.map((seed) =>
+      bakePlanetThumb(generatePlanet(seed), sharedRenderer),
+    );
+    const candidateThumbs = candidates.map((c) => bakePlanetThumb(c.planet, sharedRenderer));
+
+    let rafId = 0;
+    let startTs = 0;
+    let disposed = false;
+
+    const tick = (now: number) => {
+      if (disposed) return;
+      rafId = window.requestAnimationFrame(tick);
+      if (!startTs) startTs = now;
+      const elapsedSec = Math.max(0, (now - startTs) / 1000);
+
+      ctx.clearRect(0, 0, CRUISE_W, CRUISE_H);
+      ctx.imageSmoothingEnabled = false;
+
+      // 细微深空横向星轨微粒
+      ctx.fillStyle = 'rgba(142, 240, 255, 0.28)';
+      for (let i = 0; i < 18; i++) {
+        const speed = 120 + (i % 4) * 55;
+        const sx = CRUISE_W - (((elapsedSec * speed + i * 193) % (CRUISE_W + 60)) - 30);
+        const sy = ((i * 67 + 23) % (CRUISE_H - 40)) + 20;
+        ctx.fillRect(Math.round(sx), Math.round(sy), i % 3 === 0 ? 12 : 6, 1);
+      }
+
+      // 0.0s – 1.45s：异形像素展示星沿宇宙平缓巡航掠过
+      const cruiseAlpha = elapsedSec < 1.05 ? 1 : clamp01(1 - (elapsedSec - 1.05) / 0.45);
+      if (cruiseAlpha > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = cruiseAlpha * 0.92;
+        for (let i = 0; i < showcaseThumbs.length; i++) {
+          const thumb = showcaseThumbs[i]!;
+          const x = CRUISE_W + 90 - ((elapsedSec * 290 + i * 215) % (CRUISE_W + 260));
+          const y = CRUISE_H * 0.5 + Math.sin(elapsedSec * 1.6 + i * 1.4) * 34;
+          const drawSize = 112 + (i % 3) * 18;
+          ctx.drawImage(
+            thumb,
+            Math.round(x - drawSize / 2),
+            Math.round(y - drawSize / 2),
+            drawSize,
+            drawSize,
+          );
+        }
+        ctx.restore();
+      }
+
+      // 1.0s – 2.75s：3 颗真实候选星依次滑入左/中/右停靠位，由 01/02/03 像素雷达标框依次锁紧
+      const dockCy = CRUISE_H * 0.5;
+      for (let i = 0; i < 3; i++) {
+        const startT = DOCK_START_SEC[i]!;
+        const lockT = LOCK_TIMES_SEC[i]!;
+        if (elapsedSec < startT) continue;
+
+        const slideP = easeOutCubic((elapsedSec - startT) / (lockT - startT));
+        const targetX = CRUISE_W * DOCK_NORM_X[i]!;
+        const curX = targetX + (1 - slideP) * 260;
+        const locked = elapsedSec >= lockT;
+
+        // 光学像素锐化：滑入阶段由略模糊过渡到 100% 锐利
+        const thumb = candidateThumbs[i]!;
+        const drawSize = 196;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, slideP * 1.25);
+        ctx.drawImage(
+          thumb,
+          Math.round(curX - drawSize / 2),
+          Math.round(dockCy - drawSize / 2),
+          drawSize,
+          drawSize,
+        );
+        ctx.restore();
+
+        // 雷达标框收缩锁紧
+        const bracketHalf = locked ? 82 : Math.round(108 - slideP * 26);
+        drawRadarBracket(ctx, curX, dockCy, bracketHalf, i, locked);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [open, phase, candidates]);
+
   // 3 颗候选 3D 星球共享单 rAF 循环（~18fps 低功耗，纯透明底直接悬浮于全屏深靛蓝星海）
   useEffect(() => {
     if (!open) return;
@@ -179,7 +367,7 @@ export function PlanetAdoptionModal({
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const rotYs = [0.35, 1.45, 2.55];
+    const rotYs = [0.45, 0.45, 0.45];
     let rafId = 0;
     let lastDraw = 0;
     let disposed = false;
@@ -187,6 +375,7 @@ export function PlanetAdoptionModal({
     const tick = (now: number) => {
       if (disposed) return;
       rafId = window.requestAnimationFrame(tick);
+      if (phaseRef.current === 'scanning') return;
       if (now - lastDraw < 55) return; // ~18fps 节能顺滑自转
       const dt = Math.min(0.09, (now - (lastDraw || now)) / 1000);
       lastDraw = now;
@@ -199,7 +388,7 @@ export function PlanetAdoptionModal({
         const rt = runtimes[i];
         if (!ctx || !img || !cand || !rt) continue;
         if (!reducedMotion) {
-          rotYs[i] = (rotYs[i] ?? 0) + dt * (0.28 + i * 0.05);
+          rotYs[i] = (rotYs[i] ?? 0) + dt * (0.28 + i * 0.04);
         }
         renderers[i]!.renderFrame(
           ctx,
@@ -280,18 +469,12 @@ export function PlanetAdoptionModal({
       className="fixed inset-0 z-[115] flex h-dvh w-screen flex-col items-center justify-between overflow-hidden bg-[#13192b] px-4 py-5 text-[#f5efe0] select-none sm:px-8 sm:py-7"
     >
       <style>{`
-        @keyframes lySweepLine {
-          0% { transform: translateX(-10vw); opacity: 0; }
-          15% { opacity: 0.9; }
-          85% { opacity: 0.9; }
-          100% { transform: translateX(110vw); opacity: 0; }
-        }
         @keyframes lyOrbFloat {
           0%, 100% { transform: translateY(0px); }
           50% { transform: translateY(-6px); }
         }
         @media (prefers-reduced-motion: reduce) {
-          .ly-sweep-line, .ly-orb-float { animation: none !important; }
+          .ly-orb-float { animation: none !important; }
         }
       `}</style>
 
@@ -311,20 +494,9 @@ export function PlanetAdoptionModal({
             }}
           />
         ))}
-
-        {/* 全屏极细像素扫描光带（仅 scanning 阶段滑过） */}
-        {phase === 'scanning' && (
-          <div
-            className="ly-sweep-line absolute inset-y-0 left-0 w-[2px] bg-[#7ef3ff]"
-            style={{
-              boxShadow: '0 0 18px 2px rgba(126, 243, 255, 0.45)',
-              animation: `lySweepLine ${SCAN_DURATION_MS}ms linear 1 forwards`,
-            }}
-          />
-        )}
       </div>
 
-      {/* 顶部栏：左上极低调「稍后再定」 + 居中轻提示 */}
+      {/* 顶部栏：左上极低调「稍后再定」 + 居中状态轻提示 */}
       <header className="relative z-20 flex w-full max-w-[1160px] shrink-0 items-start justify-between gap-4">
         <div className="flex items-center gap-3">
           {onDismiss && (
@@ -340,21 +512,22 @@ export function PlanetAdoptionModal({
           )}
         </div>
 
-        <div className="pointer-events-none hidden flex-col items-center text-center sm:flex">
-          <p className="text-sm font-medium tracking-wide text-[#d8e3f5]">
+        <div className="pointer-events-none flex flex-col items-center text-center">
+          <p className="text-xs font-medium tracking-wide text-[#d8e3f5] sm:text-sm">
             {phase === 'scanning'
-              ? `正在扫射深空星海 · 发现候选星（${lockedCount}/3）`
+              ? lockedCount === 3
+                ? '3/3 TARGETS LOCKED'
+                : `深空星海巡航中 · 锁定目标（${lockedCount}/3）`
               : selectedIdx !== null
                 ? '已锁定你的专属星球，为它取个名字吧'
                 : '悬停查看星球详情，点击选中你的第一颗星球'}
           </p>
         </div>
 
-        {/* 右上角占位（实际悬浮详情卡片绝对定位在右上角，避免顶栏抖动） */}
         <div className="w-16 shrink-0" aria-hidden="true" />
       </header>
 
-      {/* 右上角轻盈像素对话小卡片（悬停或选中任意一颗星球时浮现，无厚重套娃大框） */}
+      {/* 右上角轻盈像素对话小卡片（悬停或选中任意一颗星球时浮现） */}
       {phase !== 'scanning' && inspectedCandidate && (
         <aside
           data-testid="adoption-detail-card"
@@ -397,23 +570,31 @@ export function PlanetAdoptionModal({
         </aside>
       )}
 
-      {/* 中央全屏星海：3 颗 3D 像素候选星球无框自由悬浮自转 */}
+      {/* 中央全屏星海：2.75s 巡航三标锁三星 → 无缝定格为 3 颗 3D 星球自由悬浮自转 */}
       <main className="relative z-10 flex min-h-0 w-full max-w-[1120px] flex-1 flex-col items-center justify-center">
-        <p className="mb-3 text-center text-xs text-[#a9b9d6] sm:hidden">
-          {phase === 'scanning'
-            ? `正在扫射星海（${lockedCount}/3）`
-            : selectedIdx !== null
-              ? '已选中，可在下方命名并开启'
-              : '点按任意一颗星球查看并选中'}
-        </p>
+        {/* 2.75s 全屏无框巡航 + 01/02/03 雷达锁星层 */}
+        {phase === 'scanning' && (
+          <canvas
+            ref={cruiseCanvasRef}
+            data-testid="adoption-cruise-canvas"
+            width={CRUISE_W}
+            height={CRUISE_H}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 m-auto h-auto max-h-[60vh] w-full object-contain [image-rendering:pixelated]"
+          />
+        )}
 
-        <div className="grid w-full grid-cols-3 items-center justify-items-center gap-2 sm:gap-6">
+        {/* 3 颗实时自转悬浮 3D 候选星（与巡航落点 100% 对齐，0 跳变） */}
+        <div
+          className={`grid w-full grid-cols-3 items-center justify-items-center gap-2 transition-opacity duration-200 sm:gap-6 ${
+            phase === 'scanning' ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
           {candidates.map((cand, idx) => {
             const slot = idx as 0 | 1 | 2;
-            const visible = phase !== 'scanning' || lockedCount > idx;
             const isSelected = selectedIdx === slot;
             const isHovered = hoveredIdx === slot;
-            const showReticle = visible && (phase === 'scanning' || isSelected || isHovered);
+            const showReticle = isSelected || isHovered;
 
             return (
               <button
@@ -436,9 +617,9 @@ export function PlanetAdoptionModal({
                 }}
                 onClick={() => handleSelectPlanet(slot)}
                 aria-label={`选择候选星 ${cand.planet.archetype.label}（${cand.planet.name}）`}
-                className={`ly-orb-float group relative flex cursor-pointer flex-col items-center justify-center bg-transparent p-1 transition-all duration-300 focus-visible:outline-none disabled:cursor-default ${
-                  visible ? 'opacity-100 scale-100' : 'opacity-0 scale-75'
-                } ${isSelected ? 'scale-105' : ''}`}
+                className={`ly-orb-float group relative flex cursor-pointer flex-col items-center justify-center bg-transparent p-1 transition-transform duration-200 focus-visible:outline-none disabled:cursor-default ${
+                  isSelected ? 'scale-105' : ''
+                }`}
                 style={{
                   animation:
                     phase !== 'scanning'
@@ -457,57 +638,23 @@ export function PlanetAdoptionModal({
                     className="pointer-events-none h-full w-full object-contain [image-rendering:pixelated]"
                   />
 
-                  {/* 极简 4 角像素准星（扫描锁定态青蓝、悬停态浅蓝、选中态暖金） */}
                   {showReticle && (
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-2 sm:inset-3"
                     >
-                      <span
-                        className={`absolute left-0 top-0 h-3 w-0.5 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute left-0 top-0 h-0.5 w-3 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute right-0 top-0 h-3 w-0.5 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute right-0 top-0 h-0.5 w-3 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute bottom-0 left-0 h-3 w-0.5 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute bottom-0 left-0 h-0.5 w-3 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute bottom-0 right-0 h-3 w-0.5 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
-                      <span
-                        className={`absolute bottom-0 right-0 h-0.5 w-3 ${
-                          isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'
-                        }`}
-                      />
+                      <span className={`absolute left-0 top-0 h-3 w-0.5 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute left-0 top-0 h-0.5 w-3 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute right-0 top-0 h-3 w-0.5 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute right-0 top-0 h-0.5 w-3 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute bottom-0 left-0 h-3 w-0.5 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute bottom-0 left-0 h-0.5 w-3 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute bottom-0 right-0 h-3 w-0.5 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
+                      <span className={`absolute bottom-0 right-0 h-0.5 w-3 ${isSelected ? 'bg-[#ffdb92]' : 'bg-[#7ef3ff]'}`} />
                     </span>
                   )}
                 </div>
 
-                {/* 星球下方极克制单行星类名（无卡片底框） */}
                 <span
                   className={`mt-1 text-xs font-medium tracking-wide transition-colors sm:text-sm ${
                     isSelected
@@ -566,7 +713,7 @@ export function PlanetAdoptionModal({
           </form>
         ) : (
           <p className="pb-2 text-xs text-[#6f81a6]">
-            {phase === 'scanning' ? '正在校准星海坐标…' : '点击任意一颗星球以命名并开启旅程'}
+            {phase === 'scanning' ? '正在巡航深空并锁定 3 颗候选星…' : '点击任意一颗星球以命名并开启旅程'}
           </p>
         )}
       </footer>

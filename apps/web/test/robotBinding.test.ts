@@ -76,7 +76,7 @@ test('reduceRobotBindingState：有历史记录时进入零号回忆星确认，
   assert.equal(s3.step, 'ready');
 });
 
-test('无框小机器人绑定、全屏无框星海寻星与 3 入口主导航结构防回归', () => {
+test('无框小机器人绑定、全屏巡航寻星、瘦身个人信息页与无框宇宙切换防回归', () => {
   const bindingSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/RobotBindingStage.tsx'),
     'utf8',
@@ -86,12 +86,17 @@ test('无框小机器人绑定、全屏无框星海寻星与 3 入口主导航�
   assert.ok(bindingSrc.includes('确认并绑定'));
   assert.ok(bindingSrc.includes('收入零号回忆星'));
   assert.ok(bindingSrc.includes('暂不使用，从今天开始'));
+  assert.ok(bindingSrc.includes('出发去寻星'));
+  // 绝不允许绑定完成后自动跳走
+  assert.equal(bindingSrc.includes('autoAdvanceTimerRef'), false);
 
   const adoptionSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/PlanetAdoptionModal.tsx'),
     'utf8',
   );
   assert.ok(adoptionSrc.includes('#13192b'));
+  assert.ok(adoptionSrc.includes('2750'));
+  assert.ok(adoptionSrc.includes('3/3 TARGETS LOCKED'));
   assert.ok(adoptionSrc.includes('就选这颗 · 开启星球'));
   assert.ok(adoptionSrc.includes('adoption-detail-card'));
   assert.ok(adoptionSrc.includes('adoption-name-bar'));
@@ -99,12 +104,26 @@ test('无框小机器人绑定、全屏无框星海寻星与 3 入口主导航�
   assert.equal(adoptionSrc.includes('OBS-64'), false);
   assert.equal(adoptionSrc.includes('SLOT 01'), false);
 
+  const profileSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ProfileView.tsx'),
+    'utf8',
+  );
+  // 瘦身校验：不再内嵌 AI 用量看板与个人星系回顾
+  assert.equal(profileSrc.includes('UsageDashboardModal'), false);
+  assert.equal(profileSrc.includes('个人星系与回顾'), false);
+  assert.ok(profileSrc.includes('账号与小机器人绑定'));
+  assert.ok(profileSrc.includes('偏好与关于'));
+
   const studioSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
     'utf8',
   );
   // 默认首页为「我的星球」('planet')
   assert.ok(studioSrc.includes("useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet')"));
+  // 无框纯宇宙模式切换与 localStorage 持久化
+  assert.ok(studioSrc.includes('lingyu-planet-frameless'));
+  assert.ok(studioSrc.includes('无框宇宙'));
+  assert.ok(studioSrc.includes('主机边框'));
   // 顶栏 3 板块按顺序出现：我的星球 → 经营地皮 → 个人信息
   const idxPlanet = studioSrc.indexOf('data-testid="nav-tab-planet"');
   const idxTile = studioSrc.indexOf('data-testid="nav-tab-tile"');

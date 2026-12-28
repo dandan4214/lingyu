@@ -5,10 +5,6 @@ import type { MediumType } from '@lingyu/engine';
 import type { CollectorToolId, UsageInsightsSummary } from '@lingyu/collector';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
-import {
-  UsageDashboardModal,
-  type DashboardHeatmapItem,
-} from '@/components/UsageDashboardModal';
 import { trackEvent } from '@/lib/analytics';
 import type { AccountSummary } from '@/server/accounts';
 
@@ -52,30 +48,13 @@ export interface ProfileViewProps {
   syncNotice: { text: string; isError?: boolean } | null;
   onSyncNow: () => void;
   onOpenAccountSwitcher: () => void;
-  // AI 用量看板数据
-  planetName: string;
-  todayTokens: number;
-  todayTierCode: string;
-  todayTierName: string;
-  totalTokens: number;
-  litDays: number;
-  heatmapItems: DashboardHeatmapItem[];
   usageInsights: UsageInsightsSummary | null;
-  todayHourly?: Record<string, number> | null;
-  onSelectTile: (tileIndex: number) => void;
-  // 星系与回顾
-  archivedCount: number;
-  hasMemoryPlanet: boolean;
-  onOpenGalaxy: () => void;
-  onOpenTimeline: () => void;
-  canOpenRecap: boolean;
-  onOpenRecap: () => void;
-  onOpenAdoption: () => void;
   // 偏好与关于
   activeBiome: MediumType;
   scanlinesOn: boolean;
   onToggleScanlines: () => void;
   onOpenOnboarding: () => void;
+  onOpenAdoption: () => void;
 }
 
 export function ProfileView({
@@ -93,27 +72,12 @@ export function ProfileView({
   syncNotice,
   onSyncNow,
   onOpenAccountSwitcher,
-  planetName,
-  todayTokens,
-  todayTierCode,
-  todayTierName,
-  totalTokens,
-  litDays,
-  heatmapItems,
   usageInsights,
-  todayHourly,
-  onSelectTile,
-  archivedCount,
-  hasMemoryPlanet,
-  onOpenGalaxy,
-  onOpenTimeline,
-  canOpenRecap,
-  onOpenRecap,
-  onOpenAdoption,
   activeBiome,
   scanlinesOn,
   onToggleScanlines,
   onOpenOnboarding,
+  onOpenAdoption,
 }: ProfileViewProps) {
   const [feedbackExpanded, setFeedbackExpanded] = useState(false);
   const [feedbackCategory, setFeedbackCategory] = useState<'bug' | 'missing_tool' | 'suggestion'>('bug');
@@ -183,12 +147,12 @@ export function ProfileView({
       data-testid="profile-view"
       className="h-full w-full overflow-x-hidden overflow-y-auto px-3 py-4 sm:px-6 sm:py-6"
     >
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-8">
-        {/* 模块 01：账号与绑定状态 */}
-        <section className="flex flex-col gap-3" aria-label="账号与绑定状态">
-          <SectionTitle index="01" title="账号与绑定状态" subtitle="本地采集 · 零代码上传" />
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 pb-8">
+        {/* 模块 01：账号与小机器人绑定 */}
+        <section className="flex flex-col gap-3" aria-label="账号与小机器人绑定">
+          <SectionTitle index="01" title="账号与小机器人绑定" subtitle="本地采集 · 零代码上传" />
           <div className="px-console-chassis grid gap-3 p-3.5 sm:grid-cols-2 sm:p-4">
-            {/* 左：当前账号与小机器人绑定态 */}
+            {/* 左：当前账号与小机器人激活态 */}
             <div className="px-lcd-panel flex flex-col justify-between gap-3 p-3">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
@@ -263,7 +227,7 @@ export function ProfileView({
               </div>
             </div>
 
-            {/* 右：6 大本机 AI 工具发现与一键同步 */}
+            {/* 右：本机 6 大 AI 工具发现与一键同步 */}
             <div className="px-lcd-panel flex flex-col justify-between gap-3 p-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -315,115 +279,37 @@ export function ProfileView({
           </div>
         </section>
 
-        {/* 模块 02：AI 用量看板（直接内嵌复用） */}
-        <section className="flex flex-col gap-3" aria-label="AI 用量看板">
-          <SectionTitle index="02" title="AI 用量看板" subtitle="今日速率 · 24h 曲线 · 30 天热力" />
-          <UsageDashboardModal
-            open
-            embedded
-            onClose={() => {}}
-            planetName={planetName}
-            todayTokens={todayTokens}
-            todayTierCode={todayTierCode}
-            todayTierName={todayTierName}
-            totalTokens={totalTokens}
-            litDays={litDays}
-            heatmapItems={heatmapItems}
-            usageInsights={usageInsights}
-            isDemoMode={publicDemo}
-            todayHourly={todayHourly}
-            onSelectTile={onSelectTile}
-            onSyncNow={!publicDemo ? onSyncNow : undefined}
-            syncBusy={syncBusy}
-          />
-        </section>
-
-        {/* 模块 03：个人星系与回顾 */}
-        <section className="flex flex-col gap-3" aria-label="个人星系与回顾">
-          <SectionTitle index="03" title="个人星系与回顾" subtitle="星系收藏 · 历史时间轴 · 全屏寻星" />
-          <div className="px-console-chassis grid gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-4 sm:p-4">
-            <button
-              type="button"
-              data-testid="profile-open-galaxy-btn"
-              onClick={onOpenGalaxy}
-              className="px-deck-well flex cursor-pointer flex-col items-start gap-1.5 p-3 text-left transition hover:brightness-105"
-            >
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <PixelIcon name="badge" size={13} />
-                <span>个人星系</span>
-              </span>
-              <span className="text-[11px] opacity-75">
-                已封存 {archivedCount} 颗{hasMemoryPlanet ? ' · 含零号回忆星' : ''}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenTimeline}
-              className="px-deck-well flex cursor-pointer flex-col items-start gap-1.5 p-3 text-left transition hover:brightness-105"
-            >
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <PixelIcon name="calendar" size={13} />
-                <span>30 天时间轴</span>
-              </span>
-              <span className="text-[11px] opacity-75">回看每天地皮与一句话日记</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={!canOpenRecap}
-              onClick={onOpenRecap}
-              className="px-deck-well flex cursor-pointer flex-col items-start gap-1.5 p-3 text-left transition hover:brightness-105 disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <PixelIcon name="sparkle" size={13} />
-                <span>昨日定格回顾</span>
-              </span>
-              <span className="text-[11px] opacity-75">
-                {canOpenRecap ? '查看昨日 04:00 拍立得定格' : '完成首个逻辑日后解锁'}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              data-testid="profile-open-adoption-btn"
-              onClick={onOpenAdoption}
-              className="px-deck-well flex cursor-pointer flex-col items-start gap-1.5 p-3 text-left transition hover:brightness-105"
-            >
-              <span className="flex items-center gap-1.5 text-xs font-bold">
-                <PixelIcon name="planet" size={13} />
-                <span>全屏星海寻星</span>
-              </span>
-              <span className="text-[11px] opacity-75">进入星海浏览候选星球</span>
-            </button>
-          </div>
-        </section>
-
-        {/* 模块 04：偏好与关于 */}
+        {/* 模块 02：偏好与关于 */}
         <section className="flex flex-col gap-3" aria-label="偏好与关于">
-          <SectionTitle index="04" title="偏好与关于" subtitle="声景 · 画面 · 反馈与作者" />
+          <SectionTitle index="02" title="偏好与关于" subtitle="声景 · 画面 · 反馈与作者" />
           <div className="px-console-chassis flex flex-col gap-3 p-3.5 sm:p-4">
-            {/* 偏好一行操作 */}
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <AmbientSoundControl biome={activeBiome} isDark={isDark} />
-                <button
-                  type="button"
-                  onClick={onToggleScanlines}
-                  className={`cursor-pointer px-3 py-1.5 text-xs font-bold ${
-                    scanlinesOn ? 'px-console-btn-amber' : 'px-console-btn'
-                  }`}
-                >
-                  CRT 扫描线：{scanlinesOn ? '开' : '关'}
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenOnboarding}
-                  className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-                >
-                  重看新手引导
-                </button>
-              </div>
+            {/* 偏好与重看快捷操作 */}
+            <div className="flex flex-wrap items-center gap-2">
+              <AmbientSoundControl biome={activeBiome} isDark={isDark} />
+              <button
+                type="button"
+                onClick={onToggleScanlines}
+                className={`cursor-pointer px-3 py-1.5 text-xs font-bold ${
+                  scanlinesOn ? 'px-console-btn-amber' : 'px-console-btn'
+                }`}
+              >
+                CRT 扫描线：{scanlinesOn ? '开' : '关'}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenOnboarding}
+                className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+              >
+                重看引导
+              </button>
+              <button
+                type="button"
+                data-testid="profile-open-adoption-btn"
+                onClick={onOpenAdoption}
+                className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+              >
+                重新寻星
+              </button>
             </div>
 
             {/* 问题反馈（可折叠） */}

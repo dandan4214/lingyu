@@ -41,10 +41,10 @@ export function RobotBindingStage({
   const [actionBusy, setActionBusy] = useState(false);
   const [latestSnapshot, setLatestSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [forgedPlanet, setForgedPlanet] = useState<ArchivedPlanetRecord | null>(null);
+  const [detectedToolCount, setDetectedToolCount] = useState<number>(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stepRef = useRef(flow.step);
-  const autoAdvanceTimerRef = useRef<number | null>(null);
   stepRef.current = flow.step;
 
   useEffect(() => {
@@ -53,13 +53,8 @@ export function RobotBindingStage({
       setActionBusy(false);
       setLatestSnapshot(null);
       setForgedPlanet(null);
+      setDetectedToolCount(0);
     }
-    return () => {
-      if (autoAdvanceTimerRef.current !== null) {
-        window.clearTimeout(autoAdvanceTimerRef.current);
-        autoAdvanceTimerRef.current = null;
-      }
-    };
   }, [open]);
 
   // 键盘 Escape 快速跳过
@@ -173,24 +168,6 @@ export function RobotBindingStage({
     };
   }, [open]);
 
-  // Step 4 (ready)：短暂停留 950ms 展示开心带路后平滑自动进入全屏星海寻星（用户也可点击按钮立刻进入）
-  useEffect(() => {
-    if (!open || flow.step !== 'ready') return;
-    autoAdvanceTimerRef.current = window.setTimeout(() => {
-      autoAdvanceTimerRef.current = null;
-      onComplete({
-        snapshot: latestSnapshot,
-        forgedMemoryPlanet: forgedPlanet,
-      });
-    }, 950);
-    return () => {
-      if (autoAdvanceTimerRef.current !== null) {
-        window.clearTimeout(autoAdvanceTimerRef.current);
-        autoAdvanceTimerRef.current = null;
-      }
-    };
-  }, [open, flow.step, latestSnapshot, forgedPlanet, onComplete]);
-
   if (!open) return null;
 
   const handleConfirmBind = async () => {
@@ -225,7 +202,12 @@ export function RobotBindingStage({
       ]);
 
       if (syncRes && typeof syncRes === 'object' && 'snapshot' in syncRes && syncRes.snapshot) {
-        setLatestSnapshot(syncRes.snapshot as PlanetSnapshotResponse);
+        const snap = syncRes.snapshot as PlanetSnapshotResponse;
+        setLatestSnapshot(snap);
+        const tools = snap.usageInsights?.detectedTools;
+        if (Array.isArray(tools)) {
+          setDetectedToolCount(tools.length);
+        }
       }
 
       const offer: RobotMemoryOffer | null =
@@ -440,15 +422,17 @@ export function RobotBindingStage({
 
           {flow.step === 'ready' && (
             <>
-              <h1 className="text-xl font-semibold tracking-wide text-[#ffdb92] sm:text-2xl">
+              <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
                 {flow.forgedMemory
-                  ? '零号回忆星已收入星系，出发去寻你的第一颗星！'
-                  : '绑定已完成，准备去星海寻找你的第一颗星球！'}
+                  ? '绑定已完成，零号回忆星已收入你的星系！'
+                  : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                正在为你展开深空星海…
+                {detectedToolCount > 0
+                  ? `已在本机发现 ${detectedToolCount} 款 AI 编程工具的用量记录。准备好了，带你去星海挑选你的第一颗星球。`
+                  : '后续写代码时我会自动为你统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>
-              <div className="mt-6">
+              <div className="mt-7">
                 <button
                   type="button"
                   data-testid="robot-binding-proceed"
@@ -458,9 +442,9 @@ export function RobotBindingStage({
                       forgedMemoryPlanet: forgedPlanet,
                     })
                   }
-                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16]"
+                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
                 >
-                  进入星海寻星
+                  出发去寻星
                 </button>
               </div>
             </>
