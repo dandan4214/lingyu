@@ -30,10 +30,12 @@ import {
 
 export type { StoryAct };
 
-const STORY_PLANET = generatePlanet('LINGYU-FIRST-LIGHT', { themeOverride: 'archipelago' });
-const FIRST_TILE = STORY_PLANET.tiles.find((tile) => tile.revealOrder === 0)!;
-const FIRST_BLUEPRINT = buildTileBlueprint('AUDIT-COAST-coral-lighthouse-S4', FIRST_TILE.medium);
-const HERO_LANDMARK = 'coral-lighthouse';
+const STORY_PLANET = generatePlanet('LINGYU-HERO-006');
+const FIRST_TILE =
+  STORY_PLANET.tiles.find((tile) => tile.medium === 'land') ??
+  STORY_PLANET.tiles.find((tile) => tile.revealOrder === 0)!;
+const FIRST_BLUEPRINT = buildTileBlueprint('LINGYU-STORY-LAND-BANYAN', 'land');
+const HERO_LANDMARK = 'giant-banyan-treehouse';
 
 const FX_W = 400;
 const FX_H = 300;
@@ -336,13 +338,12 @@ export function GrowthStoryStage({
     };
 
     const precomputedPlanetTiles = STORY_PLANET.tiles.map((tile) => {
-      const tokens =
-        tile.index === FIRST_TILE.index ? MAX_CAP_TOKENS : 42_000 + tile.revealOrder * 24_000;
       const blueprint =
         tile.index === FIRST_TILE.index
           ? FIRST_BLUEPRINT
           : buildTileBlueprint(tile.seed, tile.medium);
-      const state = resolveTileState(blueprint, tokens, tile.revealOrder + 1, 'noon');
+      // 30/30 全亮满阶微缩奇观，色彩饱满华丽
+      const state = resolveTileState(blueprint, MAX_CAP_TOKENS, tile.revealOrder + 1, 'noon');
       return { tile, state };
     });
 
@@ -356,6 +357,8 @@ export function GrowthStoryStage({
 
     const unsub = landmarkStore.subscribe(() => {
       preloadHeroStages();
+      // PNG 奇观解码完毕后强制触发一次 DioramaRenderer 重绘，确保 S1~S4 奇观本体 100% 渲染
+      appliedDioramaStageRef.current = -1;
       cachedPlanetVisuals = precomputedPlanetTiles.map(({ tile, state }) => ({
         tile,
         state,
@@ -364,7 +367,10 @@ export function GrowthStoryStage({
         }),
       }));
     });
-    void landmarkStore.load().then(() => preloadHeroStages());
+    void landmarkStore.load().then(() => {
+      preloadHeroStages();
+      appliedDioramaStageRef.current = -1;
+    });
 
     const applyDioramaStage = (targetStage: 0 | 1 | 2 | 3 | 4) => {
       if (appliedDioramaStageRef.current === targetStage) return;
@@ -462,7 +468,7 @@ export function GrowthStoryStage({
           if (p >= 0.42) {
             const revealT = easeOutCubic((p - 0.42) / 0.58);
             planetOpacity = revealT;
-            planetScale = lerp(0.32, 1, revealT);
+            planetScale = lerp(0.32, 1.08, revealT);
             if (!reducedMotion) {
               planetRotYRef.current += dt * 0.34;
             }
@@ -479,7 +485,7 @@ export function GrowthStoryStage({
         // 第 4 幕：无缝延续同一颗自转 3D 星球，点击后 0.75s 俯冲放大并直接触发 onFinish
         if (cur.phase === 'ready') {
           planetOpacity = 1;
-          planetScale = 1;
+          planetScale = 1.08;
           if (!reducedMotion) {
             planetRotYRef.current += dt * 0.34;
           }
@@ -490,7 +496,7 @@ export function GrowthStoryStage({
           planetRotYRef.current =
             lerp(diveStartRotYRef.current, align.targetY, Math.min(1, p * 1.4)) + easeIn * 1.4;
           planetRotXRef.current = lerp(planetRotXRef.current, align.targetX, Math.min(1, dt * 8));
-          planetScale = 1 + easeIn * 2.5;
+          planetScale = 1.08 + easeIn * 2.5;
           planetOpacity = Math.max(0, 1 - Math.max(0, (p - 0.45) / 0.55));
 
           if (elapsedMs >= ACT4_DIVE_DURATION_MS) {
@@ -812,8 +818,8 @@ export function GrowthStoryStage({
             width={PLANET_W}
             height={PLANET_H}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 m-auto h-[88%] w-auto object-contain [image-rendering:pixelated]"
-            style={{ opacity: 0, transform: 'scale(1)' }}
+            className="pointer-events-none absolute inset-0 m-auto h-full w-auto object-contain [image-rendering:pixelated]"
+            style={{ opacity: 0, transform: 'scale(1.08)' }}
           />
 
           {/* 纯透明像素特效层（星光水滴 / 星辉涟漪 / 29 块微缩地皮汇拢 / 俯冲星轨） */}

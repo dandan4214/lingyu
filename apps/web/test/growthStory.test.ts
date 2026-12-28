@@ -101,4 +101,6 @@ test('GrowthStoryStage 源码静态防回归：彻底无视频、无自动连播
   assert.ok(codeOnly.includes('#13192b'));
   assert.ok(codeOnly.includes('DioramaRenderer'));
   assert.ok(codeOnly.includes('PlanetRenderer'));
+  assert.ok(codeOnly.includes('giant-banyan-treehouse'));
+  assert.ok(codeOnly.includes("'land'"));
 });
