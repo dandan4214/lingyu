@@ -54,6 +54,7 @@ export interface ProfileViewProps {
   scanlinesOn: boolean;
   onToggleScanlines: () => void;
   onOpenOnboarding: () => void;
+  onReplayCoach?: () => void;
   onOpenAdoption: () => void;
 }
 
@@ -77,6 +78,7 @@ export function ProfileView({
   scanlinesOn,
   onToggleScanlines,
   onOpenOnboarding,
+  onReplayCoach,
   onOpenAdoption,
 }: ProfileViewProps) {
   const [feedbackExpanded, setFeedbackExpanded] = useState(false);
@@ -302,6 +304,15 @@ export function ProfileView({
               >
                 重看引导
               </button>
+              {onReplayCoach && (
+                <button
+                  type="button"
+                  onClick={onReplayCoach}
+                  className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+                >
+                  重看机器人讲解
+                </button>
+              )}
               <button
                 type="button"
                 data-testid="profile-open-adoption-btn"

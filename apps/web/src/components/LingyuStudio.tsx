@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   buildSharedPlanetUrl,
@@ -42,6 +42,7 @@ import { ShareCardModal } from '@/components/ShareCardModal';
 import { UsageDashboardModal } from '@/components/UsageDashboardModal';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { playUiChime } from '@/audio/ambientEngine';
+import { getArchivedThemeOverride } from '@/lib/archivedPlanet';
 import { trackEvent } from '@/lib/analytics';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PlanetAdoptionModal, type PlanetAdoptionSelection } from '@/components/PlanetAdoptionModal';
@@ -510,6 +511,7 @@ export default function LingyuStudio({
   const [adoptionArrival, setAdoptionArrival] = useState(false);
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
   const previewCoachReplay = useRef(false);
+  const autoCoachReplayStarted = useRef(false);
 
   useEffect(() => {
     if (!adoptionArrival) return;
@@ -616,6 +618,7 @@ export default function LingyuStudio({
     if (!previewCoachReplay.current) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
     }
+    previewCoachReplay.current = false;
     setFirstLaunchStep(null);
   }
 
@@ -802,7 +805,7 @@ export default function LingyuStudio({
       ? realSnapshot.planetSeed
       : planetSeed;
   const activeThemeOverride: 'auto' | PlanetTheme = viewingArchive
-    ? viewingArchive.theme
+    ? getArchivedThemeOverride(viewingArchive)
     : dataMode === 'real' && realSnapshot
       ? realSnapshot.themeOverride
       : themeOverride;
@@ -1340,7 +1343,7 @@ export default function LingyuStudio({
 
   // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定遮挡时自动进入全屏寻星
   useEffect(() => {
-    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen ||
+    if (publicDemo || dataMode !== 'real' || view === 'galaxy' || viewingArchive || onboardingOpen || robotBindingOpen ||
         adoptionIntroOpen || onboardingScopeChecked !== accountStorageScope) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
     if (!robotBound) {
@@ -1351,6 +1354,7 @@ export default function LingyuStudio({
   }, [
     publicDemo,
     dataMode,
+    view,
     viewingArchive,
     onboardingOpen,
     robotBindingOpen,
@@ -1590,7 +1594,16 @@ export default function LingyuStudio({
     [liveSharePayload, shareOrigin],
   );
 
+  const closeSeal = () => {
+    setSealOpen(false);
+    if (view === 'galaxy' && viewingArchive) setViewingArchive(null);
+  };
+
   const handleConfirmSeal = async () => {
+    if (viewingArchive) {
+      closeSeal();
+      return;
+    }
     if (dataMode !== 'real') {
       setSealOpen(false);
       setSyncNotice({ text: '预览完成！切回「真实养成」点亮 30 天即可正式封存星球。' });
@@ -2205,14 +2218,22 @@ export default function LingyuStudio({
   const surgeStage = surgeProgress?.tileIndex === selectedIdx ? surgeProgress.stage : 0;
   const currentDemoStep = DEMO_GROWTH_STEPS[surgeStage - 1];
 
-  useEffect(() => {
-    if (previewCoachReplay.current || labMode || !demoHydrated || !hasLocalCoachReplay()) return;
-    if (!publicDemo && !realSnapshot?.planetNameLocked) return;
-    if (onboardingOpen || robotBindingOpen || adoptionOpen) return;
+  const canReplayCoach = !labMode && demoHydrated &&
+    (publicDemo || Boolean(realSnapshot?.planetNameLocked)) &&
+    !onboardingOpen && !robotBindingOpen && !adoptionOpen;
+
+  const replayCoach = useCallback(() => {
     previewCoachReplay.current = true;
+    setViewingArchive(null);
     setView('planet');
     setFirstLaunchStep('planet');
-  }, [adoptionOpen, demoHydrated, labMode, onboardingOpen, publicDemo, realSnapshot?.planetNameLocked, robotBindingOpen]);
+  }, []);
+
+  useEffect(() => {
+    if (autoCoachReplayStarted.current || !canReplayCoach || !hasLocalCoachReplay()) return;
+    autoCoachReplayStarted.current = true;
+    replayCoach();
+  }, [canReplayCoach, replayCoach]);
 
   return (
     <main
@@ -2416,7 +2437,7 @@ export default function LingyuStudio({
                       ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
                       : view === 'planet'
                         ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
-                        : `GALAXY · 个人星系`}
+                        : `GALAXY · 我的星系`}
                   </span>
                 </div>
                 <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
@@ -2477,7 +2498,7 @@ export default function LingyuStudio({
               onClick={() => setView('galaxy')}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'galaxy' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
-              {publicDemo ? '🌌 星系展览' : `🌌 个人星系（${realSnapshot?.archivedPlanets.length ?? 0}）`}
+              {publicDemo ? '我的星系' : `我的星系（${realSnapshot?.archivedPlanets.length ?? 0}）`}
             </button>
           </div>
 
@@ -2584,13 +2605,15 @@ export default function LingyuStudio({
             scanlinesOn={scanlinesOn}
             onToggleScanlines={() => setScanlinesOn((v) => !v)}
             onOpenOnboarding={() => setOnboardingOpen(true)}
+            onReplayCoach={canReplayCoach && (!publicDemo || demoPlanetName) ? replayCoach : undefined}
             onOpenAdoption={() => setAdoptionOpen(true)}
           />
         ) : view === 'galaxy' ? (
           <GalaxyView
             currentPlanet={{
               planetNumber: realSnapshot?.planetNumber ?? 1,
-              planetName: displayPlanetName,
+              awaitingAdoption: dataMode === 'real' && realSnapshot?.planetNameLocked === false,
+              planetName: dataMode === 'real' ? (realSnapshot?.planetName ?? planet.name) : (demoPlanetName ?? planet.name),
               planetSeed: realSnapshot?.planetSeed ?? planetSeed,
               theme: generatePlanet(
                 realSnapshot?.planetSeed ?? planetSeed,
@@ -4354,7 +4377,7 @@ export default function LingyuStudio({
         })()}
         busy={syncBusy}
         isSandboxPreview={dataMode !== 'real' || viewingArchive !== null}
-        onClose={() => setSealOpen(false)}
+        onClose={closeSeal}
         onConfirmSeal={() => void handleConfirmSeal()}
       />
 
