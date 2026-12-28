@@ -95,8 +95,8 @@ test('无框小机器人绑定、全屏巡航寻星、瘦身个人信息页与�
     'utf8',
   );
   assert.ok(adoptionSrc.includes('#13192b'));
-  // 巡航锁星定格停留拉长至 2.4s（总时长 4700ms）
-  assert.ok(adoptionSrc.includes('4700'));
+  // 星球滚动巡航 2.6s + 三星锁紧 1.2s + 利落定格 0.6s（总时长 4400ms）
+  assert.ok(adoptionSrc.includes('4400'));
   assert.ok(adoptionSrc.includes('3/3 TARGETS LOCKED'));
   assert.ok(adoptionSrc.includes('就选这颗 · 开启星球'));
   // 起名表单直接位于右上角概况小卡片内，底部不再有独立命名栏

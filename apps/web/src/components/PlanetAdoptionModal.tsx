@@ -37,11 +37,11 @@ export interface PlanetAdoptionModalProps {
 
 type ScanPhase = 'scanning' | 'ready' | 'sealing';
 
-// 4.7 秒深空巡航 + 三标依次锁三星 + 2.4s 定格停留（全屏无框版）
-// 0.0–1.2s 异形巡航 → 1.2–2.3s 三星滑入锁紧 → 2.3–4.7s 稳稳定格 2.4s 展示 3/3 TARGETS LOCKED
-const SCAN_TOTAL_MS = 4700;
-const DOCK_START_SEC: readonly [number, number, number] = [1.05, 1.4, 1.75];
-const LOCK_TIMES_SEC: readonly [number, number, number] = [1.5, 1.9, 2.3];
+// 4.4 秒深空巡航 + 三标依次锁三星 + 0.6s 利落定格（全屏无框版）
+// 0.0–2.6s 异形星持续滚动巡航 → 2.6–3.8s 三星依次滑入锁紧 → 3.8–4.4s 利落定格 0.6s
+const SCAN_TOTAL_MS = 4400;
+const DOCK_START_SEC: readonly [number, number, number] = [2.55, 2.95, 3.35];
+const LOCK_TIMES_SEC: readonly [number, number, number] = [3.0, 3.4, 3.8];
 
 const CRUISE_W = 960;
 const CRUISE_H = 360;
@@ -290,8 +290,8 @@ export function PlanetAdoptionModal({
         ctx.fillRect(Math.round(sx), Math.round(sy), i % 3 === 0 ? 12 : 6, 1);
       }
 
-      // 0.0s – 1.45s：异形像素展示星沿宇宙平缓巡航掠过
-      const cruiseAlpha = elapsedSec < 1.05 ? 1 : clamp01(1 - (elapsedSec - 1.05) / 0.45);
+      // 0.0s – 2.6s：异形像素展示星沿宇宙持续从容滚动掠过
+      const cruiseAlpha = elapsedSec < 2.55 ? 1 : clamp01(1 - (elapsedSec - 2.55) / 0.45);
       if (cruiseAlpha > 0.02) {
         ctx.save();
         ctx.globalAlpha = cruiseAlpha * 0.92;
