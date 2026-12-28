@@ -678,6 +678,38 @@ test('领养前暂存用量，确认后使用当轮所选星球的同一套地�
   assert.fail('未抽到液态星光 × 陆地的回归测试候选');
 });
 
+test('均衡的陆地与液态星光两种主次组合可点满 30 块地皮而不重复奇观', () => {
+  const now = new Date(2026, 11, 28, 12);
+  const days = Array.from({ length: 30 }, (_, index) => ({
+    logicalDate: getLogicalDate(new Date(2026, 11, 28 - index, 12)),
+    hour: 12,
+    tokens: 5400,
+  }));
+
+  for (const [roundId, archetypeId] of [
+    ['0000000000000004', 'starlight_x_land'],
+    ['0000000000000014', 'land_x_starlight'],
+  ] as const) {
+    const profile = createDefaultProfile();
+    profile.planetSeed = 'LY-2026-A7';
+    const candidate = generateAdoptionCandidates(profile.planetSeed, 1, [], roundId)[0];
+    assert.equal(candidate.archetypeId, archetypeId);
+    const landCount = candidate.planet.tiles.filter((tile) => tile.medium === 'land').length;
+    assert.ok(landCount >= 13 && landCount <= 17);
+
+    applyPlanetName(profile, '双境验收星', now, {
+      candidateIndex: candidate.index,
+      candidateSeed: candidate.seed,
+      roundId,
+    });
+    const grown = applyHourlyUsage(profile, days, { now, enableMemoryPlanet: false }).snapshot;
+    assert.equal(grown.litDays, 30);
+    const landmarks = grown.tiles.map((tile) => tile.landmarkId).filter(Boolean);
+    assert.equal(landmarks.length, 30);
+    assert.equal(new Set(landmarks).size, 30);
+  }
+});
+
 test('旧星球已点亮时拒绝候选换芯，就地命名仍可完成', () => {
   const profile = createDefaultProfile();
   const now = new Date(2026, 11, 25, 20);

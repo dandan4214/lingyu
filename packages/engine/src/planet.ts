@@ -70,6 +70,18 @@ export interface AdoptionCandidate {
   unseenMedia: MediumType[];
 }
 
+// 全尺寸星球有 30 块地皮，两套各 17 座奇观的生态池足以覆盖较均衡的陆地 × 液态星光。
+const LAND_STARLIGHT_BALANCED_LIMIT = 17;
+const BALANCED_MIX_SEARCH_ATTEMPTS = 56;
+
+function isBalancedLandStarlight(planet: PlanetConfig): boolean {
+  const { id } = planet.archetype;
+  if (id !== 'land_x_starlight' && id !== 'starlight_x_land') return false;
+  const landTiles = planet.tiles.filter((tile) => tile.medium === 'land').length;
+  return landTiles <= LAND_STARLIGHT_BALANCED_LIMIT &&
+    planet.tiles.length - landTiles <= LAND_STARLIGHT_BALANCED_LIMIT;
+}
+
 /**
  * 确定性派生 3 颗新星领养候选星（御三家三选一）：
  * - 严格保证 3 颗星的星体形态 (shape) 与主地貌 (primaryMedium) 互不相同
@@ -114,6 +126,11 @@ export function generateAdoptionCandidates(
   );
 
   // 优先选出满足「3 颗形态各异 + 3 颗主地貌各异 + 优先未体验/低频地貌」的确定性候选集
+  const lookForBalancedMix = Boolean(
+    roundId &&
+    (!hasHistory || preferredPrimarySet.has('land') || preferredPrimarySet.has('starlight')) &&
+    hashString(`ADOPT_BALANCED_MIX:${roundBase}:${safeNum}`) % 100 < 30,
+  );
   const usedShapes = new Set<PlanetShape>();
   const usedPrimary = new Set<MediumType>();
   const picked: AdoptionCandidate[] = [];
@@ -121,8 +138,11 @@ export function generateAdoptionCandidates(
   for (let slot = 0 as 0 | 1 | 2; slot < 3; slot = (slot + 1) as 0 | 1 | 2) {
     let best: { seed: string; planet: PlanetConfig; score: number } | null = null;
     const targetPreferred = rankedMedia[slot];
+    let finishedRegularSearch = false;
 
     for (let attempt = 0; attempt < 96; attempt++) {
+      const tryingBalancedMix = slot === 0 && lookForBalancedMix && attempt < BALANCED_MIX_SEARCH_ATTEMPTS;
+      if (finishedRegularSearch && !tryingBalancedMix) break;
       const candidateSeed = `${roundBase}-P${safeNum}C${slot + 1}${attempt === 0 ? '' : `X${attempt}`}`;
       const candidatePlanet = generatePlanet(candidateSeed);
       const { shape, archetype, ring } = candidatePlanet;
@@ -130,6 +150,14 @@ export function generateAdoptionCandidates(
       if (usedShapes.has(shape) || usedPrimary.has(archetype.primaryMedium)) {
         continue;
       }
+
+      // 给少量新批次一次额外机会。找不到均衡组合时保留原来的候选。
+      if (tryingBalancedMix && isBalancedLandStarlight(candidatePlanet) &&
+          (!hasHistory || preferredPrimarySet.has(archetype.primaryMedium))) {
+        best = { seed: candidateSeed, planet: candidatePlanet, score: 0 };
+        break;
+      }
+      if (finishedRegularSearch) continue;
 
       // 评分：优先命中排位最前的未体验/低频主地貌，其次命中未体验次地貌与有星环的视觉多样性
       let score = 0;
@@ -150,7 +178,8 @@ export function generateAdoptionCandidates(
         best = { seed: candidateSeed, planet: candidatePlanet, score };
         // 已拿到高分最优匹配时提前终止，保证极速响应
         if (hasHistory ? score >= 150 : score >= 20) {
-          break;
+          finishedRegularSearch = true;
+          if (!tryingBalancedMix) break;
         }
       }
     }

@@ -598,6 +598,17 @@ function PlanetAdoptionStage({
             <h2 className="font-pixel text-base font-bold text-[#ffdb92] sm:text-xl">
               {inspectedCandidate.planet.archetype.label}
             </h2>
+            {inspectedCandidate.planet.shape === 'crystal_poly' && inspectedCandidate.planet.ring === 'double' && (
+              <span
+                key={inspectedCandidate.seed}
+                data-testid="adoption-trait-glimmer"
+                role="img"
+                aria-label="少见组合：晶石星带双层星环"
+                className="shrink-0 text-[#cbb58e] opacity-70 motion-safe:animate-[lyAdoptionGlimmer_1100ms_ease-in-out_2]"
+              >
+                <PixelIcon name="sparkle" size={12} />
+              </span>
+            )}
             {inspectedCandidate.hasUnseenBiome && (
               <span className="border border-[#7ef3ff]/70 bg-[#142c3e] px-1.5 py-0.5 text-[10px] font-semibold text-[#7ef3ff]">
                 新地貌
