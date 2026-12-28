@@ -17,6 +17,8 @@ import {
 export interface RobotBindingStageProps {
   open: boolean;
   publicDemo?: boolean;
+  onCloudRegister?: () => void;
+  onCloudLogin?: () => void;
   onComplete: (outcome: {
     snapshot?: PlanetSnapshotResponse | null;
     forgedMemoryPlanet?: ArchivedPlanetRecord | null;
@@ -38,6 +40,8 @@ const ROBOT_CANVAS_H = 144;
 export function RobotBindingStage({
   open,
   publicDemo = false,
+  onCloudRegister,
+  onCloudLogin,
   onComplete,
   onSkip,
 }: RobotBindingStageProps) {
@@ -380,8 +384,26 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
                 欢迎来到灵屿，我是你的绑定小机器人。
               </h1>
+              {publicDemo && (
+                <div className="mt-4 w-full border-b border-[#344468] pb-4">
+                  {onCloudRegister && onCloudLogin ? (
+                    <div role="group" aria-label="云端账号" className="flex flex-wrap justify-center gap-2 md:justify-start">
+                      <button type="button" onClick={onCloudRegister} className="min-h-11 cursor-pointer border border-[#ffdb92] bg-[#ffdb92] px-4 text-sm font-bold text-[#1a140d] hover:brightness-105">
+                        注册账号
+                      </button>
+                      <button type="button" onClick={onCloudLogin} className="min-h-11 cursor-pointer border border-[#4a5d87] px-4 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92]">
+                        登录
+                      </button>
+                    </div>
+                  ) : (
+                    <p role="status" className="text-sm leading-relaxed text-[#d9e2f3]">
+                      此预览未连接云端账号服务，暂不可注册或登录，可以继续体验。
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                请阅读以下事项，并授权我采集本机 Token 读取权限：
+                {publicDemo ? '你也可以体验工具绑定，演示不会扫描本机。' : '请阅读以下事项，并授权我采集本机 Token 读取权限：'}
               </p>
               <ol className="mt-5 space-y-3 text-left text-sm leading-relaxed text-[#d9e2f3]">
                 <li className="flex items-start gap-2.5">
@@ -404,7 +426,7 @@ export function RobotBindingStage({
                   onClick={() => void handleAuthorizeAndScan()}
                   className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
                 >
-                  授权并扫描本机工具
+                  {publicDemo ? '体验工具绑定' : '授权并扫描本机工具'}
                 </button>
               </div>
             </>

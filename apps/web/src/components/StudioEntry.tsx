@@ -195,6 +195,7 @@ export default function StudioEntry({
               key="guest-demo"
               publicDemo
               onCloudLogin={session.onRequestLogin}
+              onCloudRegister={session.onRequestRegister}
             />
           ) : (
             <LingyuStudio

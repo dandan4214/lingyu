@@ -95,6 +95,8 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(cloudGateSrc.includes('#13192b'));
   assert.ok(cloudGateSrc.includes('drawRobotSprite2D'));
   assert.ok(cloudGateSrc.includes('cloud-auth-stage'));
+  assert.match(cloudGateSrc, /onRequestRegister: \(\) => openGuestAuth\('register'\)/);
+  assert.match(cloudGateSrc, /aria-label="账号操作"/);
   // 彻底淘汰旧版白底圆角表单
   assert.equal(cloudGateSrc.includes('bg-[#f7f5f1]'), false);
   assert.equal(cloudGateSrc.includes('rounded-2xl'), false);
@@ -111,6 +113,8 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(bindingSrc.includes('收入零号回忆星'));
   assert.ok(bindingSrc.includes('暂不使用，从今天开始'));
   assert.ok(bindingSrc.includes('出发去寻星'));
+  assert.match(bindingSrc, /onCloudRegister && onCloudLogin/);
+  assert.match(bindingSrc, /未连接云端账号服务，暂不可注册或登录/);
   assert.equal(bindingSrc.includes('autoAdvanceTimerRef'), false);
 
   const adoptionSrc = fs.readFileSync(
@@ -153,6 +157,13 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   );
   assert.ok(studioSrc.includes("useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet')"));
   assert.ok(studioSrc.includes('lingyu-planet-frameless'));
+  assert.match(studioSrc, /开始选取你的星球吧/);
+  assert.match(studioSrc, /open=\{adoptionOpen && !adoptionIntroOpen\}/);
+  const bindingComplete = studioSrc.slice(studioSrc.indexOf('onComplete={({ snapshot, forgedMemoryPlanet })'), studioSrc.indexOf('{/* v5：C 端新手隐私'));
+  const [manualProceed, skip] = bindingComplete.split('onSkip=');
+  assert.match(manualProceed, /planetNumber === 1 && !playedAdoptionIntros/);
+  assert.match(manualProceed, /setAdoptionIntroOpen\(true\)/);
+  assert.doesNotMatch(skip, /setAdoptionIntroOpen/);
   assert.ok(studioSrc.includes('无框宇宙'));
   assert.ok(studioSrc.includes('主机边框'));
   const idxPlanet = studioSrc.indexOf('data-testid="nav-tab-planet"');

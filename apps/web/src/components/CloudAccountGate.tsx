@@ -32,6 +32,7 @@ export interface CloudSessionInfo {
   logoutBusy?: boolean;
   onLogout?: () => void;
   onRequestLogin?: () => void;
+  onRequestRegister?: () => void;
 }
 
 function toGateAccountStatus(
@@ -324,7 +325,7 @@ export function CloudAccountGate({
     void submit('verify', { code: otpCode });
   }
 
-  if (account.mode === 'local') return children({ enabled: false });
+  if (account.mode === 'local') return children({ enabled: false, guestDemo: allowGuestDemo });
   if (account.mode === 'signed-in') {
     return (
       <>
@@ -365,17 +366,20 @@ export function CloudAccountGate({
     );
   }
 
+  function openGuestAuth(next: 'login' | 'register') {
+    switchView(next);
+    setAuthPromptOpen(true);
+    if (account.mode === 'error') void loadAccount();
+  }
+
   if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'error')) {
     return (
       <>
         {children({
           enabled: false,
           guestDemo: true,
-          onRequestLogin: () => {
-            switchView('login');
-            setAuthPromptOpen(true);
-            if (account.mode === 'error') void loadAccount();
-          },
+          onRequestLogin: () => openGuestAuth('login'),
+          onRequestRegister: () => openGuestAuth('register'),
         })}
       </>
     );
@@ -546,6 +550,20 @@ export function CloudAccountGate({
               </form>
             ) : (
               <>
+                <div role="group" aria-label="账号操作" className="mt-4 grid grid-cols-2 gap-2">
+                  {(['register', 'login'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      aria-pressed={view === mode}
+                      disabled={busy}
+                      onClick={() => switchView(mode)}
+                      className="min-h-11 cursor-pointer border border-[#4a5d87] px-3 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92] aria-pressed:border-[#ffdb92] aria-pressed:bg-[#ffdb92] aria-pressed:text-[#1a140d] disabled:opacity-60"
+                    >
+                      {mode === 'register' ? '注册账号' : '登录'}
+                    </button>
+                  ))}
+                </div>
                 <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
                   {registering
                     ? '我是你的绑定小机器人。先用邮箱创建账号，之后你的星球就能在多台设备同步养成。'
@@ -592,17 +610,6 @@ export function CloudAccountGate({
                           : '登录并进入灵屿'}
                   </button>
                 </form>
-                <div className="mt-4 flex flex-wrap items-center gap-x-2 text-xs text-[#8fa3c7] sm:text-sm">
-                  <span>{registering ? '已有灵屿账号？' : '还没有灵屿账号？'}</span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={PIXEL_LINK}
-                    onClick={() => switchView(registering ? 'login' : 'register')}
-                  >
-                    {registering ? '去登录' : '创建账号'}
-                  </button>
-                </div>
               </>
             ))}
 

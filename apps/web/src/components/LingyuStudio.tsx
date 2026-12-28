@@ -429,6 +429,8 @@ interface TileRecord {
   mediumOverride?: MediumType;
 }
 
+const ADOPTION_INTRO_MS = 1700;
+
 export default function LingyuStudio({
   publicDemo = false,
   cloud = false,
@@ -436,6 +438,7 @@ export default function LingyuStudio({
   cloudLogoutBusy = false,
   onCloudLogout,
   onCloudLogin,
+  onCloudRegister,
   labMode = false,
   initialSnapshot = null,
   initialAccounts,
@@ -447,6 +450,7 @@ export default function LingyuStudio({
   cloudLogoutBusy?: boolean;
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
+  onCloudRegister?: () => void;
   labMode?: boolean;
   initialSnapshot?: PlanetSnapshotResponse | null;
   initialAccounts?: AccountSummary[];
@@ -697,6 +701,17 @@ export default function LingyuStudio({
   );
 
   const [adoptionOpen, setAdoptionOpen] = useState(false);
+  const [adoptionIntroOpen, setAdoptionIntroOpen] = useState(false);
+  const playedAdoptionIntros = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (!adoptionIntroOpen) return;
+    const timer = window.setTimeout(() => {
+      setAdoptionOpen(true);
+      setAdoptionIntroOpen(false);
+    }, ADOPTION_INTRO_MS);
+    return () => window.clearTimeout(timer);
+  }, [adoptionIntroOpen]);
   const [adoptionDismissedSeed, setAdoptionDismissedSeed] = useState<string | null>(null);
   const [memoryOffer, setMemoryOffer] = useState<MemoryPlanetOfferInfo | null>(null);
   const [memoryOfferOpen, setMemoryOfferOpen] = useState(false);
@@ -1215,7 +1230,7 @@ export default function LingyuStudio({
 
   // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定遮挡时自动进入全屏寻星
   useEffect(() => {
-    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen) return;
+    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen || adoptionIntroOpen) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
     if (adoptionDismissedSeed === realSnapshot.planetSeed) return;
     if (!robotBound) {
@@ -1229,6 +1244,7 @@ export default function LingyuStudio({
     viewingArchive,
     onboardingOpen,
     robotBindingOpen,
+    adoptionIntroOpen,
     robotBound,
     realSnapshot,
     adoptionDismissedSeed,
@@ -1709,6 +1725,7 @@ export default function LingyuStudio({
     accountModalOpen ||
     recapOpen ||
     adoptionOpen ||
+    adoptionIntroOpen ||
     memoryOfferOpen ||
     settingsDrawerOpen;
 
@@ -2122,6 +2139,11 @@ export default function LingyuStudio({
                   </span>
                 )}
               </button>
+              {publicDemo && !onCloudLogin && (
+                <span className="text-xs text-[var(--mute)]" title="此预览未连接云端账号服务，暂不可注册或登录">
+                  仅体验 · 云端未连接
+                </span>
+              )}
               {publicDemo && onCloudLogin && (
                 <button
                   type="button"
@@ -4280,8 +4302,22 @@ export default function LingyuStudio({
         />
       )}
 
+      {adoptionIntroOpen && (
+        <div
+          role="status"
+          data-testid="adoption-intro"
+          className="fixed inset-0 z-[115] grid place-items-center bg-[#13192b] px-5 text-center"
+        >
+          <p
+            className="font-pixel text-xl tracking-wide text-[#ffdb92] motion-safe:animate-[lyAdoptionIntro_var(--adoption-intro-duration)_ease-in-out_both] sm:text-2xl"
+            style={{ '--adoption-intro-duration': `${ADOPTION_INTRO_MS}ms` } as React.CSSProperties}
+          >
+            开始选取你的星球吧
+          </p>
+        </div>
+      )}
       <PlanetAdoptionModal
-        open={adoptionOpen}
+        open={adoptionOpen && !adoptionIntroOpen}
         planetNumber={realSnapshot?.planetNumber ?? 1}
         planet={planet}
         seenMedia={dataMode === 'real' ? realSnapshot?.seenMedia : undefined}
@@ -4367,7 +4403,10 @@ export default function LingyuStudio({
       <RobotBindingStage
         open={robotBindingOpen}
         publicDemo={publicDemo}
+        onCloudRegister={onCloudRegister}
+        onCloudLogin={onCloudLogin}
         onComplete={({ snapshot, forgedMemoryPlanet }) => {
+          if (adoptionIntroOpen) return;
           if (typeof window !== 'undefined') {
             markRobotBound(window.localStorage, accountStorageScope);
           }
@@ -4385,7 +4424,13 @@ export default function LingyuStudio({
             ? !demoPlanetName
             : !((snapshot ?? realSnapshot)?.planetNameLocked);
           if (needsAdoption) {
-            setAdoptionOpen(true);
+            const planetNumber = publicDemo ? 1 : (snapshot ?? realSnapshot)?.planetNumber ?? 1;
+            if (planetNumber === 1 && !playedAdoptionIntros.current.has(accountStorageScope)) {
+              playedAdoptionIntros.current.add(accountStorageScope);
+              setAdoptionIntroOpen(true);
+            } else {
+              setAdoptionOpen(true);
+            }
           } else {
             setView('planet');
           }
