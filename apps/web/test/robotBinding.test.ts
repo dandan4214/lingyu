@@ -95,11 +95,15 @@ test('无框小机器人绑定、全屏巡航寻星、瘦身个人信息页与�
     'utf8',
   );
   assert.ok(adoptionSrc.includes('#13192b'));
-  assert.ok(adoptionSrc.includes('2750'));
+  // 巡航锁星定格停留拉长至 2.4s（总时长 4700ms）
+  assert.ok(adoptionSrc.includes('4700'));
   assert.ok(adoptionSrc.includes('3/3 TARGETS LOCKED'));
   assert.ok(adoptionSrc.includes('就选这颗 · 开启星球'));
-  assert.ok(adoptionSrc.includes('adoption-detail-card'));
-  assert.ok(adoptionSrc.includes('adoption-name-bar'));
+  // 起名表单直接位于右上角概况小卡片内，底部不再有独立命名栏
+  const cardStart = adoptionSrc.indexOf('data-testid="adoption-detail-card"');
+  const cardEnd = adoptionSrc.indexOf('</aside>', cardStart);
+  const nameBarIdx = adoptionSrc.indexOf('data-testid="adoption-name-bar"');
+  assert.ok(cardStart > 0 && nameBarIdx > cardStart && nameBarIdx < cardEnd);
   // 彻底移除旧版 OBS-64 黑框与 SLOT 卡片
   assert.equal(adoptionSrc.includes('OBS-64'), false);
   assert.equal(adoptionSrc.includes('SLOT 01'), false);

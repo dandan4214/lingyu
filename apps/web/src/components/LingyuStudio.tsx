@@ -1623,9 +1623,9 @@ export default function LingyuStudio({
 
   const isFramelessPlanet = !labMode && view === 'planet' && planetFrameless;
   const activeAmbience: AmbienceType =
-    view === 'tile' ? curState.ambience : planetDark || isFramelessPlanet ? 'night' : 'noon';
+    view === 'tile' ? curState.ambience : planetDark ? 'night' : 'noon';
   const isDark =
-    view === 'planet' ? planetDark || isFramelessPlanet : AMBIENCE_REGISTRY[curState.ambience].isDark;
+    view === 'planet' ? planetDark : AMBIENCE_REGISTRY[curState.ambience].isDark;
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.dataset.ambience = activeAmbience;
@@ -2065,11 +2065,12 @@ export default function LingyuStudio({
   return (
     <main
       data-planet-frameless={isFramelessPlanet ? 'true' : 'false'}
+      data-planet-dark={planetDark ? 'true' : 'false'}
       className={
         labMode
           ? `relative flex w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)] ${publicDemo ? 'h-dvh' : 'h-screen'}`
           : isFramelessPlanet
-            ? 'relative flex h-dvh w-screen overflow-hidden bg-[#13192b] text-[#f5efe0]'
+            ? `relative flex h-dvh w-screen overflow-hidden ${planetDark ? 'bg-[#13192b] text-[#f5efe0]' : 'bg-[#f4efe4] text-[#241f1a]'}`
             : `px-console-desk relative flex w-screen items-center justify-center overflow-hidden p-1.5 sm:p-3 ${publicDemo ? 'h-dvh' : 'h-screen'}`
       }
     >
@@ -2232,7 +2233,7 @@ export default function LingyuStudio({
           labMode
             ? 'relative flex h-full min-w-0 flex-1 touch-none flex-col items-center justify-center overflow-hidden'
             : isFramelessPlanet
-              ? 'relative flex h-full w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden bg-[#13192b]'
+              ? `relative flex h-full w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${planetDark ? 'bg-[#13192b]' : 'bg-[#f4efe4]'}`
               : `px-console-screen relative flex h-full min-h-0 w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${scanlinesOn ? 'px-console-scanlines' : ''}`
         }
       >
@@ -2463,7 +2464,7 @@ export default function LingyuStudio({
           />
         ) : view === 'planet' ? (
           <>
-            <CosmicBackdrop dark={planetDark || isFramelessPlanet} paused={anyModalOpen} />
+            <CosmicBackdrop dark={planetDark} paused={anyModalOpen} />
             <canvas
               ref={planetCanvasRef}
               width={PLANET_W}
@@ -2481,22 +2482,36 @@ export default function LingyuStudio({
               onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
             />
 
-            {/* 无框纯宇宙沉浸模式：底部极轻盈通透深空悬浮控制条 */}
+            {/* 无框纯宇宙沉浸模式：底部极轻盈通透悬浮控制条（自适应白昼/星夜高对比度） */}
             {isFramelessPlanet && (
               <div
                 data-testid="planet-frameless-controls"
                 className="absolute right-4 bottom-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2 sm:right-6 sm:bottom-5 sm:left-6"
               >
-                <div className="flex items-center gap-2 border border-[#3a4b73]/70 bg-[#13192b]/82 px-3 py-1.5 text-xs text-[#d9e4f7]">
-                  <span className="font-pixel text-[#ffdb92]">{displayPlanetName}</span>
-                  <span className="text-[#8fa3c7]">·</span>
-                  <span className="font-pixel-en text-[11px] text-[#9be8ff]">{litDaysNow}/30</span>
+                <div
+                  className={`flex items-center gap-2 border px-3 py-1.5 text-xs ${
+                    planetDark
+                      ? 'border-[#3a4b73]/70 bg-[#13192b]/82 text-[#d9e4f7]'
+                      : 'border-[#3c3329]/35 bg-[#fbf7ee]/90 text-[#241f1a] shadow-[2px_2px_0_rgba(36,31,26,0.12)]'
+                  }`}
+                >
+                  <span className={`font-pixel ${planetDark ? 'text-[#ffdb92]' : 'text-[#8c4b14]'}`}>
+                    {displayPlanetName}
+                  </span>
+                  <span className="opacity-50">·</span>
+                  <span className={`font-pixel-en text-[11px] ${planetDark ? 'text-[#9be8ff]' : 'text-[#2c5282]'}`}>
+                    {litDaysNow}/30
+                  </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setView('galaxy')}
-                    className="flex cursor-pointer items-center gap-1.5 border border-[#3a4b73]/80 bg-[#13192b]/85 px-2.5 py-1.5 text-xs font-bold text-[#dbe6fa] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
+                      planetDark
+                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
+                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
+                    }`}
                   >
                     <PixelIcon name="badge" size={12} />
                     <span>我的星系</span>
@@ -2504,7 +2519,11 @@ export default function LingyuStudio({
                   <button
                     type="button"
                     onClick={() => setDashboardOpen(true)}
-                    className="flex cursor-pointer items-center gap-1.5 border border-[#3a4b73]/80 bg-[#13192b]/85 px-2.5 py-1.5 text-xs font-bold text-[#dbe6fa] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
+                      planetDark
+                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
+                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
+                    }`}
                   >
                     <PixelIcon name="chart" size={12} />
                     <span>用量看板</span>
@@ -2512,7 +2531,11 @@ export default function LingyuStudio({
                   <button
                     type="button"
                     onClick={() => setTimelineOpen(true)}
-                    className="flex cursor-pointer items-center gap-1.5 border border-[#3a4b73]/80 bg-[#13192b]/85 px-2.5 py-1.5 text-xs font-bold text-[#dbe6fa] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
+                      planetDark
+                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
+                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
+                    }`}
                   >
                     <PixelIcon name="calendar" size={12} />
                     <span>时间轴</span>
@@ -2521,7 +2544,11 @@ export default function LingyuStudio({
                     <button
                       type="button"
                       onClick={() => setRecapOpen(true)}
-                      className="flex cursor-pointer items-center gap-1.5 border border-[#3a4b73]/80 bg-[#13192b]/85 px-2.5 py-1.5 text-xs font-bold text-[#dbe6fa] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+                      className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
+                        planetDark
+                          ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
+                          : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
+                      }`}
                     >
                       <PixelIcon name="sparkle" size={12} />
                       <span>昨日回顾</span>
@@ -2529,9 +2556,26 @@ export default function LingyuStudio({
                   )}
                   <button
                     type="button"
+                    data-testid="planet-theme-toggle"
+                    onClick={() => setPlanetDark((d) => !d)}
+                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
+                      planetDark
+                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
+                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
+                    }`}
+                  >
+                    <PixelIcon name={planetDark ? 'sun' : 'moon'} size={12} />
+                    <span>{planetDark ? '白昼' : '星夜'}</span>
+                  </button>
+                  <button
+                    type="button"
                     data-testid="planet-frameless-toggle"
                     onClick={togglePlanetFrameless}
-                    className="flex cursor-pointer items-center gap-1.5 border border-[#ffdb92]/85 bg-[#1b2540]/92 px-3 py-1.5 text-xs font-bold text-[#ffdb92] transition hover:bg-[#243256]"
+                    className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition ${
+                      planetDark
+                        ? 'border-[#ffdb92]/85 bg-[#1b2540]/92 text-[#ffdb92] hover:bg-[#243256]'
+                        : 'border-[#241f1a] bg-[#ebb043] text-[#1a140d] hover:brightness-105'
+                    }`}
                   >
                     <PixelIcon name="tile" size={12} />
                     <span>主机边框</span>
@@ -3295,16 +3339,6 @@ export default function LingyuStudio({
                 </>
               ) : view === 'planet' ? (
                 <>
-                  {!planetNameLocked && !viewingArchive && (
-                    <button
-                      type="button"
-                      onClick={() => setAdoptionOpen(true)}
-                      className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold"
-                    >
-                      <PixelIcon name="sparkle" size={13} />
-                      <span>给星球起名</span>
-                    </button>
-                  )}
                   <button
                     type="button"
                     data-testid="planet-open-galaxy-btn"

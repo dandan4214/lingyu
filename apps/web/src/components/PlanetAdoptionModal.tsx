@@ -37,10 +37,11 @@ export interface PlanetAdoptionModalProps {
 
 type ScanPhase = 'scanning' | 'ready' | 'sealing';
 
-// 2.75 秒深空巡航 + 三标依次锁三星节奏（全屏无框版）
-const SCAN_TOTAL_MS = 2750;
-const DOCK_START_SEC: readonly [number, number, number] = [1.0, 1.32, 1.66];
-const LOCK_TIMES_SEC: readonly [number, number, number] = [1.45, 1.85, 2.25];
+// 4.7 秒深空巡航 + 三标依次锁三星 + 2.4s 定格停留（全屏无框版）
+// 0.0–1.2s 异形巡航 → 1.2–2.3s 三星滑入锁紧 → 2.3–4.7s 稳稳定格 2.4s 展示 3/3 TARGETS LOCKED
+const SCAN_TOTAL_MS = 4700;
+const DOCK_START_SEC: readonly [number, number, number] = [1.05, 1.4, 1.75];
+const LOCK_TIMES_SEC: readonly [number, number, number] = [1.5, 1.9, 2.3];
 
 const CRUISE_W = 960;
 const CRUISE_H = 360;
@@ -527,12 +528,12 @@ export function PlanetAdoptionModal({
         <div className="w-16 shrink-0" aria-hidden="true" />
       </header>
 
-      {/* 右上角轻盈像素对话小卡片（悬停或选中任意一颗星球时浮现） */}
+      {/* 右上角轻盈像素对话小卡片（悬停预览概况；点击选中后直接在卡片底部紧贴起名输入框与确认按钮） */}
       {phase !== 'scanning' && inspectedCandidate && (
         <aside
           data-testid="adoption-detail-card"
           aria-live="polite"
-          className="pointer-events-none fixed right-4 top-14 z-30 w-[min(268px,calc(100vw-2rem))] border border-[#4a5d87] bg-[#161f36]/92 px-3.5 py-3 text-left shadow-[3px_3px_0_#090d16] sm:right-8 sm:top-16"
+          className="fixed right-4 top-14 z-30 w-[min(296px,calc(100vw-2rem))] border border-[#4a5d87] bg-[#161f36]/94 px-3.5 py-3 text-left shadow-[3px_3px_0_#090d16] sm:right-8 sm:top-16"
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-pixel text-sm font-bold text-[#ffdb92]">
@@ -567,6 +568,47 @@ export function PlanetAdoptionModal({
               </dd>
             </div>
           </dl>
+
+          {/* 选中星球后，起名与确认直接紧贴排布在右上角概况小卡片底部，视线统一、屏幕下方 100% 留白 */}
+          {selectedIdx !== null && selectedCandidate && (
+            <form
+              data-testid="adoption-name-bar"
+              onSubmit={handleConfirm}
+              className="mt-3 flex flex-col gap-2 border-t border-[#344468] pt-3"
+            >
+              <label className="text-[11px] font-medium text-[#9cb0d4]">
+                为「{selectedCandidate.planet.archetype.label}」命名
+              </label>
+              <input
+                type="text"
+                data-testid="adoption-name-input"
+                maxLength={24}
+                disabled={submitting || readOnlyPreview}
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                placeholder="为你的星球取个名字"
+                aria-label="星球名称"
+                className="h-9 w-full border border-[#4a5d87] bg-[#0e1424] px-2.5 text-xs font-medium text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus:border-[#ffdb92]"
+              />
+              <button
+                type="submit"
+                data-testid="adoption-confirm-btn"
+                disabled={submitting}
+                className="h-9 w-full cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-3 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
+              >
+                {readOnlyPreview
+                  ? '关闭预览'
+                  : submitting
+                    ? '正在开启…'
+                    : '就选这颗 · 开启星球'}
+              </button>
+              {errorMsg && (
+                <p role="alert" className="text-[11px] text-[#ff9ea8]">
+                  {errorMsg}
+                </p>
+              )}
+            </form>
+          )}
         </aside>
       )}
 
@@ -672,51 +714,8 @@ export function PlanetAdoptionModal({
         </div>
       </main>
 
-      {/* 屏幕正下方居中：点击选中星球后浮现极简命名输入框 + 主按钮「就选这颗 · 开启星球」 */}
-      <footer className="relative z-20 flex min-h-[84px] w-full max-w-[520px] shrink-0 flex-col items-center justify-end pb-1">
-        {selectedIdx !== null && selectedCandidate ? (
-          <form
-            data-testid="adoption-name-bar"
-            onSubmit={handleConfirm}
-            className="flex w-full flex-col items-center gap-2"
-          >
-            <div className="flex w-full flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
-              <input
-                type="text"
-                data-testid="adoption-name-input"
-                maxLength={24}
-                disabled={submitting || readOnlyPreview}
-                value={nameInput}
-                onChange={(e) => setNameInput(e.target.value)}
-                placeholder="为你的星球取个名字"
-                aria-label="星球名称"
-                className="h-11 min-w-0 flex-1 border-2 border-[#4a5d87] bg-[#0e1424]/92 px-3.5 text-sm font-medium text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus:border-[#ffdb92]"
-              />
-              <button
-                type="submit"
-                data-testid="adoption-confirm-btn"
-                disabled={submitting}
-                className="h-11 shrink-0 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
-              >
-                {readOnlyPreview
-                  ? '关闭预览'
-                  : submitting
-                    ? '正在开启…'
-                    : '就选这颗 · 开启星球'}
-              </button>
-            </div>
-            {errorMsg && (
-              <p role="alert" className="text-xs text-[#ff9ea8]">
-                {errorMsg}
-              </p>
-            )}
-          </form>
-        ) : (
-          <p className="pb-2 text-xs text-[#6f81a6]">
-            {phase === 'scanning' ? '正在巡航深空并锁定 3 颗候选星…' : '点击任意一颗星球以命名并开启旅程'}
-          </p>
-        )}
-      </footer>
+      {/* 底部保持干净留白（不再放置起名条） */}
+      <div className="h-6 shrink-0" aria-hidden="true" />
     </div>
   );
 }
