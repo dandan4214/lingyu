@@ -68,7 +68,26 @@ const MODEL_COLORS: Record<string, string> = {
   'gemini-2.5': '#60a5fa',
   deepseek: '#818cf8',
   qwen: '#a78bfa',
+  kimi: '#38bdf8',
+  glm: '#4ade80',
+  minimax: '#f472b6',
   other: '#94a3b8',
+};
+
+const MODEL_LABELS: Record<string, string> = {
+  'claude-opus': 'Claude Opus',
+  'claude-sonnet': 'Claude Sonnet',
+  'claude-haiku': 'Claude Haiku',
+  'gpt-5': 'GPT-5 / Codex',
+  'o3/o4': 'o3 / o4',
+  'gpt-4': 'GPT-4',
+  'gemini-2.5': 'Gemini 2.5',
+  deepseek: 'DeepSeek',
+  qwen: 'Qwen',
+  kimi: 'Kimi',
+  glm: 'GLM',
+  minimax: 'MiniMax',
+  other: '其他模型',
 };
 
 const TIER_CELL_BG: Record<string, string> = {
@@ -933,7 +952,9 @@ export function UsageDashboardModal({
                   return (
                     <div key={row.modelFamily} className="flex flex-col gap-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono font-semibold text-[#f3ecda]">{row.modelFamily}</span>
+                        <span className="font-mono font-semibold text-[#f3ecda]">
+                          {MODEL_LABELS[row.modelFamily] ?? row.modelFamily}
+                        </span>
                         <span className="tabular-nums text-[var(--console-lcd-mute)]">
                           {fmtTokens(row.effectiveTokens)} · {pct}% · {fmtUsd(row.estimatedUsd)}
                         </span>

@@ -145,6 +145,9 @@ export const MODEL_PRICING_PER_MILLION: Record<string, ModelPricingRate> = {
   'gemini-2.5': { inputPerM: 1.25, outputPerM: 10, cacheWritePerM: 1.25, cacheReadPerM: 0.31 },
   deepseek: { inputPerM: 0.27, outputPerM: 1.1, cacheWritePerM: 0.27, cacheReadPerM: 0.07 },
   qwen: { inputPerM: 0.4, outputPerM: 1.2, cacheWritePerM: 0.4, cacheReadPerM: 0.1 },
+  kimi: { inputPerM: 0.6, outputPerM: 2.5, cacheWritePerM: 0.6, cacheReadPerM: 0.15 },
+  glm: { inputPerM: 0.6, outputPerM: 2.2, cacheWritePerM: 0.6, cacheReadPerM: 0.11 },
+  minimax: { inputPerM: 0.3, outputPerM: 1.2, cacheWritePerM: 0.3, cacheReadPerM: 0.06 },
   other: { inputPerM: 2.5, outputPerM: 10, cacheWritePerM: 3.0, cacheReadPerM: 0.25 },
 };
 
@@ -181,6 +184,9 @@ export function normalizeModelFamily(model?: string | null, fallbackSource?: Raw
     }
     if (raw.includes('deepseek')) return 'deepseek';
     if (raw.includes('qwen')) return 'qwen';
+    if (raw.includes('kimi') || raw.includes('moonshot')) return 'kimi';
+    if (raw.includes('glm') || raw.includes('chatglm') || raw.includes('zhipu')) return 'glm';
+    if (raw.includes('minimax') || raw.includes('abab')) return 'minimax';
     if (raw.includes('claude')) return 'claude-sonnet';
     return 'other';
   }

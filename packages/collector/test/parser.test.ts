@@ -186,3 +186,58 @@ test('无昨日数据时同比安全返回 null（绝不出现 NaN 或 Infinity�
   assert.equal(insights.busiestHour, 14);
   assert.equal(insights.todayActiveHours, 1);
 });
+
+test('国产主力模型池扩展：Kimi / GLM / MiniMax 归一化、离线价目表费用估算且有效口径不变', () => {
+  assert.equal(normalizeModelFamily('kimi-k2-0905-preview'), 'kimi');
+  assert.equal(normalizeModelFamily('moonshot-v1-128k'), 'kimi');
+  assert.equal(normalizeModelFamily('glm-4.5-air'), 'glm');
+  assert.equal(normalizeModelFamily('chatglm-4-plus'), 'glm');
+  assert.equal(normalizeModelFamily('zhipu/glm-4'), 'glm');
+  assert.equal(normalizeModelFamily('MiniMax-M1-80k'), 'minimax');
+  assert.equal(normalizeModelFamily('abab6.5s-chat'), 'minimax');
+
+  const now = new Date('2026-12-28T16:00:00+08:00');
+  const entries = [
+    {
+      timestamp: '2026-12-28T15:10:00+08:00',
+      source: 'opencode' as const,
+      model: 'kimi-k2',
+      inputTokens: 1_000_000,
+      outputTokens: 200_000,
+      cacheReadTokens: 1_000_000,
+    },
+    {
+      timestamp: '2026-12-28T15:20:00+08:00',
+      source: 'cline' as const,
+      model: 'glm-4.5',
+      inputTokens: 1_000_000,
+      outputTokens: 500_000,
+      cacheReadTokens: 500_000,
+    },
+    {
+      timestamp: '2026-12-28T15:30:00+08:00',
+      source: 'opencode' as const,
+      model: 'minimax-m1',
+      inputTokens: 1_000_000,
+      outputTokens: 1_000_000,
+      cacheReadTokens: 2_000_000,
+    },
+  ];
+
+  // Kimi: 1M*0.6 + 0.2M*2.5 + 1M*0.15 = 1.25 USD；缓存节省 (0.6 - 0.15) * 1M = 0.45 USD
+  assert.ok(Math.abs(estimateEntryUsd(entries[0]!) - 1.25) < 1e-6);
+  assert.ok(Math.abs(estimateEntryCacheSavedUsd(entries[0]!) - 0.45) < 1e-6);
+
+  // GLM: 1M*0.6 + 0.5M*2.2 + 0.5M*0.11 = 1.755 USD
+  assert.ok(Math.abs(estimateEntryUsd(entries[1]!) - 1.755) < 1e-6);
+
+  // MiniMax: 1M*0.3 + 1M*1.2 + 2M*0.06 = 1.62 USD
+  assert.ok(Math.abs(estimateEntryUsd(entries[2]!) - 1.62) < 1e-6);
+
+  const insights = summarizeUsageInsights(entries, { now, windowDays: 30 });
+  // 有效 Token 严格排除全部 3.5M cacheReadTokens：1.2M + 1.5M + 2.0M = 4.7M
+  assert.equal(insights.todayEffectiveTokens, 4_700_000);
+  assert.equal(insights.todayCacheReadTokens, 3_500_000);
+  const families = insights.byModel.map((m) => m.modelFamily).sort();
+  assert.deepEqual(families, ['glm', 'kimi', 'minimax']);
+});

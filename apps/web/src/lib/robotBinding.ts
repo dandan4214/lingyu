@@ -1,6 +1,14 @@
-export const ROBOT_BOUND_STORAGE_KEY = 'lingyu-robot-bound';
+import type { CollectorToolId } from '@lingyu/collector';
 
-export type RobotBindingStep = 'consent' | 'scanning' | 'memory-offer' | 'ready';
+export const ROBOT_BOUND_STORAGE_KEY = 'lingyu-robot-bound';
+export const ENABLED_TOOLS_STORAGE_KEY = 'lingyu-enabled-tools';
+
+export type RobotBindingStep =
+  | 'consent'
+  | 'scanning'
+  | 'tools-confirm'
+  | 'memory-offer'
+  | 'ready';
 
 export interface RobotMemoryOffer {
   eligible: boolean;
@@ -14,6 +22,26 @@ export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem?(key: string): void;
+}
+
+export interface BindableToolInfo {
+  id: CollectorToolId;
+  label: string;
+  hint: string;
+}
+
+export const BINDABLE_TOOLS_CATALOG: readonly BindableToolInfo[] = [
+  { id: 'claude-code', label: 'Claude Code', hint: 'Anthropic CLI 本地日志' },
+  { id: 'codex', label: 'Codex', hint: 'OpenAI Codex 本地日志' },
+  { id: 'antigravity', label: 'Antigravity', hint: 'Antigravity / Kettu 对话用量' },
+  { id: 'workbuddy', label: 'WorkBuddy', hint: 'WorkBuddy 本地日志' },
+  { id: 'gemini-cli', label: 'Gemini CLI', hint: 'Google Gemini CLI 本地日志' },
+  { id: 'opencode', label: 'OpenCode', hint: 'OpenCode 本地记录' },
+  { id: 'cline', label: 'Cline', hint: 'Cline / Roo Code 扩展记录' },
+] as const;
+
+export function getToolDisplayLabel(id: CollectorToolId): string {
+  return BINDABLE_TOOLS_CATALOG.find((t) => t.id === id)?.label ?? id;
 }
 
 export function getRobotBoundKey(scope?: string): string {
@@ -55,8 +83,35 @@ export function clearRobotBound(storage?: StorageLike | null, scope?: string): v
   }
 }
 
+export function loadEnabledTools(storage?: StorageLike | null): CollectorToolId[] | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(ENABLED_TOOLS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return parsed.filter((v): v is CollectorToolId => typeof v === 'string');
+  } catch {
+    return null;
+  }
+}
+
+export function saveEnabledTools(
+  storage: StorageLike | null | undefined,
+  tools: ReadonlyArray<CollectorToolId>,
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(ENABLED_TOOLS_STORAGE_KEY, JSON.stringify([...new Set(tools)]));
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
 export interface RobotBindingFlowState {
   step: RobotBindingStep;
+  detectedTools: CollectorToolId[];
+  selectedTools: CollectorToolId[];
   offer: RobotMemoryOffer | null;
   forgedMemory: boolean;
   error: string | null;
@@ -64,24 +119,29 @@ export interface RobotBindingFlowState {
 
 export const INITIAL_ROBOT_BINDING_STATE: RobotBindingFlowState = {
   step: 'consent',
+  detectedTools: [],
+  selectedTools: [],
   offer: null,
   forgedMemory: false,
   error: null,
 };
 
 export type RobotBindingEvent =
-  | { type: 'confirm' }
-  | { type: 'scan-done'; offer: RobotMemoryOffer | null }
+  | { type: 'start-scan' }
+  | { type: 'scan-done'; detectedTools: CollectorToolId[]; offer: RobotMemoryOffer | null }
+  | { type: 'toggle-tool'; tool: CollectorToolId }
+  | { type: 'confirm-tools' }
   | { type: 'memory-forged' }
   | { type: 'memory-skipped' }
   | { type: 'error'; message: string }
   | { type: 'reset' };
 
 /**
- * 小机器人首次绑定与授权纯函数状态机：
- * consent → (点击确认并绑定) → scanning →
- *   - 若 offer.eligible === true → memory-offer → (收入/跳过) → ready
- *   - 否则 → ready（直接带路进入全屏寻星）
+ * 小机器人本地绑定纯函数状态机：
+ * consent → (点击授权并扫描本机工具) → scanning →
+ *   tools-confirm（展示具体发现的工具名单并支持勾选，默认全选）→ (点击确认绑定) →
+ *     - 若 offer.eligible === true → memory-offer → (收入/跳过) → ready
+ *     - 否则 → ready（停在「出发去寻星」按钮等用户亲自点击）
  */
 export function reduceRobotBindingState(
   state: RobotBindingFlowState,
@@ -90,25 +150,44 @@ export function reduceRobotBindingState(
   switch (event.type) {
     case 'reset':
       return { ...INITIAL_ROBOT_BINDING_STATE };
-    case 'confirm':
+    case 'start-scan':
       return {
         ...state,
         step: 'scanning',
         error: null,
       };
-    case 'scan-done':
-      if (event.offer && event.offer.eligible && event.offer.pastDays > 0) {
+    case 'scan-done': {
+      const uniqueTools = [...new Set(event.detectedTools)];
+      return {
+        ...state,
+        step: 'tools-confirm',
+        detectedTools: uniqueTools,
+        selectedTools: uniqueTools,
+        offer: event.offer && event.offer.eligible && event.offer.pastDays > 0 ? event.offer : null,
+        error: null,
+      };
+    }
+    case 'toggle-tool': {
+      const exists = state.selectedTools.includes(event.tool);
+      const nextSelected = exists
+        ? state.selectedTools.filter((t) => t !== event.tool)
+        : [...state.selectedTools, event.tool];
+      return {
+        ...state,
+        selectedTools: nextSelected,
+      };
+    }
+    case 'confirm-tools':
+      if (state.offer && state.offer.eligible && state.offer.pastDays > 0) {
         return {
           ...state,
           step: 'memory-offer',
-          offer: event.offer,
           error: null,
         };
       }
       return {
         ...state,
         step: 'ready',
-        offer: null,
         error: null,
       };
     case 'memory-forged':

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
+import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { BootAccountStatus } from '@/lib/bootSplash';
 
 type AccountStatus =
@@ -11,8 +12,18 @@ type AccountStatus =
 type View = 'intro' | 'login' | 'register' | 'confirm-email';
 type Action = 'login' | 'register' | 'verify' | 'resend' | 'logout';
 
-const fields = 'h-11 w-full rounded-lg border border-[#d7d0c5] bg-white px-3 text-base text-[#201e2b] outline-none focus-visible:border-[#4b4377] focus-visible:ring-2 focus-visible:ring-[#4b4377]/25';
-const secondary = 'min-h-11 cursor-pointer text-sm font-medium text-[#4b4377] underline decoration-[#4b4377]/40 underline-offset-4 disabled:cursor-default disabled:text-[#706a77]';
+const PIXEL_INPUT =
+  'h-11 w-full border-2 border-[#39486d] bg-[#0e1424]/92 px-3.5 text-sm text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92]';
+const PIXEL_LINK =
+  'min-h-9 cursor-pointer text-xs font-medium text-[#9cb0d4] underline decoration-[#9cb0d4]/45 underline-offset-4 transition-colors hover:text-[#f5efe0] disabled:cursor-default disabled:opacity-45 sm:text-sm';
+
+const AUTH_BG_STARS = Array.from({ length: 28 }, (_, idx) => ({
+  left: ((idx * 41 + 9) % 94) + 3,
+  top: ((idx * 59 + 13) % 90) + 5,
+  size: idx % 5 === 0 ? 3 : 2,
+  color: idx % 3 === 0 ? '#8ef0ff' : idx % 3 === 1 ? '#ffebaa' : '#b8c8e8',
+  opacity: idx % 4 === 0 ? 0.38 : 0.2,
+}));
 
 export interface CloudSessionInfo {
   enabled: boolean;
@@ -36,6 +47,113 @@ function toGateAccountStatus(
     return allowGuestDemo ? { mode: 'signed-out' } : { mode: 'local' };
   }
   return { mode: 'loading' };
+}
+
+/** 左侧放大锐利灵屿像素小机器人（与 RobotBindingStage 一脉相承，无外框） */
+function CloudAuthRobotAvatar({ busy, confirming }: { busy: boolean; confirming: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const busyRef = useRef(busy);
+  const confirmRef = useRef(confirming);
+  busyRef.current = busy;
+  confirmRef.current = confirming;
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const W = 144;
+    const H = 144;
+    let rafId = 0;
+    let startTs = 0;
+    let disposed = false;
+
+    const drawFrame = (elapsedSec: number) => {
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      const cx = Math.floor(W / 2);
+      const groundY = H - 20;
+
+      let row: RobotAnimRow = 4;
+      let frameIdx = 0;
+      let liftY = 0;
+
+      if (reducedMotion) {
+        row = 4;
+        frameIdx = 0;
+      } else if (busyRef.current) {
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 7.5) % 4;
+        liftY = Math.round(8 + Math.sin(elapsedSec * 4.5) * 4);
+      } else if (confirmRef.current) {
+        row = 0;
+        frameIdx = Math.floor(elapsedSec * 3.5) % 4;
+        liftY = Math.round(Math.sin(elapsedSec * 2.4) * 2);
+      } else {
+        row = 4;
+        frameIdx = Math.floor(elapsedSec * 3.2) % 2;
+        liftY = Math.round(Math.sin(elapsedSec * 2.2) * 2);
+      }
+
+      const shadowShrink = Math.min(8, Math.floor(liftY * 0.7));
+      const shadowW = 54 - shadowShrink * 2;
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.56)';
+      ctx.fillRect(Math.round(cx - shadowW / 2) + 4, groundY - 2, Math.max(16, shadowW - 8), 8);
+      ctx.fillRect(Math.round(cx - shadowW / 2), groundY, Math.max(24, shadowW), 4);
+
+      if (!reducedMotion && busyRef.current) {
+        ctx.fillStyle = '#7ef3ff';
+        for (let i = 0; i < 6; i++) {
+          const ang = elapsedSec * 2.6 + (i * Math.PI) / 3;
+          ctx.fillRect(
+            cx + Math.round(Math.cos(ang) * 52),
+            groundY - 44 - liftY + Math.round(Math.sin(ang) * 22),
+            3,
+            3,
+          );
+        }
+      }
+
+      drawRobotSprite2D(ctx, row, frameIdx, cx, groundY - 4 - liftY, 5, {
+        outlineColor: '#090e1c',
+        emissiveGlow: true,
+      });
+    };
+
+    if (reducedMotion) {
+      drawFrame(0);
+      return;
+    }
+
+    const loop = (ts: number) => {
+      if (disposed) return;
+      if (!startTs) startTs = ts;
+      drawFrame(Math.max(0, (ts - startTs) / 1000));
+      rafId = window.requestAnimationFrame(loop);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={144}
+      height={144}
+      aria-hidden="true"
+      className="block shrink-0 [image-rendering:pixelated]"
+      style={{ width: '144px', height: '144px' }}
+    />
+  );
 }
 
 export function CloudAccountGate({
@@ -220,12 +338,11 @@ export function CloudAccountGate({
     );
   }
 
-  // 鉴权检查完成前统一展示像素加载等候界面，杜绝已登录用户在刷新或新标签页先闪出 18 天默认示范星
   if (account.mode === 'loading') {
     return (
-      <main className="px-paper-surface flex min-h-dvh items-center justify-center p-4">
+      <main className="flex min-h-dvh items-center justify-center bg-[#13192b] p-4">
         <PlanetLoadingStage
-          isDark={false}
+          isDark
           label="正在同步你的星球…"
           detail="正在核验登录状态"
         />
@@ -233,12 +350,11 @@ export function CloudAccountGate({
     );
   }
 
-  // 本会话已登录但网络抖动导致鉴权失败时，提供像素重试态而非降级到陌生示范星
   if (allowGuestDemo && hadCloudSession && account.mode === 'error' && !authPromptOpen) {
     return (
-      <main className="px-paper-surface flex min-h-dvh items-center justify-center p-4">
+      <main className="flex min-h-dvh items-center justify-center bg-[#13192b] p-4">
         <PlanetLoadingStage
-          isDark={false}
+          isDark
           error="云端星主会话校验失败，请重试"
           onRetry={() => {
             setAccount({ mode: 'loading' });
@@ -249,7 +365,6 @@ export function CloudAccountGate({
     );
   }
 
-  // 公网托管模式：确认未登录（或访客会话异常）后展示免登录公开 Demo
   if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'error')) {
     return (
       <>
@@ -272,119 +387,239 @@ export function CloudAccountGate({
 
   const registering = view === 'register';
   const confirming = view === 'confirm-email';
-  const title = account.mode !== 'signed-out' ? '云端账号'
-    : confirming ? '输入邮箱验证码' : registering ? '创建灵屿账号' : '登录灵屿';
+  const title =
+    account.mode !== 'signed-out'
+      ? '云端账号连接异常'
+      : confirming
+        ? '输入邮箱验证码'
+        : registering
+          ? '先绑定你的灵屿云端账号'
+          : '欢迎回来，登录你的灵屿星球';
 
   return (
-    <main className="min-h-dvh bg-[#f7f5f1] p-5 text-[#201e2b] sm:px-9 sm:py-10">
-      <div className="mx-auto grid min-h-[calc(100dvh-2.5rem)] max-w-[1100px] content-center items-stretch gap-8 sm:min-h-[calc(100dvh-5rem)] md:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] md:gap-0">
-        <div aria-hidden="true" className="relative hidden min-h-[500px] flex-col justify-between overflow-hidden rounded-l-2xl bg-[#25253c] p-10 text-[#f7f5f1] md:flex">
-          <span className="font-pixel text-2xl">灵屿</span>
-          {/* 使用灵屿现有奇观，保留原像素边缘。 */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/assets/landmarks/starlight/starlight-origami-fleet/stage_4.png" width="180" height="148" alt="" className="mx-auto aspect-auto h-auto w-[72%] [image-rendering:pixelated]" />
-          <p className="max-w-[16rem] text-base leading-7 text-[#ded9e8]">让每天的 AI 编程用量，慢慢长出一颗像素星球。</p>
+    <main
+      data-testid="cloud-auth-stage"
+      className="relative flex min-h-dvh w-screen flex-col items-center justify-between overflow-hidden bg-[#13192b] px-5 py-6 text-[#f5efe0] sm:px-10 sm:py-8"
+    >
+      {/* 全屏极稀疏深空像素微星点（无任何白底卡片壳） */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {AUTH_BG_STARS.map((star, idx) => (
+          <span
+            key={idx}
+            className="absolute block"
+            style={{
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              width: `${star.size}px`,
+              height: `${star.size}px`,
+              backgroundColor: star.color,
+              opacity: star.opacity,
+            }}
+          />
+        ))}
+      </div>
+
+      {/* 顶部极简导航：左品牌字标 + 右返回体验演示 / 观看引导 */}
+      <header className="relative z-10 flex w-full max-w-[880px] shrink-0 items-center justify-between gap-4">
+        <span className="font-pixel text-base tracking-[0.28em] text-[#ffdb92]">灵屿</span>
+        <div className="flex items-center gap-4">
+          {allowGuestDemo && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setAuthPromptOpen(false)}
+              className="min-h-9 cursor-pointer text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] sm:text-sm"
+            >
+              返回体验演示
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => switchView('intro')}
+            className="min-h-9 cursor-pointer text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] sm:text-sm"
+          >
+            观看引导
+          </button>
+        </div>
+      </header>
+
+      {/* 主体：全屏无框左像素小机器人 + 右像素对话表单 */}
+      <div className="relative z-10 flex w-full max-w-[780px] flex-1 flex-col items-center justify-center gap-8 py-6 md:flex-row md:gap-12">
+        <div className="flex shrink-0 flex-col items-center">
+          <CloudAuthRobotAvatar busy={busy} confirming={confirming} />
         </div>
 
-        <section aria-labelledby="cloud-account-title" aria-busy={busy} className="flex min-w-0 flex-col justify-center rounded-2xl bg-[#eeebe5] px-5 py-8 sm:px-9 md:rounded-l-none md:px-10 lg:px-14">
-          <span aria-hidden="true" className="mb-6 font-pixel text-lg md:hidden">灵屿</span>
-          <h1 id="cloud-account-title" ref={headingRef} tabIndex={-1} className="text-2xl font-semibold leading-tight outline-none sm:text-[30px]">{title}</h1>
+        <section
+          aria-labelledby="cloud-account-title"
+          aria-busy={busy}
+          className="flex w-full max-w-[440px] flex-col"
+        >
+          <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">
+            STEP 01 · CLOUD ACCOUNT
+          </p>
+          <h1
+            id="cloud-account-title"
+            ref={headingRef}
+            tabIndex={-1}
+            className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] outline-none sm:text-2xl"
+          >
+            {title}
+          </h1>
+
           {account.mode === 'error' && (
-            <button type="button" className={secondary + ' mt-4 self-start'} onClick={() => void loadAccount()}>连接失败，重试</button>
-          )}
-          {account.mode === 'signed-out' && (confirming ? (
-            <form onSubmit={submitVerifyForm} className="mt-4 grid gap-4">
-              <p className="break-words text-sm leading-7 text-[#645e6b]">
-                我们已向 <strong className="font-semibold text-[#201e2b]">{email}</strong> 发送了邮箱数字验证码（未收到请检查垃圾邮件），在下方输入即可直接完成注册并进入灵屿：
-              </p>
-              <label className="grid gap-2 text-sm font-medium">
-                邮箱验证码
-                <input
-                  name="code"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="\d{6,8}"
-                  maxLength={8}
-                  required
-                  autoFocus
-                  placeholder="输入邮件中的数字验证码"
-                  value={otpCode}
-                  onChange={(event) => {
-                    const digits = event.target.value.replace(/\D/g, '').slice(0, 8);
-                    setOtpCode(digits);
-                    setError('');
-                  }}
-                  className={`${fields} text-center font-mono text-2xl font-bold tracking-[0.35em]`}
-                />
-              </label>
+            <div className="mt-5">
               <button
-                type="submit"
-                disabled={busy || otpCode.length < 6}
-                className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-60"
+                type="button"
+                onClick={() => void loadAccount()}
+                className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16]"
               >
-                {active === 'verify' ? '正在验证…' : '验证并进入灵屿'}
+                连接失败，点击重试
               </button>
-              <div className="flex flex-wrap gap-x-4">
+            </div>
+          )}
+
+          {account.mode === 'signed-out' &&
+            (confirming ? (
+              <form onSubmit={submitVerifyForm} className="mt-4 flex flex-col gap-4">
+                <p className="break-words text-sm leading-relaxed text-[#b4c4e0]">
+                  已向 <strong className="font-semibold text-[#ffdb92]">{email}</strong> 发送邮箱数字验证码（未收到请检查垃圾邮件），输入即可完成注册并继续绑定本机工具：
+                </p>
+                <label className="grid gap-2 text-xs font-medium text-[#b4c4e0]">
+                  邮箱验证码
+                  <input
+                    name="code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="\d{6,8}"
+                    maxLength={8}
+                    required
+                    autoFocus
+                    placeholder="输入 6~8 位数字验证码"
+                    value={otpCode}
+                    onChange={(event) => {
+                      const digits = event.target.value.replace(/\D/g, '').slice(0, 8);
+                      setOtpCode(digits);
+                      setError('');
+                    }}
+                    className={`${PIXEL_INPUT} text-center font-mono text-xl font-bold tracking-[0.35em]`}
+                  />
+                </label>
                 <button
-                  type="button"
-                  disabled={busy || resendCooldown > 0}
-                  className={secondary}
-                  onClick={() => void submit('resend')}
+                  type="submit"
+                  disabled={busy || otpCode.length < 6}
+                  className="h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-55"
                 >
-                  {active === 'resend'
-                    ? '正在发送…'
-                    : resendCooldown > 0
-                      ? `${resendCooldown}s 后可重新发送`
-                      : '重新发送验证码'}
+                  {active === 'verify' ? '正在验证…' : '验证并继续'}
                 </button>
-                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('register')}>
-                  修改邮箱
-                </button>
-                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('login')}>
-                  返回登录
-                </button>
-              </div>
-            </form>
-          ) : (
-            <>
-              <p className="mt-3 text-sm leading-6 text-[#645e6b]">
-                {registering ? '用邮箱注册，接收验证码即可在多台设备养成同一颗星球。' : '登录后，本机用量会自动同步到你的星球。'}
-              </p>
-              <form key={view} onSubmit={submitForm} className="mt-6 grid gap-4">
-                <label className="grid gap-2 text-sm font-medium">
-                  邮箱
-                  <input name="email" type="email" autoComplete="username" maxLength={254} required value={email} onChange={(event) => setEmail(event.target.value)} className={fields} />
-                </label>
-                <label className="grid gap-2 text-sm font-medium">
-                  密码
-                  <input name="password" type="password" autoComplete={registering ? 'new-password' : 'current-password'} minLength={registering ? 8 : undefined} required className={fields} />
-                  {registering && <span className="text-sm font-normal text-[#645e6b]">至少 8 个字符</span>}
-                </label>
-                <button type="submit" disabled={busy} className="min-h-11 cursor-pointer rounded-lg bg-[#25253c] px-4 text-sm font-semibold text-white disabled:opacity-75">
-                  {active === 'register' ? '正在发送验证码…' : active === 'login' ? '正在登录…' : registering ? '注册并发送验证码' : '登录'}
-                </button>
-              </form>
-              <div className="mt-3 flex flex-wrap items-center gap-x-2 text-sm text-[#645e6b]">
-                {registering ? '已有账号？' : '还没有灵屿账号？'}
-                <button type="button" disabled={busy} className={secondary} onClick={() => switchView(registering ? 'login' : 'register')}>
-                  {registering ? '去登录' : '创建账号'}
-                </button>
-              </div>
-              <div className="flex flex-wrap gap-x-4">
-                {allowGuestDemo && (
-                  <button type="button" disabled={busy} className={secondary} onClick={() => setAuthPromptOpen(false)}>
-                    ← 返回体验演示
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <button
+                    type="button"
+                    disabled={busy || resendCooldown > 0}
+                    className={PIXEL_LINK}
+                    onClick={() => void submit('resend')}
+                  >
+                    {active === 'resend'
+                      ? '正在发送…'
+                      : resendCooldown > 0
+                        ? `${resendCooldown}s 后可重新发送`
+                        : '重新发送验证码'}
                   </button>
-                )}
-                <button type="button" disabled={busy} className={secondary} onClick={() => switchView('intro')}>观看引导</button>
-              </div>
-            </>
-          ))}
-          {notice && <p role="status" className="mt-3 text-sm leading-6 text-[#4b4377]">{notice}</p>}
-          {error && <p role="alert" className="mt-3 text-sm leading-6 text-[#922d36]">{error}</p>}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={PIXEL_LINK}
+                    onClick={() => switchView('register')}
+                  >
+                    修改邮箱
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={PIXEL_LINK}
+                    onClick={() => switchView('login')}
+                  >
+                    返回登录
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
+                  {registering
+                    ? '我是你的绑定小机器人。先用邮箱创建账号，之后你的星球就能在多台设备同步养成。'
+                    : '登录后我会立即为你同步星球进度；老账号会直接回到你的星海。'}
+                </p>
+                <form key={view} onSubmit={submitForm} className="mt-5 flex flex-col gap-3.5">
+                  <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
+                    邮箱
+                    <input
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      maxLength={254}
+                      required
+                      placeholder="name@example.com"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      className={PIXEL_INPUT}
+                    />
+                  </label>
+                  <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
+                    密码
+                    <input
+                      name="password"
+                      type="password"
+                      autoComplete={registering ? 'new-password' : 'current-password'}
+                      minLength={registering ? 8 : undefined}
+                      required
+                      placeholder={registering ? '至少 8 个字符' : '输入密码'}
+                      className={PIXEL_INPUT}
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="mt-1 h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-65"
+                  >
+                    {active === 'register'
+                      ? '正在发送验证码…'
+                      : active === 'login'
+                        ? '正在登录…'
+                        : registering
+                          ? '注册并发送验证码'
+                          : '登录并进入灵屿'}
+                  </button>
+                </form>
+                <div className="mt-4 flex flex-wrap items-center gap-x-2 text-xs text-[#8fa3c7] sm:text-sm">
+                  <span>{registering ? '已有灵屿账号？' : '还没有灵屿账号？'}</span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={PIXEL_LINK}
+                    onClick={() => switchView(registering ? 'login' : 'register')}
+                  >
+                    {registering ? '去登录' : '创建账号'}
+                  </button>
+                </div>
+              </>
+            ))}
+
+          {notice && (
+            <p role="status" className="mt-3 text-xs leading-relaxed text-[#8ef0ff]">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="mt-3 text-xs leading-relaxed text-[#ff9ea8]">
+              {error}
+            </p>
+          )}
         </section>
       </div>
+
+      <div className="h-6 shrink-0" aria-hidden="true" />
     </main>
   );
 }

@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import type { CollectorToolId } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
 import {
+  BINDABLE_TOOLS_CATALOG,
+  getToolDisplayLabel,
   INITIAL_ROBOT_BINDING_STATE,
   reduceRobotBindingState,
+  saveEnabledTools,
   type RobotBindingFlowState,
   type RobotMemoryOffer,
 } from '@/lib/robotBinding';
@@ -41,7 +45,6 @@ export function RobotBindingStage({
   const [actionBusy, setActionBusy] = useState(false);
   const [latestSnapshot, setLatestSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [forgedPlanet, setForgedPlanet] = useState<ArchivedPlanetRecord | null>(null);
-  const [detectedToolCount, setDetectedToolCount] = useState<number>(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stepRef = useRef(flow.step);
@@ -53,7 +56,6 @@ export function RobotBindingStage({
       setActionBusy(false);
       setLatestSnapshot(null);
       setForgedPlanet(null);
-      setDetectedToolCount(0);
     }
   }, [open]);
 
@@ -69,7 +71,7 @@ export function RobotBindingStage({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, actionBusy, onSkip]);
 
-  // 左侧放大锐利像素小机器人演出（无外框，4x~5x 整数像素缩放）
+  // 左侧放大锐利像素小机器人演出（无外框，5x 整数像素缩放）
   useEffect(() => {
     if (!open) return;
     const cv = canvasRef.current;
@@ -102,17 +104,14 @@ export function RobotBindingStage({
         frameIdx = 0;
         liftY = 0;
       } else if (step === 'consent') {
-        // 问候挥手
         row = 4;
         frameIdx = Math.floor(elapsedSec * 3.2) % 2;
         liftY = Math.round(Math.sin(elapsedSec * 2.2) * 2);
       } else if (step === 'scanning') {
-        // 推进器轻浮扫描激活
         row = 2;
         frameIdx = Math.floor(elapsedSec * 7.5) % 4;
         liftY = Math.round(8 + Math.sin(elapsedSec * 4.5) * 4);
-      } else if (step === 'memory-offer') {
-        // 轻快待机眨眼
+      } else if (step === 'tools-confirm' || step === 'memory-offer') {
         row = 0;
         frameIdx = Math.floor(elapsedSec * 3.5) % 4;
         liftY = Math.round(Math.sin(elapsedSec * 2.4) * 2);
@@ -123,14 +122,12 @@ export function RobotBindingStage({
         liftY = Math.round(Math.abs(Math.sin(elapsedSec * 5.2)) * 10);
       }
 
-      // 脚下柔和深空投影
       const shadowShrink = Math.min(8, Math.floor(liftY * 0.7));
       const shadowW = 54 - shadowShrink * 2;
       ctx.fillStyle = 'rgba(5, 8, 18, 0.56)';
       ctx.fillRect(Math.round(cx - shadowW / 2) + 4, groundY - 2, Math.max(16, shadowW - 8), 8);
       ctx.fillRect(Math.round(cx - shadowW / 2), groundY, Math.max(24, shadowW), 4);
 
-      // 扫描/激活态的柔和像素光环粒子
       if (!reducedMotion && (step === 'scanning' || step === 'ready')) {
         const ringColor = step === 'ready' ? '#ffdb92' : '#7ef3ff';
         ctx.fillStyle = ringColor;
@@ -170,16 +167,22 @@ export function RobotBindingStage({
 
   if (!open) return null;
 
-  const handleConfirmBind = async () => {
+  const handleAuthorizeAndScan = async () => {
     if (actionBusy) return;
     setActionBusy(true);
-    setFlow((prev) => reduceRobotBindingState(prev, { type: 'confirm' }));
+    setFlow((prev) => reduceRobotBindingState(prev, { type: 'start-scan' }));
 
-    // 公开 Demo 态不扫描本机日志，演出 700ms 激活态后直接进入寻星
+    // 公开 Demo 态不扫描本机日志，演示亮出代表性工具列表
     if (publicDemo) {
-      await new Promise((r) => window.setTimeout(r, 700));
+      await new Promise((r) => window.setTimeout(r, 650));
       setActionBusy(false);
-      setFlow((prev) => reduceRobotBindingState(prev, { type: 'scan-done', offer: null }));
+      setFlow((prev) =>
+        reduceRobotBindingState(prev, {
+          type: 'scan-done',
+          detectedTools: ['claude-code', 'codex', 'antigravity'],
+          offer: null,
+        }),
+      );
       return;
     }
 
@@ -201,12 +204,22 @@ export function RobotBindingStage({
           .catch(() => null),
       ]);
 
-      if (syncRes && typeof syncRes === 'object' && 'snapshot' in syncRes && syncRes.snapshot) {
-        const snap = syncRes.snapshot as PlanetSnapshotResponse;
-        setLatestSnapshot(snap);
-        const tools = snap.usageInsights?.detectedTools;
-        if (Array.isArray(tools)) {
-          setDetectedToolCount(tools.length);
+      let detectedTools: CollectorToolId[] = [];
+      if (syncRes && typeof syncRes === 'object') {
+        if ('snapshot' in syncRes && syncRes.snapshot) {
+          const snap = syncRes.snapshot as PlanetSnapshotResponse;
+          setLatestSnapshot(snap);
+          if (Array.isArray(snap.usageInsights?.detectedTools)) {
+            detectedTools = snap.usageInsights.detectedTools;
+          }
+        }
+        if (
+          detectedTools.length === 0 &&
+          'usageInsights' in syncRes &&
+          syncRes.usageInsights &&
+          Array.isArray((syncRes.usageInsights as { detectedTools?: CollectorToolId[] }).detectedTools)
+        ) {
+          detectedTools = (syncRes.usageInsights as { detectedTools: CollectorToolId[] }).detectedTools;
         }
       }
 
@@ -221,12 +234,31 @@ export function RobotBindingStage({
             }
           : null;
 
-      setFlow((prev) => reduceRobotBindingState(prev, { type: 'scan-done', offer }));
+      setFlow((prev) =>
+        reduceRobotBindingState(prev, {
+          type: 'scan-done',
+          detectedTools,
+          offer,
+        }),
+      );
     } catch {
-      setFlow((prev) => reduceRobotBindingState(prev, { type: 'scan-done', offer: null }));
+      setFlow((prev) =>
+        reduceRobotBindingState(prev, {
+          type: 'scan-done',
+          detectedTools: [],
+          offer: null,
+        }),
+      );
     } finally {
       setActionBusy(false);
     }
+  };
+
+  const handleConfirmTools = () => {
+    if (typeof window !== 'undefined') {
+      saveEnabledTools(window.localStorage, flow.selectedTools);
+    }
+    setFlow((prev) => reduceRobotBindingState(prev, { type: 'confirm-tools' }));
   };
 
   const handleForgeMemory = async () => {
@@ -282,6 +314,11 @@ export function RobotBindingStage({
     }
   };
 
+  const detectedCatalogItems = BINDABLE_TOOLS_CATALOG.filter((item) =>
+    flow.detectedTools.includes(item.id),
+  );
+  const selectedToolLabels = flow.selectedTools.map(getToolDisplayLabel);
+
   return (
     <div
       data-testid="robot-binding-stage"
@@ -289,7 +326,7 @@ export function RobotBindingStage({
       role="dialog"
       aria-modal="true"
       aria-label="小机器人首次绑定与授权"
-      className="fixed inset-0 z-[115] flex h-dvh w-screen flex-col items-center justify-between overflow-hidden bg-[#13192b] px-5 py-6 text-[#f5efe0] select-none sm:px-10 sm:py-8"
+      className="fixed inset-0 z-[115] flex h-dvh w-screen flex-col items-center justify-between overflow-y-auto bg-[#13192b] px-5 py-6 text-[#f5efe0] select-none sm:px-10 sm:py-8"
     >
       {/* 全屏极稀疏柔和像素星点 */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -323,7 +360,7 @@ export function RobotBindingStage({
       </header>
 
       {/* 主体：彻底无框的左机器人 + 右轻盈对话提示区 */}
-      <main className="relative z-10 flex w-full max-w-[780px] flex-1 flex-col items-center justify-center gap-8 md:flex-row md:gap-12">
+      <main className="relative z-10 flex w-full max-w-[820px] flex-1 flex-col items-center justify-center gap-8 py-4 md:flex-row md:gap-12">
         {/* 左侧：放大锐利的灵屿像素小机器人 */}
         <div className="flex shrink-0 flex-col items-center">
           <canvas
@@ -337,7 +374,7 @@ export function RobotBindingStage({
         </div>
 
         {/* 右侧：干净无外框的像素对话区 */}
-        <section className="flex max-w-[480px] flex-col items-center text-center md:items-start md:text-left">
+        <section className="flex w-full max-w-[500px] flex-col items-center text-center md:items-start md:text-left">
           {flow.step === 'consent' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
@@ -350,7 +387,7 @@ export function RobotBindingStage({
                 <li className="flex items-start gap-2.5">
                   <span className="mt-1.5 inline-block h-1.5 w-1.5 shrink-0 bg-[#ffdb92]" aria-hidden="true" />
                   <span>
-                    只采集本地 AI 编程工具（Claude Code / Codex / Antigravity / Gemini CLI / OpenCode / Cline）的 Token 数量；
+                    只采集本地 AI 编程工具（Claude Code / Codex / Antigravity / WorkBuddy / Gemini CLI / OpenCode / Cline）的 Token 数量；
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -364,10 +401,10 @@ export function RobotBindingStage({
                   type="button"
                   data-testid="robot-binding-confirm"
                   disabled={actionBusy}
-                  onClick={() => void handleConfirmBind()}
+                  onClick={() => void handleAuthorizeAndScan()}
                   className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
                 >
-                  确认并绑定
+                  授权并扫描本机工具
                 </button>
               </div>
             </>
@@ -376,11 +413,87 @@ export function RobotBindingStage({
           {flow.step === 'scanning' && (
             <>
               <h1 className="text-xl font-semibold tracking-wide text-[#ffdb92] sm:text-2xl">
-                正在激活并核对本机记录…
+                正在扫描本机 AI 编程工具…
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                我正在安全扫描本机 AI 编程工具的用量统计，只计有效 Token 数字，请稍候。
+                我正在安全核对本机已安装的 AI 编程工具与用量统计，只计有效 Token 数字，请稍候。
               </p>
+            </>
+          )}
+
+          {flow.step === 'tools-confirm' && (
+            <>
+              <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
+                {detectedCatalogItems.length > 0
+                  ? '已在本机发现以下 AI 编程工具：'
+                  : '暂未检测到已安装的 AI 编程工具'}
+              </h1>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
+                {detectedCatalogItems.length > 0
+                  ? '请勾选需要由我定时统计有效 Token 的工具（默认全选）：'
+                  : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
+              </p>
+
+              {detectedCatalogItems.length > 0 && (
+                <div
+                  data-testid="robot-detected-tools-list"
+                  className="mt-5 grid w-full grid-cols-1 gap-2 text-left sm:grid-cols-2"
+                >
+                  {detectedCatalogItems.map((tool) => {
+                    const checked = flow.selectedTools.includes(tool.id);
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        data-testid={`robot-tool-item-${tool.id}`}
+                        onClick={() =>
+                          setFlow((prev) =>
+                            reduceRobotBindingState(prev, { type: 'toggle-tool', tool: tool.id }),
+                          )
+                        }
+                        className={`flex cursor-pointer items-center justify-between gap-2 border-2 px-3 py-2.5 text-left transition ${
+                          checked
+                            ? 'border-[#ffdb92] bg-[#1a2540] text-[#f5efe0]'
+                            : 'border-[#2f3d5f] bg-[#12192c] text-[#8fa3c7] hover:border-[#4b5f8c]'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center border text-[10px] font-bold ${
+                              checked
+                                ? 'border-[#ffdb92] bg-[#ffdb92] text-[#13192b]'
+                                : 'border-[#5a6d96] bg-transparent text-transparent'
+                            }`}
+                          >
+                            ✓
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-bold sm:text-sm">{tool.label}</div>
+                            <div className="truncate text-[11px] text-[#8fa3c7]">{tool.hint}</div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 border border-[#52d18c]/65 bg-[#10261b] px-1.5 py-0.5 text-[10px] font-semibold text-[#7ff0a9]">
+                          已发现
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
+                <button
+                  type="button"
+                  data-testid="robot-tools-confirm-btn"
+                  onClick={handleConfirmTools}
+                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                >
+                  确认绑定
+                </button>
+              </div>
             </>
           )}
 
@@ -428,9 +541,9 @@ export function RobotBindingStage({
                   : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                {detectedToolCount > 0
-                  ? `已在本机发现 ${detectedToolCount} 款 AI 编程工具的用量记录。准备好了，带你去星海挑选你的第一颗星球。`
-                  : '后续写代码时我会自动为你统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
+                {selectedToolLabels.length > 0
+                  ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
+                  : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>
               <div className="mt-7">
                 <button
@@ -453,7 +566,7 @@ export function RobotBindingStage({
       </main>
 
       {/* 底部对称留白 */}
-      <div className="h-8 shrink-0" aria-hidden="true" />
+      <div className="h-6 shrink-0" aria-hidden="true" />
     </div>
   );
 }
