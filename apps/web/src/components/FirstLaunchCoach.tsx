@@ -1,12 +1,18 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { paintRobotRocket } from '@/renderer/companionRobot';
 
 export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet';
 
 interface CoachProps {
   step: FirstLaunchStep;
+  sceneRef: RefObject<HTMLElement | null>;
+  inTransit: boolean;
+  hasNext: boolean;
+  nativePet: boolean;
+  onOpenPet: () => void;
   todayTokens: number;
   tileTokens: number;
   litDays: number;
@@ -20,7 +26,7 @@ interface CoachProps {
 
 const number = new Intl.NumberFormat('zh-CN');
 
-function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo }: CoachProps): string {
+function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo, nativePet }: CoachProps): string {
   const today = `${demo ? '今天的演示用量是' : '今天记录了'} ${number.format(todayTokens)} Token`;
   switch (step) {
     case 'planet':
@@ -37,39 +43,86 @@ function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo 
     case 'share':
       return '想给朋友看看你的星球？点「分享」，就能制作一张星球卡片。';
     case 'pet':
-      return '点「桌宠」，我就可以到小窗里陪你写代码啦。';
+      return nativePet
+        ? '桌宠就是我！点这里，我就能飞到桌面的小窗里陪你写代码。'
+        : '桌宠就是我！点这里，打开网页版陪伴小窗，我就能在另一个视图里陪你。';
   }
 }
 
-function CoachRocket() {
+const ROCKET_W = 36;
+const ROCKET_H = 56;
+
+function CoachRocket({ talking }: { talking: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const speaking = useRef(talking);
+  speaking.current = talking;
+
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, 36, 56);
-    paintRobotRocket((x, y, [r, g, b]) => {
-      ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
-      ctx.fillRect(18 + x * 2, 35 + y * 2, 2, 2);
-    }, 0);
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let raf = 0;
+    let last = -Infinity;
+    function draw(time: number) {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, ROCKET_W, ROCKET_H);
+      const nod = speaking.current && !motion.matches ? Math.round(Math.sin(time * 14)) * 2 : 0;
+      const blink = !motion.matches && Math.floor(time * 12) % 31 === 30;
+      paintRobotRocket((x, y, [r, g, b]) => {
+        ctx.fillStyle = blink && y === -10 && Math.abs(x) === 1 ? '#1d2436' : `rgb(${r}, ${g}, ${b})`;
+        ctx.fillRect(18 + x * 2, 35 + y * 2 + nod, 2, 2);
+      }, time);
+    }
+    const animate = (now: number) => {
+      raf = window.requestAnimationFrame(animate);
+      if (document.hidden || now - last < 65) return;
+      last = now;
+      draw(now / 1000);
+    };
+    const reset = () => {
+      window.cancelAnimationFrame(raf);
+      draw(0);
+      if (!motion.matches) raf = window.requestAnimationFrame(animate);
+    };
+    reset();
+    motion.addEventListener('change', reset);
+    return () => {
+      motion.removeEventListener('change', reset);
+      window.cancelAnimationFrame(raf);
+    };
   }, []);
   return (
     <canvas
       ref={canvas}
-      width={36}
-      height={56}
+      width={ROCKET_W}
+      height={ROCKET_H}
       aria-hidden="true"
-      className="h-14 w-9 shrink-0 motion-safe:animate-[lyCoachHover_2s_ease-in-out_infinite] [image-rendering:pixelated]"
+      className="block h-14 w-9 motion-safe:animate-[lyCoachHover_2s_ease-in-out_infinite] [image-rendering:pixelated]"
     />
   );
 }
 
+interface Layout {
+  scene: HTMLElement;
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  flightLeft: number;
+  flightTop: number;
+  target: DOMRect | null;
+}
+
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+
 export function FirstLaunchCoach(props: CoachProps) {
-  const { step, onNext, onSkip, onOpenTile } = props;
+  const { step, sceneRef, inTransit, onNext, onSkip, onOpenTile, onOpenPet } = props;
   const message = getMessage(props);
   const letters = Array.from(message);
   const [entered, setEntered] = useState<{ message: string; count: number }>({ message: '', count: 0 });
-  const [point, setPoint] = useState<{ top: number; left: number; target: DOMRect | null } | null>(null);
-  const card = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const [hasDeparted, setHasDeparted] = useState(false);
+  const [reduceFlight, setReduceFlight] = useState(false);
   const typingTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -87,23 +140,41 @@ export function FirstLaunchCoach(props: CoachProps) {
   }, [message, letters.length]);
 
   useLayoutEffect(() => {
-    const anchor = ['planet', 'tile'].includes(step) ? null : document.querySelector(`[data-tour-anchor="${step}"]`);
+    const scene = sceneRef.current;
+    if (!scene) return;
+    const anchor = document.querySelector(`[data-tour-anchor="${step}"]`);
     const place = () => {
-      const box = card.current;
-      if (!box) return;
-      const target = anchor?.getBoundingClientRect();
-      const visible = target && target.width > 0 && target.height > 0 &&
-        target.bottom <= window.innerHeight && target.right <= window.innerWidth && target.top >= 0 && target.left >= 0
-        ? target : null;
-      const clamp = (v: number, max: number) => Math.max(12, Math.min(v, max - 12));
-      const left = clamp(visible ? visible.left + (visible.width - box.offsetWidth) / 2 : window.innerWidth - box.offsetWidth - 32,
-        window.innerWidth - box.offsetWidth);
-      const defaultTop = Math.min(window.innerHeight * 0.16, 132);
-      const targetTop = visible && visible.top >= box.offsetHeight + 28 ? visible.top - box.offsetHeight - 16 : (visible?.bottom ?? defaultTop) + 16;
-      setPoint({ left, top: clamp(targetTop, window.innerHeight - box.offsetHeight), target: visible });
+      const rect = scene.getBoundingClientRect();
+      const left = Math.max(0, rect.left);
+      const right = Math.min(window.innerWidth, rect.right);
+      const top = Math.max(0, rect.top);
+      const bottom = Math.min(window.innerHeight, rect.bottom);
+      if (right - left < 90 || bottom - top < 60) return;
+      const border = 10;
+      const targetRect = anchor?.getBoundingClientRect();
+      const target = targetRect && targetRect.width > 0 && targetRect.height > 0 &&
+        targetRect.bottom <= window.innerHeight && targetRect.right <= window.innerWidth &&
+        targetRect.top >= 0 && targetRect.left >= 0 ? targetRect : null;
+      const width = Math.min(312, Math.floor(right - left - border * 2));
+      const toolbarTarget = Boolean(target && target.top < top);
+      const cardTop = top + (bottom - top >= 220 ? (toolbarTarget ? 106 : 70) : border);
+      const flightX = target ? target.left + target.width / 2 - ROCKET_W / 2
+        : rect.left + rect.width * (step === 'tile' ? 0.36 : 0.25) - ROCKET_W / 2;
+      const flightY = target ? (toolbarTarget ? top + 48 : target.top - ROCKET_H - 17)
+        : rect.top + rect.height * (step === 'tile' ? 0.61 : 0.50) - ROCKET_H / 2;
+      setLayout({
+        scene,
+        left: right - width - border,
+        top: cardTop,
+        width,
+        height: Math.floor(bottom - cardTop - border),
+        flightLeft: clamp(flightX, left + 6, right - ROCKET_W - 6) - rect.left,
+        flightTop: clamp(flightY, top + 4, bottom - ROCKET_H - 8) - rect.top,
+        target,
+      });
     };
     const observer = new ResizeObserver(place);
-    if (card.current) observer.observe(card.current);
+    observer.observe(scene);
     if (anchor) observer.observe(anchor);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
@@ -113,50 +184,98 @@ export function FirstLaunchCoach(props: CoachProps) {
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [step]);
+  }, [sceneRef, step, inTransit]);
+
+  const positioned = layout !== null;
+  useEffect(() => {
+    if (!positioned) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setReduceFlight(motion.matches);
+    update();
+    motion.addEventListener('change', update);
+    let second = 0;
+    const first = window.requestAnimationFrame(() => {
+      second = window.requestAnimationFrame(() => setHasDeparted(true));
+    });
+    return () => {
+      motion.removeEventListener('change', update);
+      window.cancelAnimationFrame(first);
+      window.cancelAnimationFrame(second);
+    };
+  }, [positioned]);
 
   const count = entered.message === message ? entered.count : 0;
   const reading = count < letters.length;
+  if (!layout) return null;
   return (
-    <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
-      {point?.target && (
-        <span
-          aria-hidden="true"
-          className="absolute border-2 border-[#ffdb92] shadow-[2px_2px_0_#111827] motion-safe:transition-all motion-safe:duration-300"
-          style={{ top: point.target.top - 3, left: point.target.left - 3, width: point.target.width + 6, height: point.target.height + 6 }}
-        />
-      )}
-      <div
-        ref={card}
-        className="pointer-events-auto absolute flex w-[min(344px,calc(100vw_-_24px))] items-center gap-2 border border-[#52678d] bg-[#161f36] px-3 py-2.5 text-[#f5efe0] shadow-[3px_3px_0_#090d16] motion-safe:transition-[top,left] motion-safe:duration-300"
-        style={{ left: point?.left ?? 12, top: point?.top ?? 90 }}
-      >
-        <CoachRocket />
-        <div className="min-w-0 flex-1">
-          <p className="sr-only" role="status">{message}</p>
-          <p aria-hidden="true" className="grid text-[13px] leading-relaxed sm:text-sm">
-            <span className="invisible col-start-1 row-start-1">{message}</span>
-            <span className="col-start-1 row-start-1" data-testid="coach-typed">{letters.slice(0, count).join('')}</span>
-          </p>
-          <div className="mt-1 flex flex-wrap justify-end gap-x-3 text-xs">
-            <button type="button" className="min-h-8 cursor-pointer text-[#b4c4e0] underline underline-offset-4" onClick={onSkip}>跳过讲解</button>
-            {reading ? (
-              <button type="button" className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]" onClick={() => { window.clearInterval(typingTimer.current); setEntered({ message, count: letters.length }); }}>
-                显示全文
-              </button>
-            ) : (
-              <button
-                type="button"
-                data-testid="coach-next"
-                className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]"
-                onClick={step === 'planet' ? onOpenTile : onNext}
-              >
-                {step === 'planet' ? '进入地块' : step === 'pet' || (step === 'share' && props.demo) ? '完成' : '下一条'}
-              </button>
-            )}
+    <>
+      {createPortal(
+        <div className="pointer-events-none absolute inset-0 z-[34] overflow-hidden" aria-hidden="true">
+          <div
+            data-testid="coach-rocket"
+            className="absolute motion-safe:transition-[top,left] motion-safe:duration-700 motion-safe:ease-in-out"
+            style={{ left: hasDeparted || reduceFlight ? layout.flightLeft : -ROCKET_W, top: layout.flightTop }}
+          >
+            <CoachRocket talking={!inTransit && reading} />
           </div>
-        </div>
-      </div>
-    </div>
+        </div>,
+        layout.scene,
+      )}
+      {!inTransit && createPortal(
+        <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
+          {layout.target && (
+            <span
+              aria-hidden="true"
+              data-testid="coach-target"
+              className="absolute border-2 border-[#ffdb92] shadow-[2px_2px_0_#111827]"
+              style={{
+                top: Math.max(0, layout.target.top - 2),
+                left: Math.max(0, layout.target.left - 2),
+                width: Math.min(layout.target.width + 4, window.innerWidth - Math.max(0, layout.target.left - 2)),
+                height: Math.min(layout.target.height + 4, window.innerHeight - Math.max(0, layout.target.top - 2)),
+              }}
+            />
+          )}
+          <section
+            aria-label="小机器人对话"
+            data-testid="coach-bubble"
+            className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-3 py-2 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
+            style={{ left: layout.left, top: layout.top, width: layout.width, maxHeight: layout.height }}
+          >
+            <span aria-hidden="true" className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-[#52678d] bg-[#161f36]" />
+            <p className="sr-only" role="status">{message}</p>
+            <p aria-hidden="true" className="pointer-events-auto grid min-h-0 overflow-y-auto text-[13px] leading-relaxed sm:text-sm">
+              <span className="invisible col-start-1 row-start-1">{message}</span>
+              <span className="col-start-1 row-start-1" data-testid="coach-typed">{letters.slice(0, count).join('')}</span>
+            </p>
+            <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
+              <button type="button" className="min-h-8 cursor-pointer text-[#b4c4e0] underline underline-offset-4" onClick={onSkip}>跳过讲解</button>
+              {reading ? (
+                <button type="button" className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]" onClick={() => { window.clearInterval(typingTimer.current); setEntered({ message, count: letters.length }); }}>
+                  显示全文
+                </button>
+              ) : (
+                <>
+                  {step === 'pet' && (
+                    <button type="button" data-testid="coach-open-pet" className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]" onClick={onOpenPet}>
+                      打开桌宠
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="coach-next"
+                    className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]"
+                    onClick={step === 'planet' ? onOpenTile : onNext}
+                  >
+                    {step === 'planet' ? '进入地块' : props.hasNext ? '下一条' : '完成'}
+                  </button>
+                </>
+              )}
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }

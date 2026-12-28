@@ -181,7 +181,7 @@ export default function StudioEntry({
 
   const renderApp = () => {
     if (publicDemo && !cloudAvailable) {
-      return <LingyuStudio publicDemo />;
+      return <LingyuStudio publicDemo allowDemoPet />;
     }
     return (
       <CloudAccountGate
@@ -194,6 +194,7 @@ export default function StudioEntry({
             <LingyuStudio
               key="guest-demo"
               publicDemo
+              allowDemoPet={publicDemo}
               restartGuestTutorial={session.restartGuestTutorial}
               onCloudLogin={session.onRequestLogin}
               onBindingAccountAuth={session.onBindingAuth}

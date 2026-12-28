@@ -433,9 +433,16 @@ interface TileRecord {
 }
 
 const ADOPTION_INTRO_MS = 1700;
+const COMPANION_PATH = '/companion';
+
+function hasLocalCoachReplay() {
+  return ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname) &&
+    new URLSearchParams(window.location.search).get('coach') === '1';
+}
 
 export default function LingyuStudio({
   publicDemo = false,
+  allowDemoPet = false,
   restartGuestTutorial = 0,
   cloud = false,
   cloudEmail,
@@ -454,6 +461,7 @@ export default function LingyuStudio({
   initialActiveAccountId,
 }: {
   publicDemo?: boolean;
+  allowDemoPet?: boolean;
   restartGuestTutorial?: number;
   cloud?: boolean;
   cloudEmail?: string;
@@ -501,6 +509,7 @@ export default function LingyuStudio({
   const [onboardingScopeChecked, setOnboardingScopeChecked] = useState<string | null>(null);
   const [adoptionArrival, setAdoptionArrival] = useState(false);
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
+  const previewCoachReplay = useRef(false);
 
   useEffect(() => {
     if (!adoptionArrival) return;
@@ -545,7 +554,7 @@ export default function LingyuStudio({
           setDemoPlanetName(parsed.name);
         }
       }
-      if (restartGuestTutorial || !window.localStorage.getItem('lingyu_public_onboarded_v1')) {
+      if (!hasLocalCoachReplay() && (restartGuestTutorial || !window.localStorage.getItem('lingyu_public_onboarded_v1'))) {
         setOnboardingOpen(true);
       }
     } catch {
@@ -604,17 +613,37 @@ export default function LingyuStudio({
   }
 
   function finishFirstLaunch() {
-    try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
+    if (!previewCoachReplay.current) {
+      try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
+    }
     setFirstLaunchStep(null);
   }
 
+  const showPet = !publicDemo || allowDemoPet;
+  const nativePet = isDesktopApp && typeof window.lingyuDesktop?.togglePet === 'function';
+  const coachSteps: FirstLaunchStep[] = publicDemo
+    ? ['planet', 'tile', 'usage', 'share']
+    : ['planet', 'tile', 'note', 'sync', 'usage', 'share'];
+  if (showPet) coachSteps.push('pet');
+  const nextCoachStep = firstLaunchStep ? coachSteps[coachSteps.indexOf(firstLaunchStep) + 1] : undefined;
+
   function advanceFirstLaunch() {
-    const steps: FirstLaunchStep[] = publicDemo
-      ? ['planet', 'tile', 'usage', 'share']
-      : ['planet', 'tile', 'note', 'sync', 'usage', 'share', 'pet'];
-    const next = firstLaunchStep ? steps[steps.indexOf(firstLaunchStep) + 1] : undefined;
-    if (next) setFirstLaunchStep(next);
+    if (nextCoachStep) setFirstLaunchStep(nextCoachStep);
     else finishFirstLaunch();
+  }
+
+  function toggleNativePet() {
+    window.lingyuDesktop?.togglePet?.();
+    if (firstLaunchStep === 'pet') finishFirstLaunch();
+  }
+
+  function openCoachPet() {
+    if (nativePet) {
+      toggleNativePet();
+    } else {
+      finishFirstLaunch();
+      window.location.assign(COMPANION_PATH);
+    }
   }
 
   useEffect(() => {
@@ -2176,6 +2205,15 @@ export default function LingyuStudio({
   const surgeStage = surgeProgress?.tileIndex === selectedIdx ? surgeProgress.stage : 0;
   const currentDemoStep = DEMO_GROWTH_STEPS[surgeStage - 1];
 
+  useEffect(() => {
+    if (previewCoachReplay.current || labMode || !demoHydrated || !hasLocalCoachReplay()) return;
+    if (!publicDemo && !realSnapshot?.planetNameLocked) return;
+    if (onboardingOpen || robotBindingOpen || adoptionOpen) return;
+    previewCoachReplay.current = true;
+    setView('planet');
+    setFirstLaunchStep('planet');
+  }, [adoptionOpen, demoHydrated, labMode, onboardingOpen, publicDemo, realSnapshot?.planetNameLocked, robotBindingOpen]);
+
   return (
     <main
       data-planet-frameless={isFramelessPlanet ? 'true' : 'false'}
@@ -2311,12 +2349,13 @@ export default function LingyuStudio({
                 <PixelIcon name="link" size={13} />
                 <span>分享</span>
               </button>
-              {!publicDemo && (
-                isDesktopApp ? (
+              {showPet && (
+                nativePet ? (
                   <button
                     type="button"
-                    onClick={() => window.lingyuDesktop?.togglePet?.()}
+                    onClick={toggleNativePet}
                     data-tour-anchor="pet"
+                    aria-label="桌宠"
                     title="唤出或隐藏独立透明悬浮桌宠窗口"
                     className="px-console-btn flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -2325,8 +2364,10 @@ export default function LingyuStudio({
                   </button>
                 ) : (
                   <Link
-                    href="/companion"
+                    href={COMPANION_PATH}
                     data-tour-anchor="pet"
+                    aria-label="桌宠"
+                    onClick={() => { if (firstLaunchStep === 'pet') finishFirstLaunch(); }}
                     title="打开悬浮陪伴桌宠"
                     className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -4581,10 +4622,15 @@ export default function LingyuStudio({
           </div>
         </div>
       )}
-      {firstLaunchStep && !adoptionArrival && !viewingArchive && phase === 'idle' &&
+      {firstLaunchStep && !adoptionArrival && !viewingArchive &&
         (view === 'planet' || view === 'tile') && (
           <FirstLaunchCoach
             step={firstLaunchStep}
+            sceneRef={stageRef}
+            inTransit={phase !== 'idle'}
+            hasNext={Boolean(nextCoachStep)}
+            nativePet={nativePet}
+            onOpenPet={openCoachPet}
             todayTokens={publicDemo ? curEntry.st.tokens : realSnapshot?.todayTokens ?? curEntry.st.tokens}
             tileTokens={curEntry.st.tokens}
             litDays={litDaysNow}
