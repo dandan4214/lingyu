@@ -190,7 +190,7 @@ export function generatePlanetEpilogue(input: PlanetEpilogueInput): PlanetEpilog
   const notesSummary = summarizeDailyNotes(input.dailyNotes);
   const bodyBase = isComplete
     ? `${amb.scene}。30 个活跃日、累计 ${fmtEnergy(input.totalTokens)} Token，养出了这颗以${topMediumStr}为主的「${input.planetName}」——${peakNote}${soul.imagery}。愿这颗收进星系的小星球，替你记住这段${amb.vibe}的时光。`
-    : `${amb.scene}。已经点亮 ${input.litDays}/30 块地皮，累计 ${fmtEnergy(input.totalTokens)} Token——${peakNote}${soul.imagery}。每天敲下的代码，都在慢慢把这片${topMediumStr}养得更热闹。`;
+    : `${amb.scene}。已经点亮 ${input.litDays}/30 块地块，累计 ${fmtEnergy(input.totalTokens)} Token——${peakNote}${soul.imagery}。每天敲下的代码，都在慢慢把这片${topMediumStr}养得更热闹。`;
   const body = notesSummary ? `${bodyBase} ${notesSummary.summaryLine}` : bodyBase;
 
   const signature = isComplete

@@ -434,3 +434,25 @@ html.lingyu-pet-transparent body {
   0%, 100% { opacity: 0.7; }
   55% { opacity: 1; }
 }
+
+@keyframes lyCoachHover {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes lyAdoptionDiveVeil {
+  0% { opacity: 1; }
+  30% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes lyAdoptionDiveTrail {
+  0% { transform: scale(0.15); opacity: 0.2; }
+  55% { opacity: 0.8; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+
+@keyframes lyAdoptionDiveView {
+  from { transform: scale(0.84); opacity: 0.5; }
+  to { transform: scale(1); opacity: 1; }
+}

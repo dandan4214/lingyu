@@ -8,7 +8,7 @@ export function TileGrowthMeter({ tokens }: { tokens: number }) {
   const next = TIER_SPECS[level + 1];
 
   return (
-    <div className="space-y-1.5 text-[11px]" aria-label="地皮成长进度">
+    <div className="space-y-1.5 text-[11px]" aria-label="地块成长进度">
       <div className="flex justify-between gap-2">
         <strong>{tier.backendName} · {tier.code}</strong>
         <span>{next ? `距${next.backendName}还差 ${number.format(next.minTokens - tokens)} Token` : '今日已满阶'}</span>

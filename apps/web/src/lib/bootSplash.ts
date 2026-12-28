@@ -259,7 +259,7 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
     }
 
     if (snapshot && registry && deps.preloadTodayLandmark) {
-      emit('preloading-tile', 0.9, '正在唤醒今日地皮奇观…');
+      emit('preloading-tile', 0.9, '正在唤醒今日地块奇观…');
       try {
         deps.preloadTodayLandmark(snapshot, registry);
       } catch {

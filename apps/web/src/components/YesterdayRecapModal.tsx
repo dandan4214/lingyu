@@ -219,7 +219,7 @@ export function YesterdayRecapModal({
             }}
             className="px-btn-stamp flex min-h-10 cursor-pointer items-center justify-center gap-2 px-2"
           >
-            <PixelIcon name="tile" /> 查看地皮
+            <PixelIcon name="tile" /> 查看地块
           </button>
           <button
             type="button"

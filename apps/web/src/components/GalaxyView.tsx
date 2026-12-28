@@ -370,7 +370,7 @@ export function GalaxyView({
               <span>个人星系</span>
             </h1>
             <p className="text-xs text-[var(--mute)]">
-              每满 30 块地皮就能封存一颗星球，点任意一颗都能随时回看
+              每满 30 块地块就能封存一颗星球，点任意一颗都能随时回看
             </p>
           </div>
           {canShowDemo && (
@@ -469,8 +469,8 @@ export function GalaxyView({
               <div className="text-sm font-bold">还没有封存的星球</div>
               <p className="max-w-sm text-xs text-[var(--mute)]">
                 {canShowDemo
-                  ? '集满 30 块地皮即可正式封存，也可以点右上角先看看样板星系。'
-                  : '每天写代码点亮一块像素地皮，满 30 块就会收进这里。'}
+                  ? '集满 30 块地块即可正式封存，也可以点右上角先看看样板星系。'
+                  : '每天写代码点亮一块像素地块，满 30 块就会收进这里。'}
               </p>
             </div>
           ) : (

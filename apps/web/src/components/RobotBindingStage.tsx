@@ -222,7 +222,7 @@ export function RobotBindingStage({
         fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ days: 30 }),
+          body: JSON.stringify({ days: 30, intent: 'binding' }),
           signal: AbortSignal.timeout(8000),
         })
           .then((r) => (r.ok ? r.json() : null))

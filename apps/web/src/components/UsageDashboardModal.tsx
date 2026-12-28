@@ -566,7 +566,7 @@ export function UsageDashboardModal({
                 </span>
               </div>
               <p className="mt-0.5 truncate text-xs opacity-75">
-                {planetName} · 地皮成长仅计有效 Token，严格排除缓存命中
+                {planetName} · 地块成长仅计有效 Token，严格排除缓存命中
               </p>
             </div>
           </div>
@@ -625,7 +625,7 @@ export function UsageDashboardModal({
             <div className="text-[11px] text-[#52d18c]">
               {todayRequests > 0
                 ? `${todayRequests} 次请求 · 均 ${fmtTokens(todayAvgPerReq)}`
-                : `当前地皮 · ${todayTierName}`}
+                : `当前地块 · ${todayTierName}`}
             </div>
           </div>
 
@@ -662,7 +662,7 @@ export function UsageDashboardModal({
             <div className="text-xl font-bold tracking-tight text-[#93c5fd] tabular-nums sm:text-2xl">
               {fmtTokens(todayCacheRead)}
             </div>
-            <div className="text-[11px] text-[#ebb043]">缓存命中不计入地皮成长</div>
+            <div className="text-[11px] text-[#ebb043]">缓存命中不计入地块成长</div>
           </div>
         </section>
 
@@ -678,7 +678,7 @@ export function UsageDashboardModal({
                   来自缓存 {cachePct}%{mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}
                 </span>
               </div>
-              <span className="text-[11px] text-[#ebb043]">缓存命中不计入地皮成长</span>
+              <span className="text-[11px] text-[#ebb043]">缓存命中不计入地块成长</span>
             </div>
 
             <TokenCompositionBar
@@ -798,7 +798,7 @@ export function UsageDashboardModal({
         <section aria-label="近 30 天活跃热力图" className="px-lcd-panel flex flex-col gap-2.5 p-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="font-pixel text-xs font-bold text-[#ffcb70]">近 30 天地皮活跃热力图</span>
+              <span className="font-pixel text-xs font-bold text-[#ffcb70]">近 30 天地块活跃热力图</span>
               <span className="border border-[#080b12] bg-[#25324b] px-2 py-0.5 text-[11px] font-bold text-[#52d18c]">
                 连续活跃 {streakDays} 天
               </span>
@@ -859,7 +859,7 @@ export function UsageDashboardModal({
                 </span>
               </div>
             ) : (
-              <span className="text-[var(--console-lcd-mute)]">悬浮或点击任意方格查看当日地皮详情</span>
+              <span className="text-[var(--console-lcd-mute)]">悬浮或点击任意方格查看当日地块详情</span>
             )}
 
             <div className="flex items-center gap-1 text-[10px] text-[var(--console-lcd-mute)]">

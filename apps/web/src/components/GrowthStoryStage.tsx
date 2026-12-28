@@ -35,8 +35,8 @@ const CLUSTER_W = 720;
 const CLUSTER_H = 540;
 const CLUSTER_CX = 360;
 const CLUSTER_CY = 316;
-const ISO_STEP_X = 144; // 单地皮半宽 136 + 8px 呼吸间隙
-const ISO_STEP_Y = 72;  // 单地皮半高 68 + 4px 呼吸间隙
+const ISO_STEP_X = 144; // 单地块半宽 136 + 8px 呼吸间隙
+const ISO_STEP_Y = 72;  // 单地块半高 68 + 4px 呼吸间隙
 
 interface ShowcaseTileSpec {
   readonly id: 'north' | 'west' | 'east' | 'south';
@@ -969,17 +969,17 @@ export function GrowthStoryStage({
       )}
 
       {/* 底部极简大白话主文案（无任何「下一步」按钮） */}
-      <footer className="relative z-10 flex min-h-[64px] w-full max-w-[600px] shrink-0 flex-col items-center justify-start gap-2 pb-2 text-center">
+      <footer className="relative z-10 flex min-h-[64px] w-full max-w-[600px] shrink-0 flex-col items-center justify-start gap-2 pb-[clamp(26px,8dvh,84px)] text-center">
         <h2
           data-testid="story-headline"
-          className="text-lg font-semibold tracking-wide text-[#f5efe0] sm:text-[22px]"
+          className="text-xl font-semibold tracking-wide text-[#f5efe0] sm:text-2xl"
         >
           {meta.headline}
         </h2>
         {meta.subtext && (
           <p
             data-testid="story-subtext"
-            className="text-xs leading-relaxed text-[#93a4c7] sm:text-sm"
+            className="text-sm leading-relaxed text-[#c1d0ec] sm:text-base"
           >
             {meta.subtext}
           </p>

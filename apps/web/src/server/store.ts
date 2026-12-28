@@ -19,6 +19,7 @@ import {
 } from '@lingyu/engine';
 
 import type { UsageInsightsSummary } from '@lingyu/collector';
+import type { AdoptionDraw } from '../lib/adoptionDraw.ts';
 
 import {
   selectLandmarkForTile,
@@ -57,7 +58,7 @@ function loadServerLandmarkRegistry(): LandmarkRegistry | null {
 
 export class PlanetSettingsLockedError extends Error {
   readonly statusCode = 409;
-  constructor(message = '当前星球已有已点亮地皮，种子与母题已锁定以防换芯；如需尝试其他星球请切换至沙盒模式') {
+  constructor(message = '当前星球已有已点亮地块，种子与母题已锁定以防换芯；如需尝试其他星球请切换至沙盒模式') {
     super(message);
     this.name = 'PlanetSettingsLockedError';
   }
@@ -125,6 +126,7 @@ export interface StoredPlanetProfile {
   customPlanetName?: string | null;
   /** 星球名称是否已锁定（首次领养命名完成后置为 true） */
   planetNameLocked?: boolean;
+  adoptionDraw?: AdoptionDraw;
   createdAt: string;
   /** 当前星球起始水位线（YYYY-MM-DD），早于此逻辑日的同步桶直接丢弃 */
   planetStartDate?: string | null;
@@ -358,6 +360,9 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
           ? parsed.customPlanetName.trim().slice(0, 24)
           : null,
       planetNameLocked: Boolean(parsed.planetNameLocked),
+      adoptionDraw: typeof parsed.adoptionDraw?.roundId === 'string' && /^[a-f0-9]{16}$/.test(parsed.adoptionDraw.roundId)
+        ? { roundId: parsed.adoptionDraw.roundId, refreshed: Boolean(parsed.adoptionDraw.refreshed) }
+        : undefined,
       createdAt: parsed.createdAt ?? new Date().toISOString(),
       planetStartDate:
         typeof parsed.planetStartDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.planetStartDate)
@@ -788,6 +793,7 @@ export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetS
   }
 
   if (nextSeed !== undefined) {
+    if (profile.planetSeed !== nextSeed) delete profile.adoptionDraw;
     profile.planetSeed = nextSeed;
   }
   if (nextTheme !== undefined) {
@@ -802,6 +808,16 @@ export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetS
 /**
  * 首次领养星球时选定候选星（可选）并定格专属星名（命名完成后即永久锁定，不可再改）
  */
+export function applyAdoptionDraw(profile: StoredPlanetProfile, refresh = false): AdoptionDraw {
+  if (profile.planetNameLocked || hasAssignedTiles(profile)) {
+    throw new PlanetAdoptionConflictError('当前星球已确定，请继续养成。');
+  }
+  const draw = profile.adoptionDraw;
+  if (draw && (!refresh || draw.refreshed)) return draw;
+  profile.adoptionDraw = { roundId: crypto.randomBytes(8).toString('hex'), refreshed: Boolean(draw && refresh) };
+  return profile.adoptionDraw;
+}
+
 type PlanetAdoptionOptions = {
   candidateIndex?: number;
   candidateSeed?: string;
@@ -827,12 +843,15 @@ export function applyPlanetName(
         typeof candidateSeed !== 'string' || !candidateSeed || candidateIndex === undefined)) {
     throw new Error('候选星球信息无效，请重新寻星');
   }
+  if (profile.adoptionDraw && !hasAssignedTiles(profile) && profile.adoptionDraw.roundId !== roundId) {
+    throw new PlanetAdoptionConflictError('候选批次已更新，请刷新后再选择。');
+  }
   if (candidateIndex !== undefined) {
     if (!Number.isInteger(candidateIndex) || candidateIndex < 0 || candidateIndex > 2) {
       throw new Error('候选星球序号无效，请从 0、1、2 中选择');
     }
     if (hasAssignedTiles(profile)) {
-      throw new PlanetAdoptionConflictError('这颗星球已有点亮地皮。请刷新，继续为当前星球命名。');
+      throw new PlanetAdoptionConflictError('这颗星球已有点亮地块。请刷新，继续为当前星球命名。');
     }
     const planetNumber = getNextFormalPlanetNumber(profile.archivedPlanets);
     const seenMedia = collectSeenMediaFromProfile(profile);
@@ -845,6 +864,7 @@ export function applyPlanetName(
   }
   profile.customPlanetName = cleaned;
   profile.planetNameLocked = true;
+  delete profile.adoptionDraw;
   return applyHourlyUsage(profile, [], { now, enableMemoryPlanet: false }).snapshot;
 }
 
@@ -881,7 +901,7 @@ export function applyTileDailyNote(
     targetDay = profile.days[today];
   }
   if (!targetDay) {
-    throw new Error('这块地皮还没有点亮记录，等今天破土后再来写一句话吧');
+    throw new Error('这块地块还没有点亮记录，等今天破土后再来写一句话吧');
   }
   targetDay.dailyNote = cleanedNote || null;
   targetDay.updatedAt = now.toISOString();
@@ -917,7 +937,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
   const snap = buildPlanetSnapshot(profile, now);
 
   if (!options.force && snap.litDays < TILES_PER_PLANET) {
-    throw new Error(`当前仅点亮 ${snap.litDays}/${TILES_PER_PLANET} 块地皮，需 30 天全亮后才可正式封存`);
+    throw new Error(`当前仅点亮 ${snap.litDays}/${TILES_PER_PLANET} 块地块，需 30 天全亮后才可正式封存`);
   }
 
   const planet = generatePlanet(
@@ -1005,6 +1025,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
   profile.themeOverride = 'auto';
   profile.customPlanetName = null;
   profile.planetNameLocked = false;
+  delete profile.adoptionDraw;
   profile.createdAt = now.toISOString();
   profile.days = {};
 

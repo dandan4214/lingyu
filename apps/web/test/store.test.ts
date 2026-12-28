@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  applyAdoptionDraw,
   applyHourlyUsage,
   applyPlanetName,
   buildPlanetSnapshot,
@@ -627,6 +628,29 @@ test('v6.2 阶段 B：lockPlanetName 支持三选一 candidateIndex 锁定、409
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('同一颗待领养星球只有一次换批，过期批次不能确认', () => {
+  const profile = createDefaultProfile();
+  const first = applyAdoptionDraw(profile);
+  assert.equal(first.refreshed, false);
+  assert.deepEqual(applyAdoptionDraw(profile), first);
+  const fresh = applyAdoptionDraw(profile, true);
+  assert.equal(fresh.refreshed, true);
+  assert.notEqual(fresh.roundId, first.roundId);
+  const reloaded = JSON.parse(JSON.stringify(profile)) as typeof profile;
+  assert.deepEqual(applyAdoptionDraw(reloaded, true), fresh);
+  assert.deepEqual(applyAdoptionDraw(reloaded), fresh);
+  const staleCandidate = generateAdoptionCandidates(profile.planetSeed, 1, [], first.roundId)[0];
+  assert.throws(() => applyPlanetName(profile, '旧批次', new Date(), {
+    candidateIndex: staleCandidate.index, candidateSeed: staleCandidate.seed, roundId: first.roundId,
+  }), PlanetAdoptionConflictError);
+  const candidate = generateAdoptionCandidates(profile.planetSeed, 1, [], fresh.roundId)[0];
+  const adopted = applyPlanetName(profile, '已领养', new Date(), {
+    candidateIndex: candidate.index, candidateSeed: candidate.seed, roundId: fresh.roundId,
+  });
+  assert.equal(adopted.planetSeed, candidate.seed);
+  assert.throws(() => applyAdoptionDraw(profile, true), PlanetAdoptionConflictError);
 });
 
 test('领养前暂存用量，确认后使用当轮所选星球的同一套地皮', () => {

@@ -259,6 +259,64 @@ export function getRobotSpritePixels(row: RobotAnimRow, frame: number): readonly
  * 将灵屿 16×16 同源像素小机器人以整数倍锐利缩放绘制到 Canvas 2D。
  * `anchorX, anchorY` 为脚底中心锚点（对应像素网格 x=8, y=15）。
  */
+export function paintRobotRocket(
+  putR: (x: number, y: number, color: RGB, emissive?: boolean) => void,
+  time: number,
+  landing = false,
+): void {
+  const nose = hex('#f26430');
+  const noseHi = hex('#ff9c5a');
+  const hullL = hex('#f4f6fa');
+  const hullM = hex('#d7dce6');
+  const hullD = hex('#9aa4b5');
+  const visor = hex('#1d2436');
+  const eye = hex('#7ef3ff');
+  // 尖锥火箭头
+  putR(0, -16, noseHi, true);
+  for (let x = -1; x <= 1; x++) putR(x, -15, x <= 0 ? noseHi : nose);
+  for (let x = -2; x <= 2; x++) putR(x, -14, x <= 0 ? noseHi : nose);
+  // 圆柱白机身（-13..-3）
+  for (let y = -13; y <= -3; y++) {
+    for (let x = -3; x <= 3; x++) {
+      if (y === -13 && Math.abs(x) === 3) continue;
+      const c = x <= -1 ? hullL : x >= 2 ? hullD : hullM;
+      putR(x, y, c);
+    }
+  }
+  // 机身中央小机器人专属舷窗 + 亮青双眼（一眼认出是本体变身！）
+  for (let y = -11; y <= -8; y++) {
+    for (let x = -2; x <= 2; x++) putR(x, y, visor);
+  }
+  putR(-1, -10, eye, true);
+  putR(1, -10, eye, true);
+  // 机身橙色腰带 + 左右尾翼
+  for (let x = -3; x <= 3; x++) putR(x, -6, nose);
+  for (const sx of [-4, 4]) {
+    putR(sx, -5, nose);
+    putR(sx, -4, nose);
+    putR(sx, -3, nose);
+    putR(sx + (sx < 0 ? -1 : 1), -3, noseHi);
+    putR(sx + (sx < 0 ? -1 : 1), -2, nose);
+  }
+  // 底部喷口 + 动态闪烁等离子尾焰
+  for (let x = -2; x <= 2; x++) putR(x, -2, hex('#475569'));
+  const flameLen = 4 + (Math.floor(Math.max(0, time) * 24) % 4);
+  for (let fy = 0; fy < flameLen; fy++) {
+    const fw = fy < 2 ? 2 : fy < 4 ? 1 : 0;
+    for (let fx = -fw; fx <= fw; fx++) {
+      const fc: RGB =
+        fy === 0
+          ? [255, 255, 235]
+          : fy <= 2
+            ? [255, 214, 92]
+            : landing
+              ? [110, 228, 255]
+              : [255, 118, 48];
+      putR(fx, -1 + fy, fc, true);
+    }
+  }
+}
+
 export function drawRobotSprite2D(
   ctx: CanvasRenderingContext2D,
   row: RobotAnimRow,
@@ -1306,57 +1364,7 @@ export class CompanionRobot {
           frameBuf[py * w + px] = pack(emissive ? col : ambTone(col));
         }
       };
-      const nose = hex('#f26430');
-      const noseHi = hex('#ff9c5a');
-      const hullL = hex('#f4f6fa');
-      const hullM = hex('#d7dce6');
-      const hullD = hex('#9aa4b5');
-      const visor = hex('#1d2436');
-      const eye = hex('#7ef3ff');
-      // 尖锥火箭头
-      putR(0, -16, noseHi, true);
-      for (let x = -1; x <= 1; x++) putR(x, -15, x <= 0 ? noseHi : nose);
-      for (let x = -2; x <= 2; x++) putR(x, -14, x <= 0 ? noseHi : nose);
-      // 圆柱白机身（-13..-3）
-      for (let y = -13; y <= -3; y++) {
-        for (let x = -3; x <= 3; x++) {
-          if (y === -13 && Math.abs(x) === 3) continue;
-          const c = x <= -1 ? hullL : x >= 2 ? hullD : hullM;
-          putR(x, y, c);
-        }
-      }
-      // 机身中央小机器人专属舷窗 + 亮青双眼（一眼认出是本体变身！）
-      for (let y = -11; y <= -8; y++) {
-        for (let x = -2; x <= 2; x++) putR(x, y, visor);
-      }
-      putR(-1, -10, eye, true);
-      putR(1, -10, eye, true);
-      // 机身橙色腰带 + 左右尾翼
-      for (let x = -3; x <= 3; x++) putR(x, -6, nose);
-      for (const sx of [-4, 4]) {
-        putR(sx, -5, nose);
-        putR(sx, -4, nose);
-        putR(sx, -3, nose);
-        putR(sx + (sx < 0 ? -1 : 1), -3, noseHi);
-        putR(sx + (sx < 0 ? -1 : 1), -2, nose);
-      }
-      // 底部喷口 + 动态闪烁等离子尾焰
-      for (let x = -2; x <= 2; x++) putR(x, -2, hex('#475569'));
-      const flameLen = 4 + (Math.floor(Math.max(0, this.animTime) * 24) % 4);
-      for (let fy = 0; fy < flameLen; fy++) {
-        const fw = fy < 2 ? 2 : fy < 4 ? 1 : 0;
-        for (let fx = -fw; fx <= fw; fx++) {
-          const fc: RGB =
-            fy === 0
-              ? [255, 255, 235]
-              : fy <= 2
-                ? [255, 214, 92]
-                : this.state === 'rocketLand'
-                  ? [110, 228, 255]
-                  : [255, 118, 48];
-          putR(fx, -1 + fy, fc, true);
-        }
-      }
+      paintRobotRocket(putR, this.animTime, this.state === 'rocketLand');
       // 绘制尾焰烟尘粒子
       for (const p of this.particles) {
         const a = clamp(1 - p.life / p.maxLife, 0, 1);

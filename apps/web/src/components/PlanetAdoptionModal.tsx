@@ -18,6 +18,7 @@ import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
 import { MEDIUM_PIXEL_ICON, PixelIcon } from './PixelIcons';
+import type { AdoptionDraw } from '@/lib/adoptionDraw';
 import { playUiChime } from '@/audio/ambientEngine';
 
 export interface PlanetAdoptionSelection {
@@ -34,6 +35,7 @@ export interface PlanetAdoptionModalProps {
   isDemoMode?: boolean;
   readOnlyPreview?: boolean;
   keepCurrentPlanet?: boolean;
+  cloudOrLocalDraw?: boolean;
   onConfirmName: (name: string, selection?: PlanetAdoptionSelection) => Promise<void> | void;
   onDismiss?: () => void;
 }
@@ -197,13 +199,84 @@ export function PlanetAdoptionModal({ open, ...props }: PlanetAdoptionModalProps
 }
 
 function OpenPlanetAdoption(props: OpenAdoptionProps) {
-  const [roundId, setRoundId] = useState(newAdoptionRound);
+  const persistedDraw = props.cloudOrLocalDraw && !props.keepCurrentPlanet && !props.readOnlyPreview;
+  const demoKey = `lingyu-adoption-draw:${props.planetNumber}:${props.planet.seed}`;
+  const [draw, setDraw] = useState<AdoptionDraw | null>(() => {
+    if (persistedDraw) return null;
+    if (props.keepCurrentPlanet || props.readOnlyPreview) return { roundId: '', refreshed: true };
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(demoKey) ?? 'null') as AdoptionDraw | null;
+      if (saved) return saved;
+    } catch {
+      // 浏览器禁用存储时，仍可在当前页面完成寻星。
+    }
+    return { roundId: newAdoptionRound(), refreshed: false };
+  });
+  const [request, setRequest] = useState<{ action: 'open' | 'refresh' } | null>(
+    () => persistedDraw ? { action: 'open' } : null,
+  );
+  const [drawError, setDrawError] = useState('');
+
+  useEffect(() => {
+    if (persistedDraw || props.keepCurrentPlanet || props.readOnlyPreview || !draw) return;
+    try { sessionStorage.setItem(demoKey, JSON.stringify(draw)); } catch { /* ignore storage limits */ }
+  }, [demoKey, draw, persistedDraw, props.keepCurrentPlanet, props.readOnlyPreview]);
+
+  useEffect(() => {
+    if (!request) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch('/api/planet/adoption', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        if (!controller.signal.aborted) setDraw(data as AdoptionDraw);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setDrawError(error instanceof Error ? error.message : '寻星暂不可用，请重试');
+        }
+      } finally {
+        if (!controller.signal.aborted) setRequest(null);
+      }
+    })();
+    return () => controller.abort();
+  }, [request]);
+
+  if (!draw) {
+    return (
+      <div role="dialog" aria-label="星海寻星" className="fixed inset-0 z-[115] grid place-items-center bg-[#13192b] p-5 text-center text-[#d8e3f5]">
+        {drawError ? (
+          <div>
+            <p role="alert">{drawError}</p>
+            <button type="button" className="mt-3 border border-[#ffdb92] px-4 py-2" onClick={() => {
+              setDrawError('');
+              setRequest({ action: 'open' });
+            }}>重新连接</button>
+          </div>
+        ) : <p role="status">正在定位这批候选星球…</p>}
+      </div>
+    );
+  }
+
   return (
     <PlanetAdoptionStage
-      key={`${props.planet.seed}:${props.keepCurrentPlanet}:${roundId}`}
+      key={`${props.planet.seed}:${props.keepCurrentPlanet}:${draw.roundId}`}
       {...props}
-      roundId={roundId}
-      onReroll={() => setRoundId(newAdoptionRound())}
+      roundId={draw.roundId}
+      rerollUsed={draw.refreshed}
+      rerollPending={request !== null}
+      drawError={drawError}
+      onReroll={() => {
+        if (draw.refreshed || request) return;
+        setDrawError('');
+        if (persistedDraw) setRequest({ action: 'refresh' });
+        else setDraw({ roundId: newAdoptionRound(), refreshed: true });
+      }}
     />
   );
 }
@@ -215,10 +288,13 @@ function PlanetAdoptionStage({
   readOnlyPreview = false,
   keepCurrentPlanet = false,
   roundId,
+  rerollUsed,
+  rerollPending,
+  drawError,
   onReroll,
   onConfirmName,
   onDismiss,
-}: OpenAdoptionProps & { roundId: string; onReroll: () => void }) {
+}: OpenAdoptionProps & { roundId: string; rerollUsed: boolean; rerollPending: boolean; drawError: string; onReroll: () => void }) {
   const [candidates] = useState<AdoptionCandidate[]>(() => keepCurrentPlanet
     ? [{ index: 0, seed: planet.seed, planet, archetypeId: planet.archetype.id, hasUnseenBiome: false, unseenMedia: [] }]
     : generateAdoptionCandidates(planet.seed, planetNumber, seenMedia, roundId));
@@ -483,7 +559,7 @@ function PlanetAdoptionStage({
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (selectedIdx === null || !selectedCandidate || submitting) return;
+    if (selectedIdx === null || !selectedCandidate || submitting || rerollPending) return;
     if (readOnlyPreview) {
       onDismiss?.();
       return;
@@ -567,7 +643,8 @@ function PlanetAdoptionStage({
                 : `深空星海巡航中 · 锁定目标（${lockedCount}/3）`
               : selectedIdx !== null
                 ? '已锁定你的专属星球，为它取个名字吧'
-                : keepCurrentPlanet ? '这颗星球已点亮地皮，取个名字继续养成'
+                : readOnlyPreview ? '已领养的星球'
+                  : keepCurrentPlanet ? '这颗星球已点亮地块，取个名字继续养成'
                   : onDismiss ? '查看候选星球的特色' : '选择一颗星球，开启你的养成旅程'}
           </p>
         </div>
@@ -576,14 +653,16 @@ function PlanetAdoptionStage({
           <button
             type="button"
             data-testid="adoption-reroll-btn"
-            disabled={submitting}
+            disabled={submitting || rerollPending || rerollUsed}
             onClick={onReroll}
             className="min-h-9 cursor-pointer justify-self-end whitespace-nowrap border border-[#465879] px-2 text-xs text-[#d8e3f5] hover:border-[#ffdb92] disabled:opacity-40"
           >
-            换一批
+            {rerollPending ? '正在寻星…' : rerollUsed ? '已换过一批' : '换一批（一次）'}
           </button>
         ) : <div aria-hidden="true" />}
       </header>
+
+      {drawError && <p role="alert" className="relative z-20 mt-2 text-xs text-[#ff9ea8]">{drawError}</p>}
 
       {phase !== 'scanning' && inspectedCandidate && (
         <aside
@@ -778,7 +857,7 @@ function PlanetAdoptionStage({
               <button
                 type="submit"
                 data-testid="adoption-confirm-btn"
-                disabled={submitting}
+                disabled={submitting || rerollPending}
                 className="h-11 shrink-0 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
               >
                 {readOnlyPreview

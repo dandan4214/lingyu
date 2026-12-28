@@ -185,7 +185,7 @@ export default function StudioEntry({
     }
     return (
       <CloudAccountGate
-        allowGuestDemo={publicDemo && cloudAvailable}
+        allowGuestDemo={cloudAvailable}
         cloudAvailable={cloudAvailable}
         initialAccount={preloadResult?.account ?? null}
       >
@@ -194,6 +194,7 @@ export default function StudioEntry({
             <LingyuStudio
               key="guest-demo"
               publicDemo
+              restartGuestTutorial={session.restartGuestTutorial}
               onCloudLogin={session.onRequestLogin}
               onBindingAccountAuth={session.onBindingAuth}
               bindingAccountForm={session.bindingAccountForm}

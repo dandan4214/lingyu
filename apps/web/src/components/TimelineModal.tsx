@@ -86,7 +86,7 @@ export function TimelineModal({
               <h2 className="font-pixel text-sm font-bold">{planetName} · 30 天成长时间轴</h2>
             </div>
             <p className="mt-1 text-xs opacity-75">
-              已点亮 {litCount} / 30 天 · 累计有效 Token {fmtTokens(totalTokens)} · 点任意一天可看当天地皮
+              已点亮 {litCount} / 30 天 · 累计有效 Token {fmtTokens(totalTokens)} · 点任意一天可看当天地块
             </p>
           </div>
           <button

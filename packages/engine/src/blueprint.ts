@@ -126,7 +126,7 @@ const SPECIES_LABELS: Record<string, string> = {
 };
 
 const TIER_NOTES: ReadonlyArray<string> = [
-  '今天尚未达到 1k Token，这块地皮静静沉睡，没有任何惩罚。',
+  '今天尚未达到 1k Token，这块地块静静沉睡，没有任何惩罚。',
   '这天你只来打了个招呼，这块地冒出了第一点生机。',
   '短短几次对话，原本的轮廓在原地舒展开来。',
   '有来有回的一天，地表与深层剖面同时丰富起来。',

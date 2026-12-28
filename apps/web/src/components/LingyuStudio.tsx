@@ -51,6 +51,7 @@ import {
 } from '@/components/MemoryPlanetOfferModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
+import { FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
 import type { CollectorToolId } from '@lingyu/collector';
@@ -178,7 +179,7 @@ function StageWideIsoGrid({
     interface WaveNode {
       baseX: number;
       baseY: number;
-      rNorm: number; // 距地皮中心 (u=0.5, v=0.5) 的归一化径向距离（用于由内向外的同心声波扩散）
+      rNorm: number; // 距地块中心 (u=0.5, v=0.5) 的归一化径向距离（用于由内向外的同心声波扩散）
       ang: number;   // 方位角（用于极细微的频谱起伏变化）
       fade: number;
       phase: number;
@@ -435,6 +436,7 @@ const ADOPTION_INTRO_MS = 1700;
 
 export default function LingyuStudio({
   publicDemo = false,
+  restartGuestTutorial = 0,
   cloud = false,
   cloudEmail,
   cloudLogoutBusy = false,
@@ -452,6 +454,7 @@ export default function LingyuStudio({
   initialActiveAccountId,
 }: {
   publicDemo?: boolean;
+  restartGuestTutorial?: number;
   cloud?: boolean;
   cloudEmail?: string;
   cloudLogoutBusy?: boolean;
@@ -495,6 +498,15 @@ export default function LingyuStudio({
   const [shareOpen, setShareOpen] = useState(false);
   const [dashboardOpen, setDashboardOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const [onboardingScopeChecked, setOnboardingScopeChecked] = useState<string | null>(null);
+  const [adoptionArrival, setAdoptionArrival] = useState(false);
+  const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
+
+  useEffect(() => {
+    if (!adoptionArrival) return;
+    const timer = window.setTimeout(() => setAdoptionArrival(false), 740);
+    return () => window.clearTimeout(timer);
+  }, [adoptionArrival]);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
 
   // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据
@@ -533,7 +545,7 @@ export default function LingyuStudio({
           setDemoPlanetName(parsed.name);
         }
       }
-      if (!window.localStorage.getItem('lingyu_public_onboarded_v1')) {
+      if (restartGuestTutorial || !window.localStorage.getItem('lingyu_public_onboarded_v1')) {
         setOnboardingOpen(true);
       }
     } catch {
@@ -541,7 +553,7 @@ export default function LingyuStudio({
     } finally {
       setDemoHydrated(true);
     }
-  }, [publicDemo, labMode]);
+  }, [publicDemo, labMode, restartGuestTutorial]);
 
   const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
   const [accounts, setAccounts] = useState<AccountSummary[]>(() => initialAccounts ?? []);
@@ -555,27 +567,59 @@ export default function LingyuStudio({
     if (typeof window === 'undefined') return;
     try {
       setRobotBound(publicDemo
-        ? window.sessionStorage.getItem('lingyu-demo-robot-bound') === '1'
+        ? !restartGuestTutorial && window.sessionStorage.getItem('lingyu-demo-robot-bound') === '1'
         : isRobotBound(window.localStorage, accountStorageScope));
     } catch {
       setRobotBound(false);
     }
-  }, [accountStorageScope, publicDemo]);
+  }, [accountStorageScope, publicDemo, restartGuestTutorial]);
 
   // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接小机器人绑定与全屏寻星
   useEffect(() => {
-    if (publicDemo || bindingAccountResume || !realSnapshot || typeof window === 'undefined') return;
-    if (!realSnapshot.planetNameLocked) {
+    if (publicDemo || !realSnapshot || onboardingScopeChecked === accountStorageScope) return;
+    if (!labMode && !bindingAccountResume && !realSnapshot.planetNameLocked) {
       try {
-        const key = `lingyu_onboarded_v1:${accountStorageScope}`;
-        if (!window.localStorage.getItem(key)) {
+        if (!window.localStorage.getItem(`lingyu_onboarded_v1:${accountStorageScope}`)) {
           setOnboardingOpen(true);
         }
       } catch {
-        // ignore
+        setOnboardingOpen(true);
       }
     }
-  }, [publicDemo, bindingAccountResume, realSnapshot, accountStorageScope]);
+    setOnboardingScopeChecked(accountStorageScope);
+  }, [publicDemo, bindingAccountResume, realSnapshot, accountStorageScope, labMode, onboardingScopeChecked]);
+
+  const tourStorageKey = `lingyu:first-launch-coach:${publicDemo ? 'demo' : accountStorageScope}`;
+  const getTourStorage = () => publicDemo ? window.sessionStorage : window.localStorage;
+
+  function arriveAtPlanet(firstPlanet: boolean) {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAdoptionArrival(true);
+    if (!firstPlanet || labMode) return;
+    try {
+      if (getTourStorage().getItem(tourStorageKey)) return;
+    } catch {
+      // 存储受限时仍可以进入首次讲解。
+    }
+    setFirstLaunchStep('planet');
+  }
+
+  function finishFirstLaunch() {
+    try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
+    setFirstLaunchStep(null);
+  }
+
+  function advanceFirstLaunch() {
+    const steps: FirstLaunchStep[] = publicDemo
+      ? ['planet', 'tile', 'usage', 'share']
+      : ['planet', 'tile', 'note', 'sync', 'usage', 'share', 'pet'];
+    const next = firstLaunchStep ? steps[steps.indexOf(firstLaunchStep) + 1] : undefined;
+    if (next) setFirstLaunchStep(next);
+    else finishFirstLaunch();
+  }
+
+  useEffect(() => {
+    if (view === 'tile' && firstLaunchStep === 'planet') setFirstLaunchStep('tile');
+  }, [view, firstLaunchStep]);
 
   const closeOnboarding = () => {
     setOnboardingOpen(false);
@@ -877,7 +921,7 @@ export default function LingyuStudio({
           }, 560);
           surgeTimersRef.current.push(interactTimer);
           setSyncNotice({
-            text: '地皮已长到 S4。点「分享」可以生成 3D 星球链接。',
+            text: '地块已长到 S4。点「分享」可以生成 3D 星球链接。',
           });
         }
       }, step.delay);
@@ -942,7 +986,7 @@ export default function LingyuStudio({
       const res = await fetch('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ days: 30 }),
+        body: JSON.stringify({ days: 30, intent: 'manual' }),
       });
       if (!res.ok) {
         const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
@@ -1110,7 +1154,7 @@ export default function LingyuStudio({
       setSyncNotice({
         text:
           data.newlyLitCount > 0
-            ? `破土成功！今日地皮已点亮（+${fmtTokens(tokens)}）`
+            ? `破土成功！今日地块已点亮（+${fmtTokens(tokens)}）`
             : `已录入 +${fmtTokens(tokens)}，今日累计 ${fmtTokens(data.snapshot.todayTokens)}`,
       });
     } catch (err) {
@@ -1250,7 +1294,7 @@ export default function LingyuStudio({
     return resolvedAll
       .filter((r) => r.lit && r.dailyNote && r.dailyNote.trim().length > 0)
       .map((r) => ({
-        logicalDate: r.logicalDate ?? `地皮 #${r.meta.index + 1}`,
+        logicalDate: r.logicalDate ?? `地块 #${r.meta.index + 1}`,
         tileIndex: r.meta.index,
         note: r.dailyNote!.trim(),
         tokens: r.st.tokens,
@@ -1267,7 +1311,8 @@ export default function LingyuStudio({
 
   // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定遮挡时自动进入全屏寻星
   useEffect(() => {
-    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen || adoptionIntroOpen) return;
+    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen ||
+        adoptionIntroOpen || onboardingScopeChecked !== accountStorageScope) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
     if (!robotBound) {
       setRobotBindingOpen(true);
@@ -1281,6 +1326,8 @@ export default function LingyuStudio({
     onboardingOpen,
     robotBindingOpen,
     adoptionIntroOpen,
+    onboardingScopeChecked,
+    accountStorageScope,
     robotBound,
     realSnapshot,
   ]);
@@ -1349,6 +1396,7 @@ export default function LingyuStudio({
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
       setView('planet');
+      arriveAtPlanet(!demoPlanetName);
       if (publicDemo && typeof window !== 'undefined') {
         try {
           window.sessionStorage.setItem(
@@ -1390,6 +1438,7 @@ export default function LingyuStudio({
     setViewingArchive(null);
     setAdoptionOpen(false);
     setView('planet');
+    arriveAtPlanet(updated.planetNumber === 1);
     trackEvent('adoption_complete', { mode: 'real' });
     setSyncNotice({ text: `已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
@@ -1417,7 +1466,7 @@ export default function LingyuStudio({
     const cleaned = note.trim().slice(0, 120);
     if (dataMode !== 'real' || publicDemo) {
       setDemoTileNotes((prev) => ({ ...prev, [target.tileIndex]: cleaned }));
-      setSyncNotice({ text: cleaned ? '已为这块地皮记下一句话，生成分享卡时会自动提炼总结！' : '已清空该地皮一句话记录' });
+      setSyncNotice({ text: cleaned ? '已为这块地块记下一句话，生成分享卡时会自动提炼总结！' : '已清空该地块一句话记录' });
       return;
     }
     const res = await fetch('/api/tile/note', {
@@ -1435,7 +1484,7 @@ export default function LingyuStudio({
     }
     const updated = (await res.json()) as PlanetSnapshotResponse;
     setRealSnapshot(updated);
-    setSyncNotice({ text: cleaned ? '已写入每日一句话，生成分享卡与封存时将自动汇总！' : '已清空该地皮一句话记录' });
+    setSyncNotice({ text: cleaned ? '已写入每日一句话，生成分享卡与封存时将自动汇总！' : '已清空该地块一句话记录' });
   };
 
   // 3.1 每日「昨日 04:00 定格回顾卡」：真实模式下找到最新一块已定格地皮，每个逻辑日首次打开自动轻弹一次
@@ -2224,7 +2273,7 @@ export default function LingyuStudio({
                 className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'tile' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
                 <PixelIcon name="tile" size={13} />
-                <span>经营地皮</span>
+                <span>我的地块</span>
               </button>
               <button
                 type="button"
@@ -2256,6 +2305,7 @@ export default function LingyuStudio({
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
+                data-tour-anchor="share"
                 className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1.5 px-2.5 text-xs font-bold sm:px-3"
               >
                 <PixelIcon name="link" size={13} />
@@ -2266,6 +2316,7 @@ export default function LingyuStudio({
                   <button
                     type="button"
                     onClick={() => window.lingyuDesktop?.togglePet?.()}
+                    data-tour-anchor="pet"
                     title="唤出或隐藏独立透明悬浮桌宠窗口"
                     className="px-console-btn flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -2275,6 +2326,7 @@ export default function LingyuStudio({
                 ) : (
                   <Link
                     href="/companion"
+                    data-tour-anchor="pet"
                     title="打开悬浮陪伴桌宠"
                     className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -2304,7 +2356,7 @@ export default function LingyuStudio({
             ? 'relative flex h-full min-w-0 flex-1 touch-none flex-col items-center justify-center overflow-hidden'
             : isFramelessPlanet
               ? `relative flex h-full w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${planetDark ? 'bg-[#13192b]' : 'bg-[#f4efe4]'}`
-              : `px-console-screen relative flex h-full min-h-0 w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${scanlinesOn ? 'px-console-scanlines' : ''}`
+              : `px-console-screen relative flex h-full min-h-0 w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${scanlinesOn ? 'px-console-scanlines' : ''} ${adoptionArrival ? 'motion-safe:animate-[lyAdoptionDiveView_740ms_ease-out_both]' : ''}`
         }
       >
         {/* 纯净用户端：电视屏幕四角像素取景准星 + 极简 RPG 状态角标（无框宇宙与个人信息页不显示） */}
@@ -2378,7 +2430,7 @@ export default function LingyuStudio({
               onClick={() => openTile(selectedIdx)}
               className={`cursor-pointer rounded-full px-3 py-1 transition ${view === 'tile' ? 'bg-[var(--fg)] text-[var(--bg)] shadow-sm' : 'text-[var(--mute)] hover:text-[var(--fg)]'}`}
             >
-              🧊 地皮 #{selectedIdx + 1}
+              🧊 地块 #{selectedIdx + 1}
             </button>
             <button
               onClick={() => setView('galaxy')}
@@ -2400,7 +2452,7 @@ export default function LingyuStudio({
             {!publicDemo && latestFrozenRecapEntry && !viewingArchive && (
               <button
                 onClick={() => setRecapOpen(true)}
-                title="查看最近一次定格地皮"
+                title="查看最近一次定格地块"
                 className="cursor-pointer rounded-full border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-700 shadow-sm backdrop-blur transition hover:bg-amber-500/25 dark:text-amber-300"
               >
                 <PixelIcon name="cassette" className="mr-1" />昨日定格
@@ -2736,7 +2788,7 @@ export default function LingyuStudio({
               type="button"
               data-testid="tile-drawer-handle"
               aria-expanded={tileDrawerOpen}
-              aria-label={tileDrawerOpen ? '收起 30 块地皮快捷抽屉' : '展开 30 块地皮快捷抽屉'}
+              aria-label={tileDrawerOpen ? '收起 30 块地块快捷抽屉' : '展开 30 块地块快捷抽屉'}
               onClick={(e) => {
                 e.stopPropagation();
                 if (drawerCloseTimerRef.current !== null) {
@@ -2775,7 +2827,7 @@ export default function LingyuStudio({
             <div
               data-testid="tile-drawer-panel"
               role="region"
-              aria-label="30 块地皮快捷跳转"
+              aria-label="30 块地块快捷跳转"
               onClick={(e) => e.stopPropagation()}
               className={`w-[254px] max-w-[calc(100vw-46px)] border-2 border-r-0 p-2.5 sm:w-[272px] ${
                 isDark
@@ -2785,14 +2837,14 @@ export default function LingyuStudio({
             >
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-pixel text-xs font-bold tracking-wide">30 块地皮</span>
+                  <span className="font-pixel text-xs font-bold tracking-wide">30 块地块</span>
                   <span className="font-pixel-en border border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[9px] font-bold text-[#1e1610]">
                     {litDaysNow}/30
                   </span>
                 </div>
                 <button
                   type="button"
-                  aria-label="收起地皮抽屉"
+                  aria-label="收起地块抽屉"
                   onClick={() => {
                     setTileDrawerOpen(false);
                     setDrawerHoverIdx(null);
@@ -2858,7 +2910,7 @@ export default function LingyuStudio({
                       </span>
                       {isToday && (
                         <span
-                          aria-label="今日地皮"
+                          aria-label="今日地块"
                           className="absolute -top-1 -right-1 border border-[#080b12] bg-[#ebb043] px-0.5 text-[8px] leading-tight font-bold text-[#1e1610]"
                         >
                           今
@@ -2955,7 +3007,7 @@ export default function LingyuStudio({
             }
           >
             <span className="inline-flex items-center gap-1">
-              <span>地皮 #{hoverInfo.idx + 1} ·</span>
+              <span>地块 #{hoverInfo.idx + 1} ·</span>
               <PixelIcon name={MEDIUM_PIXEL_ICON[resolvedAll[hoverInfo.idx]!.st.medium]} size={12} />
               <span>
                 {resolvedAll[hoverInfo.idx]!.lit
@@ -2977,13 +3029,13 @@ export default function LingyuStudio({
                   {displayPlanetName} · {PLANET_THEME_LABELS[planet.theme]} · {PLANET_SHAPE_LABELS[planet.shape]}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
-                  拖拽旋转 · 滚轮放大至极值俯冲入地皮 · 点击任意板块直达生态箱
+                  拖拽旋转 · 滚轮放大至极值俯冲入地块 · 点击任意板块直达生态箱
                 </div>
               </>
             ) : (
               <>
                 <div className="text-sm font-semibold">
-                  地皮 #{selectedIdx + 1} · {tileVisuals[selectedIdx]?.displayTitle ?? curState.title} · {medCfg.icon} {medCfg.name}
+                  地块 #{selectedIdx + 1} · {tileVisuals[selectedIdx]?.displayTitle ?? curState.title} · {medCfg.icon} {medCfg.name}
                 </div>
                 <div className="text-[11px] text-[var(--mute)]">
                   点击小机器人或物件互动 · 点击周边纯白空白邻地可让小机器人飞跃切换（3×3 九宫格邻域），缩至 55% 以下返回星球总览
@@ -3024,7 +3076,7 @@ export default function LingyuStudio({
                 setCurZoom((z) => Math.min(view === 'planet' ? PLANET_MAX_ZOOM : 2.3, Number((z + 0.18).toFixed(2))));
               }}
               className="cursor-pointer px-1.5 font-semibold"
-              title={view === 'planet' && planetZoom >= PLANET_MAX_ZOOM - 0.01 ? '继续放大进入地皮生态箱' : '放大'}
+              title={view === 'planet' && planetZoom >= PLANET_MAX_ZOOM - 0.01 ? '继续放大进入地块生态箱' : '放大'}
             >
               +
             </button>
@@ -3095,7 +3147,7 @@ export default function LingyuStudio({
                       className="grid grid-cols-15 gap-1"
                       style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
                       role="list"
-                      aria-label="30 块地皮进度"
+                      aria-label="30 块地块进度"
                     >
                       {resolvedAll.map(({ meta, st, lit }, i) => (
                         <button
@@ -3111,7 +3163,7 @@ export default function LingyuStudio({
                       ))}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-10 gap-1" aria-label="地皮成长能量条">
+                    <div className="grid grid-cols-10 gap-1" aria-label="地块成长能量条">
                       {Array.from({ length: 10 }, (_, idx) => {
                         const on = idx < energyLitSegments;
                         const amber = idx >= 6;
@@ -3142,13 +3194,13 @@ export default function LingyuStudio({
                         {displayPlanetName} · {PLANET_SHAPE_LABELS[planet.shape]}
                       </span>
                     </div>
-                    <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点像素格看地皮</span>
+                    <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点像素格看地块</span>
                   </div>
                   <div
                     className="grid grid-cols-15 gap-1"
                     style={{ gridTemplateColumns: 'repeat(15, minmax(0, 1fr))' }}
                     role="list"
-                    aria-label="30 块地皮收集阵列"
+                    aria-label="30 块地块收集阵列"
                   >
                     {resolvedAll.map(({ meta, st, lit, logicalDate }, i) => (
                       <button
@@ -3211,7 +3263,7 @@ export default function LingyuStudio({
                       )}
                     </span>
                   </div>
-                  <div className="grid grid-cols-10 gap-1" aria-label="地皮成长能量条">
+                  <div className="grid grid-cols-10 gap-1" aria-label="地块成长能量条">
                     {Array.from({ length: 10 }, (_, idx) => {
                       const on = idx < energyLitSegments;
                       const amber = idx >= 6;
@@ -3267,6 +3319,7 @@ export default function LingyuStudio({
                       <button
                         type="button"
                         onClick={() => setDashboardOpen(true)}
+                        data-tour-anchor="usage"
                         className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
                       >
                         <PixelIcon name="chart" size={13} />
@@ -3290,6 +3343,13 @@ export default function LingyuStudio({
                         <span>无框宇宙</span>
                       </button>
                     </>
+                  )}
+                  {view === 'tile' && (
+                    <button type="button" data-tour-anchor="usage" onClick={() => setDashboardOpen(true)}
+                      className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold">
+                      <PixelIcon name="chart" size={13} />
+                      <span>用量看板</span>
+                    </button>
                   )}
                   {demoPlanetName && (
                     <button
@@ -3379,6 +3439,7 @@ export default function LingyuStudio({
                       <button
                         type="button"
                         onClick={() => setNotePopoverOpen((v) => !v)}
+                        data-tour-anchor="note"
                         className={`${curEntry.dailyNote ? 'px-console-btn-amber' : 'px-console-btn'} flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold`}
                       >
                         <PixelIcon name="note" size={13} />
@@ -3386,20 +3447,27 @@ export default function LingyuStudio({
                       </button>
                     </div>
                   )}
+                  {firstLaunchStep === 'note' && !curEntry.lit && !viewingArchive && (
+                    <button type="button" data-tour-anchor="note" disabled className="px-console-btn px-3 py-1.5 text-xs opacity-60">
+                      记一句
+                    </button>
+                  )}
                   {!viewingArchive && (
                     <button
                       type="button"
+                      data-tour-anchor="sync"
                       disabled={syncBusy}
                       onClick={() => void syncLocalLogsNow()}
                       className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold disabled:opacity-50"
                     >
                       <PixelIcon name="sync" size={13} />
-                      <span>{syncBusy ? '同步中…' : '同步'}</span>
+                      <span>{syncBusy ? '同步中…' : '刷新同步'}</span>
                     </button>
                   )}
                   <button
                     type="button"
                     data-testid="tile-open-dashboard-btn"
+                    data-tour-anchor="usage"
                     onClick={() => setDashboardOpen(true)}
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
                   >
@@ -3708,7 +3776,7 @@ export default function LingyuStudio({
 
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between text-xs text-[var(--mute)]">
-                  <span>30 块地皮一览</span>
+                  <span>30 块地块一览</span>
                   <span>点击直达</span>
                 </div>
                 <div className="grid grid-cols-6 gap-1.5">
@@ -3717,7 +3785,7 @@ export default function LingyuStudio({
                       key={meta.index}
                       onClick={() => openTile(i)}
                       style={lit ? { backgroundColor: MEDIUM_REGISTRY[st.medium].chip } : undefined}
-                      title={`地皮 #${i + 1} · ${MEDIUM_REGISTRY[st.medium].name} · ${lit ? (tileVisuals[i]?.displayTitle ?? st.title) : '未点亮'}`}
+                      title={`地块 #${i + 1} · ${MEDIUM_REGISTRY[st.medium].name} · ${lit ? (tileVisuals[i]?.displayTitle ?? st.title) : '未点亮'}`}
                       className={`flex h-8 cursor-pointer items-center justify-center rounded-lg border text-xs transition hover:-translate-y-0.5 ${
                         lit ? 'border-transparent font-semibold text-white' : 'border-[var(--line)] bg-[var(--bg)] text-[var(--mute)]'
                       } ${i === selectedIdx ? 'ring-2 ring-[var(--fg)] ring-offset-1 ring-offset-[var(--card)]' : ''}`}
@@ -3855,20 +3923,20 @@ export default function LingyuStudio({
                 </button>
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-sm font-semibold">
-                    地皮 #{selectedIdx + 1} · {medCfg.icon} {medCfg.name}
+                    地块 #{selectedIdx + 1} · {medCfg.icon} {medCfg.name}
                   </span>
                   <div className="inline-flex gap-1">
                     <button
                       onClick={() => openTile((selectedIdx + 29) % 30)}
                       className="cursor-pointer rounded-md border border-[var(--line)] px-2 py-0.5 text-xs hover:bg-[var(--pill)]"
-                      title="上一块地皮"
+                      title="上一块地块"
                     >
                       ‹
                     </button>
                     <button
                       onClick={() => openTile((selectedIdx + 1) % 30)}
                       className="cursor-pointer rounded-md border border-[var(--line)] px-2 py-0.5 text-xs hover:bg-[var(--pill)]"
-                      title="下一块地皮"
+                      title="下一块地块"
                     >
                       ›
                     </button>
@@ -3950,7 +4018,7 @@ export default function LingyuStudio({
                   <>
                     <div className="flex flex-col gap-1.5">
                       <label className="flex justify-between text-xs text-[var(--mute)]">
-                        <span>本块地皮 Token（实时同步星球）</span>
+                        <span>本块地块 Token（实时同步星球）</span>
                         <b className="tabular-nums text-[var(--fg)]">{fmtTokens(curRec.tokens)}</b>
                       </label>
                       <input
@@ -3965,7 +4033,7 @@ export default function LingyuStudio({
                     </div>
 
                     <div className="flex flex-col gap-1.5">
-                      <label className="text-xs text-[var(--mute)]">地皮介质（调试切换，同步回星球）</label>
+                      <label className="text-xs text-[var(--mute)]">地块介质（调试切换，同步回星球）</label>
                       <select
                         value={curState.medium}
                         onChange={(e) => updateCurrentTile({ mediumOverride: e.target.value as MediumType })}
@@ -4047,7 +4115,7 @@ export default function LingyuStudio({
                   return (
                     <div className="flex flex-col gap-2.5 border-t border-[var(--line)] pt-3">
                       <div className="flex items-center justify-between text-xs text-[var(--mute)]">
-                        <span className="font-medium text-[var(--fg)]">🏛️ 地皮介质与奇观美术库</span>
+                        <span className="font-medium text-[var(--fg)]">🏛️ 地块介质与奇观美术库</span>
                         <span className="rounded-full bg-[var(--pill)] px-2 py-0.5 text-[10px] font-medium text-[var(--fg)]">
                           全库 {availableLandmarks.length} 套 · 当前 {biomeLandmarks.length} 套
                         </span>
@@ -4177,7 +4245,7 @@ export default function LingyuStudio({
                         <button
                           key={String(mode)}
                           disabled={disabled}
-                          title={disabled ? '当前地皮为固态岩层/高危地壳，禁止水下潜游' : undefined}
+                          title={disabled ? '当前地块为固态岩层/高危地壳，禁止水下潜游' : undefined}
                           onClick={() => !disabled && setRobotPreview(mode)}
                           className={`rounded-lg border px-2.5 py-1.5 text-left transition ${
                             disabled
@@ -4370,10 +4438,11 @@ export default function LingyuStudio({
         planet={planet}
         seenMedia={dataMode === 'real' ? realSnapshot?.seenMedia : undefined}
         isDemoMode={dataMode !== 'real' || publicDemo}
-        readOnlyPreview={!publicDemo && planetNameLocked}
-        keepCurrentPlanet={!publicDemo && dataMode === 'real' && !planetNameLocked && realSettingsLocked}
+        readOnlyPreview={!labMode && planetNameLocked}
+        keepCurrentPlanet={(!labMode && planetNameLocked) || (!publicDemo && dataMode === 'real' && realSettingsLocked)}
+        cloudOrLocalDraw={!publicDemo && dataMode === 'real' && !labMode}
         onConfirmName={async (name, selection) => {
-          if (!publicDemo && planetNameLocked) {
+          if (!labMode && planetNameLocked) {
             setAdoptionOpen(false);
             return;
           }
@@ -4493,7 +4562,41 @@ export default function LingyuStudio({
         }}
       />
 
-      {/* v5：C 端新手隐私与采集引导（完成后无缝衔接小机器人绑定 → 全屏星海寻星 → 我的星球） */}
+      {adoptionArrival && (
+        <div
+          aria-hidden="true"
+          data-testid="adoption-arrival"
+          className="pointer-events-none fixed inset-0 z-[114] overflow-hidden bg-[#13192b] motion-safe:animate-[lyAdoptionDiveVeil_740ms_ease-out_both]"
+        >
+          <div className="absolute inset-0 motion-safe:animate-[lyAdoptionDiveTrail_740ms_ease-in_both]">
+            {Array.from({ length: 16 }, (_, index) => (
+              <span
+                key={index}
+                className="absolute left-1/2 top-1/2 origin-left"
+                style={{ transform: `rotate(${index * 22.5}deg)` }}
+              >
+                <span className="absolute h-px w-5 bg-[#b4d6ff]" style={{ left: `${17 + index % 4 * 6}vmin` }} />
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      {firstLaunchStep && !adoptionArrival && !viewingArchive && phase === 'idle' &&
+        (view === 'planet' || view === 'tile') && (
+          <FirstLaunchCoach
+            step={firstLaunchStep}
+            todayTokens={publicDemo ? curEntry.st.tokens : realSnapshot?.todayTokens ?? curEntry.st.tokens}
+            tileTokens={curEntry.st.tokens}
+            litDays={litDaysNow}
+            growth={`${curEntry.st.tier.code} · ${curEntry.st.tier.backendName}`}
+            lit={curEntry.lit}
+            demo={publicDemo}
+            onOpenTile={() => openTile(selectedIdx)}
+            onNext={advanceFirstLaunch}
+            onSkip={finishFirstLaunch}
+          />
+        )}
+
       <OnboardingModal
         open={onboardingOpen}
         onClose={() => {

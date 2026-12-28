@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { accountResponse, cloudEnabled, cloudFailure, syncCloudUsage, requireCloudAccount } from '@/server/cloud';
+import { accountResponse, cloudEnabled, cloudFailure, getCloudPlanet, syncCloudUsage, requireCloudAccount } from '@/server/cloud';
 import { scanLocalUsage } from '@lingyu/collector';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
-import { ingestHourlyUsage, withAccountWriteLock } from '@/server/store';
+import { buildPlanetSnapshot, ingestHourlyUsage, loadProfile, withAccountWriteLock } from '@/server/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +16,8 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
   try {
-    const body = (await req.json().catch(() => ({}))) as { days?: number };
+    const body = (await req.json().catch(() => ({}))) as { days?: number; intent?: string };
+    const automatic = body.intent !== 'binding' && body.intent !== 'manual';
     const days = typeof body.days === 'number' && Number.isFinite(body.days) ? Math.max(1, Math.min(90, body.days)) : 30;
     if (cloudEnabled()) {
       try {
@@ -38,6 +39,10 @@ export async function POST(req: Request) {
             usageInsights: null,
           });
         }
+        if (automatic) {
+          const snapshot = await getCloudPlanet();
+          if (!snapshot.planetNameLocked) return accountResponse({ accountId: user.id, snapshot });
+        }
         const scan = scanLocalUsage({ days });
         return accountResponse({
           claudeFilesScanned: scan.claudeFilesScanned,
@@ -57,6 +62,10 @@ export async function POST(req: Request) {
       }
     }
     const account = resolveRequestAccount(req);
+    if (automatic) {
+      const snapshot = buildPlanetSnapshot(loadProfile(undefined, account.id));
+      if (!snapshot.planetNameLocked) return NextResponse.json({ accountId: account.id, snapshot });
+    }
     const scan = scanLocalUsage({ days });
     const ingested = await withAccountWriteLock(
       () =>

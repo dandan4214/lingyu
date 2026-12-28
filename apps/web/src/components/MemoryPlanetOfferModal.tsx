@@ -68,7 +68,7 @@ export function MemoryPlanetOfferModal({
 
             <div className="px-lcd-panel grid grid-cols-2 gap-2 px-3 py-2.5 text-xs">
               <div>
-                <div className="text-[10px] text-[var(--console-lcd-mute)]">已点亮地皮</div>
+                <div className="text-[10px] text-[var(--console-lcd-mute)]">已点亮地块</div>
                 <div className="font-pixel-en mt-0.5 text-sm font-bold text-[#ffcb70]">
                   {forgedPlanet.litDays} / 30 天
                 </div>
@@ -124,7 +124,7 @@ export function MemoryPlanetOfferModal({
 
             <div className="px-lcd-panel grid grid-cols-2 gap-2 px-3 py-2.5 text-xs">
               <div>
-                <div className="text-[10px] text-[var(--console-lcd-mute)]">可点亮纪念地皮</div>
+                <div className="text-[10px] text-[var(--console-lcd-mute)]">可点亮纪念地块</div>
                 <div className="font-pixel-en mt-0.5 text-sm font-bold text-[#ffcb70]">
                   {offer.pastDays} / 30 块
                 </div>

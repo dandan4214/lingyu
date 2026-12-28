@@ -353,7 +353,7 @@ export function SharedPlanetView() {
           <PlanetLoadingStage
             isDark
             label="正在打开星球…"
-            detail="正在还原这颗星球的 30 块地皮"
+            detail="正在还原这颗星球的 30 块地块"
           />
         </section>
       </main>
@@ -435,7 +435,7 @@ export function SharedPlanetView() {
               <div className="pointer-events-none absolute bottom-3.5 left-8 right-8 flex items-center justify-between text-[11px] text-[#8ea2c4]">
                 <span>
                   {view === 'planet'
-                    ? '拖动星球，点击地皮查看'
+                    ? '拖动星球，点击地块查看'
                     : (runtimeVisuals[selectedIdx]?.displayTitle ?? curEntry.st.title)}
                 </span>
               </div>
@@ -462,7 +462,7 @@ export function SharedPlanetView() {
                   }`}
                 >
                   <PixelIcon name="tile" size={13} />
-                  地皮 #{selectedIdx + 1}
+                  地块 #{selectedIdx + 1}
                 </button>
               </div>
 
@@ -507,7 +507,7 @@ export function SharedPlanetView() {
 
               <dl className="grid grid-cols-2 gap-2">
                 <div className="border-2 border-[#2c2520] bg-[#fffdf6] p-2.5">
-                  <dt className="text-xs text-[#6b5e51]">已点亮地皮</dt>
+                  <dt className="text-xs text-[#6b5e51]">已点亮地块</dt>
                   <dd className="mt-1 text-lg font-bold tabular-nums">{litDays}/30</dd>
                 </div>
                 {hideMetrics ? (
@@ -534,7 +534,7 @@ export function SharedPlanetView() {
 
               {/* 30 格像素地皮索引矩阵 */}
               <div className="flex flex-col gap-1.5 border-t-2 border-[#2c2520] pt-3">
-                <h2 className="text-sm font-semibold">地皮图鉴</h2>
+                <h2 className="text-sm font-semibold">地块图鉴</h2>
                 <div className="grid grid-cols-6 gap-1.5">
                   {resolvedAll.map(({ meta, st, lit }, i) => {
                     const isSelected = i === selectedIdx && view === 'tile';

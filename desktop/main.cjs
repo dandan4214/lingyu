@@ -606,7 +606,7 @@ function rebuildTrayMenu() {
       },
     },
     {
-      label: '🧊 桌宠切为今日地皮',
+      label: '🧊 桌宠切为今日地块',
       enabled: serverReady,
       click: () => {
         createPetWindow('full');

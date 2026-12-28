@@ -30,6 +30,7 @@ const AUTH_BG_STARS = Array.from({ length: 28 }, (_, idx) => ({
 export interface CloudSessionInfo {
   enabled: boolean;
   guestDemo?: boolean;
+  restartGuestTutorial?: number;
   email?: string;
   logoutBusy?: boolean;
   onLogout?: () => void;
@@ -188,6 +189,7 @@ export function CloudAccountGate({
   );
   const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
+  const [restartGuestTutorial, setRestartGuestTutorial] = useState(0);
   const [bindingTools, setBindingTools] = useState<CollectorToolId[] | null>(null);
   const [bindingAuthenticated, setBindingAuthenticated] = useState(false);
   const [bindingResume, setBindingResume] = useState<BindingAccountResume>();
@@ -414,6 +416,16 @@ export function CloudAccountGate({
     if (account.mode === 'error') void loadAccount();
   }
 
+  function selectAuthMode(mode: 'register' | 'login') {
+    if (mode === 'register' && allowGuestDemo && !bindingTools) {
+      setRestartGuestTutorial((previous) => previous + 1);
+      setAuthPromptOpen(false);
+      switchView('login');
+      return;
+    }
+    switchView(mode);
+  }
+
   const registering = view === 'register';
   const confirming = view === 'confirm-email';
   const title =
@@ -526,7 +538,7 @@ export function CloudAccountGate({
                   type="button"
                   aria-pressed={view === mode}
                   disabled={busy}
-                  onClick={() => switchView(mode)}
+                  onClick={() => selectAuthMode(mode)}
                   className="min-h-11 cursor-pointer border border-[#4a5d87] px-3 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92] aria-pressed:border-[#ffdb92] aria-pressed:bg-[#ffdb92] aria-pressed:text-[#1a140d] disabled:opacity-60"
                 >
                   {mode === 'register' ? '注册账号' : '登录'}
@@ -616,6 +628,7 @@ export function CloudAccountGate({
         {children({
           enabled: false,
           guestDemo: true,
+          restartGuestTutorial,
           onRequestLogin: () => openGuestAuth('login'),
           onBindingAuth: (mode, tools) => {
             switchView(mode);
@@ -636,7 +649,7 @@ export function CloudAccountGate({
   }
 
   if (account.mode === 'signed-out' && view === 'intro') {
-    return <CloudGrowthIntro onRegister={() => leaveIntro('register')} onLogin={() => leaveIntro('login')} />;
+    return <CloudGrowthIntro onRegister={() => allowGuestDemo ? selectAuthMode('register') : leaveIntro('register')} onLogin={() => leaveIntro('login')} />;
   }
 
   return (

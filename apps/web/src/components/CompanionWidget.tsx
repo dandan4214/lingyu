@@ -881,7 +881,7 @@ export function CompanionWidget({
               }`}
             >
               <PixelIcon name="tile" size={12} />
-              <span>今日地皮</span>
+              <span>今日地块</span>
             </button>
             <button
               type="button"
@@ -1041,7 +1041,7 @@ export function CompanionWidget({
               onPointerDown={handlePlanetPointerDown}
               onPointerMove={handlePlanetPointerMove}
               onPointerUp={handlePlanetPointerUp}
-              title="拖拽旋转星球 · 点击地皮进入微缩箱"
+              title="拖拽旋转星球 · 点击地块进入微缩箱"
               className="lingyu-no-drag aspect-square h-auto w-[300px] max-w-full touch-none cursor-grab active:cursor-grabbing drop-shadow-[0_16px_30px_rgba(0,0,0,0.45)]"
               style={{ imageRendering: 'pixelated' }}
             />
@@ -1061,7 +1061,7 @@ export function CompanionWidget({
                   {activeState.tier.code}
                 </span>
                 <span className="truncate font-bold text-[#f3ecda]">
-                  {mode === 'tile' ? landmarkLabel || `地皮 #${selectedIdx + 1}` : planetName}
+                  {mode === 'tile' ? landmarkLabel || `地块 #${selectedIdx + 1}` : planetName}
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-2 text-[11px]">
