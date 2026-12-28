@@ -92,6 +92,7 @@ const ALL_THEMES: PlanetTheme[] = ['terran', 'archipelago', 'desert_oasis', 'fro
 const TILE_DEFAULT_ZOOM = 1.18;
 const TILE_MIN_ZOOM = 0.55;
 const PLANET_MAX_ZOOM = 2.2;
+const CRT_PREFERENCE_KEY = 'lingyu-crt-scanlines';
 
 let sharedNeighborRenderer: DioramaRenderer | null = null;
 const NEIGHBOR_BW_CACHE = new Map<string, ImageData>();
@@ -741,12 +742,30 @@ export default function LingyuStudio({
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [notePopoverOpen, setNotePopoverOpen] = useState(false);
   const [demoPresetIdx, setDemoPresetIdx] = useState(0);
-  const [scanlinesOn, setScanlinesOn] = useState(false);
+  const [scanlinesOn, setScanlinesOn] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
   const [laneWipe, setLaneWipe] = useState<{ runId: number; medium: MediumType }>({ runId: 0, medium: 'land' });
   const [robotPreview, setRobotPreview] = useState<RobotAnimRow | 'dive' | null>(null);
   const [landmarkOverride, setLandmarkOverride] = useState<string>('auto');
   const [landmarkTick, setLandmarkTick] = useState(0);
+
+  useEffect(() => {
+    try {
+      setScanlinesOn(window.localStorage.getItem(CRT_PREFERENCE_KEY) !== '0');
+    } catch {
+      // 存储不可用时保留默认值，仍可在当前页面切换。
+    }
+  }, []);
+
+  const toggleScanlines = () => {
+    const next = !scanlinesOn;
+    setScanlinesOn(next);
+    try {
+      window.localStorage.setItem(CRT_PREFERENCE_KEY, next ? '1' : '0');
+    } catch {
+      // 写入失败时仍保留本次切换。
+    }
+  };
 
   // 订阅奇观贴图加载完成事件（防抖批处理），30 块地皮奇观 PNG 解码完毕即自动刷新 3D 星球实景缩略贴图！
   useEffect(() => {
@@ -2235,6 +2254,18 @@ export default function LingyuStudio({
     replayCoach();
   }, [canReplayCoach, replayCoach]);
 
+  const crtToggle = (
+    <button
+      type="button"
+      aria-label="CRT 扫描线"
+      aria-pressed={scanlinesOn}
+      onClick={toggleScanlines}
+      className={`flex cursor-pointer items-center px-2.5 py-1.5 text-xs font-bold ${scanlinesOn ? 'px-console-btn-amber' : 'px-console-btn'}`}
+    >
+      CRT {scanlinesOn ? '开' : '关'}
+    </button>
+  );
+
   return (
     <main
       data-planet-frameless={isFramelessPlanet ? 'true' : 'false'}
@@ -2602,8 +2633,6 @@ export default function LingyuStudio({
             }}
             usageInsights={dataMode === 'real' ? (realSnapshot?.usageInsights ?? null) : null}
             activeBiome={curState.medium}
-            scanlinesOn={scanlinesOn}
-            onToggleScanlines={() => setScanlinesOn((v) => !v)}
             onOpenOnboarding={() => setOnboardingOpen(true)}
             onReplayCoach={canReplayCoach && (!publicDemo || demoPlanetName) ? replayCoach : undefined}
             onOpenAdoption={() => setAdoptionOpen(true)}
@@ -3397,6 +3426,7 @@ export default function LingyuStudio({
                         <PixelIcon name={planetDark ? 'sun' : 'moon'} size={13} />
                         <span>{planetDark ? '白昼' : '星夜'}</span>
                       </button>
+                      {crtToggle}
                       <button
                         type="button"
                         data-testid="planet-frameless-toggle"
@@ -3585,6 +3615,7 @@ export default function LingyuStudio({
                     <PixelIcon name={planetDark ? 'sun' : 'moon'} size={13} />
                     <span>{planetDark ? '白昼' : '星夜'}</span>
                   </button>
+                  {crtToggle}
                   <button
                     type="button"
                     data-testid="planet-frameless-toggle"
@@ -4569,8 +4600,6 @@ export default function LingyuStudio({
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}
           canOpenRecap={Boolean(!publicDemo && latestFrozenRecapEntry && !viewingArchive)}
           onOpenRecap={() => setRecapOpen(true)}
-          scanlinesOn={scanlinesOn}
-          onToggleScanlines={() => setScanlinesOn((v) => !v)}
           onCopyCollectCmd={(cmd) => {
             void navigator.clipboard?.writeText(cmd);
             setSyncNotice({ text: `已复制采集命令：${cmd}` });

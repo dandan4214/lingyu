@@ -47,8 +47,6 @@ export interface AccountSettingsDrawerProps {
   onOpenAdoptionPreview?: () => void;
   onOpenRecap?: () => void;
   canOpenRecap: boolean;
-  scanlinesOn: boolean;
-  onToggleScanlines: () => void;
   onCopyCollectCmd: (cmd: string) => void;
 }
 
@@ -76,8 +74,6 @@ export function AccountSettingsDrawer({
   onOpenAdoptionPreview,
   onOpenRecap,
   canOpenRecap,
-  scanlinesOn,
-  onToggleScanlines,
   onCopyCollectCmd,
 }: AccountSettingsDrawerProps) {
   const [feedbackExpanded, setFeedbackExpanded] = useState(false);
@@ -426,34 +422,6 @@ export function AccountSettingsDrawer({
         {/* 04 画面与反馈 */}
         <section className="flex flex-col gap-2" aria-label="画面与反馈">
           <SectionHeading index="04" title="画面与反馈" />
-
-          {/* CRT 扫描线像素拨片开关 */}
-          <div className="px-console-btn flex items-center justify-between gap-2 px-3 py-2">
-            <div className="min-w-0">
-              <div className="text-xs font-bold">CRT 扫描线</div>
-              <div className="text-[10px] opacity-70">复古显像管微扫描纹理</div>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={scanlinesOn}
-              aria-label="切换 CRT 扫描线"
-              onClick={onToggleScanlines}
-              className={`flex shrink-0 cursor-pointer items-center gap-1.5 border-2 border-[var(--console-ink)] px-2 py-1 text-[10px] font-bold transition-colors ${
-                scanlinesOn
-                  ? 'bg-[#ebb043] text-[#1e1610]'
-                  : 'bg-[var(--console-well)] text-[var(--fg)] opacity-85'
-              }`}
-            >
-              <span
-                className={`inline-block h-2 w-2 border border-[#080b12] ${
-                  scanlinesOn ? 'bg-[#5be37d]' : 'bg-[#64748b]'
-                }`}
-                aria-hidden="true"
-              />
-              <span className="font-pixel-en leading-none">{scanlinesOn ? 'ON' : 'OFF'}</span>
-            </button>
-          </div>
 
           {/* 问题反馈（折叠展开提交） */}
           <div className="px-deck-well p-3">

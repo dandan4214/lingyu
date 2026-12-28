@@ -51,8 +51,6 @@ export interface ProfileViewProps {
   usageInsights: UsageInsightsSummary | null;
   // 偏好与关于
   activeBiome: MediumType;
-  scanlinesOn: boolean;
-  onToggleScanlines: () => void;
   onOpenOnboarding: () => void;
   onReplayCoach?: () => void;
   onOpenAdoption: () => void;
@@ -75,8 +73,6 @@ export function ProfileView({
   onOpenAccountSwitcher,
   usageInsights,
   activeBiome,
-  scanlinesOn,
-  onToggleScanlines,
   onOpenOnboarding,
   onReplayCoach,
   onOpenAdoption,
@@ -288,15 +284,6 @@ export function ProfileView({
             {/* 偏好与重看快捷操作 */}
             <div className="flex flex-wrap items-center gap-2">
               <AmbientSoundControl biome={activeBiome} isDark={isDark} />
-              <button
-                type="button"
-                onClick={onToggleScanlines}
-                className={`cursor-pointer px-3 py-1.5 text-xs font-bold ${
-                  scanlinesOn ? 'px-console-btn-amber' : 'px-console-btn'
-                }`}
-              >
-                CRT 扫描线：{scanlinesOn ? '开' : '关'}
-              </button>
               <button
                 type="button"
                 onClick={onOpenOnboarding}
