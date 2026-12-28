@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { MemoryPlanetArchiveReceipt } from './MemoryPlanetArchiveReceipt';
 import type { CollectorToolId } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
@@ -405,10 +406,15 @@ export function RobotBindingStage({
 
         {/* 右侧：干净无外框的像素对话区 */}
         <section className="flex w-full max-w-[500px] flex-col items-center text-center md:items-start md:text-left">
+          {forgedPlanet && (flow.step === 'account' || flow.step === 'ready') && (
+            <div className="mb-4 w-full">
+              <MemoryPlanetArchiveReceipt planetName={forgedPlanet.planetName} />
+            </div>
+          )}
           {flow.step === 'consent' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
-                欢迎来到灵屿，我是你的绑定小机器人。
+                欢迎来到灵屿，我是你的小机器人管家。
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
                 {publicDemo ? '你也可以体验工具绑定，演示不会扫描本机。' : '请阅读以下事项，并授权我采集本机 Token 读取权限：'}
@@ -443,10 +449,10 @@ export function RobotBindingStage({
           {flow.step === 'scanning' && (
             <>
               <h1 className="text-xl font-semibold tracking-wide text-[#ffdb92] sm:text-2xl">
-                正在扫描本机 AI 编程工具…
+                {publicDemo ? '正在准备工具绑定演示…' : '正在扫描本机 AI 编程工具…'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                我正在安全核对本机已安装的 AI 编程工具与用量统计，只计有效 Token 数字，请稍候。
+                {publicDemo ? '本次体验使用示例工具，未读取本机。' : '正在读取本机工具的用量统计，请稍候。'}
               </p>
             </>
           )}
@@ -455,12 +461,12 @@ export function RobotBindingStage({
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
                 {publicDemo ? '选择你关注的 AI 编程工具' : detectedCatalogItems.length > 0
-                  ? '已在本机发现以下 AI 编程工具：'
+                  ? `已在本机发现 ${detectedCatalogItems.length} 个 AI 编程工具`
                   : '暂未检测到已安装的 AI 编程工具'}
               </h1>
               <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
-                {publicDemo ? '这些是演示项目，勾选仅保存为工具偏好。' : detectedCatalogItems.length > 0
-                  ? '请勾选需要由我定时统计有效 Token 的工具（默认全选）：'
+                {publicDemo ? '以下是示例工具，未扫描本机。勾选仅记录工具偏好。' : detectedCatalogItems.length > 0
+                  ? '名单来自当前设备的工具目录。勾选你希望统计有效 Token 用量的工具。'
                   : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
               </p>
 
@@ -533,7 +539,7 @@ export function RobotBindingStage({
                 已读取到你前 {flow.offer.pastDays} 天的记录，可以生成你的「零号回忆星」供观赏和游览。
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                是否收入你的星系？零号回忆星会单独收藏在星系中，不影响今天开启你的第一颗正式星球。
+                可将零号回忆星存入「我的星系」。你的第一颗正式星球仍会从今天开始养成。
               </p>
               {flow.error && (
                 <p role="alert" className="mt-3 text-xs text-[#ff9ea8]">
@@ -548,7 +554,7 @@ export function RobotBindingStage({
                   onClick={() => void handleForgeMemory()}
                   className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-60"
                 >
-                  {actionBusy ? '正在凝结…' : '收入零号回忆星'}
+                  {actionBusy ? '正在整理回忆星…' : '将零号回忆星入库'}
                 </button>
                 <button
                   type="button"
@@ -600,8 +606,6 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
                 {resumedToolPreferences
                   ? '账号已连接，准备出发'
-                  : flow.forgedMemory
-                  ? '绑定已完成，零号回忆星已收入你的星系！'
                   : publicDemo ? '工具绑定体验已完成' : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">

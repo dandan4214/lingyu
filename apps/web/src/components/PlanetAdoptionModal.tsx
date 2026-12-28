@@ -17,6 +17,7 @@ import { MEDIUM_REGISTRY } from '@/renderer/palettes';
 import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { PLANET_H, PLANET_W, PlanetRenderer, type PlanetTileRuntime } from '@/renderer/planetRenderer';
+import { MEDIUM_PIXEL_ICON, PixelIcon } from './PixelIcons';
 import { playUiChime } from '@/audio/ambientEngine';
 
 export interface PlanetAdoptionSelection {
@@ -514,8 +515,8 @@ function PlanetAdoptionStage({
         ))}
       </div>
 
-      {/* 顶部栏：左上极低调「稍后再定」 + 居中状态轻提示 */}
-      <header className="relative z-20 flex w-full max-w-[1160px] shrink-0 items-start justify-between gap-4">
+      {/* 已有星球的预览可关闭。首次认领先选星再确认。 */}
+      <header className="relative z-20 grid w-full max-w-[1160px] shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2">
         <div className="flex items-center gap-3">
           {onDismiss && (
             <button
@@ -525,7 +526,7 @@ function PlanetAdoptionStage({
               onClick={onDismiss}
               className="min-h-9 cursor-pointer px-1 text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] disabled:opacity-40 sm:text-sm"
             >
-              稍后再定
+              关闭
             </button>
           )}
         </div>
@@ -538,49 +539,60 @@ function PlanetAdoptionStage({
                 : `深空星海巡航中 · 锁定目标（${lockedCount}/3）`
               : selectedIdx !== null
                 ? '已锁定你的专属星球，为它取个名字吧'
-                : '悬停查看星球详情，点击选中你的第一颗星球'}
+                : onDismiss ? '查看候选星球的特色' : '选择一颗星球，开启你的养成旅程'}
           </p>
         </div>
 
-        <div className="w-16 shrink-0" aria-hidden="true" />
+        <div aria-hidden="true" />
       </header>
 
-      {/* 右上角轻盈像素对话小卡片（悬停或选中任意一颗星球时浮现，仅展示概况介绍） */}
       {phase !== 'scanning' && inspectedCandidate && (
         <aside
           data-testid="adoption-detail-card"
           aria-live="polite"
-          className="pointer-events-none fixed right-4 top-14 z-30 w-[min(268px,calc(100vw-2rem))] border border-[#4a5d87] bg-[#161f36]/92 px-3.5 py-3 text-left shadow-[3px_3px_0_#090d16] sm:right-8 sm:top-16"
+          className="pointer-events-none absolute top-14 left-1/2 z-30 w-[min(520px,calc(100%_-_2rem))] -translate-x-1/2 border border-[#4a5d87] bg-[#161f36]/95 px-3 py-2.5 text-center shadow-[3px_3px_0_#090d16] sm:top-16 sm:px-5 sm:py-3"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-pixel text-sm font-bold text-[#ffdb92]">
-              {inspectedCandidate.planet.archetype.label}
+          <div className="flex items-center justify-center gap-2.5">
+            <span aria-hidden="true" className="text-[#ffdb92]">
+              <PixelIcon name={MEDIUM_PIXEL_ICON[inspectedCandidate.planet.archetype.primaryMedium]} size={17} />
             </span>
+            <h2 className="font-pixel text-base font-bold text-[#ffdb92] sm:text-xl">
+              {inspectedCandidate.planet.archetype.label}
+            </h2>
             {inspectedCandidate.hasUnseenBiome && (
               <span className="border border-[#7ef3ff]/70 bg-[#142c3e] px-1.5 py-0.5 text-[10px] font-semibold text-[#7ef3ff]">
                 新地貌
               </span>
             )}
           </div>
-          <dl className="mt-2 space-y-1 text-xs text-[#c7d4ec]">
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#8699bd]">主次地貌</dt>
-              <dd className="font-medium text-[#f5efe0]">
+          <dl className="mt-2.5 grid grid-cols-3 divide-x divide-[#344468] border-t border-[#344468] pt-2.5 text-xs">
+            <div className="min-w-0 px-1.5">
+              <dt className="flex items-center justify-center gap-1 text-[#9eb2d7]">
+                <PixelIcon name="tile" size={12} />
+                主次地貌
+              </dt>
+              <dd className="mt-1 font-medium text-[#f5efe0]">
                 {MEDIUM_REGISTRY[inspectedCandidate.planet.archetype.primaryMedium].name}
                 {!inspectedCandidate.planet.archetype.isPure
                   ? ` × ${MEDIUM_REGISTRY[inspectedCandidate.planet.archetype.secondaryMedium].name}`
                   : '（纯境）'}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#8699bd]">星体形态</dt>
-              <dd className="font-medium text-[#f5efe0]">
+            <div className="min-w-0 px-1.5">
+              <dt className="flex items-center justify-center gap-1 text-[#9eb2d7]">
+                <PixelIcon name="planet" size={12} />
+                星体形态
+              </dt>
+              <dd className="mt-1 font-medium text-[#f5efe0]">
                 {PLANET_SHAPE_LABELS[inspectedCandidate.planet.shape]}
               </dd>
             </div>
-            <div className="flex items-center justify-between gap-2">
-              <dt className="text-[#8699bd]">轨道特色</dt>
-              <dd className="truncate font-medium text-[#f5efe0]">
+            <div className="min-w-0 px-1.5">
+              <dt className="flex items-center justify-center gap-1 text-[#9eb2d7]">
+                <PixelIcon name="moon" size={12} />
+                轨道特色
+              </dt>
+              <dd className="mt-1 font-medium text-[#f5efe0]">
                 {summarizeOrbitFeature(inspectedCandidate.planet)}
               </dd>
             </div>

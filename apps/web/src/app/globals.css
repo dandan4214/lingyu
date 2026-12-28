@@ -418,3 +418,14 @@ html.lingyu-pet-transparent body {
   0%, 69% { opacity: 1; }
   100% { opacity: 0; }
 }
+
+@keyframes lyMemoryArchiveDock {
+  0% { opacity: 0; transform: translateX(-26px); }
+  35% { opacity: 1; }
+  100% { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes lyMemoryArchiveSeal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

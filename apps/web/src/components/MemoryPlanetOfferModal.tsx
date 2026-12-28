@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
 import type { ArchivedPlanetRecord } from '@/server/store';
+import { MemoryPlanetArchiveReceipt } from './MemoryPlanetArchiveReceipt';
 
 function fmtTokens(v: number): string {
   return v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : `${Math.round(v)}`;
@@ -57,19 +58,13 @@ export function MemoryPlanetOfferModal({
 
         {forgedPlanet ? (
           <div className="flex flex-col gap-4">
-            <div className="flex items-center gap-2">
-              <span className="px-console-led shrink-0" />
-              <span className="px-console-plate font-pixel-en px-2 py-0.5 text-[10px]">MEMORY #00</span>
-            </div>
-
             <div className="space-y-1.5">
               <h2 id="memory-planet-offer-title" className="text-lg font-bold text-[#1e1b18]">
-                0 号回忆星做好了！
+                零号回忆星已入库
               </h2>
-              <p className="text-xs leading-6 text-[#544d46]">
-                过去的编程记录已经收进 <strong className="text-[#1e1b18]">{forgedPlanet.planetName}</strong> 并放进个人星系，你的第 1 颗正式星球还是从今天干干净净开始。
-              </p>
+              <p className="text-xs leading-6 text-[#544d46]">第一颗正式星球从今天开始养成。</p>
             </div>
+            <MemoryPlanetArchiveReceipt planetName={forgedPlanet.planetName} />
 
             <div className="px-lcd-panel grid grid-cols-2 gap-2 px-3 py-2.5 text-xs">
               <div>
@@ -180,7 +175,7 @@ export function MemoryPlanetOfferModal({
                 className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-4 py-2 text-xs font-bold disabled:opacity-50"
               >
                 <PixelIcon name="sparkle" size={13} />
-                <span>{busy ? '生成中…' : '生成回忆星'}</span>
+                <span>{busy ? '生成中…' : '生成并入库'}</span>
               </button>
             </div>
           </div>

@@ -750,7 +750,6 @@ export default function LingyuStudio({
     }, ADOPTION_INTRO_MS);
     return () => window.clearTimeout(timer);
   }, [adoptionIntroOpen]);
-  const [adoptionDismissedSeed, setAdoptionDismissedSeed] = useState<string | null>(null);
   const [memoryOffer, setMemoryOffer] = useState<MemoryPlanetOfferInfo | null>(null);
   const [memoryOfferOpen, setMemoryOfferOpen] = useState(false);
   const [memoryOfferBusy, setMemoryOfferBusy] = useState(false);
@@ -1066,7 +1065,6 @@ export default function LingyuStudio({
       setView('planet');
       setSelectedIdx(0);
       setAccountModalOpen(false);
-      setAdoptionDismissedSeed(null);
       if (!data.snapshot.planetNameLocked) {
         setAdoptionOpen(true);
       }
@@ -1270,7 +1268,6 @@ export default function LingyuStudio({
   useEffect(() => {
     if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen || adoptionIntroOpen) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
-    if (adoptionDismissedSeed === realSnapshot.planetSeed) return;
     if (!robotBound) {
       setRobotBindingOpen(true);
       return;
@@ -1285,7 +1282,6 @@ export default function LingyuStudio({
     adoptionIntroOpen,
     robotBound,
     realSnapshot,
-    adoptionDismissedSeed,
   ]);
 
   const handleForgeMemoryPlanet = async () => {
@@ -4368,10 +4364,7 @@ export default function LingyuStudio({
           }
           await handleConfirmPlanetName(name, selection);
         }}
-        onDismiss={() => {
-          setAdoptionOpen(false);
-          setAdoptionDismissedSeed(realSnapshot?.planetSeed ?? planet.seed);
-        }}
+        onDismiss={planetNameLocked || labMode ? () => setAdoptionOpen(false) : undefined}
       />
 
       <MemoryPlanetOfferModal

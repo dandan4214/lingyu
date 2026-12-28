@@ -125,11 +125,13 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
     'utf8',
   );
   assert.ok(bindingSrc.includes('#13192b'));
-  assert.ok(bindingSrc.includes('欢迎来到灵屿，我是你的绑定小机器人。'));
+  assert.ok(bindingSrc.includes('欢迎来到灵屿，我是你的小机器人管家。'));
   assert.ok(bindingSrc.includes('授权并扫描本机工具'));
   assert.ok(bindingSrc.includes('robot-detected-tools-list'));
   assert.ok(bindingSrc.includes('确认绑定'));
-  assert.ok(bindingSrc.includes('收入零号回忆星'));
+  assert.ok(bindingSrc.includes('将零号回忆星入库'));
+  assert.match(bindingSrc, /以下是示例工具，未扫描本机/);
+  assert.match(bindingSrc, /forgedPlanet && \(flow.step === 'account' \|\| flow.step === 'ready'\)/);
   assert.ok(bindingSrc.includes('暂不使用，从今天开始'));
   assert.ok(bindingSrc.includes('出发去寻星'));
   assert.match(bindingSrc, /flow.step === 'account'/);
@@ -144,12 +146,14 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(adoptionSrc.includes('4400'));
   assert.ok(adoptionSrc.includes('3/3 TARGETS LOCKED'));
   assert.ok(adoptionSrc.includes('就选这颗 · 开启星球'));
-  // 右上角只放概况小卡片，起名输入与确认位于屏幕正下方居中 footer 内
+  // 概况只展示属性，起名输入与确认仍在屏幕底部。
   const cardStart = adoptionSrc.indexOf('data-testid="adoption-detail-card"');
   const cardEnd = adoptionSrc.indexOf('</aside>', cardStart);
   assert.ok(cardStart > 0 && cardEnd > cardStart);
   const detailCard = adoptionSrc.slice(cardStart, cardEnd);
   assert.doesNotMatch(detailCard, /<form|<input|<button/);
+  assert.match(detailCard, /left-1\/2[\s\S]*-translate-x-1\/2/);
+  assert.match(detailCard, /MEDIUM_PIXEL_ICON/);
   const footerStart = adoptionSrc.indexOf('<footer', cardEnd);
   const footerEnd = adoptionSrc.indexOf('</footer>', footerStart);
   assert.ok(footerStart > cardEnd && footerEnd > footerStart);
@@ -178,6 +182,7 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(studioSrc.includes('lingyu-planet-frameless'));
   assert.match(studioSrc, /开始选取你的星球吧/);
   assert.match(studioSrc, /open=\{adoptionOpen && !adoptionIntroOpen\}/);
+  assert.match(studioSrc, /onDismiss=\{planetNameLocked \|\| labMode \?/);
   const bindingComplete = studioSrc.slice(studioSrc.indexOf('onComplete={({ snapshot, forgedMemoryPlanet })'), studioSrc.indexOf('{/* v5：C 端新手隐私'));
   const [manualProceed, skip] = bindingComplete.split('onSkip=');
   assert.match(manualProceed, /planetNumber === 1 && !playedAdoptionIntros/);
