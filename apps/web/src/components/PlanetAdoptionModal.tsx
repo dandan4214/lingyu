@@ -265,9 +265,10 @@ function OpenPlanetAdoption(props: OpenAdoptionProps) {
 
   return (
     <PlanetAdoptionStage
-      key={`${props.planet.seed}:${props.keepCurrentPlanet}:${draw.roundId}`}
+      key={`${draw.basis?.planetSeed ?? props.planet.seed}:${props.keepCurrentPlanet}:${draw.roundId}`}
       {...props}
       roundId={draw.roundId}
+      drawBasis={persistedDraw ? draw.basis : undefined}
       rerollUsed={draw.refreshed}
       rerollPending={request !== null}
       drawError={drawError}
@@ -288,16 +289,22 @@ function PlanetAdoptionStage({
   readOnlyPreview = false,
   keepCurrentPlanet = false,
   roundId,
+  drawBasis,
   rerollUsed,
   rerollPending,
   drawError,
   onReroll,
   onConfirmName,
   onDismiss,
-}: OpenAdoptionProps & { roundId: string; rerollUsed: boolean; rerollPending: boolean; drawError: string; onReroll: () => void }) {
+}: OpenAdoptionProps & { roundId: string; drawBasis?: AdoptionDraw['basis']; rerollUsed: boolean; rerollPending: boolean; drawError: string; onReroll: () => void }) {
   const [candidates] = useState<AdoptionCandidate[]>(() => keepCurrentPlanet
     ? [{ index: 0, seed: planet.seed, planet, archetypeId: planet.archetype.id, hasUnseenBiome: false, unseenMedia: [] }]
-    : generateAdoptionCandidates(planet.seed, planetNumber, seenMedia, roundId));
+    : generateAdoptionCandidates(
+        drawBasis?.planetSeed ?? planet.seed,
+        drawBasis?.planetNumber ?? planetNumber,
+        drawBasis?.seenMedia ?? seenMedia,
+        roundId,
+      ));
 
   const [phase, setPhase] = useState<ScanPhase>(keepCurrentPlanet ? 'ready' : 'scanning');
   const [lockedCount, setLockedCount] = useState(0);

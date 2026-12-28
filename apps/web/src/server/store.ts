@@ -19,6 +19,7 @@ import {
 } from '@lingyu/engine';
 
 import type { UsageInsightsSummary } from '@lingyu/collector';
+import { generateArchivedPlanet } from '../lib/archivedPlanet.ts';
 import type { AdoptionDraw } from '../lib/adoptionDraw.ts';
 
 import {
@@ -108,6 +109,7 @@ export interface ArchivedPlanetRecord {
   planetSeed: string;
   planetName: string;
   theme: PlanetTheme;
+  themeOverride?: PlanetTheme | 'auto';
   startedAt: string;
   sealedAt: string;
   litDays: number;
@@ -296,7 +298,7 @@ export function collectSeenMediaFromProfile(profile: StoredPlanetProfile): Mediu
         }
       }
     } else if (Array.isArray(arc.tiles) && arc.tiles.length > 0) {
-      const arcPlanet = generatePlanet(arc.planetSeed, { themeOverride: arc.theme });
+      const arcPlanet = generateArchivedPlanet(arc);
       for (const t of arc.tiles) {
         if (!t.lit) continue;
         const m = arcPlanet.tiles[t.tileIndex]?.medium;
@@ -361,7 +363,11 @@ export function loadProfile(customDir?: string, accountId?: string): StoredPlane
           : null,
       planetNameLocked: Boolean(parsed.planetNameLocked),
       adoptionDraw: typeof parsed.adoptionDraw?.roundId === 'string' && /^[a-f0-9]{16}$/.test(parsed.adoptionDraw.roundId)
-        ? { roundId: parsed.adoptionDraw.roundId, refreshed: Boolean(parsed.adoptionDraw.refreshed) }
+        ? {
+            roundId: parsed.adoptionDraw.roundId,
+            refreshed: Boolean(parsed.adoptionDraw.refreshed),
+            ...(parsed.adoptionDraw.basis ? { basis: parsed.adoptionDraw.basis } : {}),
+          }
         : undefined,
       createdAt: parsed.createdAt ?? new Date().toISOString(),
       planetStartDate:
@@ -565,6 +571,7 @@ function buildMemoryPlanetRecord(
     planetSeed: memSeed,
     planetName: `回忆星 · ${memPlanet.name}`,
     theme: memPlanet.theme,
+    themeOverride: 'auto',
     startedAt: selected[0]!.logicalDate,
     sealedAt: now.toISOString(),
     litDays: selected.length,
@@ -813,9 +820,22 @@ export function applyAdoptionDraw(profile: StoredPlanetProfile, refresh = false)
     throw new PlanetAdoptionConflictError('当前星球已确定，请继续养成。');
   }
   const draw = profile.adoptionDraw;
-  if (draw && (!refresh || draw.refreshed)) return draw;
-  profile.adoptionDraw = { roundId: crypto.randomBytes(8).toString('hex'), refreshed: Boolean(draw && refresh) };
+  const keepRound = draw && (!refresh || draw.refreshed);
+  if (keepRound && draw.basis) return draw;
+  profile.adoptionDraw = {
+    roundId: keepRound ? draw.roundId : crypto.randomBytes(8).toString('hex'),
+    refreshed: keepRound ? draw.refreshed : Boolean(draw && refresh),
+    basis: getAdoptionBasis(profile),
+  };
   return profile.adoptionDraw;
+}
+
+function getAdoptionBasis(profile: StoredPlanetProfile): NonNullable<AdoptionDraw['basis']> {
+  return {
+    planetSeed: profile.planetSeed,
+    planetNumber: getNextFormalPlanetNumber(profile.archivedPlanets),
+    seenMedia: collectSeenMediaFromProfile(profile),
+  };
 }
 
 type PlanetAdoptionOptions = {
@@ -830,14 +850,22 @@ export function applyPlanetName(
   now = new Date(),
   options: PlanetAdoptionOptions = {},
 ): PlanetSnapshotResponse {
+  const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 24);
+  const { candidateIndex, candidateSeed, roundId } = options;
   if (profile.planetNameLocked) {
+    // A response can be lost after the winning adoption has been saved. Only
+    // replay the exact pick encoded in the saved seed; other picks stay locked.
+    if (candidateSeed === profile.planetSeed && cleaned === profile.customPlanetName &&
+        typeof roundId === 'string' && /^[0-9a-f]{16}$/.test(roundId) &&
+        candidateIndex !== undefined && Number.isInteger(candidateIndex) && candidateIndex >= 0 && candidateIndex <= 2 &&
+        new RegExp(`-R${roundId}-P\\d+C${candidateIndex + 1}(?:X\\d+)?$`).test(candidateSeed)) {
+      return buildPlanetSnapshot(profile, now);
+    }
     throw new PlanetNameLockedError();
   }
-  const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 24);
   if (!cleaned) {
     throw new Error('请为你的星球起一个名字（1–24 字）');
   }
-  const { candidateIndex, candidateSeed, roundId } = options;
   if ((roundId !== undefined || candidateSeed !== undefined) &&
       (typeof roundId !== 'string' || !/^[0-9a-f]{16}$/.test(roundId) ||
         typeof candidateSeed !== 'string' || !candidateSeed || candidateIndex === undefined)) {
@@ -853,9 +881,8 @@ export function applyPlanetName(
     if (hasAssignedTiles(profile)) {
       throw new PlanetAdoptionConflictError('这颗星球已有点亮地块。请刷新，继续为当前星球命名。');
     }
-    const planetNumber = getNextFormalPlanetNumber(profile.archivedPlanets);
-    const seenMedia = collectSeenMediaFromProfile(profile);
-    const chosen = generateAdoptionCandidates(profile.planetSeed, planetNumber, seenMedia, roundId)[candidateIndex as 0 | 1 | 2];
+    const { planetSeed, planetNumber, seenMedia } = profile.adoptionDraw?.basis ?? getAdoptionBasis(profile);
+    const chosen = generateAdoptionCandidates(planetSeed, planetNumber, seenMedia, roundId)[candidateIndex as 0 | 1 | 2];
     if (candidateSeed !== undefined && chosen.seed !== candidateSeed) {
       throw new PlanetAdoptionConflictError('候选星球已变更，请刷新或换一批后再选择。');
     }
@@ -989,6 +1016,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
     planetSeed: profile.planetSeed,
     planetName: profile.customPlanetName?.trim() || planet.name,
     theme: planet.theme,
+    themeOverride: profile.themeOverride,
     startedAt: dates[0] ?? getLogicalDate(new Date(profile.createdAt)),
     sealedAt: now.toISOString(),
     litDays: snap.litDays,

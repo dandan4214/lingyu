@@ -20,10 +20,12 @@ import {
   PlanetSettingsLockedError,
   saveTileDailyNote,
   sealCurrentPlanetAndStartNext,
+  sealPlanet,
   summarizePastHistoryForMemory,
   updatePlanetSettings,
   withAccountWriteLock,
 } from '../src/server/store.ts';
+import { generateArchivedPlanet } from '../src/lib/archivedPlanet.ts';
 import { generateAdoptionCandidates, generatePlanet } from '@lingyu/engine';
 import { verifyLocalWriteRequest } from '../src/server/requestGuard.ts';
 import { loadAccounts } from '../src/server/accounts.ts';
@@ -781,4 +783,56 @@ test('边界防御：旧 state.json 某日缺省 hourly 字段或 days 为 null 
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('星系归档：自动地貌与显式母题封存、回看及旧档读取保持原样', () => {
+  const now = new Date(2026, 10, 30, 14);
+  const base = { ...createDefaultProfile(), planetSeed: 'LY-2026-38CF' };
+  const chosen = generateAdoptionCandidates(base.planetSeed, 1, [], 'fedcba9876543210')[1];
+  for (const themeOverride of ['auto', chosen.planet.theme] as const) {
+    const profile = { ...createDefaultProfile(), planetSeed: chosen.seed, themeOverride, planetNameLocked: true };
+    const expected = generatePlanet(chosen.seed, themeOverride === 'auto' ? {} : { themeOverride });
+    const days = Array.from({ length: 30 }, (_, i) => ({
+      logicalDate: `2026-11-${String(i + 1).padStart(2, '0')}`, hour: 12, tokens: 1600,
+    }));
+    profile.planetStartDate = days[0]!.logicalDate;
+    applyHourlyUsage(profile, days, { now, enableMemoryPlanet: false });
+    const { archived } = sealPlanet(profile, { now });
+    assert.equal(archived.themeOverride, themeOverride);
+    assert.deepEqual(generateArchivedPlanet(archived), expected);
+    const legacy = { ...archived, themeOverride: undefined };
+    assert.deepEqual(generateArchivedPlanet(legacy), expected);
+  }
+});
+
+test('寻星确认：丢失响应后仅原批次原候选和原名字可重试', () => {
+  const profile = createDefaultProfile();
+  const { roundId } = applyAdoptionDraw(profile);
+  const [, selection, other] = generateAdoptionCandidates(profile.planetSeed, 1, [], roundId);
+  const picked = { candidateIndex: 1, candidateSeed: selection.seed, roundId };
+  const now = new Date(2026, 10, 30, 14);
+  const saved = applyPlanetName(profile, '已领养', now, picked);
+  assert.deepEqual(applyPlanetName(profile, '已领养', now, picked), saved);
+  assert.throws(() => applyPlanetName(profile, '已有名字', now, picked), PlanetNameLockedError);
+  assert.throws(() => applyPlanetName(profile, '已领养', now, { ...picked, candidateIndex: 0 }), PlanetNameLockedError);
+  assert.throws(() => applyPlanetName(profile, '已领养', now, { ...picked, candidateIndex: 2, candidateSeed: other.seed }), PlanetNameLockedError);
+});
+
+test('寻星批次固定地貌历史，同一账号另一会话生成回忆星时仍可确认原候选', () => {
+  const profile = createDefaultProfile();
+  const now = new Date(2026, 10, 30, 14);
+  const initial = applyAdoptionDraw(profile);
+  const seed = generateAdoptionCandidates(profile.planetSeed, 1, [], initial.roundId)[2].seed;
+  const memory = forgeMemoryPlanetForProfile(profile, [
+    { logicalDate: '2026-11-25', hour: 12, tokens: 2500 },
+    { logicalDate: '2026-11-26', hour: 12, tokens: 3600 },
+  ], now);
+  assert.ok(memory.memoryPlanet);
+  assert.ok(memory.snapshot.seenMedia?.length);
+  assert.deepEqual(applyAdoptionDraw(profile), initial);
+  assert.deepEqual(initial.basis?.seenMedia, []);
+  const confirmed = applyPlanetName(profile, '本轮所选星球', now, {
+    candidateIndex: 2, roundId: initial.roundId, candidateSeed: seed,
+  });
+  assert.equal(confirmed.planetSeed, seed);
 });
