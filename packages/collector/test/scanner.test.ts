@@ -438,3 +438,128 @@ test('v6.2：Antigravity / Kettu 零配置解析，严格跳过 transcript_full.
     clearScanCache();
   }
 });
+
+test('v6.2：WorkBuddy 本地 JSONL 零配置解析（扣除 cache_read、毫秒/ISO 时间戳、去重、增量缓存与目录隔离）', () => {
+  clearScanCache();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-workbuddy-test-'));
+  const projDir = path.join(tmpDir, 'workbuddy-projects', 'Users-dev-demo');
+  fs.mkdirSync(projDir, { recursive: true });
+
+  const now = new Date();
+  const recentMs = now.getTime() - 12 * 60_000;
+  const recentIso = new Date(now.getTime() - 6 * 60_000).toISOString();
+
+  try {
+    // 模拟 WorkBuddy 真实 JSONL 结构：
+    // 1) OpenAI 风格（input_tokens 已含 cache_read_input_tokens，input+output === total_tokens）+ 毫秒数字时间戳
+    //    有效输入 = 37498 - 33024 = 4474，输出 = 246 → 有效 = 4720；cacheRead = 33024
+    // 2) 同 providerData.messageId 重复行，必须去重不双计
+    // 3) Anthropic 风格（含 cache_creation_input_tokens，无 total_tokens）+ ISO 时间戳
+    //    有效 = 2000 + 500 + 300 = 2800；cacheRead = 12000
+    const lines = [
+      JSON.stringify({
+        type: 'function_call',
+        id: 'evt_1',
+        timestamp: recentMs,
+        providerData: {
+          messageId: 'wb_msg_001',
+          model: 'deepseek-v4.1-flash',
+          requestModelName: 'Deepseek-V4.1-Flash',
+        },
+        message: {
+          usage: {
+            input_tokens: 37498,
+            output_tokens: 246,
+            total_tokens: 37744,
+            cache_read_input_tokens: 33024,
+          },
+        },
+      }),
+      // 同 messageId 的重复行（较小值，应被忽略）
+      JSON.stringify({
+        type: 'function_call',
+        id: 'evt_1_dup',
+        timestamp: recentMs,
+        providerData: {
+          messageId: 'wb_msg_001',
+          model: 'deepseek-v4.1-flash',
+        },
+        message: {
+          usage: {
+            input_tokens: 35000,
+            output_tokens: 100,
+            total_tokens: 35100,
+            cache_read_input_tokens: 33024,
+          },
+        },
+      }),
+      // Anthropic 风格 + ISO 时间戳
+      JSON.stringify({
+        type: 'message',
+        id: 'evt_2',
+        timestamp: recentIso,
+        message: {
+          id: 'wb_msg_002',
+          model: 'claude-sonnet-4-5',
+          usage: {
+            input_tokens: 2000,
+            output_tokens: 500,
+            cache_creation_input_tokens: 300,
+            cache_read_input_tokens: 12000,
+          },
+        },
+      }),
+    ].join('\n');
+
+    fs.writeFileSync(path.join(projDir, 'session-wb.jsonl'), lines + '\n', 'utf8');
+
+    const res = scanLocalUsage({
+      days: 7,
+      now,
+      workbuddyDir: path.join(tmpDir, 'workbuddy-projects'),
+    });
+
+    // 仅扫描 WorkBuddy 目录，不回扫宿主其他 6 个工具目录（目录隔离断言）
+    assert.equal(res.workbuddyFilesScanned, 1);
+    assert.equal(res.claudeFilesScanned, 0);
+    assert.equal(res.codexFilesScanned, 0);
+    assert.equal(res.antigravityFilesScanned, 0);
+    assert.equal(res.geminiFilesScanned, 0);
+    assert.equal(res.opencodeFilesScanned, 0);
+    assert.equal(res.clineFilesScanned, 0);
+
+    // 有效总计 = 4720 + 2800 = 7520；cacheRead = 33024 + 12000 = 45024（严格排除于地皮成长外）
+    assert.equal(res.totalEffectiveTokens, 7_520);
+    assert.equal(res.insights.totalEffectiveTokens, 7_520);
+    assert.equal(res.insights.totalCacheReadTokens, 45_024);
+    assert.deepEqual(res.insights.detectedTools, ['workbuddy']);
+    assert.equal(res.insights.byTool.length, 1);
+    assert.equal(res.insights.byTool[0]?.tool, 'workbuddy');
+    assert.equal(res.insights.byTool[0]?.effectiveTokens, 7_520);
+    assert.equal(res.insights.byTool[0]?.cacheReadTokens, 45_024);
+    assert.ok(res.insights.byModel.some((m) => m.modelFamily === 'deepseek'));
+    assert.ok(res.insights.byModel.some((m) => m.modelFamily === 'claude-sonnet'));
+    assert.equal(res.cacheHits, 0);
+
+    // 二次扫描命中 mtime + size 增量缓存
+    const second = scanLocalUsage({
+      days: 7,
+      now,
+      workbuddyDir: path.join(tmpDir, 'workbuddy-projects'),
+    });
+    assert.equal(second.cacheHits, 1);
+    assert.equal(second.totalEffectiveTokens, 7_520);
+
+    // 不存在的 workbuddyDir 静默跳过不报错
+    const missing = scanLocalUsage({
+      days: 7,
+      now,
+      workbuddyDir: path.join(tmpDir, 'not-exist-workbuddy'),
+    });
+    assert.equal(missing.workbuddyFilesScanned, 0);
+    assert.equal(missing.totalEffectiveTokens, 0);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    clearScanCache();
+  }
+});

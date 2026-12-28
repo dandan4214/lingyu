@@ -8,7 +8,7 @@ import { UmamiAnalytics } from '@/components/UmamiAnalytics';
 const SITE_URL = 'https://lingyu.dandantv.site';
 const OG_TITLE = '灵屿 Lingyu · 把每天写代码的 AI Token 养成 2.5D 像素星球';
 const OG_DESCRIPTION =
-  '6 大 AI Coding 工具零配置本地采集，把每天有效 Token 养成 8 大地貌 136 套 2.5D 像素微缩奇观；内置像素风用量看板、桌面透明自转小星与地貌白噪音 × Lofi 写代码陪伴。';
+  '7 大 AI Coding 工具零配置本地采集，把每天有效 Token 养成 8 大地貌 136 套 2.5D 像素微缩奇观；内置像素风用量看板、桌面透明自转小星与地貌白噪音 × Lofi 写代码陪伴。';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

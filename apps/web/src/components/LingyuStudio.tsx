@@ -847,6 +847,7 @@ export default function LingyuStudio({
         claudeFilesScanned: number;
         codexFilesScanned: number;
         antigravityFilesScanned?: number;
+        workbuddyFilesScanned?: number;
         geminiFilesScanned?: number;
         opencodeFilesScanned?: number;
         clineFilesScanned?: number;
@@ -868,6 +869,7 @@ export default function LingyuStudio({
           data.claudeFilesScanned +
           data.codexFilesScanned +
           (data.antigravityFilesScanned ?? 0) +
+          (data.workbuddyFilesScanned ?? 0) +
           (data.geminiFilesScanned ?? 0) +
           (data.opencodeFilesScanned ?? 0) +
           (data.clineFilesScanned ?? 0);

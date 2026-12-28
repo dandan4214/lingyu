@@ -37,7 +37,7 @@ async function main() {
   const uniqueDays = new Set(scan.buckets.map((b) => b.logicalDate)).size;
 
   console.log(
-    `📦 扫描完成：Claude ${scan.claudeFilesScanned} · Codex ${scan.codexFilesScanned} · Antigravity ${scan.antigravityFilesScanned} · Gemini ${scan.geminiFilesScanned} · OpenCode ${scan.opencodeFilesScanned} · Cline ${scan.clineFilesScanned} · ` +
+    `📦 扫描完成：Claude ${scan.claudeFilesScanned} · Codex ${scan.codexFilesScanned} · Antigravity ${scan.antigravityFilesScanned} · WorkBuddy ${scan.workbuddyFilesScanned} · Gemini ${scan.geminiFilesScanned} · OpenCode ${scan.opencodeFilesScanned} · Cline ${scan.clineFilesScanned} · ` +
       `有效小时桶 ${scan.buckets.length} 个（覆盖 ${uniqueDays} 天，累计 ${fmt(scan.totalEffectiveTokens)} 有效 Token）`,
   );
 

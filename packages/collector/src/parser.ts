@@ -1,6 +1,20 @@
-export type CollectorToolId = 'claude-code' | 'codex' | 'antigravity' | 'gemini-cli' | 'opencode' | 'cline';
+export type CollectorToolId =
+  | 'claude-code'
+  | 'codex'
+  | 'antigravity'
+  | 'workbuddy'
+  | 'gemini-cli'
+  | 'opencode'
+  | 'cline';
 
-export type RawUsageSource = 'claude_code' | 'codex' | 'antigravity' | 'gemini_cli' | 'opencode' | 'cline';
+export type RawUsageSource =
+  | 'claude_code'
+  | 'codex'
+  | 'antigravity'
+  | 'workbuddy'
+  | 'gemini_cli'
+  | 'opencode'
+  | 'cline';
 
 export interface RawUsageEntry {
   /** ISO 时间戳 */
@@ -142,6 +156,8 @@ export function normalizeToolId(source: RawUsageSource): CollectorToolId {
       return 'codex';
     case 'antigravity':
       return 'antigravity';
+    case 'workbuddy':
+      return 'workbuddy';
     case 'gemini_cli':
       return 'gemini-cli';
     case 'opencode':

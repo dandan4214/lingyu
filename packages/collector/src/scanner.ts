@@ -21,6 +21,8 @@ export interface ScanOptions {
   antigravityDir?: string;
   /** 自定义 Antigravity / Kettu 多个 brain 目录（默认 ~/.gemini/antigravity-cli/brain 与 ~/.gemini/antigravity/brain） */
   antigravityDirs?: string[];
+  /** 自定义 WorkBuddy 日志根目录（默认 ~/.workbuddy-ai/projects） */
+  workbuddyDir?: string;
   /** 自定义 Gemini CLI 日志根目录（默认 ~/.gemini/tmp） */
   geminiDir?: string;
   /** 自定义 OpenCode 消息目录（默认 ~/.local/share/opencode/storage/message） */
@@ -38,6 +40,7 @@ export interface ScanResult {
   claudeFilesScanned: number;
   codexFilesScanned: number;
   antigravityFilesScanned: number;
+  workbuddyFilesScanned: number;
   geminiFilesScanned: number;
   opencodeFilesScanned: number;
   clineFilesScanned: number;
@@ -71,6 +74,7 @@ interface SimpleCachedFile {
 const claudeFileCache = new Map<string, ClaudeCachedFile>();
 const codexFileCache = new Map<string, SimpleCachedFile>();
 const antigravityFileCache = new Map<string, SimpleCachedFile>();
+const workbuddyFileCache = new Map<string, SimpleCachedFile>();
 const geminiFileCache = new Map<string, SimpleCachedFile>();
 const opencodeFileCache = new Map<string, SimpleCachedFile>();
 const clineFileCache = new Map<string, SimpleCachedFile>();
@@ -80,6 +84,7 @@ export function clearScanCache(): void {
   claudeFileCache.clear();
   codexFileCache.clear();
   antigravityFileCache.clear();
+  workbuddyFileCache.clear();
   geminiFileCache.clear();
   opencodeFileCache.clear();
   clineFileCache.clear();
@@ -617,6 +622,134 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
   return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
 }
 
+/**
+ * 解析 WorkBuddy 本地 JSONL 日志（~/.workbuddy-ai/projects/<project>/<session>.jsonl，绝不触碰 SQLite）
+ * 仅提取时间戳、模型名、去重键与 token 数值字段，绝不读取或透传对话原文；
+ * 当 input_tokens + output_tokens === total_tokens（或含 prompt_cache_miss_tokens）时，
+ * 精确扣除 cache_read_input_tokens，严格满足地皮成长口径红线。
+ */
+function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
+  const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  const byDedupKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
+  let content: string;
+  try {
+    content = fs.readFileSync(meta.filePath, 'utf8');
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+  }
+
+  for (const line of content.split('\n')) {
+    if (!line || !line.includes('usage')) continue;
+    let obj: Record<string, unknown>;
+    try {
+      obj = JSON.parse(line) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+
+    const msg = obj.message && typeof obj.message === 'object' ? (obj.message as Record<string, unknown>) : undefined;
+    const providerData =
+      obj.providerData && typeof obj.providerData === 'object'
+        ? (obj.providerData as Record<string, unknown>)
+        : undefined;
+    const usage = (msg?.usage ?? obj.usage ?? providerData?.usage) as Record<string, unknown> | undefined;
+    if (!usage || typeof usage !== 'object') continue;
+
+    const rawUsage =
+      providerData?.rawUsage && typeof providerData.rawUsage === 'object'
+        ? (providerData.rawUsage as Record<string, unknown>)
+        : undefined;
+
+    const rawInput = Number(usage.input_tokens ?? 0) || 0;
+    const output = Number(usage.output_tokens ?? 0) || 0;
+    const totalTokens = Number(usage.total_tokens ?? 0) || 0;
+    const cacheCreation =
+      Number(
+        usage.cache_creation_input_tokens ??
+          rawUsage?.cache_creation_input_tokens ??
+          rawUsage?.prompt_cache_write_tokens ??
+          0,
+      ) || 0;
+    const cacheRead =
+      Number(
+        usage.cache_read_input_tokens ??
+          rawUsage?.cache_read_input_tokens ??
+          rawUsage?.prompt_cache_hit_tokens ??
+          0,
+      ) || 0;
+
+    // 区分 OpenAI 风格（input_tokens 已含 cache_read）与 Anthropic 风格（input_tokens 已扣 cache_read）
+    let effectiveInput: number;
+    if (
+      typeof rawUsage?.prompt_cache_miss_tokens === 'number' &&
+      Number.isFinite(rawUsage.prompt_cache_miss_tokens) &&
+      rawUsage.prompt_cache_miss_tokens >= 0
+    ) {
+      effectiveInput = Math.round(rawUsage.prompt_cache_miss_tokens);
+    } else if (totalTokens > 0 && rawInput + output === totalTokens && cacheRead <= rawInput) {
+      effectiveInput = Math.max(0, rawInput - cacheRead);
+    } else {
+      effectiveInput = rawInput;
+    }
+
+    if (effectiveInput + output + cacheCreation <= 0 && cacheRead <= 0) continue;
+
+    const tsInfo = toTimestampInfo(obj.timestamp ?? obj.createdAt, meta.mtimeMs);
+    if (!tsInfo) continue;
+
+    const providerModel =
+      typeof providerData?.model === 'string' && providerData.model.trim() && providerData.model !== 'default-model'
+        ? providerData.model
+        : undefined;
+    const model =
+      providerModel ??
+      (typeof providerData?.requestModelName === 'string' && providerData.requestModelName !== 'Auto'
+        ? providerData.requestModelName
+        : undefined) ??
+      (typeof msg?.model === 'string' ? msg.model : undefined) ??
+      (typeof obj.model === 'string' ? obj.model : undefined);
+
+    const entry: RawUsageEntry = {
+      timestamp: tsInfo.ts,
+      source: 'workbuddy',
+      model,
+      inputTokens: effectiveInput,
+      outputTokens: output,
+      cacheCreationTokens: cacheCreation,
+      cacheReadTokens: cacheRead,
+    };
+
+    const msgId = typeof msg?.id === 'string' && msg.id ? msg.id : null;
+    const providerMsgId = typeof providerData?.messageId === 'string' && providerData.messageId ? providerData.messageId : null;
+    const reqId = typeof obj.requestId === 'string' && obj.requestId ? obj.requestId : null;
+    const topId = typeof obj.id === 'string' && obj.id ? obj.id : null;
+    const dedupKey = msgId
+      ? `msg:${msgId}`
+      : providerMsgId
+        ? `pmsg:${providerMsgId}`
+        : reqId
+          ? `req:${reqId}`
+          : topId
+            ? `id:${topId}`
+            : null;
+
+    if (dedupKey) {
+      const prev = byDedupKey.get(dedupKey);
+      const prevSum = (prev?.entry.inputTokens ?? 0) + (prev?.entry.outputTokens ?? 0) + (prev?.entry.cacheCreationTokens ?? 0);
+      const curSum = (entry.inputTokens ?? 0) + (entry.outputTokens ?? 0) + (entry.cacheCreationTokens ?? 0);
+      if (!prev || curSum >= prevSum) byDedupKey.set(dedupKey, { ms: tsInfo.ms, entry });
+    } else {
+      anonymousEntries.push({ ms: tsInfo.ms, entry });
+    }
+  }
+
+  return {
+    mtimeMs: meta.mtimeMs,
+    size: meta.size,
+    entries: [...anonymousEntries, ...byDedupKey.values()],
+  };
+}
+
 function defaultAntigravityDirs(home: string): string[] {
   return [
     path.join(home, '.gemini', 'antigravity-cli', 'brain'),
@@ -659,6 +792,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     options.codexDir !== undefined ||
     options.antigravityDir !== undefined ||
     options.antigravityDirs !== undefined ||
+    options.workbuddyDir !== undefined ||
     options.geminiDir !== undefined ||
     options.opencodeDir !== undefined ||
     options.clineDir !== undefined ||
@@ -673,6 +807,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       : hasCustomDirs
         ? []
         : defaultAntigravityDirs(home);
+  const workbuddyDir = options.workbuddyDir ?? (hasCustomDirs ? '' : path.join(home, '.workbuddy-ai', 'projects'));
   const geminiDir = options.geminiDir ?? (hasCustomDirs ? '' : path.join(home, '.gemini', 'tmp'));
   const opencodeDir =
     options.opencodeDir ?? (hasCustomDirs ? '' : path.join(home, '.local', 'share', 'opencode', 'storage', 'message'));
@@ -688,6 +823,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   if (claudeDir && fs.existsSync(claudeDir)) detectedTools.push('claude-code');
   if (codexDir && fs.existsSync(codexDir)) detectedTools.push('codex');
   if (antigravityDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('antigravity');
+  if (workbuddyDir && fs.existsSync(workbuddyDir)) detectedTools.push('workbuddy');
   if (geminiDir && fs.existsSync(geminiDir)) detectedTools.push('gemini-cli');
   if (opencodeDir && fs.existsSync(opencodeDir)) detectedTools.push('opencode');
   if (clineDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('cline');
@@ -699,6 +835,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     // 严格仅匹配 transcript.jsonl，跳过 transcript_full.jsonl 防止双重计数
     antigravityFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name === 'transcript.jsonl'));
   }
+  const workbuddyFiles = collectFilesByPredicate(workbuddyDir, cutoffMs, (name) => name.endsWith('.jsonl'));
   const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'));
   const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'));
 
@@ -778,6 +915,23 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   for (const dir of antigravityDirs) {
     if (dir) pruneCacheUnderRoot(antigravityFileCache, dir, activeAntigravityPaths);
   }
+
+  // 2.6 增量解析 WorkBuddy JSONL 日志（仅 ~/.workbuddy-ai/projects/**/*.jsonl）
+  const activeWorkbuddyPaths = new Set<string>();
+  for (const meta of workbuddyFiles) {
+    activeWorkbuddyPaths.add(meta.filePath);
+    let parsed = workbuddyFileCache.get(meta.filePath);
+    if (parsed && parsed.mtimeMs === meta.mtimeMs && parsed.size === meta.size) {
+      cacheHits += 1;
+    } else {
+      parsed = parseWorkbuddyFileForCache(meta);
+      workbuddyFileCache.set(meta.filePath, parsed);
+    }
+    for (const item of parsed.entries) {
+      if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+  }
+  if (workbuddyDir) pruneCacheUnderRoot(workbuddyFileCache, workbuddyDir, activeWorkbuddyPaths);
 
   // 3. 增量解析 Gemini CLI 日志
   const activeGeminiPaths = new Set<string>();
@@ -876,6 +1030,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     claudeFilesScanned: claudeFiles.length,
     codexFilesScanned: codexFiles.length,
     antigravityFilesScanned: antigravityFiles.length,
+    workbuddyFilesScanned: workbuddyFiles.length,
     geminiFilesScanned: geminiFiles.length,
     opencodeFilesScanned: opencodeFiles.length,
     clineFilesScanned,
