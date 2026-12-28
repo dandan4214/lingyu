@@ -170,6 +170,24 @@ export function normalizeToolId(source: RawUsageSource): CollectorToolId {
   }
 }
 
+function sanitizeCustomModelName(raw: string): string {
+  // 1. 剥离任意供应商路径前缀（取最后一个 / 之后的部分）
+  const lastSlash = raw.lastIndexOf('/');
+  let name = lastSlash >= 0 ? raw.slice(lastSlash + 1) : raw;
+  // 2. 剥离 :free / @latest 等标签后缀
+  name = name.replace(/[:@].*$/, '');
+  // 3. 剥离末尾常见日期后缀（-20250514 / -2026-01-01 / _20260115）
+  name = name.replace(/(?:[-_]\d{4}-\d{2}-\d{2}|[-_]\d{8})+$/, '');
+  // 4. 仅保留安全字符并规整首尾分隔符，限制最长 24 字符
+  name = name
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-._]+|[-._]+$/g, '')
+    .slice(0, 24)
+    .replace(/[-._]+$/g, '');
+  return name || 'other';
+}
+
 export function normalizeModelFamily(model?: string | null, fallbackSource?: RawUsageSource): string {
   const raw = (model ?? '').trim().toLowerCase();
   if (raw) {
@@ -188,7 +206,7 @@ export function normalizeModelFamily(model?: string | null, fallbackSource?: Raw
     if (raw.includes('glm') || raw.includes('chatglm') || raw.includes('zhipu')) return 'glm';
     if (raw.includes('minimax') || raw.includes('abab')) return 'minimax';
     if (raw.includes('claude')) return 'claude-sonnet';
-    return 'other';
+    return sanitizeCustomModelName(raw);
   }
   switch (fallbackSource) {
     case 'claude_code':

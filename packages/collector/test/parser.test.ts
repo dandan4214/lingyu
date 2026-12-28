@@ -241,3 +241,31 @@ test('国产主力模型池扩展：Kimi / GLM / MiniMax 归一化、离线价�
   const families = insights.byModel.map((m) => m.modelFamily).sort();
   assert.deepEqual(families, ['glm', 'kimi', 'minimax']);
 });
+
+test('池子外未知模型自动保留精简原名：去供应商前缀、去日期与标签后缀并走 other 兜底计价', () => {
+  assert.equal(normalizeModelFamily('meta-llama/llama-4-scout-20260115'), 'llama-4-scout');
+  assert.equal(normalizeModelFamily('mistralai/devstral-small:free'), 'devstral-small');
+  assert.equal(normalizeModelFamily('accounts/fireworks/models/grok-3-mini-2026-01-01@latest'), 'grok-3-mini');
+  assert.equal(normalizeModelFamily('openrouter/super-long-experimental-model-name-v99-preview').length <= 24, true);
+  assert.equal(normalizeModelFamily('///:::'), 'other');
+
+  const entry = {
+    timestamp: '2026-12-28T16:10:00+08:00',
+    source: 'opencode' as const,
+    model: 'mistralai/devstral-small:free',
+    inputTokens: 1_000_000,
+    outputTokens: 100_000,
+    cacheReadTokens: 1_000_000,
+  };
+  // 走 other 兜底单价：1M*2.5 + 0.1M*10 + 1M*0.25 = 3.75 USD
+  assert.ok(Math.abs(estimateEntryUsd(entry) - 3.75) < 1e-6);
+  // 缓存节省：(2.5 - 0.25) * 1M = 2.25 USD
+  assert.ok(Math.abs(estimateEntryCacheSavedUsd(entry) - 2.25) < 1e-6);
+
+  const insights = summarizeUsageInsights([entry], {
+    now: new Date('2026-12-28T16:30:00+08:00'),
+    windowDays: 30,
+  });
+  assert.equal(insights.byModel[0]?.modelFamily, 'devstral-small');
+  assert.equal(insights.todayEffectiveTokens, 1_100_000);
+});
