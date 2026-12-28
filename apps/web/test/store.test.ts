@@ -464,6 +464,78 @@ test('0 号回忆星主动凝结引导：新账号凝结历史足迹不污染第
   assert.equal(summarizePastHistoryForMemory(freshSkipProfile, historyBuckets, now).eligible, false);
 });
 
+test('0 号回忆星近 60 天窗口回归：分散 35 个有效活跃日穿插休息日，精确截取最近 30 个有效日点亮 30/30 满星', () => {
+  const now = new Date(2026, 11, 28, 14, 0, 0); // 2026-12-28
+  const profile = createDefaultProfile();
+  profile.planetStartDate = '2026-12-28';
+  profile.memoryPlanetChecked = true;
+
+  const formatDate = (daysAgo: number) => {
+    const d = new Date(2026, 11, 28 - daysAgo, 12, 0, 0);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  };
+
+  // 在近 60 天内（59 天前 ~ 1 天前）构造 35 个分散的有效活跃日，中间穿插 0 Token / <1k Token 休息日
+  const buckets: Array<{ logicalDate: string; hour: number; tokens: number }> = [];
+  const activeEntries: Array<{ logicalDate: string; tokens: number }> = [];
+  for (let daysAgo = 59; daysAgo >= 1; daysAgo--) {
+    const logicalDate = formatDate(daysAgo);
+    // 每 5 天中安排约 3 天活跃、2 天休息（共挑出精确 35 个有效活跃日）
+    const isRestDay = daysAgo % 5 === 0 || daysAgo % 5 === 3;
+    if (isRestDay && activeEntries.length + daysAgo > 35) {
+      // 穿插 0 Token 与低于 1k 破土阈值的微弱记录，均不应计入有效活跃日
+      buckets.push({ logicalDate, hour: 10, tokens: daysAgo % 2 === 0 ? 0 : 600 });
+      continue;
+    }
+    if (activeEntries.length < 35) {
+      const tokens = 50_000 + (activeEntries.length + 1) * 10_000;
+      activeEntries.push({ logicalDate, tokens });
+      buckets.push({ logicalDate, hour: 15, tokens });
+    } else {
+      buckets.push({ logicalDate, hour: 10, tokens: 0 });
+    }
+  }
+  assert.equal(activeEntries.length, 35, '测试夹具应精确包含 35 个有效活跃日');
+
+  // 额外混入今日有效桶，不应计入 0 号回忆星
+  buckets.push({ logicalDate: '2026-12-28', hour: 11, tokens: 120_000 });
+
+  const expectedLast30 = activeEntries.slice(-30);
+  const expectedTotalTokens = expectedLast30.reduce((sum, item) => sum + item.tokens, 0);
+
+  // 1. summarizePastHistoryForMemory 精确截取最近 30 个有效活跃日
+  const summary = summarizePastHistoryForMemory(profile, buckets, now);
+  assert.equal(summary.eligible, true);
+  assert.equal(summary.pastDays, 30);
+  assert.equal(summary.earliestDate, expectedLast30[0]!.logicalDate);
+  assert.equal(summary.latestDate, expectedLast30[29]!.logicalDate);
+  assert.equal(summary.totalTokens, expectedTotalTokens);
+
+  // 2. forgeMemoryPlanetForProfile 精确点亮满 30/30 块，且不污染第 1 颗正式星
+  const forged = forgeMemoryPlanetForProfile(profile, buckets, now);
+  assert.ok(forged.memoryPlanet);
+  assert.equal(forged.memoryPlanet!.planetNumber, 0);
+  assert.equal(forged.memoryPlanet!.isMemoryPlanet, true);
+  assert.equal(forged.memoryPlanet!.litDays, 30);
+  assert.equal(forged.memoryPlanet!.totalTokens, expectedTotalTokens);
+  const litTiles = forged.memoryPlanet!.tiles.filter((t) => t.lit);
+  assert.equal(litTiles.length, 30);
+  assert.equal(
+    litTiles.filter((t) => Boolean(t.landmarkId)).length,
+    30,
+    '30 块回忆地皮应全部锁定 landmarkId',
+  );
+  assert.deepEqual(
+    litTiles.map((t) => t.logicalDate).sort(),
+    expectedLast30.map((item) => item.logicalDate),
+  );
+  assert.equal(forged.snapshot.litDays, 0, '第 1 颗正式星保持 0/30 干净起步');
+  assert.equal(forged.snapshot.archivedPlanets.length, 1);
+});
+
 test('v6.2：usageInsights 持久化与旧 state.json 缺省字段向后兼容', () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-insights-store-'));
   try {

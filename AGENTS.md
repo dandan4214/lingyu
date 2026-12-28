@@ -171,6 +171,9 @@
   - **Web 端（`CompanionWidget.tsx`）**：微缩小球容器固定 `72×72` 为唯一布局锚点（`relative`），悬停信息栏改为 `absolute` 脱离文档流定位（默认 `left-full pl-3 top-1/2 -translate-y-1/2`，拖近右缘自动翻为 `right-full pr-3`，用 `pl-3`/`pr-3` 提供无缝透明桥接热区防移入闪退），移除 canvas 上破坏 0px 坐标与像素锐度的 `hover:scale-105`；
   - **Electron 桌面端（`desktop/main.cjs`、`desktop/runtime-utils.cjs`、`desktop/preload.cjs`）**：新增 `computeMiniHoverLayout` 统一计算四象限扩窗边界（`MINI_HOVER_W=272`、`MINI_HOVER_H=128`），在窗口加载/切换/拖动结束与悬停前同步 `side` + `vAlign`，桌面端容器对应切 `justify-start/end` 与 `items-start/end`，确保桌面端展开/收起时小球物理坐标同样严格 0px 位移；
   - 补齐 `apps/web/test/desktop.test.ts` 四象限 0px 断言单测，`pnpm typecheck`、`pnpm -r test`（`68/68`）、`node --check desktop/*.cjs`、`@lingyu/web` 构建及无头 Chrome `/companion?petStyle=mini` 实测（居中态与右缘贴边态悬停均为 `dx=0, dy=0`、桥接热区不闪退、`0 console error`）全绿；已同步部署公网双域名（`https://lingyu.dandantv.site/companion` 与 `https://lingyu-pi.vercel.app/companion` 均 HTTP 200），并在主工作区覆盖重打最终版 `desktop/dist/Lingyu-0.2.0-arm64.dmg`（`128,159,005` 字节 / 约 `122.2 MiB`，SHA-256：`58ab7abeb8b623cdb9dd30d84802ca59972423669b29a4ce532820f4ac346b85`）。
+- ✅ **v6.2 0 号回忆星近 60 天历史扫描窗口优化（2026-12-28）**：
+  - `apps/web/src/app/api/galaxy/memory/route.ts` 定义 `MEMORY_HISTORY_SCAN_DAYS = 60`（近两个月），将 `GET` 与 `POST` 的 `scanLocalUsage` 扫描窗口由 30 天扩大至 60 天；`apps/web/src/server/store.ts` 的 `summarizePastHistoryForMemory` 与 `buildMemoryPlanetRecord` 保持 `activeDates.slice(-TILES_PER_PLANET)` 严格只截取最近最多 30 个有效活跃日（≥ 1,000 Token、早于今天且排除已归档日期），跳过休息日与超额早期记录；
+  - `apps/web/test/store.test.ts` 新增近 60 天分散 35 个有效活跃日穿插休息日的回归单测，验证 `summarizePastHistoryForMemory` 与 `forgeMemoryPlanetForProfile` 精确截取最近 30 个有效日点亮满 `30/30` 块；`pnpm typecheck`、`pnpm -r test`（`69/69`）与 `@lingyu/web` 生产构建全绿。
 
 ### 当前后续待推进（详见 `docs/antigravity-archive/灵屿v5.1复查_Bug清单与产品设计.md`）
 - **macOS 可分发安装包（`.dmg`）与种子用户内测**：Apple Silicon 候选包及本机隔离环境、手机模拟器分享验收已完成，入口见 `docs/DEV_HANDOFF.md`。待完成签名、公证和第二台干净 Mac 复验后，再进入种子用户内测。

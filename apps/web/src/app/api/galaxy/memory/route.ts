@@ -15,6 +15,9 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+// 扫描近 60 天（约两个月）本机历史日志，store 层仍严格截取其中最近最多 30 个有效活跃日（≥ 1,000 Token）凝结 0 号回忆星
+const MEMORY_HISTORY_SCAN_DAYS = 60;
+
 /**
  * GET /api/galaxy/memory
  * 探测本机是否存在足够的历史 Claude Code / Codex 日志（>= 2 天），供首次引导弹窗邀请用户凝结「0 号回忆星」
@@ -32,7 +35,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const scan = scanLocalUsage({ days: 30 });
+    const scan = scanLocalUsage({ days: MEMORY_HISTORY_SCAN_DAYS });
     const now = new Date();
     if (cloudEnabled()) {
       try {
@@ -99,7 +102,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, skipped: true, snapshot });
     }
 
-    const scan = scanLocalUsage({ days: 30 });
+    const scan = scanLocalUsage({ days: MEMORY_HISTORY_SCAN_DAYS });
     if (cloudEnabled()) {
       try {
         const result = await withCloudState(
