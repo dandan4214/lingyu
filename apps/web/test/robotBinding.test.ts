@@ -121,10 +121,20 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(adoptionSrc.includes('4400'));
   assert.ok(adoptionSrc.includes('3/3 TARGETS LOCKED'));
   assert.ok(adoptionSrc.includes('就选这颗 · 开启星球'));
+  // 右上角只放概况小卡片，起名输入与确认位于屏幕正下方居中 footer 内
   const cardStart = adoptionSrc.indexOf('data-testid="adoption-detail-card"');
   const cardEnd = adoptionSrc.indexOf('</aside>', cardStart);
-  const nameBarIdx = adoptionSrc.indexOf('data-testid="adoption-name-bar"');
-  assert.ok(cardStart > 0 && nameBarIdx > cardStart && nameBarIdx < cardEnd);
+  assert.ok(cardStart > 0 && cardEnd > cardStart);
+  const detailCard = adoptionSrc.slice(cardStart, cardEnd);
+  assert.doesNotMatch(detailCard, /<form|<input|<button/);
+  const footerStart = adoptionSrc.indexOf('<footer', cardEnd);
+  const footerEnd = adoptionSrc.indexOf('</footer>', footerStart);
+  assert.ok(footerStart > cardEnd && footerEnd > footerStart);
+  const footer = adoptionSrc.slice(footerStart, footerEnd);
+  assert.match(footer, /selectedIdx !== null && selectedCandidate \? \(/);
+  for (const id of ['adoption-name-bar', 'adoption-name-input', 'adoption-confirm-btn']) {
+    assert.ok(footer.includes(`data-testid="${id}"`));
+  }
   assert.equal(adoptionSrc.includes('OBS-64'), false);
   assert.equal(adoptionSrc.includes('SLOT 01'), false);
 
