@@ -7,17 +7,20 @@ export interface StoryActConfig {
   readonly headline: string;
   readonly subtext?: string;
   readonly hotspotLabel: string;
-  /** 热点在 4:3 舞台内的百分比定位 */
+  /** 热点在 4:3 透明底舞台内的百分比定位 */
   readonly hotspotX: number;
   readonly hotspotY: number;
-  readonly videoSrc?: string;
-  readonly posterSrc?: string;
+  /** 本幕纯像素引擎演出时长（毫秒） */
+  readonly durationMs: number;
 }
 
+export const ACT1_DROP_DURATION_MS = 1200;
+export const ACT2_GROW_DURATION_MS = 1700;
+export const ACT3_PLANET_DURATION_MS = 1500;
 export const ACT4_DIVE_DURATION_MS = 750;
 
 /**
- * 四幕新用户引导配置（大白话主文案 + 极简小字 + 精准物件热点坐标）。
+ * 四幕新用户引导配置（全部采用透明底纯像素代码引擎渲染，彻底弃用 MP4 视频）：
  * - 严格 0 系统 Emoji
  * - 明确声明仅统计数字、绝不读取或上传任何代码内容
  * - 无「下一步」按钮文案、无自动连播
@@ -30,9 +33,8 @@ export const STORY_ACTS: readonly StoryActConfig[] = [
     subtext: '只计数字，不读也不传任何代码内容',
     hotspotLabel: '点击水滴',
     hotspotX: 50,
-    hotspotY: 69,
-    videoSrc: '/assets/story/act1-drop.mp4',
-    posterSrc: '/assets/story/act1-poster.jpg',
+    hotspotY: 26,
+    durationMs: ACT1_DROP_DURATION_MS,
   },
   {
     act: 1,
@@ -40,10 +42,9 @@ export const STORY_ACTS: readonly StoryActConfig[] = [
     headline: '今天 Token 越多，岛上的风景越丰富',
     subtext: '同一天的用量持续累积，最高长成完整奇观',
     hotspotLabel: '点击小岛',
-    hotspotX: 52,
-    hotspotY: 50,
-    videoSrc: '/assets/story/act2-grow.mp4',
-    posterSrc: '/assets/story/act2-poster.png',
+    hotspotX: 50,
+    hotspotY: 56,
+    durationMs: ACT2_GROW_DURATION_MS,
   },
   {
     act: 2,
@@ -51,10 +52,9 @@ export const STORY_ACTS: readonly StoryActConfig[] = [
     headline: '攒够 30 块地形，领取你的专属星球',
     subtext: '每天一块不同地貌，满 30 块收进个人星系',
     hotspotLabel: '点击小岛',
-    hotspotX: 52,
-    hotspotY: 50,
-    videoSrc: '/assets/story/act3-planet.mp4',
-    posterSrc: '/assets/story/act3-poster.png',
+    hotspotX: 50,
+    hotspotY: 52,
+    durationMs: ACT3_PLANET_DURATION_MS,
   },
   {
     act: 3,
@@ -63,6 +63,7 @@ export const STORY_ACTS: readonly StoryActConfig[] = [
     hotspotLabel: '点击星球',
     hotspotX: 50,
     hotspotY: 50,
+    durationMs: ACT4_DIVE_DURATION_MS,
   },
 ] as const;
 

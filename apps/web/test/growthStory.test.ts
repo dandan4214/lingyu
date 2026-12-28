@@ -84,7 +84,7 @@ test('reduceStoryState：reducedMotion 下点击直接切幕，第 4 幕点击�
   assert.deepEqual(state, { act: 3, phase: 'ready', finished: true });
 });
 
-test('GrowthStoryStage 源码静态防回归：彻底无自动连播定时器与「下一步」按钮', () => {
+test('GrowthStoryStage 源码静态防回归：彻底无视频、无自动连播定时器与「下一步」按钮', () => {
   const src = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/GrowthStoryStage.tsx'),
     'utf8',
@@ -93,8 +93,12 @@ test('GrowthStoryStage 源码静态防回归：彻底无自动连播定时器与
   const codeOnly = src
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '');
+  assert.equal(codeOnly.includes('<video'), false);
+  assert.equal(codeOnly.includes('.mp4'), false);
   assert.equal(codeOnly.includes('autoAdvanceTimerRef'), false);
   assert.equal(codeOnly.includes('下一步'), false);
   assert.equal(codeOnly.includes('landingDioramaRef'), false);
   assert.ok(codeOnly.includes('#13192b'));
+  assert.ok(codeOnly.includes('DioramaRenderer'));
+  assert.ok(codeOnly.includes('PlanetRenderer'));
 });

@@ -5,13 +5,21 @@ import {
   buildTileBlueprint,
   generatePlanet,
   MAX_CAP_TOKENS,
+  MIN_ACTIVE_TOKENS,
   resolveTileState,
-  TILES_PER_PLANET,
 } from '@lingyu/engine';
-import { resolvePlanetTileVisual } from '@/renderer/dioramaRenderer';
-import { landmarkStore } from '@/renderer/landmarkLibrary';
+import {
+  DIORAMA_H,
+  DIORAMA_W,
+  DioramaRenderer,
+  resolvePlanetTileVisual,
+} from '@/renderer/dioramaRenderer';
+import { findLandmarkByIdOrAlias, landmarkStore } from '@/renderer/landmarkLibrary';
 import { computeAlignAngles, PLANET_H, PLANET_W, PlanetRenderer } from '@/renderer/planetRenderer';
 import {
+  ACT1_DROP_DURATION_MS,
+  ACT2_GROW_DURATION_MS,
+  ACT3_PLANET_DURATION_MS,
   ACT4_DIVE_DURATION_MS,
   INITIAL_STORY_STATE,
   reduceStoryState,
@@ -30,8 +38,158 @@ const HERO_LANDMARK = 'coral-lighthouse';
 const FX_W = 400;
 const FX_H = 300;
 
+// 预计算 5 个地皮真实状态（S0 暗态未破土 + S1~S4 珊瑚白崖灯塔成长阶段）
+const TILE_STATE_S0 = resolveTileState(FIRST_BLUEPRINT, 0, 1, 'noon');
+const TILE_STATE_S1 = resolveTileState(FIRST_BLUEPRINT, MIN_ACTIVE_TOKENS, 1, 'noon');
+const TILE_STATE_S2 = resolveTileState(FIRST_BLUEPRINT, 60_000, 1, 'noon');
+const TILE_STATE_S3 = resolveTileState(FIRST_BLUEPRINT, 800_000, 1, 'noon');
+const TILE_STATE_S4 = resolveTileState(FIRST_BLUEPRINT, MAX_CAP_TOKENS, 1, 'noon');
+
+// 8 大地貌代表色（用于第 3 幕 29 块微缩像素菱形块螺旋汇拢）
+const BIOME_DIAMOND_COLORS: readonly [string, string][] = [
+  ['#3ea6e8', '#1f6fb2'], // water
+  ['#68c9c4', '#388e96'], // coast
+  ['#72c968', '#428e48'], // land
+  ['#f07c48', '#a83c24'], // lava
+  ['#e8c27a', '#b08642'], // sand
+  ['#6cb58e', '#3c735c'], // swamp
+  ['#a8e2ff', '#5c9ec4'], // ice
+  ['#a898ff', '#6252b8'], // starlight
+];
+
+// 29 块外围微缩地皮的确定性起始极坐标（螺旋飞入正中心）
+const ORBIT_TILES = Array.from({ length: 29 }, (_, idx) => {
+  const golden = idx * 2.399963;
+  const dist = 115 + (idx % 5) * 24;
+  const [top, side] = BIOME_DIAMOND_COLORS[idx % BIOME_DIAMOND_COLORS.length]!;
+  return {
+    angle: golden,
+    dist,
+    spin: (idx % 2 === 0 ? 1 : -1) * (1.2 + (idx % 3) * 0.45),
+    top,
+    side,
+    delay: (idx % 7) * 0.03,
+  };
+});
+
+// 全屏极稀疏柔和像素背景星点（纯静态坐标 + 轻柔亮度呼吸）
+const BG_STARS = Array.from({ length: 34 }, (_, idx) => ({
+  left: ((idx * 37 + 11) % 96) + 2,
+  top: ((idx * 53 + 7) % 92) + 4,
+  size: idx % 5 === 0 ? 3 : 2,
+  color: idx % 3 === 0 ? '#9be8ff' : idx % 3 === 1 ? '#ffebaa' : '#c6d4f2',
+  opacity: idx % 4 === 0 ? 0.42 : 0.22,
+}));
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
+}
+
+function easeOutCubic(t: number): number {
+  const u = 1 - clamp01(t);
+  return 1 - u * u * u;
+}
+
+function easeInOutCubic(t: number): number {
+  const x = clamp01(t);
+  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/** 绘制一颗 2:1 等距像素微缩菱形块（第 3 幕 29 块地形汇拢成星） */
+function drawMiniIsoTile(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  topColor: string,
+  sideColor: string,
+): void {
+  const ix = Math.round(cx);
+  const iy = Math.round(cy);
+  const r = Math.max(2, Math.round(rx));
+  const ry = Math.max(1, Math.round(r * 0.5));
+  ctx.fillStyle = sideColor;
+  ctx.fillRect(ix - r + 1, iy + 1, (r - 1) * 2, Math.max(2, ry));
+  ctx.fillStyle = topColor;
+  for (let dy = -ry; dy <= ry; dy++) {
+    const halfW = Math.max(1, Math.round(r * (1 - Math.abs(dy) / (ry + 0.5))));
+    ctx.fillRect(ix - halfW, iy + dy, halfW * 2, 1);
+  }
+}
+
+/** 绘制 2:1 等距像素光环涟漪 */
+function drawPixelIsoRing(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  color: string,
+  alpha: number,
+): void {
+  if (alpha <= 0.02 || rx <= 2) return;
+  ctx.save();
+  ctx.globalAlpha = clamp01(alpha);
+  ctx.fillStyle = color;
+  const steps = Math.max(24, Math.round(rx * 1.6));
+  for (let i = 0; i < steps; i++) {
+    const a = (i / steps) * Math.PI * 2;
+    const x = Math.round(cx + Math.cos(a) * rx);
+    const y = Math.round(cy + Math.sin(a) * ry);
+    ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.restore();
+}
+
+/** 绘制一颗精致的手绘像素星光水滴（第 1 幕待机呼吸 & 坠落拖尾） */
+function drawPixelDroplet(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  pixelSize = 2,
+): void {
+  // 11×14 逻辑像素水滴点阵：O=暗轮廓, B=深海蓝, C=青蓝主体, L=冰白高光, G=暖金星芯
+  const rows = [
+    '.....O.....',
+    '....OCO....',
+    '....OCO....',
+    '...OCLCO...',
+    '...OCLCO...',
+    '..OCLLBCO..',
+    '..OCLGBCO..',
+    '.OCLLGGBCO.',
+    '.OCLGGGBBO.',
+    '.OCCBBBBBO.',
+    '..OCBBBBO..',
+    '...OBBBO...',
+    '....OOO....',
+  ];
+  const palette: Record<string, string> = {
+    O: '#0b1830',
+    B: '#2877cf',
+    C: '#58d4ff',
+    L: '#e8fbff',
+    G: '#ffe88c',
+  };
+  const halfW = Math.floor(rows[0]!.length / 2);
+  const halfH = Math.floor(rows.length / 2);
+  const ox = Math.round(cx - halfW * pixelSize);
+  const oy = Math.round(cy - halfH * pixelSize);
+
+  for (let r = 0; r < rows.length; r++) {
+    const line = rows[r]!;
+    for (let c = 0; c < line.length; c++) {
+      const ch = line[c]!;
+      const col = palette[ch];
+      if (!col) continue;
+      ctx.fillStyle = col;
+      ctx.fillRect(ox + c * pixelSize, oy + r * pixelSize, pixelSize, pixelSize);
+    }
+  }
 }
 
 export interface GrowthStoryStageProps {
@@ -45,7 +203,7 @@ export interface GrowthStoryStageProps {
   onLogin?: () => void;
   /** 可选：每次重新打开时重置到第一幕 */
   resetKey?: number;
-  /** 兼容旧调用方保留（当前精简版不再展示多余按钮或说明） */
+  /** 兼容旧调用方保留 */
   finishLabel?: string;
   dailyModeNote?: string;
 }
@@ -60,16 +218,17 @@ export function GrowthStoryStage({
   const [story, setStory] = useState<StoryState>(INITIAL_STORY_STATE);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const videoRefs = useRef<(HTMLVideoElement | null)[]>([null, null, null]);
+  const dioramaCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fxCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const storyRef = useRef<StoryState>(story);
-  const diveStartRef = useRef<number>(0);
+  const animStartRef = useRef<number>(0);
   const diveStartRotYRef = useRef<number>(computeAlignAngles(FIRST_TILE.center, 0).targetY);
   const planetRotYRef = useRef<number>(computeAlignAngles(FIRST_TILE.center, 0).targetY);
   const planetRotXRef = useRef<number>(computeAlignAngles(FIRST_TILE.center, 0).targetX);
   const finishTriggeredRef = useRef<boolean>(false);
+  const appliedDioramaStageRef = useRef<number>(-1);
 
   storyRef.current = story;
 
@@ -82,31 +241,12 @@ export function GrowthStoryStage({
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  const pauseAllVideos = useCallback(() => {
-    videoRefs.current.forEach((v) => {
-      if (!v) return;
-      v.pause();
-      try {
-        v.currentTime = 0;
-      } catch {
-        // ignore seek error before metadata loads
-      }
-    });
-  }, []);
-
-  // 组件卸载时彻底暂停视频释放解码资源
-  useEffect(() => {
-    return () => {
-      pauseAllVideos();
-    };
-  }, [pauseAllVideos]);
-
   // resetKey 变化时回到第 1 幕待机态
   useEffect(() => {
-    pauseAllVideos();
     finishTriggeredRef.current = false;
+    appliedDioramaStageRef.current = -1;
     setStory(INITIAL_STORY_STATE);
-  }, [resetKey, pauseAllVideos]);
+  }, [resetKey]);
 
   // 第 4 幕俯冲完成（或 reducedMotion 下点击第 4 幕）瞬间直接调用 onFinish
   useEffect(() => {
@@ -116,14 +256,11 @@ export function GrowthStoryStage({
     }
   }, [story.finished, onFinish]);
 
-  const jumpToAct = useCallback(
-    (targetAct: StoryAct) => {
-      pauseAllVideos();
-      finishTriggeredRef.current = false;
-      setStory((prev) => reduceStoryState(prev, { type: 'jump', act: targetAct }));
-    },
-    [pauseAllVideos],
-  );
+  const jumpToAct = useCallback((targetAct: StoryAct) => {
+    finishTriggeredRef.current = false;
+    appliedDioramaStageRef.current = -1;
+    setStory((prev) => reduceStoryState(prev, { type: 'jump', act: targetAct }));
+  }, []);
 
   const handleStageClick = useCallback(() => {
     const cur = storyRef.current;
@@ -131,45 +268,16 @@ export function GrowthStoryStage({
 
     const next = reduceStoryState(cur, { type: 'click', reducedMotion });
     if (reducedMotion) {
-      pauseAllVideos();
       setStory(next);
       return;
     }
 
+    animStartRef.current = performance.now();
     if (cur.act === 3) {
-      diveStartRef.current = performance.now();
       diveStartRotYRef.current = planetRotYRef.current;
-      setStory(next);
-      return;
     }
-
-    const video = videoRefs.current[cur.act];
-    if (!video) {
-      // 视频未挂载时安全切到下一幕待机态
-      setStory(reduceStoryState(next, { type: 'media-ended' }));
-      return;
-    }
-
     setStory(next);
-    try {
-      video.currentTime = 0;
-    } catch {
-      // ignore
-    }
-    const playPromise = video.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        setStory((latest) => reduceStoryState(latest, { type: 'media-ended' }));
-      });
-    }
-  }, [reducedMotion, pauseAllVideos]);
-
-  const handleVideoEnded = useCallback((videoAct: 0 | 1 | 2) => {
-    setStory((prev) => {
-      if (prev.act !== videoAct || prev.phase !== 'playing') return prev;
-      return reduceStoryState(prev, { type: 'media-ended' });
-    });
-  }, []);
+  }, [reducedMotion]);
 
   // 键盘无障碍：Enter / Space 触发当前幕点击，Escape 跳过
   useEffect(() => {
@@ -193,19 +301,41 @@ export function GrowthStoryStage({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleStageClick, onSkip]);
 
-  // 第 4 幕：实时自转 3D 像素星球 + 点击后 0.75s 加速俯冲星光跃迁，结束瞬间触发 onFinish
+  // 统一全四幕纯像素渲染主循环（DioramaRenderer + PlanetRenderer + 程序化像素粒子/水滴/星轨）
+  // 全程透明底，第 1→2→3 幕地皮坐标与尺寸 100% 锁定，第 3→4 幕星球坐标与角度 100% 连续
   useEffect(() => {
-    if (story.act !== 3) return;
+    const dioramaCanvas = dioramaCanvasRef.current;
     const planetCanvas = planetCanvasRef.current;
     const fxCanvas = fxCanvasRef.current;
+    const dioramaCtx = dioramaCanvas?.getContext('2d');
     const planetCtx = planetCanvas?.getContext('2d');
     const fxCtx = fxCanvas?.getContext('2d');
-    if (!planetCanvas || !fxCanvas || !planetCtx || !fxCtx) return;
+    if (!dioramaCanvas || !planetCanvas || !fxCanvas || !dioramaCtx || !planetCtx || !fxCtx) return;
+
+    const dioramaImage = dioramaCtx.createImageData(DIORAMA_W, DIORAMA_H);
+    const dioramaRenderer = new DioramaRenderer();
+    dioramaRenderer.setShowGrid(false);
+    dioramaRenderer.setHideRobot(true);
 
     const planetImage = planetCtx.createImageData(PLANET_W, PLANET_H);
     const planetRenderer = new PlanetRenderer();
 
-    const precomputed = STORY_PLANET.tiles.map((tile) => {
+    // 后台立即预解码 coral-lighthouse S1~S4 全阶段 PNG，确保升级零闪烁
+    const preloadHeroStages = () => {
+      const reg = landmarkStore.getRegistry();
+      const lm = findLandmarkByIdOrAlias(reg, HERO_LANDMARK);
+      if (!lm) return;
+      for (const stg of lm.stages) {
+        landmarkStore.getBitmap(stg.src, lm.anchorX, lm.anchorY);
+        if (stg.frames) {
+          for (const frameSrc of stg.frames) {
+            landmarkStore.getBitmap(frameSrc, lm.anchorX, lm.anchorY);
+          }
+        }
+      }
+    };
+
+    const precomputedPlanetTiles = STORY_PLANET.tiles.map((tile) => {
       const tokens =
         tile.index === FIRST_TILE.index ? MAX_CAP_TOKENS : 42_000 + tile.revealOrder * 24_000;
       const blueprint =
@@ -216,7 +346,7 @@ export function GrowthStoryStage({
       return { tile, state };
     });
 
-    let cachedVisuals = precomputed.map(({ tile, state }) => ({
+    let cachedPlanetVisuals = precomputedPlanetTiles.map(({ tile, state }) => ({
       tile,
       state,
       visual: resolvePlanetTileVisual(state, {
@@ -225,7 +355,8 @@ export function GrowthStoryStage({
     }));
 
     const unsub = landmarkStore.subscribe(() => {
-      cachedVisuals = precomputed.map(({ tile, state }) => ({
+      preloadHeroStages();
+      cachedPlanetVisuals = precomputedPlanetTiles.map(({ tile, state }) => ({
         tile,
         state,
         visual: resolvePlanetTileVisual(state, {
@@ -233,7 +364,26 @@ export function GrowthStoryStage({
         }),
       }));
     });
-    void landmarkStore.load();
+    void landmarkStore.load().then(() => preloadHeroStages());
+
+    const applyDioramaStage = (targetStage: 0 | 1 | 2 | 3 | 4) => {
+      if (appliedDioramaStageRef.current === targetStage) return;
+      appliedDioramaStageRef.current = targetStage;
+      if (targetStage === 0) {
+        dioramaRenderer.setLandmarkConfig('none', null, null);
+        dioramaRenderer.loadState(TILE_STATE_S0);
+      } else {
+        const stateByStage = [
+          TILE_STATE_S0,
+          TILE_STATE_S1,
+          TILE_STATE_S2,
+          TILE_STATE_S3,
+          TILE_STATE_S4,
+        ] as const;
+        dioramaRenderer.setLandmarkConfig(HERO_LANDMARK, targetStage, HERO_LANDMARK);
+        dioramaRenderer.loadState(stateByStage[targetStage]!);
+      }
+    };
 
     let raf = 0;
     let lastFrameMs = 0;
@@ -242,45 +392,131 @@ export function GrowthStoryStage({
     const tick = (now: number) => {
       if (disposed) return;
       raf = window.requestAnimationFrame(tick);
-      if (now - lastFrameMs < 33) return; // ~30fps 丝滑低功耗
+      if (now - lastFrameMs < 33) return; // ~30fps 低功耗丝滑像素韵律
       const dt = Math.min(0.08, (now - (lastFrameMs || now)) / 1000);
       lastFrameMs = now;
 
       const tSec = now / 1000;
       const cur = storyRef.current;
+      const elapsedMs = cur.phase === 'playing' ? Math.max(0, now - animStartRef.current) : 0;
 
-      let scale = 1;
-      let opacity = 1;
-      let diveProgress = 0;
+      // 1. 计算当前幕的地皮/星球可见性、缩放、旋转与滤镜
+      let dioramaStage: 0 | 1 | 2 | 3 | 4 | null = null;
+      let dioramaOpacity = 0;
+      let dioramaScale = 1;
+      let dioramaDim = false;
 
-      if (cur.phase === 'ready') {
-        if (!reducedMotion) {
-          planetRotYRef.current += dt * 0.34;
+      let planetOpacity = 0;
+      let planetScale = 1;
+
+      if (cur.act === 0) {
+        dioramaOpacity = 1;
+        dioramaScale = 1;
+        if (cur.phase === 'ready') {
+          dioramaStage = 0;
+          dioramaDim = true;
+        } else {
+          const p = clamp01(elapsedMs / ACT1_DROP_DURATION_MS);
+          const hit = p >= 0.4;
+          dioramaStage = hit ? 1 : 0;
+          dioramaDim = !hit;
+          if (elapsedMs >= ACT1_DROP_DURATION_MS) {
+            setStory((prev) =>
+              prev.act === 0 && prev.phase === 'playing'
+                ? reduceStoryState(prev, { type: 'media-ended' })
+                : prev,
+            );
+          }
         }
-      } else if (cur.phase === 'playing') {
-        const elapsedMs = Math.max(0, now - diveStartRef.current);
-        diveProgress = Math.min(1, elapsedMs / ACT4_DIVE_DURATION_MS);
-        const easeIn = diveProgress * diveProgress * diveProgress;
-        const align = computeAlignAngles(FIRST_TILE.center, diveStartRotYRef.current);
+      } else if (cur.act === 1) {
+        dioramaOpacity = 1;
+        dioramaScale = 1;
+        if (cur.phase === 'ready') {
+          dioramaStage = 1;
+        } else {
+          const p = clamp01(elapsedMs / ACT2_GROW_DURATION_MS);
+          dioramaStage = p < 0.2 ? 1 : p < 0.48 ? 2 : p < 0.74 ? 3 : 4;
+          if (elapsedMs >= ACT2_GROW_DURATION_MS) {
+            setStory((prev) =>
+              prev.act === 1 && prev.phase === 'playing'
+                ? reduceStoryState(prev, { type: 'media-ended' })
+                : prev,
+            );
+          }
+        }
+      } else if (cur.act === 2) {
+        if (cur.phase === 'ready') {
+          dioramaStage = 4;
+          dioramaOpacity = 1;
+          dioramaScale = 1;
+        } else {
+          const p = clamp01(elapsedMs / ACT3_PLANET_DURATION_MS);
+          // 前 0.65s (p <= 0.44)：满阶小岛向正中心平滑微缩并淡出
+          if (p <= 0.48) {
+            const shrinkT = easeInOutCubic(p / 0.48);
+            dioramaStage = 4;
+            dioramaScale = lerp(1, 0.18, shrinkT);
+            dioramaOpacity = lerp(1, 0, clamp01((p - 0.14) / 0.34));
+          }
+          // 后 0.85s (p >= 0.42)：3D 星球在完全相同的正中心圆心与最终半径显影并开始自转
+          if (p >= 0.42) {
+            const revealT = easeOutCubic((p - 0.42) / 0.58);
+            planetOpacity = revealT;
+            planetScale = lerp(0.32, 1, revealT);
+            if (!reducedMotion) {
+              planetRotYRef.current += dt * 0.34;
+            }
+          }
+          if (elapsedMs >= ACT3_PLANET_DURATION_MS) {
+            setStory((prev) =>
+              prev.act === 2 && prev.phase === 'playing'
+                ? reduceStoryState(prev, { type: 'media-ended' })
+                : prev,
+            );
+          }
+        }
+      } else {
+        // 第 4 幕：无缝延续同一颗自转 3D 星球，点击后 0.75s 俯冲放大并直接触发 onFinish
+        if (cur.phase === 'ready') {
+          planetOpacity = 1;
+          planetScale = 1;
+          if (!reducedMotion) {
+            planetRotYRef.current += dt * 0.34;
+          }
+        } else {
+          const p = clamp01(elapsedMs / ACT4_DIVE_DURATION_MS);
+          const easeIn = p * p * p;
+          const align = computeAlignAngles(FIRST_TILE.center, diveStartRotYRef.current);
+          planetRotYRef.current =
+            lerp(diveStartRotYRef.current, align.targetY, Math.min(1, p * 1.4)) + easeIn * 1.4;
+          planetRotXRef.current = lerp(planetRotXRef.current, align.targetX, Math.min(1, dt * 8));
+          planetScale = 1 + easeIn * 2.5;
+          planetOpacity = Math.max(0, 1 - Math.max(0, (p - 0.45) / 0.55));
 
-        // 加速自转 + 放大俯冲跃迁
-        planetRotYRef.current =
-          lerp(diveStartRotYRef.current, align.targetY, Math.min(1, diveProgress * 1.4)) +
-          easeIn * 1.35;
-        planetRotXRef.current = lerp(planetRotXRef.current, align.targetX, Math.min(1, dt * 8));
-        scale = 1 + easeIn * 2.8;
-        opacity = Math.max(0, 1 - Math.max(0, (diveProgress - 0.45) / 0.55));
-
-        if (elapsedMs >= ACT4_DIVE_DURATION_MS) {
-          setStory((prev) => reduceStoryState(prev, { type: 'media-ended' }));
+          if (elapsedMs >= ACT4_DIVE_DURATION_MS) {
+            setStory((prev) =>
+              prev.act === 3 && prev.phase === 'playing'
+                ? reduceStoryState(prev, { type: 'media-ended' })
+                : prev,
+            );
+          }
         }
       }
 
-      planetCanvas.style.transform = `scale(${scale.toFixed(3)})`;
-      planetCanvas.style.opacity = opacity.toFixed(3);
+      // 2. 应用地皮层样式与透明底渲染
+      dioramaCanvas.style.opacity = dioramaOpacity.toFixed(3);
+      dioramaCanvas.style.transform = `scale(${dioramaScale.toFixed(3)})`;
+      dioramaCanvas.style.filter = dioramaDim ? 'brightness(0.76) saturate(0.78)' : 'none';
+      if (dioramaOpacity > 0.01 && dioramaStage !== null) {
+        applyDioramaStage(dioramaStage);
+        dioramaRenderer.renderFrame(dioramaCtx, dioramaImage, tSec, dt, 'breezy', 1);
+      }
 
-      if (opacity > 0.01) {
-        const runtime = cachedVisuals.map(({ tile, state, visual }) => ({
+      // 3. 应用 3D 星球层样式与透明底渲染（transparentBg = true）
+      planetCanvas.style.opacity = planetOpacity.toFixed(3);
+      planetCanvas.style.transform = `scale(${planetScale.toFixed(3)})`;
+      if (planetOpacity > 0.01) {
+        const runtime = cachedPlanetVisuals.map(({ tile, state, visual }) => ({
           index: tile.index,
           lit: true,
           tokens: state.tokens,
@@ -305,19 +541,130 @@ export function GrowthStoryStage({
         );
       }
 
-      // 顶层像素星光跃迁速度线（仅在俯冲 playing 阶段绘制）
+      // 4. 顶层纯透明像素特效层（水滴/星尘/升华光环/29 块微缩地皮汇拢/星轨拉丝）
       fxCtx.clearRect(0, 0, FX_W, FX_H);
       fxCtx.imageSmoothingEnabled = false;
-      if (cur.phase === 'playing' && diveProgress > 0.02) {
-        const cx = FX_W / 2;
-        const cy = FX_H / 2;
-        const alpha = Math.sin(Math.min(1, diveProgress) * Math.PI) * 0.9;
+      const cx = FX_W / 2;
+      const cy = FX_H / 2;
+
+      if (cur.act === 0) {
+        const dropStartY = 76;
+        const hitY = 172;
+        if (cur.phase === 'ready') {
+          const bob = reducedMotion ? 0 : Math.round(Math.sin(tSec * 2.8) * 3);
+          const dropY = dropStartY + bob;
+          // 细碎青金色星尘与微粒从上方缓缓聚入水滴
+          for (let i = 0; i < 10; i++) {
+            const cycle = (tSec * 0.7 + i * 0.17) % 1;
+            const spread = (1 - cycle) * 34;
+            const px = cx + Math.sin(i * 2.3 + tSec) * spread;
+            const py = dropY - 46 + cycle * 42;
+            fxCtx.fillStyle = i % 2 === 0 ? '#7ef3ff' : '#ffe48a';
+            fxCtx.globalAlpha = Math.sin(cycle * Math.PI) * 0.85;
+            fxCtx.fillRect(Math.round(px), Math.round(py), 2, 2);
+          }
+          fxCtx.globalAlpha = 1;
+          drawPixelDroplet(fxCtx, cx, dropY, 2);
+        } else {
+          const p = clamp01(elapsedMs / ACT1_DROP_DURATION_MS);
+          if (p < 0.4) {
+            const fallT = p / 0.4;
+            const dropY = lerp(dropStartY, hitY, fallT * fallT);
+            // 像素坠落拖尾
+            for (let k = 1; k <= 4; k++) {
+              fxCtx.fillStyle = k <= 2 ? '#8cf4ff' : '#ffe88c';
+              fxCtx.globalAlpha = (5 - k) * 0.16;
+              fxCtx.fillRect(cx - 2, Math.round(dropY - k * 8), 4, 4);
+            }
+            fxCtx.globalAlpha = 1;
+            drawPixelDroplet(fxCtx, cx, dropY, 2);
+          } else {
+            // 击中地皮中心：青金色 2:1 像素星辉涟漪 + 向上飘散光粒
+            const burstT = (p - 0.4) / 0.6;
+            const r1 = 10 + easeOutCubic(burstT) * 76;
+            drawPixelIsoRing(fxCtx, cx, hitY, r1, r1 * 0.5, '#7ef3ff', (1 - burstT) * 0.9);
+            if (burstT > 0.14) {
+              const b2 = (burstT - 0.14) / 0.86;
+              const r2 = 8 + easeOutCubic(b2) * 58;
+              drawPixelIsoRing(fxCtx, cx, hitY, r2, r2 * 0.5, '#ffdb92', (1 - b2) * 0.78);
+            }
+            for (let i = 0; i < 16; i++) {
+              const ang = (i / 16) * Math.PI * 2;
+              const dist = 12 + easeOutCubic(burstT) * (34 + (i % 3) * 16);
+              const px = cx + Math.cos(ang) * dist;
+              const py = hitY + Math.sin(ang) * dist * 0.48 - burstT * (28 + (i % 4) * 10);
+              fxCtx.fillStyle = i % 2 === 0 ? '#ffeb99' : '#7ef3ff';
+              fxCtx.globalAlpha = Math.max(0, 1 - burstT);
+              fxCtx.fillRect(Math.round(px), Math.round(py), 2, 2);
+            }
+            fxCtx.globalAlpha = 1;
+          }
+        }
+      } else if (cur.act === 1 && cur.phase === 'playing') {
+        const p = clamp01(elapsedMs / ACT2_GROW_DURATION_MS);
+        const islandY = 170;
+        // 青金/暖金像素星尘从四周涌向岛心
+        for (let i = 0; i < 20; i++) {
+          const cycle = (p * 2.2 + i * 0.13) % 1;
+          const ang = i * 1.9 + cycle * 2.4;
+          const rad = lerp(96, 8, cycle);
+          const px = cx + Math.cos(ang) * rad;
+          const py = islandY + Math.sin(ang) * rad * 0.5 - cycle * 32;
+          fxCtx.fillStyle = i % 2 === 0 ? '#ffdb92' : '#7ef3ff';
+          fxCtx.globalAlpha = Math.sin(cycle * Math.PI) * 0.85;
+          fxCtx.fillRect(Math.round(px), Math.round(py), 2, 2);
+        }
+        fxCtx.globalAlpha = 1;
+        // S2 / S3 / S4 三次进阶像素升华光环
+        for (const trig of [0.2, 0.48, 0.74]) {
+          if (p >= trig && p < trig + 0.28) {
+            const localT = (p - trig) / 0.28;
+            const ringR = 14 + easeOutCubic(localT) * 68;
+            drawPixelIsoRing(
+              fxCtx,
+              cx,
+              islandY - localT * 18,
+              ringR,
+              ringR * 0.5,
+              trig === 0.74 ? '#ffe48a' : '#8ef4ff',
+              (1 - localT) * 0.88,
+            );
+          }
+        }
+      } else if (cur.act === 2 && cur.phase === 'playing') {
+        const p = clamp01(elapsedMs / ACT3_PLANET_DURATION_MS);
+        // 前 0.65s：29 块 8 大地貌微缩像素菱形块螺旋飞向正中心汇拢
+        if (p < 0.62) {
+          for (const tile of ORBIT_TILES) {
+            const localT = clamp01((p - tile.delay) / 0.46);
+            if (localT <= 0 || localT >= 1) continue;
+            const eased = easeInOutCubic(localT);
+            const curDist = lerp(tile.dist, 4, eased);
+            const curAng = tile.angle + eased * tile.spin;
+            const tx = cx + Math.cos(curAng) * curDist;
+            const ty = cy + Math.sin(curAng) * curDist * 0.72;
+            const size = lerp(7, 3, eased);
+            fxCtx.globalAlpha = Math.sin(localT * Math.PI) * 0.95;
+            drawMiniIsoTile(fxCtx, tx, ty, size, tile.top, tile.side);
+          }
+          fxCtx.globalAlpha = 1;
+        }
+        // 汇拢瞬间（0.42 ~ 0.92）：绽放一圈柔和像素星环光波
+        if (p >= 0.4 && p <= 0.92) {
+          const waveT = (p - 0.4) / 0.52;
+          const r = 16 + easeOutCubic(waveT) * 112;
+          drawPixelIsoRing(fxCtx, cx, cy, r, r * 0.85, '#ffdb92', (1 - waveT) * 0.75);
+          drawPixelIsoRing(fxCtx, cx, cy, r * 0.82, r * 0.7, '#8cecff', (1 - waveT) * 0.65);
+        }
+      } else if (cur.act === 3 && cur.phase === 'playing') {
+        const p = clamp01(elapsedMs / ACT4_DIVE_DURATION_MS);
+        const alpha = Math.sin(p * Math.PI) * 0.92;
         fxCtx.save();
         fxCtx.globalAlpha = alpha;
-        for (let i = 0; i < 20; i++) {
-          const ang = (i / 20) * Math.PI * 2 + diveProgress * 0.4;
-          const r1 = 38 + diveProgress * 115;
-          const r2 = r1 + 14 + diveProgress * 24;
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2 + p * 0.35;
+          const r1 = 36 + p * 110;
+          const r2 = r1 + 12 + p * 26;
           fxCtx.fillStyle = i % 2 === 0 ? '#ffdb92' : '#8cecff';
           fxCtx.fillRect(Math.round(cx + Math.cos(ang) * r1), Math.round(cy + Math.sin(ang) * r1), 3, 3);
           fxCtx.fillRect(Math.round(cx + Math.cos(ang) * r2), Math.round(cy + Math.sin(ang) * r2), 2, 2);
@@ -331,8 +678,9 @@ export function GrowthStoryStage({
       disposed = true;
       unsub();
       window.cancelAnimationFrame(raf);
+      dioramaRenderer.dispose();
     };
-  }, [story.act, reducedMotion]);
+  }, [reducedMotion]);
 
   const meta = STORY_ACTS[story.act]!;
   const isPlaying = story.phase === 'playing';
@@ -352,7 +700,7 @@ export function GrowthStoryStage({
             opacity: 0.92;
           }
           50% {
-            transform: translate(-50%, -50%) scale(1.08);
+            transform: translate(-50%, -50%) scale(1.07);
             opacity: 1;
           }
         }
@@ -363,8 +711,26 @@ export function GrowthStoryStage({
         }
       `}</style>
 
+      {/* 全屏统一极稀疏柔和像素微星点（完全无矩形分层） */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        {BG_STARS.map((star, idx) => (
+          <span
+            key={idx}
+            className="absolute block"
+            style={{
+              left: `${star.left}%`,
+              top: `${star.top}%`,
+              width: `${star.size}px`,
+              height: `${star.size}px`,
+              backgroundColor: star.color,
+              opacity: star.opacity,
+            }}
+          />
+        ))}
+      </div>
+
       {/* 顶部极简导航：居中 4 颗像素步骤点 + 右上角安静跳过 / 已有账号 */}
-      <header className="grid w-full max-w-[960px] shrink-0 grid-cols-[1fr_auto_1fr] items-center">
+      <header className="relative z-10 grid w-full max-w-[960px] shrink-0 grid-cols-[1fr_auto_1fr] items-center">
         <div aria-hidden="true" />
         <nav
           aria-label="引导进度"
@@ -419,8 +785,8 @@ export function GrowthStoryStage({
         </div>
       </header>
 
-      {/* 正中放大舞台（纯手动点击画面物件推进，无厚重边框） */}
-      <div className="flex min-h-0 w-full flex-1 items-center justify-center py-3 sm:py-5">
+      {/* 正中放大纯透明底像素舞台（1~4 幕同源、同坐标、零缩放跳变、零矩形色差） */}
+      <div className="relative z-10 flex min-h-0 w-full flex-1 items-center justify-center py-2 sm:py-4">
         <button
           type="button"
           data-story-stage="true"
@@ -428,70 +794,35 @@ export function GrowthStoryStage({
           onClick={handleStageClick}
           disabled={isPlaying}
           aria-label={`${meta.hotspotLabel}：${meta.headline}`}
-          className="group relative aspect-[4/3] w-[min(680px,86vw)] max-h-[58dvh] cursor-pointer overflow-hidden bg-[#13192b] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffdb92] disabled:cursor-default"
+          className="group relative aspect-[4/3] w-[min(680px,86vw)] max-h-[60dvh] cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffdb92] disabled:cursor-default"
         >
-          {/* 预加载第 1~3 幕像素短片，保证点击瞬间零缓冲起播 */}
-          {([0, 1, 2] as const).map((idx) => {
-            const item = STORY_ACTS[idx]!;
-            const showVideo = story.act === idx && isPlaying && !reducedMotion;
-            return (
-              <video
-                key={item.videoSrc}
-                ref={(el) => {
-                  videoRefs.current[idx] = el;
-                }}
-                src={item.videoSrc}
-                poster={item.posterSrc}
-                muted
-                playsInline
-                preload="auto"
-                onEnded={() => handleVideoEnded(idx)}
-                aria-hidden={!showVideo}
-                className={`pointer-events-none absolute inset-0 h-full w-full scale-[1.12] object-cover transition-opacity duration-150 ${
-                  showVideo ? 'opacity-100' : 'opacity-0'
-                }`}
-              />
-            );
-          })}
-
-          {/* 第 1~3 幕待机画面（直接展示对应首帧海报，边缘柔和融入 #13192b） */}
-          {story.act < 3 && !isPlaying && meta.posterSrc && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={meta.posterSrc}
-              alt={meta.headline}
-              className="pointer-events-none absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
-            />
-          )}
-
-          {/* 第 4 幕：无边框实时自转 3D 像素星球 + 0.75s 俯冲星光跃迁 */}
-          {story.act === 3 && (
-            <>
-              <canvas
-                ref={planetCanvasRef}
-                width={PLANET_W}
-                height={PLANET_H}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 m-auto h-[88%] w-auto object-contain [image-rendering:pixelated]"
-              />
-              <canvas
-                ref={fxCanvasRef}
-                width={FX_W}
-                height={FX_H}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
-              />
-            </>
-          )}
-
-          {/* 边缘极柔和渐隐至深靛蓝底，彻底消融视频/画布边界 */}
-          <div
+          {/* 地皮层：第 1~3 幕严格锁定同位置同尺寸 */}
+          <canvas
+            ref={dioramaCanvasRef}
+            width={DIORAMA_W}
+            height={DIORAMA_H}
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                'radial-gradient(ellipse 72% 70% at 50% 50%, rgba(19,25,43,0) 64%, rgba(19,25,43,0.92) 96%, #13192b 100%)',
-            }}
+            className="pointer-events-none absolute inset-0 m-auto h-full w-full object-contain [image-rendering:pixelated]"
+            style={{ opacity: 1, transform: 'scale(1)' }}
+          />
+
+          {/* 3D 星球层：第 3 幕后半段原心显影，第 4 幕 100% 连续衔接 */}
+          <canvas
+            ref={planetCanvasRef}
+            width={PLANET_W}
+            height={PLANET_H}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 m-auto h-[88%] w-auto object-contain [image-rendering:pixelated]"
+            style={{ opacity: 0, transform: 'scale(1)' }}
+          />
+
+          {/* 纯透明像素特效层（星光水滴 / 星辉涟漪 / 29 块微缩地皮汇拢 / 俯冲星轨） */}
+          <canvas
+            ref={fxCanvasRef}
+            width={FX_W}
+            height={FX_H}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-contain [image-rendering:pixelated]"
           />
 
           {/* 物件像素微光热点与克制提示标签（仅 ready 待机态出现） */}
@@ -506,7 +837,6 @@ export function GrowthStoryStage({
                 animation: 'lyHotspotPulse 1.8s steps(3) infinite',
               }}
             >
-              {/* 4 角硬边像素微光框 */}
               <span className="relative block h-14 w-14 sm:h-16 sm:w-16" aria-hidden="true">
                 <span className="absolute left-0 top-0 h-2.5 w-0.5 bg-[#ffdb92]" />
                 <span className="absolute left-0 top-0 h-0.5 w-2.5 bg-[#ffdb92]" />
@@ -526,7 +856,7 @@ export function GrowthStoryStage({
       </div>
 
       {/* 底部极简大白话主文案（无任何「下一步」按钮） */}
-      <footer className="flex min-h-[64px] w-full max-w-[600px] shrink-0 flex-col items-center justify-start gap-2 pb-2 text-center">
+      <footer className="relative z-10 flex min-h-[64px] w-full max-w-[600px] shrink-0 flex-col items-center justify-start gap-2 pb-2 text-center">
         <h2
           data-testid="story-headline"
           className="text-lg font-semibold tracking-wide text-[#f5efe0] sm:text-[22px]"
