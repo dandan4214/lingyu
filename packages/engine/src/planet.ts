@@ -74,15 +74,17 @@ export interface AdoptionCandidate {
  * 确定性派生 3 颗新星领养候选星（御三家三选一）：
  * - 严格保证 3 颗星的星体形态 (shape) 与主地貌 (primaryMedium) 互不相同
  * - 当传入 seenMedia 时，优先从用户尚未体验过（或历史出现频次最少）的地貌中抽选主/次地貌
- * - 相同 (baseSeed, planetNumber, seenMedia) 下 100% 确定性，防止刷新无限刷星
+ * - 同一轮种子可在客户端与服务端重放，重新寻星时传入新的 roundId
  */
 export function generateAdoptionCandidates(
   baseSeed: string,
   planetNumber: number,
   seenMedia?: ReadonlyArray<MediumType>,
+  roundId?: string,
 ): [AdoptionCandidate, AdoptionCandidate, AdoptionCandidate] {
   const cleanBase = (baseSeed.trim().replace(/[^a-zA-Z0-9_-]/g, '') || 'LY-2026').slice(0, 32);
   const safeNum = Math.max(1, Math.round(planetNumber || 1));
+  const roundBase = roundId ? `LY-${hashString(cleanBase).toString(36)}-R${roundId}` : cleanBase;
 
   // 统计历史已体验地貌频次
   const seenCounts = new Map<MediumType, number>();
@@ -101,8 +103,8 @@ export function generateAdoptionCandidates(
     const ca = seenCounts.get(a) ?? 0;
     const cb = seenCounts.get(b) ?? 0;
     if (ca !== cb) return ca - cb;
-    const ha = hashString(`ADOPT_MEDIA:${cleanBase}:${safeNum}:${a}`);
-    const hb = hashString(`ADOPT_MEDIA:${cleanBase}:${safeNum}:${b}`);
+    const ha = hashString(`ADOPT_MEDIA:${roundBase}:${safeNum}:${a}`);
+    const hb = hashString(`ADOPT_MEDIA:${roundBase}:${safeNum}:${b}`);
     return ha - hb;
   });
 
@@ -121,7 +123,7 @@ export function generateAdoptionCandidates(
     const targetPreferred = rankedMedia[slot];
 
     for (let attempt = 0; attempt < 96; attempt++) {
-      const candidateSeed = `${cleanBase}-P${safeNum}C${slot + 1}${attempt === 0 ? '' : `X${attempt}`}`;
+      const candidateSeed = `${roundBase}-P${safeNum}C${slot + 1}${attempt === 0 ? '' : `X${attempt}`}`;
       const candidatePlanet = generatePlanet(candidateSeed);
       const { shape, archetype, ring } = candidatePlanet;
 
@@ -156,7 +158,7 @@ export function generateAdoptionCandidates(
     // 极端兜底：确保永远不会为空，且尽量满足形态与主地貌不重复
     if (!best) {
       for (let fallback = 96; fallback < 240; fallback++) {
-        const candidateSeed = `${cleanBase}-P${safeNum}C${slot + 1}X${fallback}`;
+        const candidateSeed = `${roundBase}-P${safeNum}C${slot + 1}X${fallback}`;
         const candidatePlanet = generatePlanet(candidateSeed);
         if (!usedShapes.has(candidatePlanet.shape) && !usedPrimary.has(candidatePlanet.archetype.primaryMedium)) {
           best = { seed: candidateSeed, planet: candidatePlanet, score: 0 };
@@ -166,8 +168,8 @@ export function generateAdoptionCandidates(
     }
 
     const chosen = best ?? {
-      seed: `${cleanBase}-P${safeNum}C${slot + 1}`,
-      planet: generatePlanet(`${cleanBase}-P${safeNum}C${slot + 1}`),
+      seed: `${roundBase}-P${safeNum}C${slot + 1}`,
+      planet: generatePlanet(`${roundBase}-P${safeNum}C${slot + 1}`),
       score: 0,
     };
 

@@ -21,7 +21,7 @@ export async function POST(req: Request) {
       try {
         return accountResponse(await withCloudState(({ profile }, accountId) => ({
           accountId,
-          ...sealPlanet(profile, { nextSeed: body.nextSeed }),
+          ...sealPlanet(profile, { nextSeed: body.nextSeed, deferUntilAdopted: true }),
         }), true));
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('当前仅点亮')) {
@@ -38,6 +38,7 @@ export async function POST(req: Request) {
         sealCurrentPlanetAndStartNext({
           nextSeed: body.nextSeed,
           force: allowForce,
+          deferUntilAdopted: true,
           accountId: account.id,
         }),
       undefined,

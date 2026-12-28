@@ -33,6 +33,7 @@ export async function POST(req: Request) {
           mode: body.mode === 'add' ? 'add' : 'set',
           accountId: account.id,
           source: 'collector',
+          deferUntilAdopted: true,
           usageInsights: body.usageInsights ?? undefined,
         }),
       undefined,

@@ -64,6 +64,7 @@ export async function POST(req: Request) {
           mode: 'set',
           accountId: account.id,
           source: 'collector',
+          deferUntilAdopted: true,
           usageInsights: scan.insights,
         }),
       undefined,

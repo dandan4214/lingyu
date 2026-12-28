@@ -71,6 +71,10 @@ export class PlanetNameLockedError extends Error {
   }
 }
 
+export class PlanetAdoptionConflictError extends Error {
+  readonly statusCode = 409;
+}
+
 export interface DailyTileUsage {
   /** 逻辑日 YYYY-MM-DD（凌晨 04:00 切日） */
   logicalDate: string;
@@ -270,13 +274,8 @@ function getNextFormalPlanetNumber(archivedPlanets: ReadonlyArray<ArchivedPlanet
   return formalCount + 1;
 }
 
-function hasAnyLitTiles(profile: StoredPlanetProfile): boolean {
-  for (const day of Object.values(profile.days)) {
-    if (day.tileIndex !== null) return true;
-    const total = aggregateHourlyBuckets(hourlyRecordToBuckets(day.hourly));
-    if (total >= MIN_ACTIVE_TOKENS) return true;
-  }
-  return false;
+function hasAssignedTiles(profile: StoredPlanetProfile): boolean {
+  return Object.values(profile.days).some((day) => day.tileIndex !== null);
 }
 
 /**
@@ -589,6 +588,7 @@ type IngestOptions = {
   mode?: 'set' | 'add';
   now?: Date;
   enableMemoryPlanet?: boolean;
+  deferUntilAdopted?: boolean;
   source?: 'collector' | 'manual';
   usageInsights?: UsageInsightsSummary | null;
 };
@@ -612,6 +612,7 @@ export function applyHourlyUsage(
   const now = options.now ?? new Date();
   const currentLogicalDate = getLogicalDate(now);
   const landmarkRegistry = loadServerLandmarkRegistry();
+  const deferTiles = options.deferUntilAdopted && !profile.planetNameLocked && !hasAssignedTiles(profile);
 
   // 按时间先后归类，确保最早的有效使用日先分到 revealOrder=0 的第一块地皮
   const sorted = [...buckets]
@@ -715,7 +716,7 @@ export function applyHourlyUsage(
     day.frozen = logicalDate < currentLogicalDate;
     const total = aggregateHourlyBuckets(hourlyRecordToBuckets(day.hourly));
 
-    if (day.tileIndex === null && total >= MIN_ACTIVE_TOKENS) {
+    if (!deferTiles && day.tileIndex === null && total >= MIN_ACTIVE_TOKENS) {
       const nextTile = revealQueue.find((idx) => !usedTileIndices.has(idx));
       if (nextTile !== undefined) {
         day.tileIndex = nextTile;
@@ -778,7 +779,7 @@ export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetS
   const nextTheme = patch.themeOverride;
 
   // P0-3：只要当前星球已有点亮记录且非显式重置，服务端强制拒绝修改种子与母题，守住生长锁定不变量
-  if (!patch.resetDays && hasAnyLitTiles(profile)) {
+  if (!patch.resetDays && hasAssignedTiles(profile)) {
     const seedChanging = nextSeed !== undefined && nextSeed !== profile.planetSeed;
     const themeChanging = nextTheme !== undefined && nextTheme !== profile.themeOverride;
     if (seedChanging || themeChanging) {
@@ -801,11 +802,17 @@ export function applyPlanetSettings(profile: StoredPlanetProfile, patch: PlanetS
 /**
  * 首次领养星球时选定候选星（可选）并定格专属星名（命名完成后即永久锁定，不可再改）
  */
+type PlanetAdoptionOptions = {
+  candidateIndex?: number;
+  candidateSeed?: string;
+  roundId?: string;
+};
+
 export function applyPlanetName(
   profile: StoredPlanetProfile,
   rawName: string,
   now = new Date(),
-  options: { candidateIndex?: number } = {},
+  options: PlanetAdoptionOptions = {},
 ): PlanetSnapshotResponse {
   if (profile.planetNameLocked) {
     throw new PlanetNameLockedError();
@@ -814,33 +821,42 @@ export function applyPlanetName(
   if (!cleaned) {
     throw new Error('请为你的星球起一个名字（1–24 字）');
   }
-  if (options.candidateIndex !== undefined) {
-    const idx = options.candidateIndex;
-    if (!Number.isInteger(idx) || idx < 0 || idx > 2) {
+  const { candidateIndex, candidateSeed, roundId } = options;
+  if ((roundId !== undefined || candidateSeed !== undefined) &&
+      (typeof roundId !== 'string' || !/^[0-9a-f]{16}$/.test(roundId) ||
+        typeof candidateSeed !== 'string' || !candidateSeed || candidateIndex === undefined)) {
+    throw new Error('候选星球信息无效，请重新寻星');
+  }
+  if (candidateIndex !== undefined) {
+    if (!Number.isInteger(candidateIndex) || candidateIndex < 0 || candidateIndex > 2) {
       throw new Error('候选星球序号无效，请从 0、1、2 中选择');
     }
-    // 仅在尚未破土前允许按确定性 3 候选星落户，守住破土后种子锁定红线
-    if (!hasAnyLitTiles(profile)) {
-      const planetNumber = getNextFormalPlanetNumber(profile.archivedPlanets);
-      const seenMedia = collectSeenMediaFromProfile(profile);
-      const candidates = generateAdoptionCandidates(profile.planetSeed, planetNumber, seenMedia);
-      const chosen = candidates[idx as 0 | 1 | 2];
-      profile.planetSeed = chosen.seed;
-      profile.themeOverride = 'auto';
+    if (hasAssignedTiles(profile)) {
+      throw new PlanetAdoptionConflictError('这颗星球已有点亮地皮。请刷新，继续为当前星球命名。');
     }
+    const planetNumber = getNextFormalPlanetNumber(profile.archivedPlanets);
+    const seenMedia = collectSeenMediaFromProfile(profile);
+    const chosen = generateAdoptionCandidates(profile.planetSeed, planetNumber, seenMedia, roundId)[candidateIndex as 0 | 1 | 2];
+    if (candidateSeed !== undefined && chosen.seed !== candidateSeed) {
+      throw new PlanetAdoptionConflictError('候选星球已变更，请刷新或换一批后再选择。');
+    }
+    profile.planetSeed = chosen.seed;
+    profile.themeOverride = 'auto';
   }
   profile.customPlanetName = cleaned;
   profile.planetNameLocked = true;
-  return buildPlanetSnapshot(profile, now);
+  return applyHourlyUsage(profile, [], { now, enableMemoryPlanet: false }).snapshot;
 }
 
 export function lockPlanetName(
   rawName: string,
-  options: { customDir?: string; now?: Date; accountId?: string; candidateIndex?: number } = {},
+  options: PlanetAdoptionOptions & { customDir?: string; now?: Date; accountId?: string } = {},
 ): PlanetSnapshotResponse {
   const profile = loadProfile(options.customDir, options.accountId);
   const snap = applyPlanetName(profile, rawName, options.now ?? new Date(), {
     candidateIndex: options.candidateIndex,
+    candidateSeed: options.candidateSeed,
+    roundId: options.roundId,
   });
   saveProfile(profile, options.customDir, options.accountId);
   return snap;
@@ -885,7 +901,7 @@ export function saveTileDailyNote(
 /**
  * 封存当前星球至个人星系，并生成下一颗全新星球开启新 30 天周期
  */
-type SealOptions = { now?: Date; nextSeed?: string; force?: boolean };
+type SealOptions = { now?: Date; nextSeed?: string; force?: boolean; deferUntilAdopted?: boolean };
 
 export function sealCurrentPlanetAndStartNext(
   options: SealOptions & { customDir?: string; accountId?: string } = {},
@@ -997,6 +1013,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
       mode: 'set',
       now,
       enableMemoryPlanet: false,
+      deferUntilAdopted: options.deferUntilAdopted,
     });
     return {
       archived,
@@ -1082,7 +1099,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     planetNameLocked: Boolean(profile.planetNameLocked),
     themeOverride: profile.themeOverride,
     planetStartDate: profile.planetStartDate ?? null,
-    settingsLocked: litDays > 0 || hasAnyLitTiles(profile),
+    settingsLocked: litDays > 0 || hasAssignedTiles(profile),
     hasManualEntries,
     currentLogicalDate,
     nextFreezeIso: getNextFreezeDate(now).toISOString(),

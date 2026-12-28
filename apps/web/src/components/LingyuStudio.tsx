@@ -794,6 +794,7 @@ export default function LingyuStudio({
     const rng = createRng(hashString(`INIT_REC:${planet.seed}:${planet.theme}`));
     const ambs: AmbienceType[] = ['morning', 'noon', 'dusk', 'night'];
     const featuredIdx =
+      (demoPlanetName ? planet.tiles.find((t) => t.revealOrder === 0)?.index : undefined) ??
       (publicDemo ? planet.tiles.find((t) => t.medium === 'coast' && t.revealOrder < 18)?.index : undefined) ??
       planet.tiles.find((t) => t.revealOrder === 17)?.index ??
       planet.tiles.find((t) => t.revealOrder === 0)?.index ??
@@ -809,7 +810,7 @@ export default function LingyuStudio({
     if (dataMode === 'sandbox') {
       setSelectedIdx(featuredIdx);
     }
-  }, [planet, dataMode, publicDemo]);
+  }, [planet, dataMode, publicDemo, demoPlanetName]);
 
   /** 舒展的 4 阶互动成长演示：提前预加载 S1–S4 奇观资产，让访客清清楚楚看完整段破土→奇境演变 */
   const runTokenSurgeDemo = () => {
@@ -1342,6 +1343,9 @@ export default function LingyuStudio({
       const nextSeed = selection?.candidate.seed ?? planetSeed;
       setPlanetSeed(nextSeed);
       setThemeOverride('auto');
+      const chosenPlanet = selection?.candidate.planet ?? generatePlanet(nextSeed);
+      setSelectedIdx(chosenPlanet.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
+      setViewingArchive(null);
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
       setView('planet');
@@ -1364,7 +1368,11 @@ export default function LingyuStudio({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         name: cleaned,
-        ...(selection ? { candidateIndex: selection.candidateIndex } : {}),
+        ...(selection ? {
+          candidateIndex: selection.candidateIndex,
+          candidateSeed: selection.candidate.seed,
+          roundId: selection.roundId,
+        } : {}),
       }),
     });
     if (!res.ok) {
@@ -1372,8 +1380,14 @@ export default function LingyuStudio({
       throw new Error(errBody?.error || `HTTP ${res.status}`);
     }
     const updated = (await res.json()) as PlanetSnapshotResponse;
+    const adoptedPlanet = generatePlanet(
+      updated.planetSeed,
+      updated.themeOverride === 'auto' ? {} : { themeOverride: updated.themeOverride },
+    );
     setRealSnapshot(updated);
     setRealSeedDraft(updated.planetSeed);
+    setSelectedIdx(updated.todayTileIndex ?? adoptedPlanet.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
+    setViewingArchive(null);
     setAdoptionOpen(false);
     setView('planet');
     trackEvent('adoption_complete', { mode: 'real' });
@@ -4357,6 +4371,7 @@ export default function LingyuStudio({
         seenMedia={dataMode === 'real' ? realSnapshot?.seenMedia : undefined}
         isDemoMode={dataMode !== 'real' || publicDemo}
         readOnlyPreview={!publicDemo && planetNameLocked}
+        keepCurrentPlanet={!publicDemo && dataMode === 'real' && !planetNameLocked && realSettingsLocked}
         onConfirmName={async (name, selection) => {
           if (!publicDemo && planetNameLocked) {
             setAdoptionOpen(false);

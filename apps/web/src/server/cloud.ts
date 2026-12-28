@@ -168,7 +168,7 @@ export function mergeCloudUsage(
     const deviceTotal = Object.values(state.devices).reduce((sum, hours) => sum + (hours[key] ?? 0), 0);
     combined.push({ logicalDate, hour, tokens: Math.min(HOURLY_HARD_CAP, deviceTotal + (state.manual[key] ?? 0)) });
   }
-  const result = applyHourlyUsage(state.profile, combined, { now, source: isManual ? 'manual' : 'collector' });
+  const result = applyHourlyUsage(state.profile, combined, { now, source: isManual ? 'manual' : 'collector', deferUntilAdopted: true });
   const consumedDates = new Set(state.profile.archivedDates ?? []);
   for (const hours of [state.manual, ...Object.values(state.devices)]) {
     for (const key of Object.keys(hours)) {

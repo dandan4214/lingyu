@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  applyHourlyUsage,
   applyPlanetName,
   buildPlanetSnapshot,
   createDefaultProfile,
@@ -13,6 +14,7 @@ import {
   ingestHourlyUsage,
   loadProfile,
   lockPlanetName,
+  PlanetAdoptionConflictError,
   PlanetNameLockedError,
   PlanetSettingsLockedError,
   saveTileDailyNote,
@@ -21,7 +23,7 @@ import {
   updatePlanetSettings,
   withAccountWriteLock,
 } from '../src/server/store.ts';
-import { generateAdoptionCandidates } from '@lingyu/engine';
+import { generateAdoptionCandidates, generatePlanet } from '@lingyu/engine';
 import { verifyLocalWriteRequest } from '../src/server/requestGuard.ts';
 import { loadAccounts } from '../src/server/accounts.ts';
 
@@ -625,6 +627,72 @@ test('v6.2 阶段 B：lockPlanetName 支持三选一 candidateIndex 锁定、409
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('领养前暂存用量，确认后使用当轮所选星球的同一套地皮', () => {
+  const profile = createDefaultProfile();
+  profile.planetSeed = 'LY-2026-ADOPT';
+  const now = new Date(2026, 11, 25, 20);
+  const day = getLogicalDate(now);
+  const pending = applyHourlyUsage(profile, [{ logicalDate: day, hour: 20, tokens: 5400 }], {
+    now,
+    deferUntilAdopted: true,
+  }).snapshot;
+  assert.equal(pending.todayTokens, 5400);
+  assert.equal(pending.todayTileIndex, null);
+  assert.equal(pending.litDays, 0);
+  assert.equal(pending.settingsLocked, false);
+
+  for (let round = 1; round < 128; round++) {
+    const roundId = round.toString(16).padStart(16, '0');
+    const candidates = generateAdoptionCandidates(profile.planetSeed, 1, [], roundId);
+    const candidate = candidates.find(({ planet: { archetype } }) =>
+      archetype.primaryMedium === 'starlight' && archetype.secondaryMedium === 'land',
+    );
+    if (!candidate) continue;
+    assert.throws(
+      () => applyPlanetName(profile, '过期星', now, {
+        candidateIndex: candidate.index,
+        candidateSeed: candidate.seed + '-stale',
+        roundId,
+      }),
+      PlanetAdoptionConflictError,
+    );
+    assert.equal(profile.planetNameLocked, false);
+
+    const adopted = applyPlanetName(profile, '青星原验收星', now, {
+      candidateIndex: candidate.index,
+      candidateSeed: candidate.seed,
+      roundId,
+    });
+    assert.equal(adopted.todayTokens, 5400);
+    assert.equal(adopted.litDays, 1);
+    assert.equal(adopted.planetSeed, candidate.seed);
+    assert.equal(adopted.themeOverride, 'auto');
+    const actual = generatePlanet(adopted.planetSeed);
+    assert.deepEqual(actual.tiles, candidate.planet.tiles);
+    assert.equal(adopted.todayTileIndex, candidate.planet.tiles.find((tile) => tile.revealOrder === 0)?.index);
+    assert.deepEqual([...new Set(actual.tiles.map((tile) => tile.medium))].sort(), ['land', 'starlight']);
+    return;
+  }
+  assert.fail('未抽到液态星光 × 陆地的回归测试候选');
+});
+
+test('旧星球已点亮时拒绝候选换芯，就地命名仍可完成', () => {
+  const profile = createDefaultProfile();
+  const now = new Date(2026, 11, 25, 20);
+  const initial = applyHourlyUsage(profile, [{ logicalDate: getLogicalDate(now), hour: 20, tokens: 5400 }], {
+    now,
+  }).snapshot;
+  const candidate = generateAdoptionCandidates(profile.planetSeed, 1)[0];
+  assert.throws(() => applyPlanetName(profile, '不应保存', now, {
+    candidateIndex: candidate.index,
+  }), PlanetAdoptionConflictError);
+  assert.equal(profile.planetNameLocked, false);
+  const named = applyPlanetName(profile, '延续旧星', now);
+  assert.equal(named.planetSeed, initial.planetSeed);
+  assert.equal(named.todayTileIndex, initial.todayTileIndex);
+  assert.equal(named.todayTokens, initial.todayTokens);
 });
 
 test('边界防御：旧 state.json 某日缺省 hourly 字段或 days 为 null 时不崩溃', () => {

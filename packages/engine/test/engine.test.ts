@@ -480,3 +480,23 @@ test('resolveDirectionalNeighbors：多颗随机星球 4 方向邻接图 100% �
     }
   }
 });
+
+
+test('更换寻星批次可抽到其他地貌，每批三颗可重复验证，种子可完整分享', () => {
+  const base = 'A'.repeat(48);
+  const media = new Set<string>();
+  const seeds = new Set<string>();
+  for (let round = 1; round <= 12; round++) {
+    const roundId = round.toString(16).padStart(16, '0');
+    const trio = generateAdoptionCandidates(base, 1, [], roundId);
+    assert.deepEqual(trio, generateAdoptionCandidates(base, 1, [], roundId));
+    assert.equal(new Set(trio.map(({ planet }) => planet.archetype.primaryMedium)).size, 3);
+    for (const { seed, planet } of trio) {
+      assert.ok(seed.length <= 48);
+      assert.ok(!seeds.has(seed));
+      seeds.add(seed);
+      media.add(planet.archetype.primaryMedium);
+    }
+  }
+  assert.equal(media.size, 8);
+});

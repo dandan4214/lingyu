@@ -63,6 +63,7 @@ export async function POST(req: Request) {
           now,
           accountId: account.id,
           source: 'manual',
+          deferUntilAdopted: true,
         }),
       undefined,
       account.id,

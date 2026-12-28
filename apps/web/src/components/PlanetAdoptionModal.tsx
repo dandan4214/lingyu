@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   buildTileBlueprint,
   generateAdoptionCandidates,
@@ -21,6 +21,7 @@ import { MEDIUM_PIXEL_ICON, PixelIcon } from './PixelIcons';
 import { playUiChime } from '@/audio/ambientEngine';
 
 export interface PlanetAdoptionSelection {
+  roundId: string;
   candidateIndex: 0 | 1 | 2;
   candidate: AdoptionCandidate;
 }
@@ -32,6 +33,7 @@ export interface PlanetAdoptionModalProps {
   seenMedia?: ReadonlyArray<MediumType>;
   isDemoMode?: boolean;
   readOnlyPreview?: boolean;
+  keepCurrentPlanet?: boolean;
   onConfirmName: (name: string, selection?: PlanetAdoptionSelection) => Promise<void> | void;
   onDismiss?: () => void;
 }
@@ -182,8 +184,28 @@ function drawRadarBracket(
   ctx.fillText(`0${slotIndex + 1}`, x1 - 18, y0 - 6);
 }
 
+function newAdoptionRound() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(2)), (value) =>
+    value.toString(16).padStart(8, '0'),
+  ).join('');
+}
+
+type OpenAdoptionProps = Omit<PlanetAdoptionModalProps, 'open'>;
+
 export function PlanetAdoptionModal({ open, ...props }: PlanetAdoptionModalProps) {
-  return open ? <PlanetAdoptionStage {...props} /> : null;
+  return open ? <OpenPlanetAdoption {...props} /> : null;
+}
+
+function OpenPlanetAdoption(props: OpenAdoptionProps) {
+  const [roundId, setRoundId] = useState(newAdoptionRound);
+  return (
+    <PlanetAdoptionStage
+      key={`${props.planet.seed}:${props.keepCurrentPlanet}:${roundId}`}
+      {...props}
+      roundId={roundId}
+      onReroll={() => setRoundId(newAdoptionRound())}
+    />
+  );
 }
 
 function PlanetAdoptionStage({
@@ -191,16 +213,19 @@ function PlanetAdoptionStage({
   planet,
   seenMedia,
   readOnlyPreview = false,
+  keepCurrentPlanet = false,
+  roundId,
+  onReroll,
   onConfirmName,
   onDismiss,
-}: Omit<PlanetAdoptionModalProps, 'open'>) {
-  const candidates = useMemo(
-    () => generateAdoptionCandidates(planet.seed, planetNumber, seenMedia),
-    [planet.seed, planetNumber, seenMedia],
-  );
+}: OpenAdoptionProps & { roundId: string; onReroll: () => void }) {
+  const [candidates] = useState<AdoptionCandidate[]>(() => keepCurrentPlanet
+    ? [{ index: 0, seed: planet.seed, planet, archetypeId: planet.archetype.id, hasUnseenBiome: false, unseenMedia: [] }]
+    : generateAdoptionCandidates(planet.seed, planetNumber, seenMedia, roundId));
 
-  const [phase, setPhase] = useState<ScanPhase>('scanning');
+  const [phase, setPhase] = useState<ScanPhase>(keepCurrentPlanet ? 'ready' : 'scanning');
   const [lockedCount, setLockedCount] = useState(0);
+  const [paintedSlots, setPaintedSlots] = useState(0);
   const [hoveredIdx, setHoveredIdx] = useState<0 | 1 | 2 | null>(null);
   const [selectedIdx, setSelectedIdx] = useState<0 | 1 | 2 | null>(null);
   const [nameInput, setNameInput] = useState('');
@@ -213,17 +238,10 @@ function PlanetAdoptionStage({
   const scanning = phase === 'scanning';
 
   useEffect(() => {
-    preparedCandidatesRef.current.clear();
-    setHoveredIdx(null);
-    setSelectedIdx(null);
-    setNameInput('');
-    setSubmitting(false);
-    setErrorMsg(null);
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    setLockedCount(reducedMotion ? 3 : 0);
-    setPhase(reducedMotion ? 'ready' : 'scanning');
-  }, [planet.seed, planetNumber]);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setPhase('ready');
+    }
+  }, []);
 
   // Escape 快速关闭
   useEffect(() => {
@@ -359,12 +377,20 @@ function PlanetAdoptionStage({
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const prepared = preparedCandidatesRef.current;
+    let painted = 0;
+    const markPainted = (index: number) => {
+      const next = painted | (1 << index);
+      if (next === painted) return;
+      painted = next;
+      setPaintedSlots(next);
+    };
     const slots = candidates.map(({ planet }, index) => {
       const ctx = canvasRefs.current[index]?.getContext('2d');
       const thumb = bakedThumbCache.get(planet.seed);
       if (ctx && thumb) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(thumb, 0, 0, PLANET_W, PLANET_H);
+        markPainted(index);
       }
       return ctx ? {
         planet,
@@ -425,6 +451,7 @@ function PlanetAdoptionStage({
         slot.ctx, slot.image, slot.planet, slot.tiles, slot.rotY, 0.22,
         -1, -1, true, reducedMotion ? 0 : now / 1000, true,
       );
+      markPainted(index);
     };
 
     rafId = window.requestAnimationFrame(tick);
@@ -466,7 +493,8 @@ function PlanetAdoptionStage({
     setPhase('sealing');
     setErrorMsg(null);
     try {
-      await onConfirmName(cleaned, {
+      await onConfirmName(cleaned, keepCurrentPlanet ? undefined : {
+        roundId,
         candidateIndex: selectedIdx,
         candidate: selectedCandidate,
       });
@@ -539,11 +567,22 @@ function PlanetAdoptionStage({
                 : `深空星海巡航中 · 锁定目标（${lockedCount}/3）`
               : selectedIdx !== null
                 ? '已锁定你的专属星球，为它取个名字吧'
-                : onDismiss ? '查看候选星球的特色' : '选择一颗星球，开启你的养成旅程'}
+                : keepCurrentPlanet ? '这颗星球已点亮地皮，取个名字继续养成'
+                  : onDismiss ? '查看候选星球的特色' : '选择一颗星球，开启你的养成旅程'}
           </p>
         </div>
 
-        <div aria-hidden="true" />
+        {!keepCurrentPlanet && phase !== 'scanning' ? (
+          <button
+            type="button"
+            data-testid="adoption-reroll-btn"
+            disabled={submitting}
+            onClick={onReroll}
+            className="min-h-9 cursor-pointer justify-self-end whitespace-nowrap border border-[#465879] px-2 text-xs text-[#d8e3f5] hover:border-[#ffdb92] disabled:opacity-40"
+          >
+            换一批
+          </button>
+        ) : <div aria-hidden="true" />}
       </header>
 
       {phase !== 'scanning' && inspectedCandidate && (
@@ -616,12 +655,13 @@ function PlanetAdoptionStage({
 
         {/* 3 颗实时自转悬浮 3D 候选星（与巡航落点 100% 对齐，0 跳变） */}
         <div
-          className={`grid w-full grid-cols-3 items-center justify-items-center gap-2 transition-opacity duration-200 sm:gap-6 ${
+          className={`grid w-full ${keepCurrentPlanet ? 'grid-cols-1' : 'grid-cols-3'} items-center justify-items-center gap-2 transition-opacity duration-200 sm:gap-6 ${
             phase === 'scanning' ? 'pointer-events-none opacity-0' : 'opacity-100'
           }`}
         >
           {candidates.map((cand, idx) => {
             const slot = idx as 0 | 1 | 2;
+            const painted = Boolean(paintedSlots & (1 << slot));
             const isSelected = selectedIdx === slot;
             const isHovered = hoveredIdx === slot;
             const showReticle = isSelected || isHovered;
@@ -631,8 +671,10 @@ function PlanetAdoptionStage({
                 key={cand.planet.seed}
                 type="button"
                 data-testid={`adoption-planet-${slot}`}
+                data-planet-seed={cand.seed}
                 data-selected={isSelected ? 'true' : 'false'}
-                disabled={phase === 'scanning' || submitting}
+                disabled={phase === 'scanning' || !painted || submitting}
+                aria-busy={phase !== 'scanning' && !painted}
                 onMouseEnter={() => {
                   if (phase !== 'scanning') setHoveredIdx(slot);
                 }}
