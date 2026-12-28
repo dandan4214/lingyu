@@ -22,6 +22,7 @@ export interface DashboardHeatmapItem {
 export interface UsageDashboardModalProps {
   open: boolean;
   onClose: () => void;
+  embedded?: boolean;
   planetName: string;
   todayTokens: number;
   todayTierCode: string;
@@ -347,6 +348,7 @@ function TokenCompositionBar({
 export function UsageDashboardModal({
   open,
   onClose,
+  embedded = false,
   planetName,
   todayTokens,
   todayTierCode,
@@ -365,13 +367,13 @@ export function UsageDashboardModal({
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || embedded) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, embedded, onClose]);
 
   const orderedHeatmap = useMemo(
     () => [...heatmapItems].sort((a, b) => a.revealOrder - b.revealOrder),
@@ -511,18 +513,20 @@ export function UsageDashboardModal({
   const baselineBottomPct =
     hourlyBaselineAvg > 0 ? Math.min(92, Math.max(8, Math.round((hourlyBaselineAvg / hourlyPeak) * 100))) : 0;
 
-  return (
+  if (!open && !embedded) return null;
+
+  const panelContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2.5 sm:p-4"
-      onClick={onClose}
+      role={embedded ? undefined : 'dialog'}
+      aria-modal={embedded ? undefined : 'true'}
+      aria-label="AI 用量看板"
+      className={
+        embedded
+          ? 'px-console-chassis relative flex w-full flex-col gap-3 p-3 sm:p-4'
+          : 'px-console-chassis relative flex max-h-[92dvh] w-full max-w-4xl flex-col gap-3 overflow-y-auto p-3 sm:p-4'
+      }
+      onClick={embedded ? undefined : (e) => e.stopPropagation()}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="AI 用量看板"
-        className="px-console-chassis relative flex max-h-[92dvh] w-full max-w-4xl flex-col gap-3 overflow-y-auto p-3 sm:p-4"
-        onClick={(e) => e.stopPropagation()}
-      >
         {/* 顶栏 */}
         <div className="flex items-start justify-between gap-2.5 border-b-2 border-[var(--console-ink)] pb-3">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -560,14 +564,16 @@ export function UsageDashboardModal({
                 <span>{syncBusy ? '扫描中…' : '立即扫描'}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="关闭用量看板"
-              className="px-console-btn flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center"
-            >
-              <PixelIcon name="close" size={13} />
-            </button>
+            {!embedded && (
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="关闭用量看板"
+                className="px-console-btn flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center"
+              >
+                <PixelIcon name="close" size={13} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -954,6 +960,16 @@ export function UsageDashboardModal({
           <span className="text-[11px] opacity-75">不读取、不上传代码和对话原文</span>
         </footer>
       </div>
+  );
+
+  if (embedded) return panelContent;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-2.5 sm:p-4"
+      onClick={onClose}
+    >
+      {panelContent}
     </div>
   );
 }

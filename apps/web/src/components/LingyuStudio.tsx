@@ -51,6 +51,9 @@ import {
 } from '@/components/MemoryPlanetOfferModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
+import { RobotBindingStage } from '@/components/RobotBindingStage';
+import { ProfileView } from '@/components/ProfileView';
+import { isRobotBound, markRobotBound } from '@/lib/robotBinding';
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
@@ -464,7 +467,9 @@ export default function LingyuStudio({
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
-  const [view, setView] = useState<'planet' | 'tile' | 'galaxy'>('tile');
+  const [view, setView] = useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet');
+  const [robotBindingOpen, setRobotBindingOpen] = useState(false);
+  const [robotBound, setRobotBound] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -525,7 +530,13 @@ export default function LingyuStudio({
   );
   const accountStorageScope = cloud ? (cloudEmail?.trim().toLowerCase() || 'cloud') : activeAccountId;
 
-  // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接扭蛋抽星
+  // 读取当前账号的小机器人绑定状态
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    setRobotBound(isRobotBound(window.localStorage, accountStorageScope));
+  }, [accountStorageScope]);
+
+  // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接小机器人绑定与全屏寻星
   useEffect(() => {
     if (publicDemo || !realSnapshot || typeof window === 'undefined') return;
     if (realSnapshot.litDays === 0 || !realSnapshot.planetNameLocked) {
@@ -670,7 +681,6 @@ export default function LingyuStudio({
   const [memoryOfferBusy, setMemoryOfferBusy] = useState(false);
   const [memoryOfferError, setMemoryOfferError] = useState<string | null>(null);
   const [forgedMemoryPlanet, setForgedMemoryPlanet] = useState<ArchivedPlanetRecord | null>(null);
-  const memoryProbedScopeRef = useRef<string | null>(null);
   const [demoPlanetName, setDemoPlanetName] = useState<string | null>(null);
   const [demoTileNotes, setDemoTileNotes] = useState<Record<number, string>>({});
   const [noteDraft, setNoteDraft] = useState('');
@@ -1181,49 +1191,25 @@ export default function LingyuStudio({
     setNoteSavedTip(false);
   }, [selectedIdx, resolvedAll]);
 
-  // 首次领养未锁名的新星球时，在非演示态且无引导弹窗遮挡时自动弹出领养命名仪式
+  // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定遮挡时自动进入全屏寻星
   useEffect(() => {
-    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen) return;
+    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || robotBindingOpen) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
     if (adoptionDismissedSeed === realSnapshot.planetSeed) return;
+    if (!robotBound) {
+      setRobotBindingOpen(true);
+      return;
+    }
     setAdoptionOpen(true);
-  }, [publicDemo, dataMode, viewingArchive, onboardingOpen, realSnapshot, adoptionDismissedSeed]);
-
-  // 首次完成领养命名后，在本机/桌面端自动探测过去 30 天历史足迹，询问是否凝结「0 号回忆星」
-  useEffect(() => {
-    if (publicDemo || dataMode !== 'real' || viewingArchive || onboardingOpen || adoptionOpen) return;
-    if (!realSnapshot || !realSnapshot.planetNameLocked || !realSnapshot.memoryPlanetOfferPending) return;
-    if (memoryProbedScopeRef.current === accountStorageScope) return;
-    memoryProbedScopeRef.current = accountStorageScope;
-    let cancelled = false;
-    void fetch('/api/galaxy/memory', { cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data: (MemoryPlanetOfferInfo & { eligible?: boolean }) | null) => {
-        if (cancelled || !data?.eligible) return;
-        setMemoryOffer({
-          pastDays: data.pastDays,
-          totalTokens: data.totalTokens,
-          earliestDate: data.earliestDate,
-          latestDate: data.latestDate,
-        });
-        setForgedMemoryPlanet(null);
-        setMemoryOfferError(null);
-        setMemoryOfferOpen(true);
-      })
-      .catch(() => {
-        // 静默忽略网络探测异常，不打断主流程
-      });
-    return () => {
-      cancelled = true;
-    };
   }, [
     publicDemo,
     dataMode,
     viewingArchive,
     onboardingOpen,
-    adoptionOpen,
+    robotBindingOpen,
+    robotBound,
     realSnapshot,
-    accountStorageScope,
+    adoptionDismissedSeed,
   ]);
 
   const handleForgeMemoryPlanet = async () => {
@@ -1286,6 +1272,7 @@ export default function LingyuStudio({
       setThemeOverride('auto');
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
+      setView('planet');
       if (publicDemo && typeof window !== 'undefined') {
         try {
           window.sessionStorage.setItem(
@@ -1316,6 +1303,7 @@ export default function LingyuStudio({
     setRealSnapshot(updated);
     setRealSeedDraft(updated.planetSeed);
     setAdoptionOpen(false);
+    setView('planet');
     trackEvent('adoption_complete', { mode: 'real' });
     setSyncNotice({ text: `已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
@@ -1692,6 +1680,7 @@ export default function LingyuStudio({
     shareOpen ||
     dashboardOpen ||
     onboardingOpen ||
+    robotBindingOpen ||
     accountModalOpen ||
     recapOpen ||
     adoptionOpen ||
@@ -1809,7 +1798,7 @@ export default function LingyuStudio({
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
-    if (view === 'galaxy') return;
+    if (view === 'galaxy' || view === 'profile') return;
     const el = stageRef.current;
     if (!el) return;
     zoomEdgeAccRef.current = 0;
@@ -2110,35 +2099,41 @@ export default function LingyuStudio({
               )}
             </div>
 
-            {/* 中间：3 档实体卡带主导航（移动端独立铺满第二行，桌面端居中） */}
+            {/* 中间：3 大核心板块主导航（严格顺序：我的星球 / 经营地皮 / 个人信息） */}
             <nav aria-label="主视图切换" className="lingyu-no-drag px-console-cartridge order-3 grid w-full grid-cols-3 items-center gap-1 p-1 text-xs font-bold md:order-2 md:inline-flex md:w-auto">
               <button
                 type="button"
-                onClick={() => openTile(selectedIdx)}
-                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'tile' ? 'px-console-tab-active' : 'px-console-tab'}`}
-              >
-                <PixelIcon name="tile" size={13} />
-                <span>今日地皮</span>
-              </button>
-              <button
-                type="button"
+                data-testid="nav-tab-planet"
                 onClick={() => (view === 'tile' ? backToPlanet() : setView('planet'))}
-                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'planet' ? 'px-console-tab-active' : 'px-console-tab'}`}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'planet' || view === 'galaxy' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
                 <PixelIcon name="planet" size={13} />
                 <span>我的星球</span>
               </button>
               <button
                 type="button"
-                onClick={() => setView('galaxy')}
-                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'galaxy' ? 'px-console-tab-active' : 'px-console-tab'}`}
+                data-testid="nav-tab-tile"
+                onClick={() => openTile(selectedIdx)}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'tile' ? 'px-console-tab-active' : 'px-console-tab'}`}
               >
-                <PixelIcon name="badge" size={13} />
-                <span>个人星系</span>
+                <PixelIcon name="tile" size={13} />
+                <span>经营地皮</span>
+              </button>
+              <button
+                type="button"
+                data-testid="nav-tab-profile"
+                onClick={() => {
+                  if (!publicDemo && !cloud) void refreshAccounts();
+                  setView('profile');
+                }}
+                className={`flex cursor-pointer items-center justify-center gap-1.5 px-2 py-1 sm:px-3 ${view === 'profile' ? 'px-console-tab-active' : 'px-console-tab'}`}
+              >
+                <PixelIcon name="chart" size={13} />
+                <span>个人信息</span>
               </button>
             </nav>
 
-            {/* 右侧：实体功能按键组（统一 h-8 像素齐平高度） */}
+            {/* 右侧：克制轻量功能按键组（看板与设置已归拢进「个人信息」） */}
             <div className="lingyu-no-drag order-2 relative flex items-center gap-1.5 md:order-3">
               {!publicDemo && !viewingArchive && litDaysNow >= 30 && (
                 <button
@@ -2151,15 +2146,6 @@ export default function LingyuStudio({
                 </button>
               )}
               <AmbientSoundControl biome={curState.medium} isDark={isDark} />
-              <button
-                type="button"
-                onClick={() => setDashboardOpen(true)}
-                title="打开 AI 用量看板"
-                className="px-console-btn flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
-              >
-                <PixelIcon name="chart" size={13} />
-                <span className="hidden sm:inline">看板</span>
-              </button>
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
@@ -2190,26 +2176,6 @@ export default function LingyuStudio({
                   </Link>
                 )
               )}
-              <button
-                type="button"
-                aria-label="设置"
-                aria-expanded={settingsDrawerOpen}
-                title={cloud && !publicDemo ? `设置（云端已连接：${cloudEmail || '云端星主'}）` : '设置'}
-                onClick={() => {
-                  if (!publicDemo && !cloud) void refreshAccounts();
-                  setSettingsDrawerOpen(true);
-                }}
-                className="px-console-btn relative flex h-8 cursor-pointer items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
-              >
-                <PixelIcon name="gear" size={13} />
-                <span className="hidden sm:inline">设置</span>
-                {cloud && !publicDemo && (
-                  <span
-                    className="h-1.5 w-1.5 shrink-0 bg-[#5be37d]"
-                    aria-hidden="true"
-                  />
-                )}
-              </button>
             </div>
           </header>
         )}
@@ -2231,7 +2197,7 @@ export default function LingyuStudio({
             <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 h-3.5 w-3.5 border-t-[3px] border-r-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-3.5 w-3.5 border-b-[3px] border-l-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 h-3.5 w-3.5 border-r-[3px] border-b-[3px] border-[var(--fg)]/35" aria-hidden="true" />
-            {stageMode === 'ready' && (
+            {stageMode === 'ready' && view !== 'profile' && (
               <>
                 <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[62%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
                   <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
@@ -2383,6 +2349,66 @@ export default function LingyuStudio({
             error={stageMode === 'error' ? (initialLoadError || '无法同步星球档案，请重试') : null}
             retrying={syncBusy}
             onRetry={() => void refreshRealPlanet(false)}
+          />
+        ) : view === 'profile' ? (
+          <ProfileView
+            isDark={isDark}
+            publicDemo={publicDemo}
+            cloud={cloud}
+            cloudEmail={cloudEmail}
+            cloudLogoutBusy={cloudLogoutBusy}
+            onCloudLogout={onCloudLogout}
+            onCloudLogin={onCloudLogin}
+            currentAccount={accounts.find((a) => a.id === activeAccountId)}
+            robotBound={robotBound}
+            onReplayRobotBinding={() => setRobotBindingOpen(true)}
+            syncBusy={syncBusy}
+            syncNotice={syncNotice}
+            onSyncNow={() => void syncLocalLogsNow()}
+            onOpenAccountSwitcher={() => {
+              void refreshAccounts();
+              setAccountModalOpen(true);
+            }}
+            planetName={displayPlanetName}
+            todayTokens={dataMode === 'real' ? (realSnapshot?.todayTokens ?? 0) : (curEntry.lit ? curEntry.st.tokens : 0)}
+            todayTierCode={curEntry.st.tier.code}
+            todayTierName={curEntry.st.tier.backendName}
+            totalTokens={
+              dataMode === 'real'
+                ? (realSnapshot?.totalTokens ?? 0)
+                : resolvedAll.reduce((acc, r) => acc + (r.lit ? r.st.tokens : 0), 0)
+            }
+            litDays={dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litCount}
+            heatmapItems={resolvedAll.map((r, idx) => ({
+              tileIndex: idx,
+              revealOrder: r.meta.revealOrder,
+              logicalDate: r.logicalDate,
+              lit: r.lit,
+              tokens: r.st.tokens,
+              tierCode: r.st.tier.code,
+              tierName: r.st.tier.backendName,
+              medium: r.st.medium,
+              displayTitle: tileVisuals[idx]?.displayTitle ?? r.st.title,
+              hourly: r.hourly,
+            }))}
+            usageInsights={dataMode === 'real' ? (realSnapshot?.usageInsights ?? null) : null}
+            todayHourly={
+              dataMode === 'real' && realSnapshot?.todayTileIndex !== null && realSnapshot?.todayTileIndex !== undefined
+                ? resolvedAll[realSnapshot.todayTileIndex]?.hourly ?? null
+                : null
+            }
+            onSelectTile={(tileIdx) => openTile(tileIdx)}
+            archivedCount={(realSnapshot?.archivedPlanets ?? []).filter((p) => !p.isMemoryPlanet).length}
+            hasMemoryPlanet={(realSnapshot?.archivedPlanets ?? []).some((p) => Boolean(p.isMemoryPlanet))}
+            onOpenGalaxy={() => setView('galaxy')}
+            onOpenTimeline={() => setTimelineOpen(true)}
+            canOpenRecap={Boolean(!publicDemo && latestFrozenRecapEntry && !viewingArchive)}
+            onOpenRecap={() => setRecapOpen(true)}
+            onOpenAdoption={() => setAdoptionOpen(true)}
+            activeBiome={curState.medium}
+            scanlinesOn={scanlinesOn}
+            onToggleScanlines={() => setScanlinesOn((v) => !v)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
           />
         ) : view === 'galaxy' ? (
           <GalaxyView
@@ -2824,8 +2850,8 @@ export default function LingyuStudio({
       </section>
         </div>
 
-        {/* 纯净用户端：底部复古游戏机实体控制面板（LCD 点阵副屏 + 实体功能按键 + 缩放拨轮与扬声器） */}
-        {!labMode && (
+        {/* 纯净用户端：底部复古游戏机实体控制面板（个人信息页保持舒展滚动不显示底栏） */}
+        {!labMode && view !== 'profile' && (
           <footer className="relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3">
             {/* 左区：LCD 点阵信息副屏 */}
             <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-1.5 px-3 py-2">
@@ -4161,18 +4187,73 @@ export default function LingyuStudio({
         />
       )}
 
-      {/* v5：C 端新手隐私与采集引导弹窗 */}
+      {/* 全屏无框小机器人首次绑定与授权流 */}
+      <RobotBindingStage
+        open={robotBindingOpen}
+        publicDemo={publicDemo}
+        onComplete={({ snapshot, forgedMemoryPlanet }) => {
+          if (typeof window !== 'undefined') {
+            markRobotBound(window.localStorage, accountStorageScope);
+          }
+          setRobotBound(true);
+          setRobotBindingOpen(false);
+          if (snapshot) {
+            setRealSnapshot(snapshot);
+            setRealSeedDraft(snapshot.planetSeed);
+            setInitialLoadState('ready');
+          }
+          if (forgedMemoryPlanet) {
+            setSyncNotice({ text: `已将「${forgedMemoryPlanet.planetName}」收入你的个人星系！` });
+          }
+          const needsAdoption = publicDemo
+            ? !demoPlanetName
+            : !((snapshot ?? realSnapshot)?.planetNameLocked);
+          if (needsAdoption) {
+            setAdoptionOpen(true);
+          } else {
+            setView('planet');
+          }
+        }}
+        onSkip={() => {
+          if (typeof window !== 'undefined') {
+            markRobotBound(window.localStorage, accountStorageScope);
+          }
+          setRobotBound(true);
+          setRobotBindingOpen(false);
+          const needsAdoption = publicDemo ? !demoPlanetName : !planetNameLocked;
+          if (needsAdoption) {
+            setAdoptionOpen(true);
+          } else {
+            setView('planet');
+          }
+        }}
+      />
+
+      {/* v5：C 端新手隐私与采集引导（完成后无缝衔接小机器人绑定 → 全屏星海寻星 → 我的星球） */}
       <OnboardingModal
         open={onboardingOpen}
         onClose={() => {
           closeOnboarding();
+          if (!labMode && !robotBound) {
+            setRobotBindingOpen(true);
+          } else if (publicDemo && !labMode && !demoPlanetName) {
+            setAdoptionOpen(true);
+          } else if (!publicDemo && !labMode && !planetNameLocked) {
+            setAdoptionOpen(true);
+          } else {
+            setView('planet');
+          }
         }}
         onStart={() => {
           closeOnboarding();
-          if (publicDemo && !labMode && !demoPlanetName) {
+          if (!labMode && !robotBound) {
+            setRobotBindingOpen(true);
+          } else if (publicDemo && !labMode && !demoPlanetName) {
+            setAdoptionOpen(true);
+          } else if (!publicDemo && !labMode && !planetNameLocked) {
             setAdoptionOpen(true);
           } else {
-            openTile(selectedIdx);
+            setView('planet');
           }
         }}
         publicDemo={publicDemo}
