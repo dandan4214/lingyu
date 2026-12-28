@@ -195,7 +195,11 @@ export default function StudioEntry({
               key="guest-demo"
               publicDemo
               onCloudLogin={session.onRequestLogin}
-              onCloudRegister={session.onRequestRegister}
+              onBindingAccountAuth={session.onBindingAuth}
+              bindingAccountForm={session.bindingAccountForm}
+              bindingAuthBusy={session.bindingAuthBusy}
+              bindingAuthenticated={session.bindingAuthenticated}
+              onCloseBindingAccountAuth={session.onCloseBindingAuth}
             />
           ) : (
             <LingyuStudio
@@ -204,7 +208,8 @@ export default function StudioEntry({
               cloudEmail={session.email}
               cloudLogoutBusy={session.logoutBusy}
               onCloudLogout={session.onLogout}
-              initialSnapshot={preloadResult?.snapshot ?? null}
+              initialSnapshot={session.bindingResume?.snapshot ?? preloadResult?.snapshot ?? null}
+              bindingAccountResume={session.bindingResume}
               initialAccounts={preloadResult?.accounts}
               initialActiveAccountId={preloadResult?.activeAccountId}
             />

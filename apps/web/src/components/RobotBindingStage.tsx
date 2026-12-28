@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CollectorToolId } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
@@ -17,8 +17,13 @@ import {
 export interface RobotBindingStageProps {
   open: boolean;
   publicDemo?: boolean;
-  onCloudRegister?: () => void;
-  onCloudLogin?: () => void;
+  needsAccount?: boolean;
+  onAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
+  accountForm?: ReactNode;
+  accountBusy?: boolean;
+  accountAuthenticated?: boolean;
+  onContinueWithoutAccount?: () => void;
+  resumedToolPreferences?: CollectorToolId[];
   onComplete: (outcome: {
     snapshot?: PlanetSnapshotResponse | null;
     forgedMemoryPlanet?: ArchivedPlanetRecord | null;
@@ -40,12 +45,20 @@ const ROBOT_CANVAS_H = 144;
 export function RobotBindingStage({
   open,
   publicDemo = false,
-  onCloudRegister,
-  onCloudLogin,
+  needsAccount = false,
+  onAccountAuth,
+  accountForm,
+  accountBusy = false,
+  accountAuthenticated = false,
+  onContinueWithoutAccount,
+  resumedToolPreferences,
   onComplete,
   onSkip,
 }: RobotBindingStageProps) {
-  const [flow, setFlow] = useState<RobotBindingFlowState>(INITIAL_ROBOT_BINDING_STATE);
+  const initialFlow = useMemo<RobotBindingFlowState>(() => resumedToolPreferences
+    ? { ...INITIAL_ROBOT_BINDING_STATE, step: 'ready', selectedTools: resumedToolPreferences }
+    : INITIAL_ROBOT_BINDING_STATE, [resumedToolPreferences]);
+  const [flow, setFlow] = useState(initialFlow);
   const [actionBusy, setActionBusy] = useState(false);
   const [latestSnapshot, setLatestSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [forgedPlanet, setForgedPlanet] = useState<ArchivedPlanetRecord | null>(null);
@@ -56,24 +69,37 @@ export function RobotBindingStage({
 
   useEffect(() => {
     if (open) {
-      setFlow(INITIAL_ROBOT_BINDING_STATE);
+      setFlow(initialFlow);
       setActionBusy(false);
       setLatestSnapshot(null);
       setForgedPlanet(null);
     }
-  }, [open]);
+  }, [open, initialFlow]);
 
-  // 键盘 Escape 快速跳过
+  const handleSkip = useCallback(() => {
+    if (flow.step === 'account') {
+      onContinueWithoutAccount?.();
+      setFlow((prev) => reduceRobotBindingState(prev, { type: 'continue-without-account' }));
+      return;
+    }
+    if (needsAccount && (flow.step === 'consent' || flow.step === 'tools-confirm')) {
+      setFlow((prev) => reduceRobotBindingState(prev, { type: 'skip-binding' }));
+      return;
+    }
+    if (flow.step !== 'memory-offer') onSkip();
+  }, [flow.step, needsAccount, onContinueWithoutAccount, onSkip]);
+
+  // 账号步骤的跳过仍保留手动出发一步
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !actionBusy) {
-        onSkip();
+      if (e.key === 'Escape' && !actionBusy && !accountBusy && !accountAuthenticated) {
+        handleSkip();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, actionBusy, onSkip]);
+  }, [open, actionBusy, accountBusy, accountAuthenticated, handleSkip]);
 
   // 左侧放大锐利像素小机器人演出（无外框，5x 整数像素缩放）
   useEffect(() => {
@@ -115,7 +141,7 @@ export function RobotBindingStage({
         row = 2;
         frameIdx = Math.floor(elapsedSec * 7.5) % 4;
         liftY = Math.round(8 + Math.sin(elapsedSec * 4.5) * 4);
-      } else if (step === 'tools-confirm' || step === 'memory-offer') {
+      } else if (step === 'tools-confirm' || step === 'memory-offer' || step === 'account') {
         row = 0;
         frameIdx = Math.floor(elapsedSec * 3.5) % 4;
         liftY = Math.round(Math.sin(elapsedSec * 2.4) * 2);
@@ -259,10 +285,10 @@ export function RobotBindingStage({
   };
 
   const handleConfirmTools = () => {
-    if (typeof window !== 'undefined') {
+    if (!publicDemo && typeof window !== 'undefined') {
       saveEnabledTools(window.localStorage, flow.selectedTools);
     }
-    setFlow((prev) => reduceRobotBindingState(prev, { type: 'confirm-tools' }));
+    setFlow((prev) => reduceRobotBindingState(prev, { type: 'confirm-tools', needsAccount }));
   };
 
   const handleForgeMemory = async () => {
@@ -284,7 +310,7 @@ export function RobotBindingStage({
       }
       if (data?.snapshot) setLatestSnapshot(data.snapshot);
       if (data?.memoryPlanet) setForgedPlanet(data.memoryPlanet);
-      setFlow((prev) => reduceRobotBindingState(prev, { type: 'memory-forged' }));
+      setFlow((prev) => reduceRobotBindingState(prev, { type: 'memory-forged', needsAccount }));
     } catch (err) {
       setFlow((prev) =>
         reduceRobotBindingState(prev, {
@@ -314,7 +340,7 @@ export function RobotBindingStage({
       // ignore non-blocking skip errors
     } finally {
       setActionBusy(false);
-      setFlow((prev) => reduceRobotBindingState(prev, { type: 'memory-skipped' }));
+      setFlow((prev) => reduceRobotBindingState(prev, { type: 'memory-skipped', needsAccount }));
     }
   };
 
@@ -355,8 +381,8 @@ export function RobotBindingStage({
         <button
           type="button"
           data-testid="robot-binding-skip"
-          disabled={actionBusy}
-          onClick={onSkip}
+          disabled={actionBusy || accountBusy || accountAuthenticated || flow.step === 'memory-offer'}
+          onClick={handleSkip}
           className="min-h-9 cursor-pointer px-2 text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] disabled:opacity-40 sm:text-sm"
         >
           跳过
@@ -384,24 +410,6 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
                 欢迎来到灵屿，我是你的绑定小机器人。
               </h1>
-              {publicDemo && (
-                <div className="mt-4 w-full border-b border-[#344468] pb-4">
-                  {onCloudRegister && onCloudLogin ? (
-                    <div role="group" aria-label="云端账号" className="flex flex-wrap justify-center gap-2 md:justify-start">
-                      <button type="button" onClick={onCloudRegister} className="min-h-11 cursor-pointer border border-[#ffdb92] bg-[#ffdb92] px-4 text-sm font-bold text-[#1a140d] hover:brightness-105">
-                        注册账号
-                      </button>
-                      <button type="button" onClick={onCloudLogin} className="min-h-11 cursor-pointer border border-[#4a5d87] px-4 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92]">
-                        登录
-                      </button>
-                    </div>
-                  ) : (
-                    <p role="status" className="text-sm leading-relaxed text-[#d9e2f3]">
-                      此预览未连接云端账号服务，暂不可注册或登录，可以继续体验。
-                    </p>
-                  )}
-                </div>
-              )}
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
                 {publicDemo ? '你也可以体验工具绑定，演示不会扫描本机。' : '请阅读以下事项，并授权我采集本机 Token 读取权限：'}
               </p>
@@ -446,12 +454,12 @@ export function RobotBindingStage({
           {flow.step === 'tools-confirm' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
-                {detectedCatalogItems.length > 0
+                {publicDemo ? '选择你关注的 AI 编程工具' : detectedCatalogItems.length > 0
                   ? '已在本机发现以下 AI 编程工具：'
                   : '暂未检测到已安装的 AI 编程工具'}
               </h1>
               <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
-                {detectedCatalogItems.length > 0
+                {publicDemo ? '这些是演示项目，勾选仅保存为工具偏好。' : detectedCatalogItems.length > 0
                   ? '请勾选需要由我定时统计有效 Token 的工具（默认全选）：'
                   : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
               </p>
@@ -498,7 +506,7 @@ export function RobotBindingStage({
                           </div>
                         </div>
                         <span className="shrink-0 border border-[#52d18c]/65 bg-[#10261b] px-1.5 py-0.5 text-[10px] font-semibold text-[#7ff0a9]">
-                          已发现
+                          {publicDemo ? '演示' : '已发现'}
                         </span>
                       </button>
                     );
@@ -555,15 +563,51 @@ export function RobotBindingStage({
             </>
           )}
 
+          {flow.step === 'account' && (
+            <section aria-labelledby="robot-account-title" className="w-full">
+              <h1 id="robot-account-title" className="text-xl font-semibold tracking-wide text-[#ffdb92] sm:text-2xl">
+                新建账号
+              </h1>
+              {accountForm ? (
+                <div className="mt-3 text-left">{accountForm}</div>
+              ) : (
+                <p role={onAccountAuth ? undefined : 'status'} className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
+                  {onAccountAuth
+                    ? '用邮箱新建灵屿账号，即可保存你的星球。已有账号也可以直接登录。'
+                    : '此环境未连接云端账号服务，暂不可新建账号或登录。你可以继续前往寻星。'}
+                </p>
+              )}
+              {!accountForm && onAccountAuth && (
+                <div className="mt-5 flex flex-wrap justify-center gap-2 md:justify-start">
+                  <button type="button" data-testid="robot-account-register" onClick={() => onAccountAuth('register', flow.selectedTools)} className="min-h-11 cursor-pointer border border-[#ffdb92] bg-[#ffdb92] px-4 text-sm font-bold text-[#1a140d] hover:brightness-105">
+                    新建账号
+                  </button>
+                  <button type="button" data-testid="robot-account-login" onClick={() => onAccountAuth('login', flow.selectedTools)} className="min-h-11 cursor-pointer border border-[#4a5d87] px-4 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92]">
+                    登录已有账号
+                  </button>
+                </div>
+              )}
+              {!accountAuthenticated && (
+                <button type="button" data-testid="robot-account-continue" disabled={accountBusy} onClick={handleSkip} className="mt-3 min-h-11 cursor-pointer px-2 text-sm text-[#b4c4e0] underline underline-offset-4 hover:text-[#f5efe0] disabled:opacity-45">
+                  {publicDemo ? '继续体验' : '稍后再建账号'}
+                </button>
+              )}
+            </section>
+          )}
+
           {flow.step === 'ready' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
-                {flow.forgedMemory
+                {resumedToolPreferences
+                  ? '账号已连接，准备出发'
+                  : flow.forgedMemory
                   ? '绑定已完成，零号回忆星已收入你的星系！'
-                  : '小机器人已绑定成功！'}
+                  : publicDemo ? '工具绑定体验已完成' : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                {selectedToolLabels.length > 0
+                {resumedToolPreferences
+                  ? '你的工具选择已保留。准备好了，就去挑选第一颗星球。'
+                  : publicDemo ? '准备好了，就去挑选第一颗星球。' : selectedToolLabels.length > 0
                   ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
                   : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>

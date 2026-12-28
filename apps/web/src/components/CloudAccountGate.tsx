@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { CloudGrowthIntro } from './CloudGrowthIntro';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
+import type { CollectorToolId } from '@lingyu/collector';
+import type { PlanetSnapshotResponse } from '@/server/store';
 import type { BootAccountStatus } from '@/lib/bootSplash';
 
 type AccountStatus =
@@ -32,7 +34,17 @@ export interface CloudSessionInfo {
   logoutBusy?: boolean;
   onLogout?: () => void;
   onRequestLogin?: () => void;
-  onRequestRegister?: () => void;
+  onBindingAuth?: (mode: 'login' | 'register', tools: CollectorToolId[]) => void;
+  bindingAccountForm?: ReactNode;
+  bindingAuthBusy?: boolean;
+  bindingAuthenticated?: boolean;
+  onCloseBindingAuth?: () => void;
+  bindingResume?: BindingAccountResume;
+}
+
+export interface BindingAccountResume {
+  snapshot: PlanetSnapshotResponse;
+  toolPreferences: CollectorToolId[];
 }
 
 function toGateAccountStatus(
@@ -176,6 +188,9 @@ export function CloudAccountGate({
   );
   const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
+  const [bindingTools, setBindingTools] = useState<CollectorToolId[] | null>(null);
+  const [bindingAuthenticated, setBindingAuthenticated] = useState(false);
+  const [bindingResume, setBindingResume] = useState<BindingAccountResume>();
   const [email, setEmail] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -187,6 +202,7 @@ export function CloudAccountGate({
   const busy = active !== null;
 
   async function loadAccount() {
+    setBindingResume(undefined);
     try {
       const response = await fetch('/api/cloud/account', { cache: 'no-store' });
       if (response.status === 404) {
@@ -258,6 +274,25 @@ export function CloudAccountGate({
     switchView(next);
   }
 
+  async function finishBindingAuth(tools: CollectorToolId[]) {
+    const [accountResponse, planetResponse] = await Promise.all([
+      fetch('/api/cloud/account', { cache: 'no-store', signal: AbortSignal.timeout(8000) }),
+      fetch('/api/planet', { cache: 'no-store', signal: AbortSignal.timeout(8000) }),
+    ]);
+    if (!accountResponse.ok || !planetResponse.ok) {
+      throw new Error('星球档案暂未读取成功，请重试。');
+    }
+    const [{ email: authenticatedEmail }, snapshot] = await Promise.all([
+      accountResponse.json() as Promise<{ email: string }>,
+      planetResponse.json() as Promise<PlanetSnapshotResponse>,
+    ]);
+    setBindingResume({ snapshot, toolPreferences: tools });
+    setBindingTools(null);
+    setBindingAuthenticated(false);
+    setAccount({ mode: 'signed-in', email: authenticatedEmail });
+    channelRef.current?.postMessage('session-changed');
+  }
+
   async function submit(action: Action, payload?: { password?: FormDataEntryValue | null; code?: string }) {
     setActive(action);
     setError('');
@@ -296,12 +331,18 @@ export function CloudAccountGate({
         try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
         setHadCloudSession(false);
         setEmail('');
+        setBindingResume(undefined);
         switchView('login');
         setAuthPromptOpen(false);
         setAccount({ mode: 'signed-out' });
       } else {
         try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
         setHadCloudSession(true);
+        if (bindingTools) {
+          setBindingAuthenticated(true);
+          await finishBindingAuth(bindingTools);
+          return;
+        }
         setAuthPromptOpen(false);
         await fetch('/api/sync', { method: 'POST', signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
         await loadAccount();
@@ -333,6 +374,7 @@ export function CloudAccountGate({
           enabled: true,
           email: account.email,
           logoutBusy: busy,
+          bindingResume,
           onLogout: () => void submit('logout'),
         })}
       </>
@@ -351,7 +393,7 @@ export function CloudAccountGate({
     );
   }
 
-  if (allowGuestDemo && hadCloudSession && account.mode === 'error' && !authPromptOpen) {
+  if (allowGuestDemo && hadCloudSession && account.mode === 'error' && !authPromptOpen && !bindingTools) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-[#13192b] p-4">
         <PlanetLoadingStage
@@ -372,6 +414,202 @@ export function CloudAccountGate({
     if (account.mode === 'error') void loadAccount();
   }
 
+  const registering = view === 'register';
+  const confirming = view === 'confirm-email';
+  const title =
+    account.mode !== 'signed-out'
+      ? '云端账号连接异常'
+      : confirming
+        ? '验证邮箱'
+        : registering
+          ? bindingTools ? '使用邮箱注册' : '先绑定你的灵屿云端账号'
+          : '欢迎回来，登录你的灵屿星球';
+
+  const accountForm = (
+    <section
+      aria-labelledby="cloud-account-title"
+      aria-busy={busy}
+      className="flex w-full max-w-[440px] flex-col"
+    >
+      {!bindingTools && (
+        <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">STEP 01 · CLOUD ACCOUNT</p>
+      )}
+      <h2
+        id="cloud-account-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] outline-none sm:text-2xl"
+      >
+        {title}
+      </h2>
+
+      {account.mode === 'error' && (
+        <div className="mt-5">
+          <button
+            type="button"
+            onClick={() => void loadAccount()}
+            className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16]"
+          >
+            连接失败，点击重试
+          </button>
+        </div>
+      )}
+
+      {!bindingAuthenticated && account.mode === 'signed-out' &&
+        (confirming ? (
+          <form onSubmit={submitVerifyForm} className="mt-4 flex flex-col gap-4">
+            <p className="break-words text-sm leading-relaxed text-[#b4c4e0]">
+              确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。复制邮件里的验证码或确认链接，粘贴在下面即可继续。
+            </p>
+            <label className="grid gap-2 text-xs font-medium text-[#b4c4e0]">
+              验证码或确认链接
+              <input
+                name="code"
+                type="text"
+                autoComplete="one-time-code"
+                maxLength={2048}
+                required
+                autoFocus
+                placeholder="输入验证码或粘贴确认链接"
+                value={otpCode}
+                onChange={(event) => {
+                  setOtpCode(event.target.value);
+                  setError('');
+                }}
+                className={PIXEL_INPUT}
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={busy || otpCode.trim().length < 6}
+              className="h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-55"
+            >
+              {active === 'verify' ? '正在验证…' : '验证并继续'}
+            </button>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <button
+                type="button"
+                disabled={busy || resendCooldown > 0}
+                className={PIXEL_LINK}
+                onClick={() => void submit('resend')}
+              >
+                {active === 'resend'
+                  ? '正在发送…'
+                  : resendCooldown > 0
+                    ? `${resendCooldown}s 后可重新发送`
+                    : '重新发送验证码'}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={PIXEL_LINK}
+                onClick={() => switchView('register')}
+              >
+                修改邮箱
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                className={PIXEL_LINK}
+                onClick={() => switchView('login')}
+              >
+                返回登录
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            <div role="group" aria-label="账号操作" className="mt-4 grid grid-cols-2 gap-2">
+              {(['register', 'login'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={view === mode}
+                  disabled={busy}
+                  onClick={() => switchView(mode)}
+                  className="min-h-11 cursor-pointer border border-[#4a5d87] px-3 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92] aria-pressed:border-[#ffdb92] aria-pressed:bg-[#ffdb92] aria-pressed:text-[#1a140d] disabled:opacity-60"
+                >
+                  {mode === 'register' ? '注册账号' : '登录'}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
+              {registering
+                ? '我是你的绑定小机器人。先用邮箱创建账号，之后你的星球就能在多台设备同步养成。'
+                : '登录后我会立即为你同步星球进度；老账号会直接回到你的星海。'}
+            </p>
+            <form key={view} onSubmit={submitForm} className="mt-5 flex flex-col gap-3.5">
+              <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
+                邮箱
+                <input
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  maxLength={254}
+                  required
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  className={PIXEL_INPUT}
+                />
+              </label>
+              <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
+                密码
+                <input
+                  name="password"
+                  type="password"
+                  autoComplete={registering ? 'new-password' : 'current-password'}
+                  minLength={registering ? 8 : undefined}
+                  required
+                  placeholder={registering ? '至少 8 个字符' : '输入密码'}
+                  className={PIXEL_INPUT}
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={busy}
+                className="mt-1 h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-65"
+              >
+                {active === 'register'
+                  ? '正在发送确认邮件…'
+                  : active === 'login'
+                    ? '正在登录…'
+                    : registering
+                      ? '新建账号并发送确认邮件'
+                      : '登录并进入灵屿'}
+              </button>
+            </form>
+          </>
+        ))}
+
+      {bindingAuthenticated && bindingTools && !busy && (
+        <button type="button" className={PIXEL_LINK} onClick={async () => {
+          setActive('verify');
+          setError('');
+          try {
+            await finishBindingAuth(bindingTools);
+          } catch {
+            setError('星球档案暂未读取成功，请重试。');
+          } finally {
+            setActive(null);
+          }
+        }}>
+          重试读取星球档案
+        </button>
+      )}
+      {notice && (
+        <p role="status" className="mt-3 text-xs leading-relaxed text-[#8ef0ff]">
+          {notice}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="mt-3 text-xs leading-relaxed text-[#ff9ea8]">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+
   if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'error')) {
     return (
       <>
@@ -379,7 +617,19 @@ export function CloudAccountGate({
           enabled: false,
           guestDemo: true,
           onRequestLogin: () => openGuestAuth('login'),
-          onRequestRegister: () => openGuestAuth('register'),
+          onBindingAuth: (mode, tools) => {
+            switchView(mode);
+            setBindingTools(tools);
+            if (account.mode === 'error') void loadAccount();
+          },
+          bindingAccountForm: bindingTools ? accountForm : undefined,
+          bindingAuthBusy: busy,
+          bindingAuthenticated,
+          onCloseBindingAuth: () => {
+            setBindingTools(null);
+            setEmail('');
+            switchView('login');
+          },
         })}
       </>
     );
@@ -388,17 +638,6 @@ export function CloudAccountGate({
   if (account.mode === 'signed-out' && view === 'intro') {
     return <CloudGrowthIntro onRegister={() => leaveIntro('register')} onLogin={() => leaveIntro('login')} />;
   }
-
-  const registering = view === 'register';
-  const confirming = view === 'confirm-email';
-  const title =
-    account.mode !== 'signed-out'
-      ? '云端账号连接异常'
-      : confirming
-        ? '输入邮箱验证码'
-        : registering
-          ? '先绑定你的灵屿云端账号'
-          : '欢迎回来，登录你的灵屿星球';
 
   return (
     <main
@@ -454,176 +693,7 @@ export function CloudAccountGate({
           <CloudAuthRobotAvatar busy={busy} confirming={confirming} />
         </div>
 
-        <section
-          aria-labelledby="cloud-account-title"
-          aria-busy={busy}
-          className="flex w-full max-w-[440px] flex-col"
-        >
-          <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">
-            STEP 01 · CLOUD ACCOUNT
-          </p>
-          <h1
-            id="cloud-account-title"
-            ref={headingRef}
-            tabIndex={-1}
-            className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] outline-none sm:text-2xl"
-          >
-            {title}
-          </h1>
-
-          {account.mode === 'error' && (
-            <div className="mt-5">
-              <button
-                type="button"
-                onClick={() => void loadAccount()}
-                className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16]"
-              >
-                连接失败，点击重试
-              </button>
-            </div>
-          )}
-
-          {account.mode === 'signed-out' &&
-            (confirming ? (
-              <form onSubmit={submitVerifyForm} className="mt-4 flex flex-col gap-4">
-                <p className="break-words text-sm leading-relaxed text-[#b4c4e0]">
-                  已向 <strong className="font-semibold text-[#ffdb92]">{email}</strong> 发送邮箱数字验证码（未收到请检查垃圾邮件），输入即可完成注册并继续绑定本机工具：
-                </p>
-                <label className="grid gap-2 text-xs font-medium text-[#b4c4e0]">
-                  邮箱验证码
-                  <input
-                    name="code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="\d{6,8}"
-                    maxLength={8}
-                    required
-                    autoFocus
-                    placeholder="输入 6~8 位数字验证码"
-                    value={otpCode}
-                    onChange={(event) => {
-                      const digits = event.target.value.replace(/\D/g, '').slice(0, 8);
-                      setOtpCode(digits);
-                      setError('');
-                    }}
-                    className={`${PIXEL_INPUT} text-center font-mono text-xl font-bold tracking-[0.35em]`}
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={busy || otpCode.length < 6}
-                  className="h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-55"
-                >
-                  {active === 'verify' ? '正在验证…' : '验证并继续'}
-                </button>
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  <button
-                    type="button"
-                    disabled={busy || resendCooldown > 0}
-                    className={PIXEL_LINK}
-                    onClick={() => void submit('resend')}
-                  >
-                    {active === 'resend'
-                      ? '正在发送…'
-                      : resendCooldown > 0
-                        ? `${resendCooldown}s 后可重新发送`
-                        : '重新发送验证码'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={PIXEL_LINK}
-                    onClick={() => switchView('register')}
-                  >
-                    修改邮箱
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={PIXEL_LINK}
-                    onClick={() => switchView('login')}
-                  >
-                    返回登录
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <>
-                <div role="group" aria-label="账号操作" className="mt-4 grid grid-cols-2 gap-2">
-                  {(['register', 'login'] as const).map((mode) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      aria-pressed={view === mode}
-                      disabled={busy}
-                      onClick={() => switchView(mode)}
-                      className="min-h-11 cursor-pointer border border-[#4a5d87] px-3 text-sm font-bold text-[#d9e2f3] hover:border-[#ffdb92] aria-pressed:border-[#ffdb92] aria-pressed:bg-[#ffdb92] aria-pressed:text-[#1a140d] disabled:opacity-60"
-                    >
-                      {mode === 'register' ? '注册账号' : '登录'}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
-                  {registering
-                    ? '我是你的绑定小机器人。先用邮箱创建账号，之后你的星球就能在多台设备同步养成。'
-                    : '登录后我会立即为你同步星球进度；老账号会直接回到你的星海。'}
-                </p>
-                <form key={view} onSubmit={submitForm} className="mt-5 flex flex-col gap-3.5">
-                  <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
-                    邮箱
-                    <input
-                      name="email"
-                      type="email"
-                      autoComplete="username"
-                      maxLength={254}
-                      required
-                      placeholder="name@example.com"
-                      value={email}
-                      onChange={(event) => setEmail(event.target.value)}
-                      className={PIXEL_INPUT}
-                    />
-                  </label>
-                  <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
-                    密码
-                    <input
-                      name="password"
-                      type="password"
-                      autoComplete={registering ? 'new-password' : 'current-password'}
-                      minLength={registering ? 8 : undefined}
-                      required
-                      placeholder={registering ? '至少 8 个字符' : '输入密码'}
-                      className={PIXEL_INPUT}
-                    />
-                  </label>
-                  <button
-                    type="submit"
-                    disabled={busy}
-                    className="mt-1 h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-65"
-                  >
-                    {active === 'register'
-                      ? '正在发送验证码…'
-                      : active === 'login'
-                        ? '正在登录…'
-                        : registering
-                          ? '注册并发送验证码'
-                          : '登录并进入灵屿'}
-                  </button>
-                </form>
-              </>
-            ))}
-
-          {notice && (
-            <p role="status" className="mt-3 text-xs leading-relaxed text-[#8ef0ff]">
-              {notice}
-            </p>
-          )}
-          {error && (
-            <p role="alert" className="mt-3 text-xs leading-relaxed text-[#ff9ea8]">
-              {error}
-            </p>
-          )}
-        </section>
+        {accountForm}
       </div>
 
       <div className="h-6 shrink-0" aria-hidden="true" />

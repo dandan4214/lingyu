@@ -8,6 +8,7 @@ export type RobotBindingStep =
   | 'scanning'
   | 'tools-confirm'
   | 'memory-offer'
+  | 'account'
   | 'ready';
 
 export interface RobotMemoryOffer {
@@ -130,9 +131,11 @@ export type RobotBindingEvent =
   | { type: 'start-scan' }
   | { type: 'scan-done'; detectedTools: CollectorToolId[]; offer: RobotMemoryOffer | null }
   | { type: 'toggle-tool'; tool: CollectorToolId }
-  | { type: 'confirm-tools' }
-  | { type: 'memory-forged' }
-  | { type: 'memory-skipped' }
+  | { type: 'confirm-tools'; needsAccount?: boolean }
+  | { type: 'memory-forged'; needsAccount?: boolean }
+  | { type: 'memory-skipped'; needsAccount?: boolean }
+  | { type: 'skip-binding' }
+  | { type: 'continue-without-account' }
   | { type: 'error'; message: string }
   | { type: 'reset' };
 
@@ -140,8 +143,8 @@ export type RobotBindingEvent =
  * 小机器人本地绑定纯函数状态机：
  * consent → (点击授权并扫描本机工具) → scanning →
  *   tools-confirm（展示具体发现的工具名单并支持勾选，默认全选）→ (点击确认绑定) →
- *     - 若 offer.eligible === true → memory-offer → (收入/跳过) → ready
- *     - 否则 → ready（停在「出发去寻星」按钮等用户亲自点击）
+ *     - 若 offer.eligible === true → memory-offer → (收入/跳过) → account 或 ready
+ *     - 否则 → account 或 ready（已登录用户直接到 ready）
  */
 export function reduceRobotBindingState(
   state: RobotBindingFlowState,
@@ -187,23 +190,27 @@ export function reduceRobotBindingState(
       }
       return {
         ...state,
-        step: 'ready',
+        step: event.needsAccount ? 'account' : 'ready',
         error: null,
       };
     case 'memory-forged':
       return {
         ...state,
-        step: 'ready',
+        step: event.needsAccount ? 'account' : 'ready',
         forgedMemory: true,
         error: null,
       };
     case 'memory-skipped':
       return {
         ...state,
-        step: 'ready',
+        step: event.needsAccount ? 'account' : 'ready',
         forgedMemory: false,
         error: null,
       };
+    case 'skip-binding':
+      return { ...state, step: 'account' };
+    case 'continue-without-account':
+      return state.step === 'account' ? { ...state, step: 'ready' } : state;
     case 'error':
       return {
         ...state,

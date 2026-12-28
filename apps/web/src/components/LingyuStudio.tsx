@@ -53,7 +53,9 @@ import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
-import { isRobotBound, markRobotBound } from '@/lib/robotBinding';
+import type { CollectorToolId } from '@lingyu/collector';
+import type { BindingAccountResume } from '@/components/CloudAccountGate';
+import { isRobotBound, markRobotBound, saveEnabledTools } from '@/lib/robotBinding';
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
@@ -438,7 +440,12 @@ export default function LingyuStudio({
   cloudLogoutBusy = false,
   onCloudLogout,
   onCloudLogin,
-  onCloudRegister,
+  onBindingAccountAuth,
+  bindingAccountForm,
+  bindingAuthBusy,
+  bindingAuthenticated,
+  onCloseBindingAccountAuth,
+  bindingAccountResume,
   labMode = false,
   initialSnapshot = null,
   initialAccounts,
@@ -450,7 +457,12 @@ export default function LingyuStudio({
   cloudLogoutBusy?: boolean;
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
-  onCloudRegister?: () => void;
+  onBindingAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
+  bindingAccountForm?: React.ReactNode;
+  bindingAuthBusy?: boolean;
+  bindingAuthenticated?: boolean;
+  onCloseBindingAccountAuth?: () => void;
+  bindingAccountResume?: BindingAccountResume;
   labMode?: boolean;
   initialSnapshot?: PlanetSnapshotResponse | null;
   initialAccounts?: AccountSummary[];
@@ -472,7 +484,11 @@ export default function LingyuStudio({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [view, setView] = useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet');
-  const [robotBindingOpen, setRobotBindingOpen] = useState(false);
+  const resumeBinding = bindingAccountResume && !bindingAccountResume.snapshot.planetNameLocked;
+  const [robotBindingOpen, setRobotBindingOpen] = useState(Boolean(resumeBinding));
+  const [resumeToolPreferences, setResumeToolPreferences] = useState(
+    () => resumeBinding ? bindingAccountResume?.toolPreferences : undefined,
+  );
   const [robotBound, setRobotBound] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState(false);
@@ -537,13 +553,19 @@ export default function LingyuStudio({
   // 读取当前账号的小机器人绑定状态
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    setRobotBound(isRobotBound(window.localStorage, accountStorageScope));
-  }, [accountStorageScope]);
+    try {
+      setRobotBound(publicDemo
+        ? window.sessionStorage.getItem('lingyu-demo-robot-bound') === '1'
+        : isRobotBound(window.localStorage, accountStorageScope));
+    } catch {
+      setRobotBound(false);
+    }
+  }, [accountStorageScope, publicDemo]);
 
   // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接小机器人绑定与全屏寻星
   useEffect(() => {
-    if (publicDemo || !realSnapshot || typeof window === 'undefined') return;
-    if (realSnapshot.litDays === 0 || !realSnapshot.planetNameLocked) {
+    if (publicDemo || bindingAccountResume || !realSnapshot || typeof window === 'undefined') return;
+    if (!realSnapshot.planetNameLocked) {
       try {
         const key = `lingyu_onboarded_v1:${accountStorageScope}`;
         if (!window.localStorage.getItem(key)) {
@@ -553,7 +575,7 @@ export default function LingyuStudio({
         // ignore
       }
     }
-  }, [publicDemo, realSnapshot, accountStorageScope]);
+  }, [publicDemo, bindingAccountResume, realSnapshot, accountStorageScope]);
 
   const closeOnboarding = () => {
     setOnboardingOpen(false);
@@ -565,6 +587,22 @@ export default function LingyuStudio({
     } catch {
       // ignore
     }
+  };
+  const finishRobotBinding = () => {
+    try {
+      if (publicDemo) {
+        window.sessionStorage.setItem('lingyu-demo-robot-bound', '1');
+      } else {
+        if (resumeToolPreferences) saveEnabledTools(window.localStorage, resumeToolPreferences);
+        markRobotBound(window.localStorage, accountStorageScope);
+        window.localStorage.setItem(`lingyu_onboarded_v1:${accountStorageScope}`, '1');
+      }
+    } catch {
+      // 存储禁用时仍继续本次流程。
+    }
+    setResumeToolPreferences(undefined);
+    setRobotBound(true);
+    setRobotBindingOpen(false);
   };
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountBusy, setAccountBusy] = useState(false);
@@ -4403,15 +4441,16 @@ export default function LingyuStudio({
       <RobotBindingStage
         open={robotBindingOpen}
         publicDemo={publicDemo}
-        onCloudRegister={onCloudRegister}
-        onCloudLogin={onCloudLogin}
+        needsAccount={!cloud}
+        onAccountAuth={onBindingAccountAuth}
+        accountForm={bindingAccountForm}
+        accountBusy={bindingAuthBusy}
+        accountAuthenticated={bindingAuthenticated}
+        onContinueWithoutAccount={onCloseBindingAccountAuth}
+        resumedToolPreferences={resumeToolPreferences}
         onComplete={({ snapshot, forgedMemoryPlanet }) => {
           if (adoptionIntroOpen) return;
-          if (typeof window !== 'undefined') {
-            markRobotBound(window.localStorage, accountStorageScope);
-          }
-          setRobotBound(true);
-          setRobotBindingOpen(false);
+          finishRobotBinding();
           if (snapshot) {
             setRealSnapshot(snapshot);
             setRealSeedDraft(snapshot.planetSeed);
@@ -4436,11 +4475,7 @@ export default function LingyuStudio({
           }
         }}
         onSkip={() => {
-          if (typeof window !== 'undefined') {
-            markRobotBound(window.localStorage, accountStorageScope);
-          }
-          setRobotBound(true);
-          setRobotBindingOpen(false);
+          finishRobotBinding();
           const needsAdoption = publicDemo ? !demoPlanetName : !planetNameLocked;
           if (needsAdoption) {
             setAdoptionOpen(true);

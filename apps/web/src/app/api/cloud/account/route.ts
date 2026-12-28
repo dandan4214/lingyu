@@ -14,6 +14,25 @@ function emailDeliveryError(code: string | undefined, status: number | undefined
   return accountResponse({ error: '暂时无法发送确认邮件，请稍后再试' }, 503);
 }
 
+function confirmationEndpoint(value: string): URL | null {
+  const cloudUrl = process.env.LINGYU_SUPABASE_URL;
+  if (!cloudUrl) return null;
+  try {
+    const expected = new URL('/auth/v1/verify', cloudUrl);
+    const link = new URL(value);
+    const token = link.searchParams.get('token');
+    if (link.origin !== expected.origin || link.pathname !== expected.pathname ||
+        link.searchParams.get('type') !== 'signup' || !token || !/^[a-z0-9_-]{20,256}$/i.test(token)) {
+      return null;
+    }
+    expected.searchParams.set('token', token);
+    expected.searchParams.set('type', 'signup');
+    return expected;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET() {
   if (!cloudEnabled()) return accountResponse({ error: '未配置云端服务' }, 404);
   try {
@@ -45,15 +64,38 @@ export async function POST(req: Request) {
       return error ? emailDeliveryError(error.code, error.status) : accountResponse({ next: 'confirm-email' });
     }
     if (action === 'verify') {
-      const normalizedCode = typeof code === 'string' ? code.replace(/\s+/g, '') : '';
-      if (!/^\d{6,8}$/.test(normalizedCode)) {
-        return accountResponse({ error: '请输入 6–8 位数字验证码' }, 400);
+      const verification = typeof code === 'string' ? code.trim() : '';
+      const normalizedCode = verification.replace(/\s+/g, '');
+      const otp = /^\d{6,8}$/.test(normalizedCode) ? normalizedCode : null;
+      if (!otp) {
+        const endpoint = verification.length <= 2048 ? confirmationEndpoint(verification) : null;
+        if (!endpoint) {
+          return accountResponse({ error: '请输入 6–8 位数字验证码，或粘贴有效的注册确认链接' }, 400);
+        }
+        const confirmation = await fetch(endpoint, {
+          redirect: 'manual',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(8000),
+        });
+        const location = confirmation.headers.get('location');
+        if (!location || ![302, 303].includes(confirmation.status)) {
+          return accountResponse({ error: '确认链接不正确或已失效，请重新发送确认邮件' }, 400);
+        }
+        const callback = new URL(location, endpoint);
+        if (callback.searchParams.has('error') || new URLSearchParams(callback.hash.slice(1)).has('error')) {
+          return accountResponse({ error: '确认链接不正确或已失效，请重新发送确认邮件' }, 400);
+        }
+        const authCode = callback.searchParams.get('code');
+        if (authCode) {
+          const { data, error } = await client.auth.exchangeCodeForSession(authCode);
+          if (!error && data.session && data.user?.email?.toLowerCase() === address.toLowerCase()) {
+            return accountResponse({ next: 'signed-in' });
+          }
+          if (data.session) await client.auth.signOut({ scope: 'local' });
+        }
+        return accountResponse({ next: 'login' });
       }
-      const { data, error } = await client.auth.verifyOtp({
-        email: address,
-        token: normalizedCode,
-        type: 'signup',
-      });
+      const { data, error } = await client.auth.verifyOtp({ email: address, token: otp, type: 'signup' });
       if (error) {
         if (error.status === 429) {
           return accountResponse({ error: '验证尝试过于频繁，请稍后再试' }, 429);

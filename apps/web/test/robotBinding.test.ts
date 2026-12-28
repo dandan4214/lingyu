@@ -87,6 +87,25 @@ test('reduceRobotBindingState：扫描后进入 tools-confirm 亮出具体工具
   assert.equal(s2.step, 'ready');
 });
 
+test('新建账号是工具绑定与零号回忆星之后的独立步骤', () => {
+  const tools = reduceRobotBindingState(INITIAL_ROBOT_BINDING_STATE, {
+    type: 'scan-done',
+    detectedTools: ['codex'],
+    offer: null,
+  });
+  const account = reduceRobotBindingState(tools, { type: 'confirm-tools', needsAccount: true });
+  assert.equal(account.step, 'account');
+  assert.deepEqual(account.selectedTools, ['codex']);
+  assert.equal(reduceRobotBindingState(account, { type: 'continue-without-account' }).step, 'ready');
+  assert.equal(reduceRobotBindingState(INITIAL_ROBOT_BINDING_STATE, { type: 'skip-binding' }).step, 'account');
+  const history = { ...tools, offer: { eligible: true, pastDays: 2, totalTokens: 2000, earliestDate: null, latestDate: null } };
+  const memory = reduceRobotBindingState(history, { type: 'confirm-tools', needsAccount: true });
+  assert.equal(memory.step, 'memory-offer');
+  assert.equal(reduceRobotBindingState(memory, { type: 'memory-forged', needsAccount: true }).step, 'account');
+  assert.equal(reduceRobotBindingState(memory, { type: 'memory-skipped', needsAccount: true }).step, 'account');
+  assert.equal(reduceRobotBindingState(memory, { type: 'memory-skipped' }).step, 'ready');
+});
+
 test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星、瘦身个人信息页与无框宇宙防回归', () => {
   const cloudGateSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/CloudAccountGate.tsx'),
@@ -95,7 +114,7 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(cloudGateSrc.includes('#13192b'));
   assert.ok(cloudGateSrc.includes('drawRobotSprite2D'));
   assert.ok(cloudGateSrc.includes('cloud-auth-stage'));
-  assert.match(cloudGateSrc, /onRequestRegister: \(\) => openGuestAuth\('register'\)/);
+  assert.match(cloudGateSrc, /bindingAccountForm: bindingTools \? accountForm/);
   assert.match(cloudGateSrc, /aria-label="账号操作"/);
   // 彻底淘汰旧版白底圆角表单
   assert.equal(cloudGateSrc.includes('bg-[#f7f5f1]'), false);
@@ -113,8 +132,8 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(bindingSrc.includes('收入零号回忆星'));
   assert.ok(bindingSrc.includes('暂不使用，从今天开始'));
   assert.ok(bindingSrc.includes('出发去寻星'));
-  assert.match(bindingSrc, /onCloudRegister && onCloudLogin/);
-  assert.match(bindingSrc, /未连接云端账号服务，暂不可注册或登录/);
+  assert.match(bindingSrc, /flow.step === 'account'/);
+  assert.match(bindingSrc, /未连接云端账号服务，暂不可新建账号或登录/);
   assert.equal(bindingSrc.includes('autoAdvanceTimerRef'), false);
 
   const adoptionSrc = fs.readFileSync(
