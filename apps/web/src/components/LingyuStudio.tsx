@@ -434,6 +434,9 @@ export default function LingyuStudio({
   onCloudLogout,
   onCloudLogin,
   labMode = false,
+  initialSnapshot = null,
+  initialAccounts,
+  initialActiveAccountId,
 }: {
   publicDemo?: boolean;
   cloud?: boolean;
@@ -442,13 +445,18 @@ export default function LingyuStudio({
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
   labMode?: boolean;
+  initialSnapshot?: PlanetSnapshotResponse | null;
+  initialAccounts?: AccountSummary[];
+  initialActiveAccountId?: string;
 }) {
   const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
-  const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(null);
+  const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(
+    () => (publicDemo ? null : initialSnapshot),
+  );
   const hasRealSnapshotRef = useRef(false);
   hasRealSnapshotRef.current = Boolean(realSnapshot);
   const [initialLoadState, setInitialLoadState] = useState<InitialLoadState>(
-    publicDemo || labMode ? 'ready' : 'loading',
+    publicDemo || labMode || Boolean(initialSnapshot) ? 'ready' : 'loading',
   );
   const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
   const [accountSwitching, setAccountSwitching] = useState(false);
@@ -511,8 +519,10 @@ export default function LingyuStudio({
   }, [publicDemo, labMode]);
 
   const [viewingArchive, setViewingArchive] = useState<ArchivedPlanetRecord | null>(null);
-  const [accounts, setAccounts] = useState<AccountSummary[]>([]);
-  const [activeAccountId, setActiveAccountId] = useState<string>('default');
+  const [accounts, setAccounts] = useState<AccountSummary[]>(() => initialAccounts ?? []);
+  const [activeAccountId, setActiveAccountId] = useState<string>(
+    () => initialActiveAccountId ?? 'default',
+  );
   const accountStorageScope = cloud ? (cloudEmail?.trim().toLowerCase() || 'cloud') : activeAccountId;
 
   // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接扭蛋抽星
@@ -545,11 +555,25 @@ export default function LingyuStudio({
   const [accountBusy, setAccountBusy] = useState(false);
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
   const [themeOverride, setThemeOverride] = useState<'auto' | PlanetTheme>('auto');
-  const [realSeedDraft, setRealSeedDraft] = useState('LY-2026-A7');
+  const [realSeedDraft, setRealSeedDraft] = useState(
+    () => initialSnapshot?.planetSeed ?? 'LY-2026-A7',
+  );
   const settingsReqSeqRef = useRef(0);
   const [planetDark, setPlanetDark] = useState(false);
   const [litCount, setLitCount] = useState(18);
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [selectedIdx, setSelectedIdx] = useState(() => {
+    if (!publicDemo && initialSnapshot) {
+      if (initialSnapshot.todayTileIndex !== null) return initialSnapshot.todayTileIndex;
+      const cfg = generatePlanet(
+        initialSnapshot.planetSeed,
+        initialSnapshot.themeOverride === 'auto'
+          ? {}
+          : { themeOverride: initialSnapshot.themeOverride },
+      );
+      return cfg.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0;
+    }
+    return 0;
+  });
   const [surgeRunning, setSurgeRunning] = useState(false);
   const [surgeProgress, setSurgeProgress] = useState<{ tileIndex: number; stage: number } | null>(null);
   const surgeTimersRef = useRef<number[]>([]);
@@ -972,10 +996,14 @@ export default function LingyuStudio({
 
   useEffect(() => {
     if (!publicDemo) {
-      void refreshRealPlanet(false);
-      void refreshAccounts();
+      if (!initialSnapshot) {
+        void refreshRealPlanet(false);
+      }
+      if (!cloud && (!initialAccounts || initialAccounts.length === 0)) {
+        void refreshAccounts();
+      }
     }
-  }, [publicDemo]);
+  }, [publicDemo, cloud, initialSnapshot, initialAccounts]);
 
   const submitManualTokens = async (tokens: number) => {
     if (!Number.isFinite(tokens) || tokens <= 0) return;

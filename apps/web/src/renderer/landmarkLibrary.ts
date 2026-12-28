@@ -591,6 +591,10 @@ class LandmarkAssetStore {
 
   private readonly bootTag = Date.now();
 
+  public load(): Promise<LandmarkRegistry | null> {
+    return this.ensureRegistry();
+  }
+
   public async ensureRegistry(): Promise<LandmarkRegistry | null> {
     if (this.registry) return this.registry;
     if (typeof window === 'undefined' || typeof fetch === 'undefined') return null;

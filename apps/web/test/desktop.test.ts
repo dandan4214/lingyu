@@ -54,6 +54,7 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     bounds: { x: number; y: number; width: number; height: number };
   };
   createPixelPlanetPngBuffer: (size?: number) => Buffer;
+  buildBootSplashHtml: (opts?: { statusText?: string }) => string;
   buildStartupErrorHtml: (opts: { port?: number; reason?: string; logs?: string }) => string;
 };
 
@@ -183,4 +184,20 @@ test('桌面端微缩星球悬停扩窗四象限计算：小球屏幕物理坐�
   checkZeroDisplacement({ x: 6, y: 25 + 875 - 84 - 6 }, 'right', 'bottom');
   // 右下角：向左+向上展开
   checkZeroDisplacement({ x: 1440 - 84 - 6, y: 25 + 875 - 84 - 6 }, 'left', 'bottom');
+});
+
+test('桌面端零真空启动过渡页 buildBootSplashHtml：深靛蓝同底色、像素徽标与 XSS 安全转义', () => {
+  const defaultHtml = runtimeUtils.buildBootSplashHtml();
+  assert.ok(defaultHtml.includes('#13192b'));
+  assert.ok(defaultHtml.includes('shape-rendering="crispEdges"'));
+  assert.ok(defaultHtml.includes('灵屿'));
+  assert.ok(defaultHtml.includes('LINGYU'));
+  assert.ok(defaultHtml.includes('正在唤醒本地服务…'));
+  assert.ok(defaultHtml.includes('prefers-reduced-motion: reduce'));
+
+  const escapedHtml = runtimeUtils.buildBootSplashHtml({
+    statusText: '<script>alert(1)</script> & 唤醒中',
+  });
+  assert.ok(escapedHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; 唤醒中'));
+  assert.ok(!escapedHtml.includes('<script>alert(1)</script>'));
 });

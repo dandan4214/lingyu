@@ -1,7 +1,106 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import LingyuStudio from './LingyuStudio';
 import { CloudAccountGate } from './CloudAccountGate';
+import { BootSplashScreen } from './BootSplashScreen';
+import { landmarkStore } from '@/renderer/landmarkLibrary';
+import {
+  collectTodayLandmarkAssets,
+  markBootSplashSeen,
+  runBootPreload,
+  shouldPlayBootSplash,
+  type BootAccountStatus,
+  type BootAccountsPayload,
+  type BootPreloadResult,
+} from '@/lib/bootSplash';
+import type { PlanetSnapshotResponse } from '@/server/store';
+
+type BootPhase = 'booting' | 'fading' | 'done';
+
+const FADE_OUT_MS = 300;
+
+async function detectBrowserAccount(): Promise<BootAccountStatus> {
+  try {
+    const res = await fetch('/api/cloud/account', { cache: 'no-store' });
+    if (res.status === 404) return { mode: 'local' };
+    if (res.status === 401) {
+      try {
+        window.sessionStorage.removeItem('lingyu-cloud-authed');
+      } catch {
+        // ignore
+      }
+      return { mode: 'signed-out' };
+    }
+    if (res.ok) {
+      const body = (await res.json()) as { email?: string };
+      try {
+        window.sessionStorage.setItem('lingyu-cloud-authed', '1');
+      } catch {
+        // ignore
+      }
+      return { mode: 'signed-in', email: body.email ?? '' };
+    }
+    return { mode: 'error' };
+  } catch {
+    return { mode: 'error' };
+  }
+}
+
+async function triggerBrowserSync(
+  timeoutMs: number,
+): Promise<{ ok: boolean; snapshot?: PlanetSnapshotResponse | null }> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ days: 30 }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return { ok: false, snapshot: null };
+    const data = (await res.json()) as { snapshot?: PlanetSnapshotResponse };
+    return { ok: true, snapshot: data.snapshot ?? null };
+  } catch {
+    return { ok: false, snapshot: null };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchBrowserPlanet(): Promise<PlanetSnapshotResponse | null> {
+  try {
+    const res = await fetch('/api/planet', { cache: 'no-store' });
+    if (!res.ok) return null;
+    return (await res.json()) as PlanetSnapshotResponse;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchBrowserAccounts(): Promise<BootAccountsPayload | null> {
+  try {
+    const res = await fetch('/api/accounts', { cache: 'no-store' });
+    if (!res.ok) return null;
+    const data = (await res.json()) as BootAccountsPayload;
+    return {
+      activeAccountId: data.activeAccountId ?? 'default',
+      accounts: Array.isArray(data.accounts) ? data.accounts : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function waitBrowserFonts(): Promise<void> {
+  if (typeof document === 'undefined' || !('fonts' in document)) return;
+  try {
+    await document.fonts.ready;
+  } catch {
+    // ignore font loading failures
+  }
+}
 
 export default function StudioEntry({
   publicDemo,
@@ -10,26 +109,120 @@ export default function StudioEntry({
   publicDemo: boolean;
   cloudAvailable?: boolean;
 }) {
-  if (publicDemo && !cloudAvailable) return <LingyuStudio publicDemo />;
-  return (
-    <CloudAccountGate allowGuestDemo={publicDemo && cloudAvailable}>
-      {(session) =>
-        session.guestDemo ? (
-          <LingyuStudio
-            key="guest-demo"
-            publicDemo
-            onCloudLogin={session.onRequestLogin}
-          />
-        ) : (
-          <LingyuStudio
-            key={session.enabled ? `cloud-${session.email ?? 'user'}` : 'local'}
-            cloud={session.enabled}
-            cloudEmail={session.email}
-            cloudLogoutBusy={session.logoutBusy}
-            onCloudLogout={session.onLogout}
-          />
-        )
+  const [bootPhase, setBootPhase] = useState<BootPhase>('booting');
+  const [progress, setProgress] = useState(0.08);
+  const [statusText, setStatusText] = useState('正在核验登录状态…');
+  const [preloadResult, setPreloadResult] = useState<BootPreloadResult | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const isDesktop = Boolean(window.lingyuDesktop?.isDesktop);
+    const shouldPlay = shouldPlayBootSplash({
+      search: window.location.search,
+      sessionStorage: window.sessionStorage,
+      isDesktop,
+    });
+
+    if (!shouldPlay) {
+      setBootPhase('done');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    // Web 端记录本会话已播放，刷新时不反复打断（?splash=1 与桌面端仍完整播放）
+    if (!isDesktop) {
+      markBootSplashSeen(window.sessionStorage);
+    }
+
+    void runBootPreload({
+      publicDemo,
+      cloudAvailable,
+      onProgress: (update) => {
+        if (cancelled) return;
+        setProgress(update.progress);
+        setStatusText(update.statusText);
+      },
+      detectAccount: detectBrowserAccount,
+      loadRegistry: () => landmarkStore.load(),
+      waitFonts: waitBrowserFonts,
+      triggerSync: triggerBrowserSync,
+      fetchPlanet: fetchBrowserPlanet,
+      fetchAccounts: fetchBrowserAccounts,
+      preloadTodayLandmark: (snapshot, registry) => {
+        const assets = collectTodayLandmarkAssets(snapshot, registry);
+        for (const asset of assets) {
+          landmarkStore.getBitmap(asset.src, asset.anchorX, asset.anchorY);
+        }
+      },
+    }).then((result) => {
+      if (cancelled) return;
+      setPreloadResult(result);
+      setProgress(1);
+      setBootPhase('fading');
+      fadeTimerRef.current = window.setTimeout(() => {
+        if (cancelled) return;
+        setBootPhase('done');
+      }, FADE_OUT_MS);
+    });
+
+    return () => {
+      cancelled = true;
+      if (fadeTimerRef.current !== null) {
+        window.clearTimeout(fadeTimerRef.current);
+        fadeTimerRef.current = null;
       }
-    </CloudAccountGate>
+    };
+  }, [publicDemo, cloudAvailable]);
+
+  // 启动画面播放中仅渲染全屏深靛蓝启动页，避免底层先闪出二次 PlanetLoadingStage
+  const contentReady = bootPhase !== 'booting';
+
+  const renderApp = () => {
+    if (publicDemo && !cloudAvailable) {
+      return <LingyuStudio publicDemo />;
+    }
+    return (
+      <CloudAccountGate
+        allowGuestDemo={publicDemo && cloudAvailable}
+        cloudAvailable={cloudAvailable}
+        initialAccount={preloadResult?.account ?? null}
+      >
+        {(session) =>
+          session.guestDemo ? (
+            <LingyuStudio
+              key="guest-demo"
+              publicDemo
+              onCloudLogin={session.onRequestLogin}
+            />
+          ) : (
+            <LingyuStudio
+              key={session.enabled ? `cloud-${session.email ?? 'user'}` : 'local'}
+              cloud={session.enabled}
+              cloudEmail={session.email}
+              cloudLogoutBusy={session.logoutBusy}
+              onCloudLogout={session.onLogout}
+              initialSnapshot={preloadResult?.snapshot ?? null}
+              initialAccounts={preloadResult?.accounts}
+              initialActiveAccountId={preloadResult?.activeAccountId}
+            />
+          )
+        }
+      </CloudAccountGate>
+    );
+  };
+
+  return (
+    <>
+      {contentReady ? renderApp() : null}
+      {bootPhase !== 'done' ? (
+        <BootSplashScreen
+          progress={progress}
+          statusText={statusText}
+          fadingOut={bootPhase === 'fading'}
+        />
+      ) : null}
+    </>
   );
 }

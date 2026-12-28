@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
+import type { BootAccountStatus } from '@/lib/bootSplash';
 
 type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
@@ -22,15 +23,38 @@ export interface CloudSessionInfo {
   onRequestLogin?: () => void;
 }
 
+function toGateAccountStatus(
+  initialAccount: BootAccountStatus | null | undefined,
+  cloudAvailable: boolean,
+  allowGuestDemo: boolean,
+): AccountStatus {
+  if (initialAccount) {
+    if (initialAccount.mode === 'guest-demo') return { mode: 'signed-out' };
+    return initialAccount;
+  }
+  if (!cloudAvailable) {
+    return allowGuestDemo ? { mode: 'signed-out' } : { mode: 'local' };
+  }
+  return { mode: 'loading' };
+}
+
 export function CloudAccountGate({
   allowGuestDemo = false,
+  cloudAvailable = true,
+  initialAccount = null,
   children,
 }: {
   allowGuestDemo?: boolean;
+  cloudAvailable?: boolean;
+  initialAccount?: BootAccountStatus | null;
   children: (cloud: CloudSessionInfo) => ReactNode;
 }) {
-  const [account, setAccount] = useState<AccountStatus>({ mode: 'loading' });
-  const [hadCloudSession, setHadCloudSession] = useState(false);
+  const [account, setAccount] = useState<AccountStatus>(() =>
+    toGateAccountStatus(initialAccount, cloudAvailable, allowGuestDemo),
+  );
+  const [hadCloudSession, setHadCloudSession] = useState(
+    () => initialAccount?.mode === 'signed-in',
+  );
   const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [email, setEmail] = useState('');
@@ -71,10 +95,13 @@ export function CloudAccountGate({
     } catch {
       // 没有浏览器存储时仍可以进入引导。
     }
-    void loadAccount();
+    if (cloudAvailable && !initialAccount) {
+      void loadAccount();
+    }
     const channel = new BroadcastChannel('lingyu-cloud-account');
     channelRef.current = channel;
     channel.onmessage = () => {
+      if (!cloudAvailable) return;
       setAccount({ mode: 'loading' });
       void loadAccount();
     };
@@ -82,7 +109,7 @@ export function CloudAccountGate({
       channelRef.current = null;
       channel.close();
     };
-  }, []);
+  }, [cloudAvailable, initialAccount]);
 
   useEffect(() => {
     if (account.mode === 'signed-out') headingRef.current?.focus();

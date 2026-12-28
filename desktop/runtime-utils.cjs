@@ -302,6 +302,179 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function buildBootSplashHtml({ statusText = '正在唤醒本地服务…' } = {}) {
+  const safeStatus = escapeHtml(statusText);
+  return `<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>灵屿 · 正在启动</title>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #13192b;
+    color: #f3ecda;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    user-select: none;
+    overflow: hidden;
+  }
+  .root {
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 40px 24px;
+    -webkit-app-region: drag;
+  }
+  .spacer { height: 32px; }
+  .center {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .emblem {
+    width: 144px;
+    height: 144px;
+    image-rendering: pixelated;
+    animation: lyBootFloat 2.4s steps(4) infinite;
+  }
+  .beam {
+    animation: lyBootPulse 1.4s steps(2) infinite;
+  }
+  .brand {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .brand-zh {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.42em;
+    padding-left: 0.42em;
+    color: #f5efe0;
+  }
+  .brand-en {
+    font-size: 11px;
+    letter-spacing: 0.34em;
+    padding-left: 0.34em;
+    color: #8fa3c7;
+  }
+  .footer {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 8px;
+  }
+  .bar-track {
+    width: 160px;
+    height: 4px;
+    background: #202a46;
+    box-shadow: 0 0 0 1px #0a0f1d;
+    overflow: hidden;
+    position: relative;
+  }
+  .bar-fill {
+    width: 48px;
+    height: 100%;
+    background: #f3b749;
+    animation: lyBootSlide 1.5s steps(8) infinite;
+  }
+  .status {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: #9eb0cf;
+  }
+  @keyframes lyBootFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-2px); }
+  }
+  @keyframes lyBootPulse {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 1; }
+  }
+  @keyframes lyBootSlide {
+    0% { transform: translateX(-48px); }
+    100% { transform: translateX(160px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .emblem, .beam, .bar-fill { animation: none !important; }
+    .bar-fill { width: 64px; transform: none; }
+  }
+</style>
+</head>
+<body>
+  <main class="root" role="status" aria-live="polite">
+    <div class="spacer" aria-hidden="true"></div>
+    <div class="center">
+      <svg class="emblem" viewBox="0 0 32 32" shape-rendering="crispEdges" aria-hidden="true">
+        <rect width="32" height="32" fill="#13192b" />
+        <!-- 淡紫弯月与星芒 -->
+        <rect x="5" y="5" width="2" height="1" fill="#d5bfff" />
+        <rect x="4" y="6" width="2" height="3" fill="#d5bfff" />
+        <rect x="5" y="9" width="2" height="1" fill="#d5bfff" />
+        <rect x="10" y="4" width="1" height="1" fill="#fff2ba" />
+        <rect x="25" y="6" width="1" height="3" fill="#fff2ba" />
+        <rect x="24" y="7" width="3" height="1" fill="#fff2ba" />
+        <rect x="6" y="25" width="1" height="1" fill="#9bf3ff" />
+        <rect x="25" y="25" width="1" height="1" fill="#fff2ba" />
+        <!-- 星环后弧 -->
+        <rect x="21" y="14" width="5" height="1" fill="#f3b749" />
+        <rect x="25" y="15" width="2" height="2" fill="#b87222" />
+        <!-- 蓝绿像素小星球 -->
+        <rect x="11" y="13" width="10" height="14" fill="#090e1c" />
+        <rect x="9" y="15" width="14" height="10" fill="#090e1c" />
+        <rect x="11" y="14" width="10" height="12" fill="#2287e6" />
+        <rect x="10" y="16" width="12" height="8" fill="#2287e6" />
+        <rect x="10" y="16" width="6" height="6" fill="#7cd4ff" />
+        <rect x="16" y="21" width="6" height="4" fill="#124c9e" />
+        <rect x="12" y="14" width="7" height="2" fill="#7ee898" />
+        <rect x="14" y="16" width="3" height="1" fill="#3bc270" />
+        <rect x="19" y="18" width="3" height="2" fill="#3bc270" />
+        <rect x="11" y="23" width="3" height="2" fill="#3bc270" />
+        <rect x="11" y="18" width="1" height="1" fill="#f5fbff" />
+        <!-- 星环前弧 -->
+        <rect x="5" y="21" width="4" height="2" fill="#f3b749" />
+        <rect x="9" y="20" width="5" height="2" fill="#ffefaa" />
+        <rect x="14" y="19" width="5" height="2" fill="#f3b749" />
+        <rect x="19" y="18" width="5" height="1" fill="#ffefaa" />
+        <rect x="23" y="16" width="3" height="2" fill="#f3b749" />
+        <!-- 红顶白身像素灯塔 -->
+        <rect x="13" y="7" width="6" height="6" fill="#090e1c" />
+        <rect x="12" y="6" width="8" height="2" fill="#e43d3d" />
+        <rect x="14" y="5" width="4" height="1" fill="#e43d3d" />
+        <rect x="14" y="8" width="4" height="4" fill="#fbf6ec" />
+        <rect x="17" y="8" width="1" height="4" fill="#8ed6f6" />
+        <rect x="14" y="10" width="4" height="1" fill="#e43d3d" />
+        <rect x="15" y="8" width="2" height="1" fill="#ffe57f" />
+        <rect class="beam" x="19" y="8" width="3" height="1" fill="#ffd86b" />
+      </svg>
+      <div class="brand">
+        <span class="brand-zh">灵屿</span>
+        <span class="brand-en">LINGYU</span>
+      </div>
+    </div>
+    <div class="footer">
+      <div class="bar-track" aria-hidden="true">
+        <div class="bar-fill"></div>
+      </div>
+      <p class="status">${safeStatus}</p>
+    </div>
+  </main>
+</body>
+</html>`;
+}
+
 function buildStartupErrorHtml({ port = 3840, reason = '本地渲染服务启动超时', logs = '' }) {
   const safeReason = escapeHtml(reason);
   const safeLogs = escapeHtml(logs || '（无额外错误日志）');
@@ -500,6 +673,7 @@ module.exports = {
   snapMiniOrbitPosition,
   computeMiniHoverLayout,
   createPixelPlanetPngBuffer,
+  buildBootSplashHtml,
   buildStartupErrorHtml,
   terminateProcessTree,
 };

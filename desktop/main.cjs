@@ -11,6 +11,7 @@ const {
   snapMiniOrbitPosition,
   computeMiniHoverLayout,
   createPixelPlanetPngBuffer,
+  buildBootSplashHtml,
   buildStartupErrorHtml,
   terminateProcessTree,
 } = require('./runtime-utils.cjs');
@@ -469,7 +470,7 @@ function showStartupErrorWindow(bootResult) {
       minWidth: 520,
       minHeight: 400,
       title: '灵屿 · 启动诊断',
-      backgroundColor: '#0c101b',
+      backgroundColor: '#13192b',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
         contextIsolation: true,
@@ -520,13 +521,17 @@ async function handleRendererLoadFailure(source) {
   await bootDesktopApp();
 }
 
-function createStudioWindow() {
+function createStudioWindow(options = {}) {
+  const { bootSplash = false } = options;
   // 软件主窗口与悬浮桌宠为二选一互斥关系：打开主窗口时自动隐藏桌宠
   if (petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {
     petWindow.hide();
   }
   if (studioWindow && !studioWindow.isDestroyed()) {
-    if (serverReady && !studioWindow.webContents.getURL().startsWith(BASE_URL)) {
+    if (bootSplash && !serverReady) {
+      const splashHtml = buildBootSplashHtml({ statusText: '正在唤醒本地服务…' });
+      studioWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml)}`);
+    } else if (serverReady && !studioWindow.webContents.getURL().startsWith(BASE_URL)) {
       studioWindow.loadURL(BASE_URL);
     }
     studioWindow.show();
@@ -543,7 +548,7 @@ function createStudioWindow() {
     title: '灵屿 · 2.5D 像素星球',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 16, y: 18 },
-    backgroundColor: '#0c101b',
+    backgroundColor: '#13192b',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -557,7 +562,12 @@ function createStudioWindow() {
     void handleRendererLoadFailure('studio');
   });
 
-  studioWindow.loadURL(BASE_URL);
+  if (bootSplash && !serverReady) {
+    const splashHtml = buildBootSplashHtml({ statusText: '正在唤醒本地服务…' });
+    studioWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(splashHtml)}`);
+  } else {
+    studioWindow.loadURL(BASE_URL);
+  }
   studioWindow.on('closed', () => {
     studioWindow = null;
     rebuildTrayMenu();
@@ -668,6 +678,11 @@ async function startDesktopApp() {
   lastSyncText = '正在启动本地服务…';
   rebuildTrayMenu();
 
+  // 正常启动（非 --pet-only）先即刻打开深靛蓝同底色像素启动过渡窗口，消除双击后干等 1~2 秒的无窗口真空感
+  if (!PET_ONLY) {
+    createStudioWindow({ bootSplash: true });
+  }
+
   const bootResult = await ensureWebServer();
   if (!bootResult.ok) {
     lastSyncText = '本地服务启动失败';
@@ -677,7 +692,7 @@ async function startDesktopApp() {
   }
 
   lastSyncText = `服务就绪 (${bootResult.mode})`;
-  // 主窗口与悬浮桌宠二选一：正常启动只打开软件主窗口，--pet-only 时只打开桌宠
+  // 主窗口与悬浮桌宠二选一：正常启动交接至本地 Web 服务，--pet-only 时只打开桌宠
   if (PET_ONLY) {
     createPetWindow();
   } else {
@@ -686,7 +701,8 @@ async function startDesktopApp() {
   rebuildTrayMenu();
 
   if (collectorTimer) clearInterval(collectorTimer);
-  setTimeout(() => void runSilentCollector(), 4000);
+  // 首次后台静默采集延后至 30 秒，避免与启动画面期间前端 /api/sync 并发撞车
+  setTimeout(() => void runSilentCollector(), 30_000);
   collectorTimer = setInterval(() => void runSilentCollector(), 3 * 60 * 1000);
   return bootResult;
 }
