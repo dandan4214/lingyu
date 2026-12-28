@@ -274,6 +274,8 @@ export interface GrowthStoryStageProps {
   dailyModeNote?: string;
 }
 
+const WELCOME_DURATION_MS = 1800;
+
 export function GrowthStoryStage({
   variant,
   onFinish,
@@ -283,6 +285,13 @@ export function GrowthStoryStage({
 }: GrowthStoryStageProps) {
   const [story, setStory] = useState<StoryState>(INITIAL_STORY_STATE);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [welcomeOpen, setWelcomeOpen] = useState(true);
+
+  useEffect(() => {
+    if (!welcomeOpen) return;
+    const timer = window.setTimeout(() => setWelcomeOpen(false), WELCOME_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [welcomeOpen]);
 
   const clusterCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -321,6 +330,7 @@ export function GrowthStoryStage({
   }, [story.finished, onFinish]);
 
   const jumpToAct = useCallback((targetAct: StoryAct) => {
+    setWelcomeOpen(false);
     finishTriggeredRef.current = false;
     appliedModeRef.current = 'none';
     setStory((prev) => reduceStoryState(prev, { type: 'jump', act: targetAct }));
@@ -328,7 +338,7 @@ export function GrowthStoryStage({
 
   const handleStageClick = useCallback(() => {
     const cur = storyRef.current;
-    if (cur.phase === 'playing' || cur.finished) return;
+    if (welcomeOpen || cur.phase === 'playing' || cur.finished) return;
 
     const next = reduceStoryState(cur, { type: 'click', reducedMotion });
     if (reducedMotion) {
@@ -341,7 +351,7 @@ export function GrowthStoryStage({
       diveStartRotYRef.current = planetRotYRef.current;
     }
     setStory(next);
-  }, [reducedMotion]);
+  }, [reducedMotion, welcomeOpen]);
 
   // 键盘无障碍：Enter / Space 触发当前幕点击，Escape 跳过
   useEffect(() => {
@@ -817,7 +827,7 @@ export function GrowthStoryStage({
       </div>
 
       {/* 顶部极简导航：居中 3 颗像素步骤点 + 右上角安静跳过 / 已有账号 */}
-      <header className="relative z-10 grid w-full max-w-[960px] shrink-0 grid-cols-[1fr_auto_1fr] items-center">
+      <header className="relative z-20 grid w-full max-w-[960px] shrink-0 grid-cols-[1fr_auto_1fr] items-center">
         <div aria-hidden="true" />
         <nav
           aria-label="引导进度"
@@ -879,7 +889,7 @@ export function GrowthStoryStage({
           data-story-stage="true"
           data-testid="story-stage-trigger"
           onClick={handleStageClick}
-          disabled={isPlaying}
+          disabled={isPlaying || welcomeOpen}
           aria-label={`${meta.hotspotLabel}：${meta.headline}`}
           className="group relative aspect-[4/3] w-[min(740px,92vw)] max-h-[64dvh] cursor-pointer bg-transparent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#ffdb92] disabled:cursor-default"
         >
@@ -941,6 +951,22 @@ export function GrowthStoryStage({
           )}
         </button>
       </div>
+
+      {welcomeOpen && (
+        <div
+          role="status"
+          data-testid="story-welcome"
+          className="pointer-events-none absolute inset-0 z-[15] grid place-items-center bg-[#13192b] px-6 text-center motion-safe:animate-[lyGrowthWelcome_var(--welcome-duration)_ease-in-out_both]"
+          style={{ '--welcome-duration': `${WELCOME_DURATION_MS}ms` } as React.CSSProperties}
+        >
+          <div className="motion-safe:animate-[lyAdoptionIntro_var(--welcome-duration)_ease-in-out_both]">
+            <p className="font-pixel text-xl tracking-wide text-[#ffdb92] sm:text-2xl">欢迎来到灵屿</p>
+            <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0] sm:text-base">
+              记录每一次 Token 用量，看见你的星球一点点长大。
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* 底部极简大白话主文案（无任何「下一步」按钮） */}
       <footer className="relative z-10 flex min-h-[64px] w-full max-w-[600px] shrink-0 flex-col items-center justify-start gap-2 pb-2 text-center">

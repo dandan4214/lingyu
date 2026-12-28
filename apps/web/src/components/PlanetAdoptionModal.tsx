@@ -76,29 +76,37 @@ function easeOutCubic(t: number): number {
   return 1 - u * u * u;
 }
 
-function buildPreviewRuntimeTiles(planet: PlanetConfig): PlanetTileRuntime[] {
-  return planet.tiles.map((t, idx) => {
-    const bp = buildTileBlueprint(t.seed, t.medium);
-    const previewTokens = idx % 2 === 0 ? 900_000 : 180_000;
-    const st = resolveTileState(bp, previewTokens, 1, 'noon');
-    const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(st);
-    return {
-      index: idx,
-      lit: st.isLit,
-      tokens: previewTokens,
-      heroSpecies: st.heroSpecies,
-      phase: idx * 0.41,
-      thumb,
-      miniature,
-      landmarks: glowAnchors,
-    };
-  });
+function buildPreviewRuntimeTile(tile: PlanetConfig['tiles'][number], idx: number): PlanetTileRuntime {
+  const blueprint = buildTileBlueprint(tile.seed, tile.medium);
+  const tokens = idx % 2 === 0 ? 900_000 : 180_000;
+  const state = resolveTileState(blueprint, tokens, 1, 'noon');
+  const { thumb, miniature, glowAnchors } = resolvePlanetTileVisual(state);
+  return {
+    index: idx,
+    lit: state.isLit,
+    tokens,
+    heroSpecies: state.heroSpecies,
+    phase: idx * 0.41,
+    thumb,
+    miniature,
+    landmarks: glowAnchors,
+  };
 }
 
-function bakePlanetThumb(planet: PlanetConfig, sharedRenderer: PlanetRenderer): HTMLCanvasElement {
-  const cached = bakedThumbCache.get(planet.seed);
-  if (cached) return cached;
+function* preparePreviewTiles(planet: PlanetConfig): Generator<void, PlanetTileRuntime[]> {
+  const tiles: PlanetTileRuntime[] = [];
+  for (const [index, tile] of planet.tiles.entries()) {
+    tiles.push(buildPreviewRuntimeTile(tile, index));
+    if ((index + 1) % 5 === 0) yield;
+  }
+  return tiles;
+}
 
+function bakePlanetThumb(
+  planet: PlanetConfig,
+  runtime: PlanetTileRuntime[],
+  sharedRenderer: PlanetRenderer,
+): HTMLCanvasElement {
   const full = document.createElement('canvas');
   full.width = PLANET_W;
   full.height = PLANET_H;
@@ -110,14 +118,13 @@ function bakePlanetThumb(planet: PlanetConfig, sharedRenderer: PlanetRenderer): 
 
   if (fctx && octx) {
     const imgData = fctx.createImageData(PLANET_W, PLANET_H);
-    const runtime = buildPreviewRuntimeTiles(planet);
     sharedRenderer.renderFrame(fctx, imgData, planet, runtime, 0.45, 0.22, -1, -1, true, 1.2, true);
     octx.imageSmoothingEnabled = false;
     octx.clearRect(0, 0, THUMB_PX, THUMB_PX);
     octx.drawImage(full, 0, 0, PLANET_W, PLANET_H, 0, 0, THUMB_PX, THUMB_PX);
   }
 
-  if (bakedThumbCache.size > 48) {
+  if (bakedThumbCache.size >= 48) {
     const oldest = bakedThumbCache.keys().next().value;
     if (oldest) bakedThumbCache.delete(oldest);
   }
@@ -174,15 +181,18 @@ function drawRadarBracket(
   ctx.fillText(`0${slotIndex + 1}`, x1 - 18, y0 - 6);
 }
 
-export function PlanetAdoptionModal({
-  open,
+export function PlanetAdoptionModal({ open, ...props }: PlanetAdoptionModalProps) {
+  return open ? <PlanetAdoptionStage {...props} /> : null;
+}
+
+function PlanetAdoptionStage({
   planetNumber,
   planet,
   seenMedia,
   readOnlyPreview = false,
   onConfirmName,
   onDismiss,
-}: PlanetAdoptionModalProps) {
+}: Omit<PlanetAdoptionModalProps, 'open'>) {
   const candidates = useMemo(
     () => generateAdoptionCandidates(planet.seed, planetNumber, seenMedia),
     [planet.seed, planetNumber, seenMedia],
@@ -198,54 +208,25 @@ export function PlanetAdoptionModal({
 
   const cruiseCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const canvasRefs = useRef<Array<HTMLCanvasElement | null>>([null, null, null]);
-  const scanTimersRef = useRef<number[]>([]);
-  const phaseRef = useRef<ScanPhase>(phase);
-  phaseRef.current = phase;
+  const preparedCandidatesRef = useRef(new Map<string, PlanetTileRuntime[]>());
+  const scanning = phase === 'scanning';
 
-  // 打开时启动 2.75s 全屏巡航三标锁三星（reducedMotion 下直接进入 ready）
   useEffect(() => {
-    for (const id of scanTimersRef.current) window.clearTimeout(id);
-    scanTimersRef.current = [];
-
-    if (!open) return;
-
+    preparedCandidatesRef.current.clear();
     setHoveredIdx(null);
     setSelectedIdx(null);
     setNameInput('');
     setSubmitting(false);
     setErrorMsg(null);
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (reducedMotion) {
-      setLockedCount(3);
-      setPhase('ready');
-      return;
-    }
-
-    setLockedCount(0);
-    setPhase('scanning');
-
-    scanTimersRef.current.push(
-      window.setTimeout(() => setLockedCount(1), Math.round(LOCK_TIMES_SEC[0] * 1000)),
-      window.setTimeout(() => setLockedCount(2), Math.round(LOCK_TIMES_SEC[1] * 1000)),
-      window.setTimeout(() => setLockedCount(3), Math.round(LOCK_TIMES_SEC[2] * 1000)),
-      window.setTimeout(() => {
-        setPhase('ready');
-      }, SCAN_TOTAL_MS),
-    );
-
-    return () => {
-      for (const id of scanTimersRef.current) window.clearTimeout(id);
-      scanTimersRef.current = [];
-    };
-  }, [open, planet.seed, planetNumber]);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setLockedCount(reducedMotion ? 3 : 0);
+    setPhase(reducedMotion ? 'ready' : 'scanning');
+  }, [planet.seed, planetNumber]);
 
   // Escape 快速关闭
   useEffect(() => {
-    if (!open || !onDismiss) return;
+    if (!onDismiss) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !submitting) {
         onDismiss();
@@ -253,30 +234,51 @@ export function PlanetAdoptionModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onDismiss, submitting]);
+  }, [onDismiss, submitting]);
 
-  // 2.75s 全屏星海巡航 + 三标依次锁三星 Canvas 演出（纯透明底融入 #13192b）
+  // 首帧先画星轨，缩略图随后每帧准备一小批地皮，避免一起占满主线程。
   useEffect(() => {
-    if (!open || phase !== 'scanning') return;
-    const cv = cruiseCanvasRef.current;
-    const ctx = cv?.getContext('2d');
-    if (!cv || !ctx) return;
+    if (!scanning || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = cruiseCanvasRef.current?.getContext('2d');
+    if (!ctx) return;
 
     const sharedRenderer = new PlanetRenderer();
-    const showcaseThumbs = SHOWCASE_SEEDS.map((seed) =>
-      bakePlanetThumb(generatePlanet(seed), sharedRenderer),
-    );
-    const candidateThumbs = candidates.map((c) => bakePlanetThumb(c.planet, sharedRenderer));
-
+    const candidateSeeds = candidates.map(({ planet }) => planet.seed);
+    const queue = [...SHOWCASE_SEEDS, ...candidateSeeds].filter((seed) => !bakedThumbCache.has(seed));
+    let pending: { planet: PlanetConfig; tiles: Generator<void, PlanetTileRuntime[]> } | undefined;
     let rafId = 0;
-    let startTs = 0;
-    let disposed = false;
+    let startTs: number | null = null;
+    let reportedLocks = 0;
+
+    function prepareNextThumb() {
+      if (!pending) {
+        const seed = queue.shift();
+        if (!seed) return;
+        const preview = candidates.find(({ planet }) => planet.seed === seed)?.planet ?? generatePlanet(seed);
+        pending = { planet: preview, tiles: preparePreviewTiles(preview) };
+      }
+      const step = pending.tiles.next();
+      if (!step.done) return;
+      bakePlanetThumb(pending.planet, step.value, sharedRenderer);
+      if (candidateSeeds.includes(pending.planet.seed)) {
+        preparedCandidatesRef.current.set(pending.planet.seed, step.value);
+      }
+      pending = undefined;
+    }
 
     const tick = (now: number) => {
-      if (disposed) return;
+      startTs ??= now;
+      const elapsedSec = (now - startTs) / 1000;
+      if (now - startTs >= SCAN_TOTAL_MS) {
+        setPhase('ready');
+        return;
+      }
+      const locks = LOCK_TIMES_SEC.filter((time) => elapsedSec >= time).length;
+      if (locks !== reportedLocks) {
+        reportedLocks = locks;
+        setLockedCount(locks);
+      }
       rafId = window.requestAnimationFrame(tick);
-      if (!startTs) startTs = now;
-      const elapsedSec = Math.max(0, (now - startTs) / 1000);
 
       ctx.clearRect(0, 0, CRUISE_W, CRUISE_H);
       ctx.imageSmoothingEnabled = false;
@@ -295,8 +297,9 @@ export function PlanetAdoptionModal({
       if (cruiseAlpha > 0.02) {
         ctx.save();
         ctx.globalAlpha = cruiseAlpha * 0.92;
-        for (let i = 0; i < showcaseThumbs.length; i++) {
-          const thumb = showcaseThumbs[i]!;
+        for (const [i, seed] of SHOWCASE_SEEDS.entries()) {
+          const thumb = bakedThumbCache.get(seed);
+          if (!thumb) continue;
           const x = CRUISE_W + 90 - ((elapsedSec * 290 + i * 215) % (CRUISE_W + 260));
           const y = CRUISE_H * 0.5 + Math.sin(elapsedSec * 1.6 + i * 1.4) * 34;
           const drawSize = 112 + (i % 3) * 18;
@@ -311,7 +314,7 @@ export function PlanetAdoptionModal({
         ctx.restore();
       }
 
-      // 1.0s – 2.75s：3 颗真实候选星依次滑入左/中/右停靠位，由 01/02/03 像素雷达标框依次锁紧
+      // 巡航末段：3 颗真实候选星依次滑入左/中/右停靠位，由 01/02/03 像素雷达标框依次锁紧
       const dockCy = CRUISE_H * 0.5;
       for (let i = 0; i < 3; i++) {
         const startT = DOCK_START_SEC[i]!;
@@ -324,7 +327,8 @@ export function PlanetAdoptionModal({
         const locked = elapsedSec >= lockT;
 
         // 光学像素锐化：滑入阶段由略模糊过渡到 100% 锐利
-        const thumb = candidateThumbs[i]!;
+        const thumb = bakedThumbCache.get(candidateSeeds[i]!);
+        if (!thumb) continue;
         const drawSize = 196;
         ctx.save();
         ctx.globalAlpha = Math.min(1, slideP * 1.25);
@@ -341,81 +345,94 @@ export function PlanetAdoptionModal({
         const bracketHalf = locked ? 82 : Math.round(108 - slideP * 26);
         drawRadarBracket(ctx, curX, dockCy, bracketHalf, i, locked);
       }
+      if (elapsedSec > 0) prepareNextThumb();
     };
 
     rafId = window.requestAnimationFrame(tick);
-    return () => {
-      disposed = true;
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [open, phase, candidates]);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [scanning, candidates]);
 
-  // 3 颗候选 3D 星球共享单 rAF 循环（~18fps 低功耗，纯透明底直接悬浮于全屏深靛蓝星海）
+  // 每帧至多重绘一颗候选星。奇观图片集中解码时，合并刷新请求。
   useEffect(() => {
-    if (!open) return;
+    if (scanning) return;
 
-    const renderers = [new PlanetRenderer(), new PlanetRenderer(), new PlanetRenderer()];
-    const ctxs = canvasRefs.current.map((cv) => cv?.getContext('2d') ?? null);
-    const imgDatas = ctxs.map((ctx) => (ctx ? ctx.createImageData(PLANET_W, PLANET_H) : null));
-    let runtimes = candidates.map((c) => buildPreviewRuntimeTiles(c.planet));
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const prepared = preparedCandidatesRef.current;
+    const slots = candidates.map(({ planet }, index) => {
+      const ctx = canvasRefs.current[index]?.getContext('2d');
+      const thumb = bakedThumbCache.get(planet.seed);
+      if (ctx && thumb) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(thumb, 0, 0, PLANET_W, PLANET_H);
+      }
+      return ctx ? {
+        planet,
+        ctx,
+        image: ctx.createImageData(PLANET_W, PLANET_H),
+        renderer: new PlanetRenderer(),
+        tiles: prepared.get(planet.seed),
+        pending: null as Generator<void, PlanetTileRuntime[]> | null,
+        refreshOnNextTurn: true,
+        tileVersion: -1,
+        buildVersion: 0,
+        rotY: 0.45,
+        lastDraw: -Infinity,
+      } : null;
+    });
 
+    let assetVersion = 0;
+    let refreshTimer: number | undefined;
+    let rafId = 0;
+    let next = 0;
     const unsub = landmarkStore.subscribe(() => {
-      runtimes = candidates.map((c) => buildPreviewRuntimeTiles(c.planet));
+      if (refreshTimer !== undefined) return;
+      refreshTimer = window.setTimeout(() => {
+        refreshTimer = undefined;
+        assetVersion++;
+      }, 200);
     });
     void landmarkStore.load();
 
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    const rotYs = [0.45, 0.45, 0.45];
-    let rafId = 0;
-    let lastDraw = 0;
-    let disposed = false;
-
     const tick = (now: number) => {
-      if (disposed) return;
       rafId = window.requestAnimationFrame(tick);
-      if (phaseRef.current === 'scanning') return;
-      if (now - lastDraw < 55) return; // ~18fps 节能顺滑自转
-      const dt = Math.min(0.09, (now - (lastDraw || now)) / 1000);
-      lastDraw = now;
-      const tSec = now / 1000;
+      const index = next;
+      next = (next + 1) % slots.length;
+      const slot = slots[index];
+      if (!slot) return;
 
-      for (let i = 0; i < 3; i++) {
-        const ctx = ctxs[i];
-        const img = imgDatas[i];
-        const cand = candidates[i];
-        const rt = runtimes[i];
-        if (!ctx || !img || !cand || !rt) continue;
-        if (!reducedMotion) {
-          rotYs[i] = (rotYs[i] ?? 0) + dt * (0.28 + i * 0.04);
+      const due = reducedMotion ? !Number.isFinite(slot.lastDraw) : now - slot.lastDraw >= 55;
+      if (!slot.tiles || (slot.tileVersion !== assetVersion && (!due || slot.refreshOnNextTurn))) {
+        slot.refreshOnNextTurn = false;
+        if (!slot.pending) {
+          slot.buildVersion = assetVersion;
+          slot.pending = preparePreviewTiles(slot.planet);
         }
-        renderers[i]!.renderFrame(
-          ctx,
-          img,
-          cand.planet,
-          rt,
-          rotYs[i]!,
-          0.22,
-          -1,
-          -1,
-          true,
-          tSec,
-          true,
-        );
+        const step = slot.pending.next();
+        if (!step.done) return;
+        slot.tiles = step.value;
+        slot.tileVersion = slot.buildVersion;
+        slot.pending = null;
+        slot.lastDraw = -Infinity;
+      } else if (!due) {
+        return;
       }
+      const dt = Number.isFinite(slot.lastDraw) ? Math.min(0.09, (now - slot.lastDraw) / 1000) : 0;
+      if (!reducedMotion) slot.rotY += dt * (0.28 + index * 0.04);
+      slot.lastDraw = now;
+      slot.refreshOnNextTurn = true;
+      slot.renderer.renderFrame(
+        slot.ctx, slot.image, slot.planet, slot.tiles, slot.rotY, 0.22,
+        -1, -1, true, reducedMotion ? 0 : now / 1000, true,
+      );
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
-      disposed = true;
       unsub();
-      if (rafId) window.cancelAnimationFrame(rafId);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(refreshTimer);
     };
-  }, [open, candidates]);
-
-  if (!open) return null;
+  }, [scanning, candidates]);
 
   const inspectedIdx: 0 | 1 | 2 | null = hoveredIdx ?? selectedIdx;
   const inspectedCandidate = inspectedIdx !== null ? candidates[inspectedIdx] ?? null : null;
@@ -571,9 +588,9 @@ export function PlanetAdoptionModal({
         </aside>
       )}
 
-      {/* 中央全屏星海：2.75s 巡航三标锁三星 → 无缝定格为 3 颗 3D 星球自由悬浮自转 */}
+      {/* 中央全屏星海：4.4s 巡航三标锁三星 → 无缝定格为 3 颗 3D 星球自由悬浮自转 */}
       <main className="relative z-10 flex min-h-0 w-full max-w-[1120px] flex-1 flex-col items-center justify-center">
-        {/* 2.75s 全屏无框巡航 + 01/02/03 雷达锁星层 */}
+        {/* 4.4s 全屏无框巡航 + 01/02/03 雷达锁星层 */}
         {phase === 'scanning' && (
           <canvas
             ref={cruiseCanvasRef}
