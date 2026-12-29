@@ -12,7 +12,6 @@ interface CoachProps extends RobotCoachProps {
   step: FirstLaunchStep;
   hasNext: boolean;
   nativePet: boolean;
-  onOpenPet: () => void;
   todayTokens: number;
   tileTokens: number;
   litDays: number;
@@ -43,8 +42,8 @@ function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo,
       return '想给朋友看看你的星球？点「分享」，就能制作一张星球卡片。';
     case 'pet':
       return nativePet
-        ? '桌宠就是我！点这里，我就能飞到桌面的小窗里陪你写代码。'
-        : '桌宠就是我！点这里，打开网页版陪伴小窗，我就能在另一个视图里陪你。';
+        ? '想让我到桌面陪你？讲解结束后，点主界面的「桌宠」。'
+        : '想打开陪伴小窗？讲解结束后，点主界面的「桌宠」。';
   }
 }
 
@@ -112,7 +111,7 @@ interface RobotCoachProps {
   inTransit?: boolean;
   returning?: boolean;
   pose: (position?: boolean) => CoachRobotPose | null;
-  onSkip: () => void;
+  onSkip?: () => void;
 }
 
 interface Layout {
@@ -175,39 +174,44 @@ function placeDialogue(rect: DOMRect, target: DOMRect | null): Layout {
     tail: chosen?.tail ?? 'top', width, height, target };
 }
 
-export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, pose, onSkip, nextLabel, onNext, action,
-}: RobotCoachProps & {
-  step: string;
-  message: string;
-  nextLabel?: string;
-  onNext?: () => void;
-  action?: { label: string; run: () => void };
-}) {
+export function useCoachTyping(message: string) {
   const [entered, setEntered] = useState({ message: '', count: 0 });
-  const [layout, setLayout] = useState<Layout | null>(null);
-  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
-  const [departed, setDeparted] = useState(false);
-  const [airborne, setAirborne] = useState(true);
-  const [initialSettled, setInitialSettled] = useState(false);
-  const typingTimer = useRef<number | undefined>(undefined);
-  const poseRef = useRef(pose);
-  poseRef.current = pose;
   const letters = Array.from(message);
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let count = 0;
     setEntered({ message, count: reduced ? letters.length : 0 });
-    if (reduced) return;
+    if (reduced || letters.length === 0) return;
     const timer = window.setInterval(() => {
       count++;
       setEntered({ message, count });
       if (count === letters.length) window.clearInterval(timer);
     }, 27);
-    typingTimer.current = timer;
     return () => window.clearInterval(timer);
   }, [message, letters.length]);
+
+  const count = entered.message === message ? entered.count : 0;
+  return { text: letters.slice(0, count).join(''), reading: count < letters.length };
+}
+
+export function RobotCoach({
+  sceneRef, step, message, inTransit, returning, pose, onSkip, nextLabel, onNext,
+}: RobotCoachProps & {
+  step: string;
+  message: string;
+  nextLabel?: string;
+  onNext?: () => void;
+}) {
+  const [layout, setLayout] = useState<Layout | null>(null);
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [departed, setDeparted] = useState(false);
+  const [airborne, setAirborne] = useState(true);
+  const [initialSettled, setInitialSettled] = useState(false);
+  const poseRef = useRef(pose);
+  poseRef.current = pose;
+  const { text, reading } = useCoachTyping(message);
+
 
   useLayoutEffect(() => {
     const scene = sceneRef?.current ?? document.documentElement;
@@ -265,8 +269,6 @@ export function RobotCoach({
     return () => window.clearTimeout(timer);
   }, [step]);
 
-  const count = entered.message === message ? entered.count : 0;
-  const reading = count < letters.length;
   if (!layout) return null;
   const destination = (returning || !departed) ? origin : null;
   const horizontal = layout.tail === 'left' || layout.tail === 'right';
@@ -292,18 +294,11 @@ export function RobotCoach({
             <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
             <p className="sr-only" role="status">{message}</p>
             <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
-              <span data-testid="coach-typed">{letters.slice(0, count).join('')}</span>
+              <span data-testid="coach-typed">{text}</span>
             </p>
             <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
-              <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer text-[#b4c4e0] underline" onClick={onSkip}>跳过讲解</button>
-              {reading ? (
-                <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={() => { window.clearInterval(typingTimer.current); setEntered({ message, count: letters.length }); }}>显示全文</button>
-              ) : (
-                <>
-                  {action && <button type="button" data-testid="coach-open-pet" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={action.run}>{action.label}</button>}
-                  {onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
-                </>
-              )}
+              {onSkip && <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer text-[#b4c4e0] underline" onClick={onSkip}>跳过讲解</button>}
+              {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
             </div>
           </section>
         )}
@@ -314,7 +309,7 @@ export function RobotCoach({
 
 export function FirstLaunchCoach(props: CoachProps) {
   return <RobotCoach {...props} message={getMessage(props)}
-    action={props.step === 'pet' ? { label: '打开桌宠', run: props.onOpenPet } : undefined}
-    nextLabel={props.step === 'planet' ? '进入地块' : props.hasNext ? '下一条' : '完成'}
+    onSkip={props.step === 'planet' ? props.onSkip : undefined}
+    nextLabel={props.step === 'planet' ? '进入地块' : props.hasNext ? '下一步' : '完成'}
     onNext={props.step === 'planet' ? props.onOpenTile : props.onNext} />;
 }

@@ -619,7 +619,7 @@ export default function LingyuStudio({
     setFirstLaunchStep('planet');
   }
 
-  function finishFirstLaunch(afterReturn?: () => void) {
+  function finishFirstLaunch() {
     if (coachReturning) return;
     if (!previewCoachReplay.current) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
@@ -628,7 +628,6 @@ export default function LingyuStudio({
     const finish = () => {
       setCoachReturning(false);
       setFirstLaunchStep(null);
-      afterReturn?.();
     };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       finish();
@@ -649,23 +648,6 @@ export default function LingyuStudio({
   function advanceFirstLaunch() {
     if (nextCoachStep) setFirstLaunchStep(nextCoachStep);
     else finishFirstLaunch();
-  }
-
-  function openCoachPet() {
-    finishFirstLaunch(() => {
-      if (nativePet) {
-        const bridge = window.lingyuDesktop;
-        if (bridge?.openPetCoach) bridge.openPetCoach();
-        else bridge?.togglePet?.();
-      } else {
-        window.location.assign(`${COMPANION_PATH}?coach=1`);
-      }
-    });
-  }
-
-  function toggleNativePet() {
-    if (firstLaunchStep === 'pet') openCoachPet();
-    else window.lingyuDesktop?.togglePet?.();
   }
 
   useEffect(() => {
@@ -2442,7 +2424,7 @@ export default function LingyuStudio({
                 nativePet ? (
                   <button
                     type="button"
-                    onClick={toggleNativePet}
+                    onClick={() => window.lingyuDesktop?.togglePet?.()}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
                     title="唤出或隐藏独立透明悬浮桌宠窗口"
@@ -2453,10 +2435,9 @@ export default function LingyuStudio({
                   </button>
                 ) : (
                   <Link
-                    href={firstLaunchStep === 'pet' ? `${COMPANION_PATH}?coach=1` : COMPANION_PATH}
+                    href={COMPANION_PATH}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
-                    onClick={(event) => { if (firstLaunchStep === 'pet') { event.preventDefault(); openCoachPet(); } }}
                     title="打开悬浮陪伴桌宠"
                     className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -4720,7 +4701,6 @@ export default function LingyuStudio({
             pose={getCoachPose}
             hasNext={Boolean(nextCoachStep)}
             nativePet={nativePet}
-            onOpenPet={openCoachPet}
             todayTokens={publicDemo ? curEntry.st.tokens : realSnapshot?.todayTokens ?? curEntry.st.tokens}
             tileTokens={curEntry.st.tokens}
             litDays={litDaysNow}
