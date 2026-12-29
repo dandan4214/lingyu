@@ -16,3 +16,11 @@ export function projectCoachPoint(canvas: HTMLCanvasElement, point: { x: number;
 }
 
 export const PET_COACH_KEY = 'lingyu:pet-coach:v1';
+
+export function getCoachFlightTiming(distance: number) {
+  return {
+    ignition: 170,
+    travel: Math.round(Math.min(1160, Math.max(420, 280 + distance * 1.9))),
+    landing: 190,
+  };
+}

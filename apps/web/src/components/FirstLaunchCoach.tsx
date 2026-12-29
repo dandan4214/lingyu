@@ -4,7 +4,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { createPortal } from 'react-dom';
 import { CompanionRobot, paintRobotRocket } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
-import type { CoachRobotPose } from '@/lib/coachRobot';
+import { getCoachFlightTiming, type CoachRobotPose } from '@/lib/coachRobot';
+import { planetCoachMessage, tileCoachMessage } from '@/lib/coachDialogue';
 
 export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet';
 
@@ -12,6 +13,9 @@ interface CoachProps extends RobotCoachProps {
   step: FirstLaunchStep;
   hasNext: boolean;
   nativePet: boolean;
+  planetName: string;
+  planetShape: string;
+  primaryTerrain: string;
   todayTokens: number;
   tileTokens: number;
   litDays: number;
@@ -22,15 +26,13 @@ interface CoachProps extends RobotCoachProps {
   onOpenTile: () => void;
 }
 
-const number = new Intl.NumberFormat('zh-CN');
-
-function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo, nativePet }: CoachProps): string {
-  const today = `${demo ? '今天的演示用量是' : '今天记录了'} ${number.format(todayTokens)} Token`;
+function getMessage(props: CoachProps): string {
+  const { step, lit, nativePet } = props;
   switch (step) {
     case 'planet':
-      return `您好老大，这就是我们的星球了！${today}，星球已点亮 ${litDays}/30 块地块。${lit ? `当前地块已进入「${growth}」。` : '今天的地块还在等着破土。'}接下来点击地块，进入我们的第一块养护地块吧。`;
+      return planetCoachMessage(props.planetName, props.planetShape, props.primaryTerrain);
     case 'tile':
-      return `${today}。这块地块已记录 ${number.format(tileTokens)} Token，${lit ? `正在「${growth}」阶段` : '还在等着破土'}。我会一直在旁边照看它，明天也要继续努力哦。`;
+      return tileCoachMessage(props);
     case 'note':
       return lit ? '点「记一句」，简单写下今天做了什么。以后回看这块地块，就能想起今天的进展。'
         : '点亮地块后，就可以在「记一句」写下今天做了什么。';
@@ -49,7 +51,6 @@ function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo,
 
 const ROBOT_W = 40;
 const ROBOT_H = 52;
-const FLIGHT_MS = 540;
 
 type Flight = 'launch' | 'land' | null;
 
@@ -110,6 +111,7 @@ interface RobotCoachProps {
   sceneRef?: RefObject<HTMLElement | null>;
   inTransit?: boolean;
   returning?: boolean;
+  onReturned?: () => void;
   pose: (position?: boolean) => CoachRobotPose | null;
   onSkip?: () => void;
 }
@@ -196,7 +198,7 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, pose, onSkip, nextLabel, onNext,
+  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext,
 }: RobotCoachProps & {
   step: string;
   message: string;
@@ -204,14 +206,14 @@ export function RobotCoach({
   onNext?: () => void;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
-  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
-  const [departed, setDeparted] = useState(false);
-  const [airborne, setAirborne] = useState(true);
-  const [initialSettled, setInitialSettled] = useState(false);
-  const poseRef = useRef(pose);
-  poseRef.current = pose;
-  const { text, reading } = useCoachTyping(message);
-
+  const [settledStep, setSettledStep] = useState<string | null>(null);
+  const [flightPhase, setFlightPhase] = useState<'ignition' | 'flight' | 'landing' | null>(null);
+  const carrierRef = useRef<HTMLDivElement>(null);
+  const lastPoint = useRef<{ x: number; y: number } | null>(null);
+  const flightContext = useRef({ pose, layout, onReturned });
+  flightContext.current = { pose, layout, onReturned };
+  const dialogVisible = settledStep === step && !inTransit && !returning;
+  const { text, reading } = useCoachTyping(dialogVisible ? message : '');
 
   useLayoutEffect(() => {
     const scene = sceneRef?.current ?? document.documentElement;
@@ -246,31 +248,88 @@ export function RobotCoach({
 
   const ready = layout !== null;
   useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready || (inTransit && !returning)) return;
+    const carrier = carrierRef.current;
+    if (!carrier) return;
+    setSettledStep(null);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const initial = poseRef.current();
-    setOrigin(initial);
-    let second = 0;
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setDeparted(true));
-    });
-    if (motion.matches) setDeparted(true);
-    const settled = window.setTimeout(() => setInitialSettled(true), motion.matches ? 0 : FLIGHT_MS + 35);
-    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); window.clearTimeout(settled); };
-  }, [ready]);
-
-  useLayoutEffect(() => {
-    if (returning) setOrigin(poseRef.current());
-  }, [returning]);
-
-  useEffect(() => {
-    setAirborne(true);
-    const timer = window.setTimeout(() => setAirborne(false), FLIGHT_MS);
-    return () => window.clearTimeout(timer);
-  }, [step]);
+    let playback: Animation | undefined;
+    let travelTimer = 0;
+    let landingTimer = 0;
+    let frame = 0;
+    const stopTimers = () => {
+      window.clearTimeout(travelTimer);
+      window.clearTimeout(landingTimer);
+    };
+    const pointAtRobot = () => {
+      const { pose, layout } = flightContext.current;
+      const point = pose();
+      return point && layout ? {
+        x: clamp(point.x - ROBOT_W / 2, 0, innerWidth - ROBOT_W),
+        y: clamp(point.y - 34, 0, innerHeight - ROBOT_H),
+      } : { x: layout?.x ?? 0, y: layout?.y ?? 0 };
+    };
+    const finish = () => {
+      cancelAnimationFrame(frame);
+      stopTimers();
+      setFlightPhase(null);
+      setSettledStep(step);
+      if (returning) flightContext.current.onReturned?.();
+      else {
+        playback?.cancel();
+        carrier.style.visibility = '';
+        const rect = carrier.getBoundingClientRect();
+        lastPoint.current = { x: rect.left, y: rect.top };
+      }
+    };
+    const start = () => {
+      const current = flightContext.current.layout;
+      if (!current) return;
+      const waypoint = { x: current.x, y: current.y };
+      const startPoint = lastPoint.current ?? pointAtRobot();
+      const end = returning ? pointAtRobot() : waypoint;
+      if (motion.matches || typeof carrier.animate !== 'function') {
+        finish();
+        return;
+      }
+      const distance = Math.hypot(end.x - startPoint.x, end.y - startPoint.y);
+      const { ignition, travel, landing } = getCoachFlightTiming(distance);
+      const duration = ignition + travel + landing;
+      const coords = ({ x, y }: typeof waypoint) => ({ left: `${x}px`, top: `${y}px` });
+      const arc = { x: (startPoint.x + end.x) / 2, y: Math.max(2, (startPoint.y + end.y) / 2 - Math.min(36, distance / 5)) };
+      setFlightPhase('ignition');
+      carrier.style.visibility = '';
+      playback = carrier.animate([
+        { ...coords(startPoint), offset: 0 },
+        { ...coords(startPoint), offset: ignition / duration, easing: 'ease-in' },
+        { ...coords(arc), offset: (ignition + travel * .52) / duration, easing: 'ease-out' },
+        { ...coords(end), offset: (ignition + travel) / duration },
+        { ...coords(end), offset: 1 },
+      ], { duration, fill: 'both' });
+      travelTimer = window.setTimeout(() => setFlightPhase('flight'), ignition);
+      landingTimer = window.setTimeout(() => setFlightPhase('landing'), ignition + travel);
+      playback.onfinish = finish;
+    };
+    if (motion.matches) finish();
+    else {
+      if (!lastPoint.current) carrier.style.visibility = 'hidden';
+      frame = requestAnimationFrame(start);
+    }
+    const onMotionChange = () => { if (motion.matches) finish(); };
+    motion.addEventListener('change', onMotionChange);
+    return () => {
+      if (carrier.isConnected && carrier.style.visibility !== 'hidden') {
+        const rect = carrier.getBoundingClientRect();
+        lastPoint.current = { x: rect.left, y: rect.top };
+      }
+      cancelAnimationFrame(frame);
+      stopTimers();
+      playback?.cancel();
+      motion.removeEventListener('change', onMotionChange);
+    };
+  }, [ready, step, returning, inTransit]);
 
   if (!layout) return null;
-  const destination = (returning || !departed) ? origin : null;
   const horizontal = layout.tail === 'left' || layout.tail === 'right';
   const tailStyle = horizontal
     ? { top: clamp(20 - layout.bubbleY, 8, layout.height - 14), [layout.tail]: -5 }
@@ -281,13 +340,11 @@ export function RobotCoach({
         <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
           style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
       )}
-      <div className="absolute motion-safe:transition-[left,top] motion-safe:duration-[540ms] motion-safe:ease-in-out"
-        style={{ left: destination ? clamp(destination.x - 20, 0, innerWidth - 40) : layout.x,
-          top: destination ? clamp(destination.y - 34, 0, innerHeight - 52) : layout.y }}>
-        <div data-testid="coach-rocket" aria-hidden="true">
-          <CoachRobot pose={pose} flight={returning ? 'land' : airborne || inTransit ? 'launch' : null} talking={!inTransit && !returning && reading} />
+      <div ref={carrierRef} className="absolute" style={{ left: layout.x, top: layout.y }}>
+        <div data-testid="coach-rocket" data-flight-phase={flightPhase ?? 'idle'} aria-hidden="true">
+          <CoachRobot pose={pose} flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null} talking={dialogVisible && reading} />
         </div>
-        {!inTransit && !returning && departed && initialSettled && (
+        {dialogVisible && (
           <section aria-label="小机器人对话" data-testid="coach-bubble"
             className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-2.5 py-1.5 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
             style={{ left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>

@@ -4434,7 +4434,7 @@ export class DioramaRenderer {
       return true;
     };
     this.robot.update(
-      dt,
+      this.hideRobot ? 0 : dt,
       st,
       {
         medium: st.medium,

@@ -101,28 +101,23 @@ export function CompanionWidget({
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
   const [petCoach, setPetCoach] = useState<PetCoachStep | null>(null);
   const [petCoachReturning, setPetCoachReturning] = useState(false);
-  const coachTimer = useRef<number | undefined>(undefined);
   const petCoachActive = petCoach !== null;
   const petCoachActiveRef = useRef(petCoachActive);
   petCoachActiveRef.current = petCoachActive;
-  useEffect(() => () => window.clearTimeout(coachTimer.current), []);
+
+
+  function finishPetReturn() {
+    setPetCoach(null);
+    setPetCoachReturning(false);
+  }
 
   function finishPetCoach() {
     try { window.localStorage.setItem(PET_COACH_KEY, '1'); } catch { /* storage is optional */ }
-    window.clearTimeout(coachTimer.current);
-    const finish = () => {
-      setPetCoach(null);
-      setPetCoachReturning(false);
-    };
-    if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
-    else {
-      setPetCoachReturning(true);
-      coachTimer.current = window.setTimeout(finish, 580);
-    }
+    if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishPetReturn();
+    else setPetCoachReturning(true);
   }
 
   function replayPetCoach() {
-    window.clearTimeout(coachTimer.current);
     setPetCoachReturning(false);
     setPetCoach(petStyle === 'mini' ? 'pet-orbit' : 'pet-drag');
   }
@@ -255,13 +250,14 @@ export function CompanionWidget({
 
   const switchPetStyle = useCallback(
     (nextStyle: 'full' | 'mini') => {
+      if (petCoachReturning) finishPetReturn();
       setPetStyle(nextStyle);
       setMiniHovered(false);
       if (isDesktopApp) {
         window.lingyuDesktop?.setPetStyle?.(nextStyle);
       }
     },
-    [isDesktopApp],
+    [isDesktopApp, petCoachReturning],
   );
 
   // 初始化奇观注册表并订阅解码完成事件（让桌宠 3D 星球同步呈现 136 套奇观实景贴图）
@@ -740,7 +736,7 @@ export function CompanionWidget({
   const nativeMiniMessage = isDesktopApp && petStyle === 'mini' && petCoach ? petMessages[petCoach] : '';
   const nativeMiniTyping = useCoachTyping(nativeMiniMessage);
   const petDialogue = petCoach && (
-    <RobotCoach step={petCoach} pose={getPetCoachPose} returning={petCoachReturning}
+    <RobotCoach step={petCoach} pose={getPetCoachPose} returning={petCoachReturning} onReturned={finishPetReturn}
       message={petMessages[petCoach]} onSkip={petCoach === 'pet-drag' ? finishPetCoach : undefined}
       nextLabel={petCoach === 'pet-back' ? '完成' : petCoach === 'pet-mini' ? '切换微缩态'
         : petCoach === 'pet-restore' ? '恢复小窗' : '下一步'}

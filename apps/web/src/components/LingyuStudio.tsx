@@ -513,8 +513,7 @@ export default function LingyuStudio({
   const [adoptionArrival, setAdoptionArrival] = useState(false);
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
   const [coachReturning, setCoachReturning] = useState(false);
-  const coachReturnTimer = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(coachReturnTimer.current), []);
+
   const previewCoachReplay = useRef(false);
   const autoCoachReplayStarted = useRef(false);
 
@@ -619,22 +618,19 @@ export default function LingyuStudio({
     setFirstLaunchStep('planet');
   }
 
+  const finishCoachReturn = useCallback(() => {
+    setCoachReturning(false);
+    setFirstLaunchStep(null);
+  }, []);
+
   function finishFirstLaunch() {
     if (coachReturning) return;
     if (!previewCoachReplay.current) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
     }
     previewCoachReplay.current = false;
-    const finish = () => {
-      setCoachReturning(false);
-      setFirstLaunchStep(null);
-    };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      finish();
-    } else {
-      setCoachReturning(true);
-      coachReturnTimer.current = window.setTimeout(finish, 580);
-    }
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
+    else setCoachReturning(true);
   }
 
   const showPet = !publicDemo || allowDemoPet;
@@ -868,6 +864,7 @@ export default function LingyuStudio({
   );
 
   // 2. 单一数据源：30 块地皮的真实养成记录（修改任意地皮 Token/彩蛋，星球总览实时同步！）
+  const demoFeaturedTile = useRef(0);
   const [tileRecords, setTileRecords] = useState<TileRecord[]>(() =>
     Array.from({ length: 30 }, () => ({ tokens: 1_200_000, ambience: 'noon' as AmbienceType, forceEgg: false })),
   );
@@ -894,6 +891,7 @@ export default function LingyuStudio({
       planet.tiles.find((t) => t.revealOrder === 17)?.index ??
       planet.tiles.find((t) => t.revealOrder === 0)?.index ??
       0;
+    demoFeaturedTile.current = featuredIdx;
     setTileRecords(
       planet.tiles.map((meta, idx) => ({
         tokens: idx === featuredIdx ? 280_000 : Math.round(Math.pow(10, 4.1 + rng() * 2.7)),
@@ -1963,9 +1961,21 @@ export default function LingyuStudio({
   }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
   const coachVisible = Boolean(firstLaunchStep && !adoptionArrival && !viewingArchive && (view === 'planet' || view === 'tile'));
+  const coachTodayIdx = dataMode === 'real'
+    ? realSnapshot?.todayTileIndex ?? selectedIdx
+    : surgeProgress?.tileIndex ?? demoFeaturedTile.current;
+  const coachTodayTokens = dataMode === 'real'
+    ? realSnapshot?.todayTokens ?? 0
+    : resolvedAll[coachTodayIdx]?.st.tokens ?? 0;
+  useEffect(() => {
+    if (coachReturning && !coachVisible) finishCoachReturn();
+  }, [coachReturning, coachVisible, finishCoachReturn]);
+
   function getCoachPose(position = true): CoachRobotPose | null {
     const actual = dioramaRendererRef.current?.getRobotCoachPose();
-    const terrain = MEDIUM_TAXONOMY[curState.medium];
+    const terrain = MEDIUM_TAXONOMY[view === 'planet' && firstLaunchStep === 'planet'
+      ? resolvedAll[coachTodayIdx]?.st.medium ?? curState.medium
+      : curState.medium];
     const look = {
       form: view === 'tile' ? actual?.form ?? terrain.primaryForm : terrain.primaryForm,
       facing: actual?.facing ?? 1 as const,
@@ -1974,7 +1984,7 @@ export default function LingyuStudio({
     const canvas = view === 'tile' ? tileCanvasRef.current : planetCanvasRef.current;
     if (!canvas) return null;
     const point = view === 'tile' && actual?.x ? actual
-      : view === 'planet' ? planetRendererRef.current?.getVisibleTilePoint(selectedIdx) : null;
+      : view === 'planet' ? planetRendererRef.current?.getVisibleTilePoint(firstLaunchStep === 'planet' ? coachTodayIdx : selectedIdx) : null;
     return { ...projectCoachPoint(canvas, point ?? { x: canvas.width / 2, y: canvas.height / 2 }), ...look };
   }
 
@@ -2259,7 +2269,6 @@ export default function LingyuStudio({
     !onboardingOpen && !robotBindingOpen && !adoptionOpen;
 
   const replayCoach = useCallback(() => {
-    window.clearTimeout(coachReturnTimer.current);
     setCoachReturning(false);
     previewCoachReplay.current = true;
     setViewingArchive(null);
@@ -4698,16 +4707,20 @@ export default function LingyuStudio({
             sceneRef={stageRef}
             inTransit={phase !== 'idle'}
             returning={coachReturning}
+            onReturned={finishCoachReturn}
             pose={getCoachPose}
             hasNext={Boolean(nextCoachStep)}
             nativePet={nativePet}
-            todayTokens={publicDemo ? curEntry.st.tokens : realSnapshot?.todayTokens ?? curEntry.st.tokens}
+            planetName={displayPlanetName}
+            planetShape={PLANET_SHAPE_LABELS[planet.shape]}
+            primaryTerrain={MEDIUM_TAXONOMY[planet.archetype.primaryMedium].name}
+            todayTokens={coachTodayTokens}
             tileTokens={curEntry.st.tokens}
             litDays={litDaysNow}
-            growth={`${curEntry.st.tier.code} · ${curEntry.st.tier.backendName}`}
+            growth={curEntry.st.tier.backendName}
             lit={curEntry.lit}
-            demo={publicDemo}
-            onOpenTile={() => openTile(selectedIdx)}
+            demo={dataMode !== 'real'}
+            onOpenTile={() => openTile(coachTodayIdx)}
             onNext={advanceFirstLaunch}
             onSkip={() => finishFirstLaunch()}
           />
