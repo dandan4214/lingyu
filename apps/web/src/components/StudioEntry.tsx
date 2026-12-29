@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import LingyuStudio from './LingyuStudio';
 import { CloudAccountGate } from './CloudAccountGate';
 import { BootSplashScreen } from './BootSplashScreen';
+import { getAmbientEngine } from '@/audio/ambientEngine';
 import { landmarkStore } from '@/renderer/landmarkLibrary';
 import {
   collectTodayLandmarkAssets,
@@ -115,6 +116,8 @@ export default function StudioEntry({
   const [preloadResult, setPreloadResult] = useState<BootPreloadResult | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
 
+  useEffect(() => getAmbientEngine().attachStudio(), []);
+
   useEffect(() => {
     let cancelled = false;
     const isDesktop = Boolean(window.lingyuDesktop?.isDesktop);
@@ -131,10 +134,8 @@ export default function StudioEntry({
       };
     }
 
-    // Web 端记录本会话已播放，刷新时不反复打断（?splash=1 与桌面端仍完整播放）
-    if (!isDesktop) {
-      markBootSplashSeen(window.sessionStorage);
-    }
+    // 每次刷新/冷启动均展示启动页像素图标，不按同会话屏蔽
+    markBootSplashSeen(window.sessionStorage);
 
     void runBootPreload({
       publicDemo,

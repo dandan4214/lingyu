@@ -10,9 +10,10 @@ interface Props {
   publicDemo: boolean;
   desktop: boolean;
   finishLabel?: string;
+  journeySound?: boolean;
 }
 
-export function OnboardingModal({ open, onClose, onStart }: Props) {
+export function OnboardingModal({ open, onClose, onStart, journeySound }: Props) {
   const [openSeq, setOpenSeq] = useState(0);
 
   useEffect(() => {
@@ -27,6 +28,7 @@ export function OnboardingModal({ open, onClose, onStart }: Props) {
     <div role="dialog" aria-modal="true" aria-label="灵屿成长引导">
       <GrowthStoryStage
         variant="modal"
+        journeySound={journeySound}
         onFinish={onStart}
         onSkip={onClose}
         resetKey={openSeq}

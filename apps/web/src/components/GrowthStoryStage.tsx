@@ -1,5 +1,7 @@
 'use client';
 
+import { getAmbientEngine } from '@/audio/ambientEngine';
+import { AmbientSoundControl } from './AmbientSoundControl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   buildTileBlueprint,
@@ -261,6 +263,7 @@ function drawPixelDroplet(
 export interface GrowthStoryStageProps {
   /** 'pre-auth' 用于注册前首屏，'modal' 用于工作台内引导 */
   variant: 'pre-auth' | 'modal';
+  journeySound?: boolean;
   /** 完成全部 3 幕（第 3 幕点击星球俯冲结束）后进入下一步 */
   onFinish: () => void;
   /** 点击右上角「跳过」或按 Escape */
@@ -282,6 +285,7 @@ export function GrowthStoryStage({
   onSkip,
   onLogin,
   resetKey = 0,
+  journeySound = false,
 }: GrowthStoryStageProps) {
   const [story, setStory] = useState<StoryState>(INITIAL_STORY_STATE);
   const [reducedMotion, setReducedMotion] = useState(false);
@@ -340,6 +344,7 @@ export function GrowthStoryStage({
     const cur = storyRef.current;
     if (welcomeOpen || cur.phase === 'playing' || cur.finished) return;
 
+    if (journeySound) getAmbientEngine().beginJourney();
     const next = reduceStoryState(cur, { type: 'click', reducedMotion });
     if (reducedMotion) {
       setStory(next);
@@ -351,12 +356,13 @@ export function GrowthStoryStage({
       diveStartRotYRef.current = planetRotYRef.current;
     }
     setStory(next);
-  }, [reducedMotion, welcomeOpen]);
+  }, [journeySound, reducedMotion, welcomeOpen]);
 
   // 键盘无障碍：Enter / Space 触发当前幕点击，Escape 跳过
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (document.querySelector('[aria-label="引导配乐设置"]')) return;
         event.preventDefault();
         onSkip();
         return;
@@ -366,7 +372,7 @@ export function GrowthStoryStage({
         const isTopControl =
           activeTag === 'BUTTON' &&
           document.activeElement?.getAttribute('data-story-stage') !== 'true';
-        if (isTopControl) return;
+        if (isTopControl || activeTag === 'INPUT') return;
         event.preventDefault();
         handleStageClick();
       }
@@ -828,7 +834,7 @@ export function GrowthStoryStage({
 
       {/* 顶部极简导航：居中 3 颗像素步骤点 + 右上角安静跳过 / 已有账号 */}
       <header className="relative z-20 grid w-full max-w-[960px] shrink-0 grid-cols-[1fr_auto_1fr] items-center">
-        <div aria-hidden="true" />
+        <div>{journeySound && <AmbientSoundControl biome="starlight" isDark compact journey />}</div>
         <nav
           aria-label="引导进度"
           data-testid="story-step-dots"

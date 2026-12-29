@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { getAmbientEngine } from '@/audio/ambientEngine';
 
 export interface BootSplashScreenProps {
   /** 0..1 实时加载进度 */
@@ -319,12 +320,18 @@ export function BootSplashScreen({
 }: BootSplashScreenProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const brandRef = useRef<HTMLDivElement | null>(null);
+  const chimeAttempted = useRef(false);
 
   useEffect(() => {
     const cv = canvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
+    const chimeAtReveal = () => {
+      if (chimeAttempted.current) return;
+      chimeAttempted.current = true;
+      getAmbientEngine().startBootAudio();
+    };
 
     const reducedMotion =
       typeof window !== 'undefined' &&
@@ -332,6 +339,7 @@ export function BootSplashScreen({
 
     if (reducedMotion) {
       renderBrandEmblemFrame(ctx, 1.65, true);
+      chimeAtReveal();
       if (brandRef.current) {
         brandRef.current.style.opacity = '1';
         brandRef.current.style.transform = 'translateY(0px)';
@@ -348,6 +356,7 @@ export function BootSplashScreen({
       if (!startTs) startTs = ts;
       const elapsedSec = Math.max(0, (ts - startTs) / 1000);
       renderBrandEmblemFrame(ctx, elapsedSec, false);
+      if (elapsedSec >= 0.4) chimeAtReveal();
 
       // 1.15s - 1.65s：下方像素字体渐显「灵 屿」与极简副标「LINGYU」
       if (brandRef.current) {

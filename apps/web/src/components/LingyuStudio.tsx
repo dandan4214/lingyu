@@ -40,6 +40,7 @@ import { SealCeremonyModal } from '@/components/SealCeremonyModal';
 import { GalaxyView } from '@/components/GalaxyView';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { UsageDashboardModal } from '@/components/UsageDashboardModal';
+import { getAmbientEngine } from '@/audio/ambientEngine';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { playUiChime } from '@/audio/ambientEngine';
 import { getArchivedThemeOverride } from '@/lib/archivedPlanet';
@@ -1959,6 +1960,18 @@ export default function LingyuStudio({
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
+
+  useEffect(() => {
+    if (labMode || !demoHydrated) return;
+    const audio = getAmbientEngine();
+    if (onboardingOpen) audio.setJourneyStage('story');
+    else if (robotBindingOpen) audio.setJourneyStage('binding');
+    else if (adoptionIntroOpen || (adoptionOpen && !planetNameLocked)) audio.setJourneyStage('adoption');
+    else if (adoptionArrival) audio.setJourneyStage('arrival');
+    else if (firstLaunchStep) audio.setJourneyStage('coach');
+    else if (stageMode === 'ready') audio.setJourneyStage('home');
+  }, [labMode, demoHydrated, onboardingOpen, robotBindingOpen, adoptionIntroOpen, adoptionOpen,
+    planetNameLocked, firstLaunchStep, adoptionArrival, stageMode]);
 
   const coachVisible = Boolean(firstLaunchStep && !adoptionArrival && !viewingArchive && (view === 'planet' || view === 'tile'));
   const coachTodayIdx = dataMode === 'real'
@@ -4542,11 +4555,15 @@ export default function LingyuStudio({
 
       {adoptionIntroOpen && (
         <div
-          role="status"
           data-testid="adoption-intro"
           className="fixed inset-0 z-[115] grid place-items-center bg-[#13192b] px-5 text-center"
         >
-          <p
+          {!labMode && (
+            <div className="absolute top-5 left-4 sm:left-8">
+              <AmbientSoundControl biome="starlight" isDark compact journey />
+            </div>
+          )}
+          <p role="status"
             className="font-pixel text-xl tracking-wide text-[#ffdb92] motion-safe:animate-[lyAdoptionIntro_var(--adoption-intro-duration)_ease-in-out_both] sm:text-2xl"
             style={{ '--adoption-intro-duration': `${ADOPTION_INTRO_MS}ms` } as React.CSSProperties}
           >
@@ -4556,6 +4573,7 @@ export default function LingyuStudio({
       )}
       <PlanetAdoptionModal
         open={adoptionOpen && !adoptionIntroOpen}
+        journeySound={!labMode && !planetNameLocked}
         planetNumber={realSnapshot?.planetNumber ?? 1}
         planet={planet}
         seenMedia={dataMode === 'real' ? realSnapshot?.seenMedia : undefined}
@@ -4637,6 +4655,7 @@ export default function LingyuStudio({
       {/* 全屏无框小机器人首次绑定与授权流 */}
       <RobotBindingStage
         open={robotBindingOpen}
+        journeySound={!labMode}
         publicDemo={publicDemo}
         needsAccount={!cloud}
         onAccountAuth={onBindingAccountAuth}
@@ -4728,6 +4747,7 @@ export default function LingyuStudio({
 
       <OnboardingModal
         open={onboardingOpen}
+        journeySound={!labMode}
         onClose={() => {
           closeOnboarding();
           if (!labMode && !robotBound) {

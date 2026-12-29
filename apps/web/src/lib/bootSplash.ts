@@ -53,47 +53,17 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-export function shouldPlayBootSplash(options: {
+export function shouldPlayBootSplash(_options: {
   search?: string;
   sessionStorage?: StorageLike | null;
   isDesktop?: boolean;
-}): boolean {
-  const { search = '', sessionStorage = null, isDesktop = false } = options;
-
-  // 支持 URL query ?splash=1 强制完整重播便于验收
-  if (search) {
-    try {
-      const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
-      if (params.get('splash') === '1') return true;
-    } catch {
-      // ignore malformed query
-    }
-  }
-
-  // Electron 桌面端每次冷启动完整播放
-  if (isDesktop) return true;
-
-  // Web 端同会话仅播放一次，刷新不反复打断
-  if (sessionStorage) {
-    try {
-      if (sessionStorage.getItem(BOOT_SPLASH_STORAGE_KEY) === '1') {
-        return false;
-      }
-    } catch {
-      // ignore storage restrictions
-    }
-  }
-
+} = {}): boolean {
+  // 每次刷新/重新载入网址或桌面端冷启动，都浮现一次启动页像素图标并带出音频过渡
   return true;
 }
 
-export function markBootSplashSeen(sessionStorage?: StorageLike | null): void {
-  if (!sessionStorage) return;
-  try {
-    sessionStorage.setItem(BOOT_SPLASH_STORAGE_KEY, '1');
-  } catch {
-    // ignore storage restrictions
-  }
+export function markBootSplashSeen(_sessionStorage?: StorageLike | null): void {
+  // 保留导出兼容；不再按同会话屏蔽刷新启动页
 }
 
 export function isExistingAccount(account: BootAccountStatus): boolean {

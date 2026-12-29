@@ -35,18 +35,18 @@ function makeFakeSnapshot(seed = 'LY-BOOT-01'): PlanetSnapshotResponse {
   } as unknown as PlanetSnapshotResponse;
 }
 
-test('shouldPlayBootSplash：同会话去重、?splash=1 强制重播与桌面端冷启动必播', () => {
+test('shouldPlayBootSplash：每次刷新/重载均浮现启动页像素图标，不再被同会话屏蔽', () => {
   const storage = createMemoryStorage();
 
   // 首次 Web 访问应播放
   assert.equal(shouldPlayBootSplash({ search: '', sessionStorage: storage, isDesktop: false }), true);
 
-  // 标记已播后，同会话刷新不再重复播放
+  // 即使同会话已记录或刷新页面，也依然展示启动页图标
   markBootSplashSeen(storage);
-  assert.equal(storage.getItem(BOOT_SPLASH_STORAGE_KEY), '1');
-  assert.equal(shouldPlayBootSplash({ search: '', sessionStorage: storage, isDesktop: false }), false);
+  storage.setItem(BOOT_SPLASH_STORAGE_KEY, '1');
+  assert.equal(shouldPlayBootSplash({ search: '', sessionStorage: storage, isDesktop: false }), true);
 
-  // ?splash=1 强制重播（便于验收）
+  // ?splash=1 与 Electron 桌面端同样必播
   assert.equal(
     shouldPlayBootSplash({ search: '?splash=1', sessionStorage: storage, isDesktop: false }),
     true,
@@ -55,8 +55,6 @@ test('shouldPlayBootSplash：同会话去重、?splash=1 强制重播与桌面�
     shouldPlayBootSplash({ search: '?foo=bar&splash=1', sessionStorage: storage, isDesktop: false }),
     true,
   );
-
-  // Electron 桌面端每次冷启动必播
   assert.equal(shouldPlayBootSplash({ search: '', sessionStorage: storage, isDesktop: true }), true);
 });
 

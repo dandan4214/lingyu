@@ -1,5 +1,6 @@
 'use client';
 
+import { AmbientSoundControl } from './AmbientSoundControl';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   buildTileBlueprint,
@@ -29,6 +30,7 @@ export interface PlanetAdoptionSelection {
 
 export interface PlanetAdoptionModalProps {
   open: boolean;
+  journeySound?: boolean;
   planetNumber: number;
   planet: PlanetConfig;
   seenMedia?: ReadonlyArray<MediumType>;
@@ -250,6 +252,11 @@ function OpenPlanetAdoption(props: OpenAdoptionProps) {
   if (!draw) {
     return (
       <div role="dialog" aria-label="星海寻星" className="fixed inset-0 z-[115] grid place-items-center bg-[#13192b] p-5 text-center text-[#d8e3f5]">
+        {props.journeySound && (
+          <div className="absolute top-5 left-4 sm:left-8">
+            <AmbientSoundControl biome="starlight" isDark compact journey />
+          </div>
+        )}
         {drawError ? (
           <div>
             <p role="alert">{drawError}</p>
@@ -286,6 +293,7 @@ function PlanetAdoptionStage({
   planetNumber,
   planet,
   seenMedia,
+  journeySound,
   readOnlyPreview = false,
   keepCurrentPlanet = false,
   roundId,
@@ -629,6 +637,7 @@ function PlanetAdoptionStage({
       {/* 已有星球的预览可关闭。首次认领先选星再确认。 */}
       <header className="relative z-20 grid w-full max-w-[1160px] shrink-0 grid-cols-[1fr_auto_1fr] items-start gap-2">
         <div className="flex items-center gap-3">
+          {journeySound && <AmbientSoundControl biome="starlight" isDark compact journey />}
           {onDismiss && (
             <button
               type="button"

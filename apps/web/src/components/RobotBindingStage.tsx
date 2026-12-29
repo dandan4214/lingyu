@@ -1,5 +1,6 @@
 'use client';
 
+import { AmbientSoundControl } from './AmbientSoundControl';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemoryPlanetArchiveReceipt } from './MemoryPlanetArchiveReceipt';
 import type { CollectorToolId } from '@lingyu/collector';
@@ -17,6 +18,7 @@ import {
 
 export interface RobotBindingStageProps {
   open: boolean;
+  journeySound?: boolean;
   publicDemo?: boolean;
   needsAccount?: boolean;
   onAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
@@ -45,6 +47,7 @@ const ROBOT_CANVAS_H = 144;
 
 export function RobotBindingStage({
   open,
+  journeySound,
   publicDemo = false,
   needsAccount = false,
   onAccountAuth,
@@ -378,7 +381,8 @@ export function RobotBindingStage({
       </div>
 
       {/* 顶部：仅右上角极低调跳过 */}
-      <header className="relative z-10 flex w-full max-w-[880px] shrink-0 items-center justify-end">
+      <header className="relative z-10 flex w-full max-w-[880px] shrink-0 items-center justify-between">
+        <div>{journeySound && <AmbientSoundControl biome="starlight" isDark compact journey />}</div>
         <button
           type="button"
           data-testid="robot-binding-skip"

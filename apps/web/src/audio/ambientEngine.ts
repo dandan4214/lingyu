@@ -1,4 +1,5 @@
 import type { MediumType } from '@lingyu/engine';
+import { JourneyAudio, type JourneyStage } from './journeyAudio.ts';
 
 export type UiChimeKind = 'lock' | 'grow' | 'select';
 
@@ -67,6 +68,7 @@ export interface AmbientAudioPreferences {
   volume: number;
   ambientEnabled: boolean;
   lofiEnabled: boolean;
+  soundAllowed?: boolean;
 }
 
 export interface AmbientAudioState extends AmbientAudioPreferences {
@@ -108,6 +110,7 @@ export function parseStoredPreferences(raw: string | null): AmbientAudioPreferen
     const parsed = JSON.parse(raw) as Partial<AmbientAudioPreferences> | null;
     if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_AUDIO_PREFERENCES };
     return {
+      ...(typeof parsed.soundAllowed === 'boolean' ? { soundAllowed: parsed.soundAllowed } : {}),
       volume:
         typeof parsed.volume === 'number'
           ? clampVolume(parsed.volume)
@@ -181,6 +184,198 @@ export class AmbientSoundEngine {
   private lofiTimer: ReturnType<typeof setTimeout> | null = null;
   private suspendTimer: ReturnType<typeof setTimeout> | null = null;
   private lofiChordIdx = 0;
+  private journey = new JourneyAudio();
+  private journeyStage: JourneyStage = 'home';
+  private journeyArmed = false;
+  private journeyOwnsBuses = false;
+  private studioMounted = false;
+  private controls = 0;
+  private soundRequest = 0;
+  private pageHidden = false;
+  private gestureUnlockCleanup: (() => void) | null = null;
+
+  private disarmGestureUnlock() {
+    if (!this.gestureUnlockCleanup) return;
+    const cleanup = this.gestureUnlockCleanup;
+    this.gestureUnlockCleanup = null;
+    cleanup();
+  }
+
+  private armGestureUnlock() {
+    if (typeof window === 'undefined' || this.gestureUnlockCleanup) return;
+    if (this.state.soundAllowed === false) return;
+    const onGesture = () => {
+      this.disarmGestureUnlock();
+      if (this.state.soundAllowed === false || !this.state.enabled || this.pageHidden) return;
+      if (this.journeyStage !== 'home') {
+        this.journeyArmed = true;
+        this.journey.retryOnGesture();
+        this.syncJourney();
+      } else {
+        void this.activateHomeAmbient();
+      }
+    };
+    window.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    window.addEventListener('keydown', onGesture, { capture: true });
+    this.gestureUnlockCleanup = () => {
+      window.removeEventListener('pointerdown', onGesture, { capture: true });
+      window.removeEventListener('keydown', onGesture, { capture: true });
+    };
+  }
+
+  private async activateHomeAmbient(): Promise<void> {
+    if (!this.state.enabled || this.journeyOwnsBuses || this.pageHidden) return;
+    const request = this.soundRequest;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      try {
+        await ctx.resume();
+      } catch {
+        if (request === this.soundRequest && this.state.enabled && this.state.soundAllowed !== false) {
+          this.armGestureUnlock();
+        }
+        return;
+      }
+    }
+    if (request !== this.soundRequest || ctx !== this.ctx) return;
+    if (!this.state.enabled || this.journeyOwnsBuses || this.pageHidden) return;
+    if (ctx.state !== 'running') {
+      this.armGestureUnlock();
+      return;
+    }
+    if (!this.activeVoice && this.state.ambientEnabled) {
+      this.crossfadeToBiome(this.state.biome, 0.9);
+    }
+    this.applyBusGains(0.35);
+    if (this.state.lofiEnabled) {
+      this.scheduleLofiLoop();
+    }
+  }
+
+  attachStudio() {
+    this.studioMounted = true;
+    const visibility = () => {
+      this.pageHidden = document.hidden;
+      if (this.pageHidden) this.journey.stopChime();
+      this.syncJourney();
+      this.applyBusGains();
+      if (this.pageHidden) this.stopLofiLoop();
+      else if (!this.journeyOwnsBuses) this.scheduleLofiLoop();
+    };
+    window.addEventListener('pagehide', visibilityOnExit);
+    window.addEventListener('pageshow', visibility);
+    document.addEventListener('visibilitychange', visibility);
+    visibility();
+    const engine = this;
+    function visibilityOnExit() {
+      engine.pageHidden = true;
+      engine.journey.stopChime();
+      engine.syncJourney();
+      engine.applyBusGains();
+      engine.stopLofiLoop();
+    }
+    return () => {
+      window.removeEventListener('pagehide', visibilityOnExit);
+      window.removeEventListener('pageshow', visibility);
+      document.removeEventListener('visibilitychange', visibility);
+      this.studioMounted = false;
+      this.close();
+    };
+  }
+
+  attachControl(listener: (state: AmbientAudioState) => void) {
+    const unsubscribe = this.subscribe(listener);
+    this.controls++;
+    return () => {
+      unsubscribe();
+      this.controls--;
+      queueMicrotask(() => {
+        if (!this.studioMounted && this.controls === 0) this.close();
+      });
+    };
+  }
+
+  beginJourney() {
+    this.setJourneyStage('story');
+    if (this.state.soundAllowed === false) return;
+    this.disarmGestureUnlock();
+    this.journey.retryOnGesture();
+    if (!this.journeyArmed || !this.state.enabled) {
+      void this.setEnabled(true);
+    } else {
+      this.syncJourney();
+    }
+  }
+
+  /**
+   * 启动页像素图标浮现时触发：
+   * - 只要用户未显式设为静音（soundAllowed !== false），立即尝试播放轻柔星光音与引导轻音乐；
+   * - 若被浏览器 Autoplay 策略拦截，静默捕获并挂载一次性全局 pointerdown/keydown 监听，在首次交互时无缝拉起。
+   */
+  startBootAudio() {
+    this.setJourneyStage('boot');
+    if (this.state.soundAllowed === false || this.state.volume <= 0 || this.pageHidden) {
+      return;
+    }
+    this.journey.playBootChime(this.state.volume);
+    this.journeyArmed = true;
+    this.journey.retryOnGesture();
+    if (!this.state.enabled) {
+      this.state = { ...this.state, enabled: true };
+      this.emit();
+    }
+    this.syncJourney();
+  }
+
+  setJourneyStage(stage: JourneyStage) {
+    if (stage === 'coach' && !this.journeyArmed) {
+      if (this.state.soundAllowed === false) {
+        stage = 'home';
+      } else {
+        this.journeyArmed = true;
+      }
+    }
+    if (stage === this.journeyStage) return;
+    this.journeyStage = stage;
+    if (stage !== 'home') {
+      this.journeyOwnsBuses = true;
+      this.stopLofiLoop();
+      this.applyBusGains(0.12);
+    }
+    this.syncJourney();
+  }
+
+  playBootChime() {
+    if (this.state.soundAllowed !== false) this.journey.playBootChime(this.state.volume);
+  }
+
+  private syncJourney() {
+    this.journey.update(
+      this.journeyStage,
+      this.state.volume,
+      this.journeyArmed &&
+        this.state.enabled &&
+        this.state.lofiEnabled &&
+        !this.pageHidden &&
+        this.state.volume > 0,
+      () => {
+        if (!this.journeyOwnsBuses || this.journeyStage !== 'home') return;
+        this.journeyOwnsBuses = false;
+        this.journeyArmed = false;
+        if (this.state.enabled && !this.pageHidden) {
+          void this.activateHomeAmbient();
+        } else {
+          this.applyBusGains(0.35);
+        }
+      },
+      () => {
+        if (this.state.soundAllowed !== false && this.state.enabled) {
+          this.armGestureUnlock();
+        }
+      },
+    );
+  }
 
   constructor(initialBiome: MediumType = 'coast', initialDark = false) {
     const prefs = this.loadPreferences();
@@ -209,6 +404,7 @@ export class AmbientSoundEngine {
         volume: this.state.volume,
         ambientEnabled: this.state.ambientEnabled,
         lofiEnabled: this.state.lofiEnabled,
+        soundAllowed: this.state.soundAllowed,
       };
       window.localStorage.setItem(AUDIO_PREFS_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -1008,12 +1204,12 @@ export class AmbientSoundEngine {
 
   private scheduleLofiLoop(): void {
     this.stopLofiLoop();
-    if (!this.state.enabled || !this.state.lofiEnabled || !this.ctx || !this.lofiBus) {
+    if (!this.state.enabled || this.journeyOwnsBuses || this.pageHidden || !this.state.lofiEnabled || !this.ctx || !this.lofiBus) {
       return;
     }
 
     const triggerChord = () => {
-      if (!this.state.enabled || !this.state.lofiEnabled || !this.ctx || !this.lofiBus) {
+      if (!this.state.enabled || this.journeyOwnsBuses || this.pageHidden || !this.state.lofiEnabled || !this.ctx || !this.lofiBus) {
         return;
       }
       const ctx = this.ctx;
@@ -1084,7 +1280,7 @@ export class AmbientSoundEngine {
   private applyBusGains(rampSec = 0.25): void {
     if (!this.ctx || !this.masterGain || !this.ambientBus || !this.lofiBus) return;
     const now = this.ctx.currentTime;
-    const masterTarget = this.state.enabled
+    const masterTarget = this.state.enabled && !this.journeyOwnsBuses && !this.pageHidden
       ? Math.max(0.0001, this.state.volume * MASTER_GAIN_SCALE)
       : 0.0001;
     const ambientTarget = this.state.ambientEnabled ? AMBIENT_BUS_GAIN : 0.0001;
@@ -1108,8 +1304,14 @@ export class AmbientSoundEngine {
   }
 
   async setEnabled(enabled: boolean): Promise<boolean> {
+    const request = ++this.soundRequest;
+    this.disarmGestureUnlock();
+    this.state = { ...this.state, soundAllowed: enabled };
+    this.savePreferences();
     if (!enabled) {
       this.state = { ...this.state, enabled: false };
+      this.journey.stopChime();
+      this.syncJourney();
       this.stopLofiLoop();
       this.applyBusGains(0.2);
       this.clearSuspendTimer();
@@ -1128,25 +1330,34 @@ export class AmbientSoundEngine {
 
     this.clearSuspendTimer();
     const ctx = this.ensureContext();
-    if (!ctx) {
-      this.state = { ...this.state, supported: false, enabled: false };
+    const inJourney = this.journeyStage !== 'home';
+    if (inJourney && typeof window !== 'undefined') {
+      this.journeyArmed = true;
+      this.state = { ...this.state, enabled: true };
+      this.journey.retryOnGesture();
+      this.syncJourney();
       this.emit();
-      return false;
     }
-
+    if (!ctx) {
+      this.state = { ...this.state, supported: false };
+      this.emit();
+      return this.state.enabled;
+    }
     try {
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
     } catch {
-      // 浏览器策略阻止自动恢复时不抛出 console error
+      // MP3 playback has its own browser permission and can still succeed.
+      if (request !== this.soundRequest || inJourney) return this.state.enabled;
       this.state = { ...this.state, enabled: false };
       this.emit();
       return false;
     }
 
+    if (request !== this.soundRequest || ctx !== this.ctx) return this.state.enabled;
     this.state = { ...this.state, enabled: true, supported: true };
-    if (!this.activeVoice) {
+    if (!this.journeyOwnsBuses && !this.activeVoice) {
       this.crossfadeToBiome(this.state.biome, 0.9);
     }
     this.applyBusGains(0.35);
@@ -1164,7 +1375,7 @@ export class AmbientSoundEngine {
   setBiome(biome: MediumType): void {
     if (this.state.biome === biome) return;
     this.state = { ...this.state, biome };
-    if (this.state.enabled && this.ctx) {
+    if (this.state.enabled && !this.journeyOwnsBuses && this.ctx) {
       this.crossfadeToBiome(biome, CROSSFADE_SECONDS);
     }
     this.emit();
@@ -1183,6 +1394,7 @@ export class AmbientSoundEngine {
     this.state = { ...this.state, volume: clamped };
     this.savePreferences();
     this.applyBusGains(0.12);
+    this.syncJourney();
     this.emit();
   }
 
@@ -1190,7 +1402,7 @@ export class AmbientSoundEngine {
     if (this.state.ambientEnabled === ambientEnabled) return;
     this.state = { ...this.state, ambientEnabled };
     this.savePreferences();
-    if (this.state.enabled && ambientEnabled && !this.activeVoice && this.ctx) {
+    if (this.state.enabled && !this.journeyOwnsBuses && ambientEnabled && !this.activeVoice && this.ctx) {
       this.crossfadeToBiome(this.state.biome, 0.6);
     }
     this.applyBusGains(0.25);
@@ -1209,6 +1421,7 @@ export class AmbientSoundEngine {
       }
     }
     this.applyBusGains(0.25);
+    this.syncJourney();
     this.emit();
   }
 
@@ -1252,6 +1465,13 @@ export class AmbientSoundEngine {
   }
 
   close(): void {
+    this.soundRequest++;
+    this.disarmGestureUnlock();
+    this.journey.close();
+    this.journeyStage = 'home';
+    this.journeyOwnsBuses = false;
+    this.journeyArmed = false;
+    this.pageHidden = false;
     this.stopLofiLoop();
     this.clearSuspendTimer();
     for (const timer of this.cleanupTimers) {

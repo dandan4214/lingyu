@@ -14,12 +14,14 @@ export interface AmbientSoundControlProps {
   biome: MediumType;
   isDark: boolean;
   compact?: boolean;
+  journey?: boolean;
 }
 
 export function AmbientSoundControl({
   biome,
   isDark,
   compact = false,
+  journey = false,
 }: AmbientSoundControlProps) {
   const engineRef = useRef(getAmbientEngine());
   const [audio, setAudio] = useState<AmbientAudioState>(() => engineRef.current.getState());
@@ -37,21 +39,18 @@ export function AmbientSoundControl({
 
   useEffect(() => {
     const engine = engineRef.current;
-    const unsubscribe = engine.subscribe(setAudio);
+    const unsubscribe = engine.attachControl(setAudio);
     setAudio(engine.getState());
-    return () => {
-      unsubscribe();
-      engine.close();
-    };
+    return unsubscribe;
   }, []);
 
   useEffect(() => {
-    engineRef.current.setBiome(biome);
-  }, [biome]);
+    if (!journey) engineRef.current.setBiome(biome);
+  }, [biome, journey]);
 
   useEffect(() => {
-    engineRef.current.setDarkMode(isDark);
-  }, [isDark]);
+    if (!journey) engineRef.current.setDarkMode(isDark);
+  }, [isDark, journey]);
 
   useEffect(() => {
     if (!open) return;
@@ -79,7 +78,7 @@ export function AmbientSoundControl({
     };
   }, []);
 
-  const soundscapeLabel = getBiomeSoundscapeLabel(biome);
+  const soundscapeLabel = journey ? '引导配乐' : getBiomeSoundscapeLabel(biome);
 
   const handleEnter = () => {
     if (hoverCloseTimer.current) {
@@ -125,9 +124,9 @@ export function AmbientSoundControl({
         <button
           type="button"
           onClick={handleToggleSound}
-          aria-label={audio.enabled ? '静音环境声景' : '开启环境声景'}
+          aria-label={journey ? (audio.enabled ? '静音引导声音' : '开启引导声音') : audio.enabled ? '静音环境声景' : '开启环境声景'}
           aria-pressed={audio.enabled}
-          title={audio.enabled ? `正在播放：${soundscapeLabel}（点击静音）` : `开启声景：${soundscapeLabel}`}
+          title={audio.enabled ? `静音：${soundscapeLabel}` : `开启声景：${soundscapeLabel}`}
           className={`flex cursor-pointer items-center justify-center ${
             compact ? 'px-1.5' : 'px-2'
           }`}
@@ -140,7 +139,7 @@ export function AmbientSoundControl({
             syncPopoverAlign();
             setOpen((v) => !v);
           }}
-          aria-label="展开声景设置"
+          aria-label={journey ? '展开引导声音设置' : '展开声景设置'}
           aria-expanded={open}
           title="展开声景与 Lofi 设置"
           className={`flex cursor-pointer items-center justify-center border-l border-current/20 ${
@@ -154,7 +153,7 @@ export function AmbientSoundControl({
       {open && (
         <div
           role="dialog"
-          aria-label="声景与 Lofi 氛围乐设置"
+          aria-label={journey ? '引导配乐设置' : '声景与 Lofi 氛围乐设置'}
           className={`absolute top-full z-50 mt-2 w-[232px] max-w-[calc(100vw-24px)] border-2 p-3 text-xs ${
             alignLeft ? 'left-0' : 'right-0'
           } ${panelClass}`}
@@ -235,7 +234,7 @@ export function AmbientSoundControl({
               className="flex w-full cursor-pointer items-center justify-between gap-2 py-0.5 text-left"
             >
               <span className="flex items-center gap-1.5">
-                <span>Lofi 氛围乐</span>
+                <span>{journey ? '引导配乐 / Lofi' : 'Lofi 氛围乐'}</span>
                 <span className={`text-[10px] ${mutedTextClass}`}>
                   {isDark ? '夜' : '昼'}
                 </span>

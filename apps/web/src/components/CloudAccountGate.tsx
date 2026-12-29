@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { getAmbientEngine } from '@/audio/ambientEngine';
+import { AmbientSoundControl } from './AmbientSoundControl';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
@@ -202,6 +204,11 @@ export function CloudAccountGate({
   const channelRef = useRef<BroadcastChannel | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = active !== null;
+
+  useEffect(() => {
+    if (account.mode !== 'signed-out' || (allowGuestDemo && !authPromptOpen) || bindingTools) return;
+    getAmbientEngine().setJourneyStage(view === 'intro' ? 'story' : 'binding');
+  }, [account.mode, allowGuestDemo, authPromptOpen, bindingTools, view]);
 
   async function loadAccount() {
     setBindingResume(undefined);
@@ -677,7 +684,10 @@ export function CloudAccountGate({
 
       {/* 顶部极简导航：左品牌字标 + 右返回体验演示 / 观看引导 */}
       <header className="relative z-10 flex w-full max-w-[880px] shrink-0 items-center justify-between gap-4">
-        <span className="font-pixel text-base tracking-[0.28em] text-[#ffdb92]">灵屿</span>
+        <div className="flex items-center gap-2">
+          <span className="font-pixel text-base tracking-[0.28em] text-[#ffdb92]">灵屿</span>
+          <AmbientSoundControl biome="starlight" isDark compact journey />
+        </div>
         <div className="flex items-center gap-4">
           {allowGuestDemo && (
             <button
