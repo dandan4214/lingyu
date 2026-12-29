@@ -16,6 +16,7 @@ const {
   shouldHideStudioOnClose,
   acquireDesktopRuntimeLock,
   watchHarnessSignalFile,
+  recordDesktopWatcherDiagnostic,
   createPixelPlanetPngBuffer,
   buildBootSplashHtml,
   buildStartupErrorHtml,
@@ -72,6 +73,10 @@ let alwaysOnTop = true;
 let lastSyncText = '尚未同步';
 let syncingNow = false;
 let serverReady = false;
+let watcherDegraded = false;
+let watcherDiagId = null;
+let lastDiagId = null;
+let lastErrorCode = null;
 let desktopPrefs = loadDesktopPrefs(DATA_DIR);
 let miniAnchorPos = null;
 let miniHovered = false;
@@ -334,17 +339,19 @@ async function ensureWebServer() {
 /**
  * 若当前桌面端已登录云端账号且本机 Harness 尚未持有设备级 usage:write 凭证，则自动完成一次静默设备授权（无需用户进终端贴命令）
  */
-async function ensureDesktopDeviceBindingOnce() {
+async function ensureDesktopDeviceBindingOnce({ force = false } = {}) {
   const bindingFile = path.join(HARNESS_HOME, 'binding.json');
-  try {
-    if (fs.existsSync(bindingFile)) {
-      const existing = JSON.parse(fs.readFileSync(bindingFile, 'utf8'));
-      if (existing && existing.authMode === 'device' && existing.refreshToken && existing.deviceId === DESKTOP_DEVICE_ID) {
-        return;
+  if (!force) {
+    try {
+      if (fs.existsSync(bindingFile)) {
+        const existing = JSON.parse(fs.readFileSync(bindingFile, 'utf8'));
+        if (existing && existing.authMode === 'device' && existing.refreshToken && existing.deviceId === DESKTOP_DEVICE_ID) {
+          return { ok: true, skipped: true };
+        }
       }
+    } catch {
+      // ignore corrupt binding file
     }
-  } catch {
-    // ignore corrupt binding file
   }
   try {
     const res = await net.fetch(`${BASE_URL}/api/collector/devices`, {
@@ -358,9 +365,14 @@ async function ensureDesktopDeviceBindingOnce() {
       }),
       signal: AbortSignal.timeout(15_000),
     });
-    if (!res.ok) return;
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => null);
+      return { ok: false, error: errBody?.error || `HTTP ${res.status}`, diagId: errBody?.diagId || null };
+    }
     const issued = await res.json().catch(() => null);
-    if (!issued || !issued.accessToken || !issued.refreshToken) return;
+    if (!issued || !issued.accessToken || !issued.refreshToken) {
+      return { ok: false, error: '未收到有效设备凭证', diagId: null };
+    }
     fs.mkdirSync(HARNESS_HOME, { recursive: true, mode: 0o700 });
     const tmp = `${bindingFile}.${process.pid}.tmp`;
     fs.writeFileSync(
@@ -388,8 +400,29 @@ async function ensureDesktopDeviceBindingOnce() {
       { encoding: 'utf8', mode: 0o600 },
     );
     fs.renameSync(tmp, bindingFile);
+    return { ok: true };
   } catch {
-    // 本地离线模式或未登录时静默跳过
+    // 本地离线模式或未登录时静默跳过，绝不清空待传队列
+    return { ok: false, error: '当前离线或尚未登录', diagId: null };
+  }
+}
+
+/** 非阻塞补报桌面端 watcher 等结构化诊断（失败绝不递归或阻塞采集） */
+async function reportDesktopDiagnosticSafely(event) {
+  if (!serverReady || !event) return;
+  try {
+    await net.fetch(`${BASE_URL}/api/collector/diagnostics`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: DESKTOP_DEVICE_ID,
+        events: [event],
+      }),
+      signal: AbortSignal.timeout(6_000),
+    });
+  } catch {
+    // 静默忽略，已保存在本地有限队列中
   }
 }
 
@@ -411,12 +444,40 @@ async function runSilentCollector() {
     });
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
-      throw new Error(result.error || `同步失败 (${response.status})`);
+      lastDiagId = typeof result.diagId === 'string' ? result.diagId : null;
+      lastErrorCode = typeof result.code === 'string' ? result.code : `HTTP_${response.status}`;
+      payload = {
+        ok: false,
+        at,
+        status: response.status,
+        code: result.code || null,
+        diagId: lastDiagId,
+        queuedPending: false,
+        summary: response.status === 401 || response.status === 403 ? '采集授权已失效，请重新授权' : '同步暂未完成，请稍后重试',
+      };
+    } else {
+      const result = await response.json();
+      lastDiagId = typeof result.diagId === 'string' ? result.diagId : null;
+      lastErrorCode = typeof result.diagErrorCode === 'string' ? result.diagErrorCode : null;
+      payload = {
+        ok: true,
+        at,
+        status: 200,
+        diagId: lastDiagId,
+        summary: `已同步 ${result.bucketsScanned} 个小时桶`,
+      };
     }
-    const result = await response.json();
-    payload = { ok: true, at, summary: `已同步 ${result.bucketsScanned} 个小时桶` };
-  } catch (error) {
-    payload = { ok: false, at, summary: error.message };
+  } catch {
+    lastErrorCode = 'UPLOAD_NETWORK_ERROR';
+    payload = {
+      ok: false,
+      at,
+      status: 0,
+      code: 'UPLOAD_NETWORK_ERROR',
+      diagId: lastDiagId,
+      queuedPending: false,
+      summary: '暂时无法连接同步服务，稍后自动重试',
+    };
   } finally {
     syncingNow = false;
   }
@@ -790,9 +851,24 @@ async function startDesktopApp() {
     runtimeLockHandle = acquireDesktopRuntimeLock(HARNESS_HOME);
   }
   if (!stopSignalWatcher) {
-    stopSignalWatcher = watchHarnessSignalFile(HARNESS_HOME, () => {
-      if (serverReady) void runSilentCollector();
-    });
+    stopSignalWatcher = watchHarnessSignalFile(
+      HARNESS_HOME,
+      () => {
+        if (serverReady) void runSilentCollector();
+      },
+      1500,
+      {
+        onError: (_err, kind) => {
+          watcherDegraded = true;
+          const evt = recordDesktopWatcherDiagnostic(
+            HARNESS_HOME,
+            kind === 'init' ? 'WATCHER_INIT_ERROR' : 'WATCHER_ASYNC_ERROR',
+          );
+          watcherDiagId = evt.diagId;
+          void reportDesktopDiagnosticSafely(evt);
+        },
+      },
+    );
   }
   // 首次后台静默采集延后至 30 秒，避免与启动画面期间前端 /api/sync 并发撞车
   setTimeout(() => void runSilentCollector(), 30_000);
@@ -986,6 +1062,7 @@ ipcMain.on('lingyu:set-size', (_ev, { w, h }) => {
   }
 });
 ipcMain.handle('lingyu:sync-now', async () => runSilentCollector());
+ipcMain.handle('lingyu:reauthorize-device', async () => ensureDesktopDeviceBindingOnce({ force: true }));
 ipcMain.handle('lingyu:retry-startup', async () => bootDesktopApp());
 ipcMain.handle('lingyu:runtime-status', async () => ({
   runtimeActive: Boolean(serverReady),
@@ -993,6 +1070,10 @@ ipcMain.handle('lingyu:runtime-status', async () => ({
   deviceId: DESKTOP_DEVICE_ID,
   trayBackgroundSupported: process.platform === 'darwin',
   lastSyncText,
+  watcherDegraded,
+  watcherDiagId,
+  lastDiagId,
+  lastErrorCode,
 }));
 
 app.on('window-all-closed', () => {

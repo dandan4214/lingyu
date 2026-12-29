@@ -6,8 +6,10 @@ import {
   clearRobotBound,
   ENABLED_TOOLS_STORAGE_KEY,
   INITIAL_ROBOT_BINDING_STATE,
+  isRobotBindingDeferred,
   isRobotBound,
   loadEnabledTools,
+  markRobotBindingDeferred,
   markRobotBound,
   reduceRobotBindingState,
   ROBOT_BOUND_STORAGE_KEY,
@@ -199,4 +201,42 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   const idxTile = studioSrc.indexOf('data-testid="nav-tab-tile"');
   const idxProfile = studioSrc.indexOf('data-testid="nav-tab-profile"');
   assert.ok(idxPlanet > 0 && idxTile > idxPlanet && idxProfile > idxTile);
+});
+
+
+test('绑定异常退回与稍后设置：go-back 保留当前进度，defer 不伪造已绑定且绑定成功后清除', () => {
+  const storage = createMemoryStorage();
+  assert.equal(isRobotBindingDeferred(storage), false);
+  markRobotBindingDeferred(storage);
+  assert.equal(isRobotBindingDeferred(storage), true);
+  assert.equal(isRobotBound(storage, 'u1'), false);
+
+  markRobotBound(storage, 'u1');
+  assert.equal(isRobotBound(storage, 'u1'), true);
+  assert.equal(isRobotBindingDeferred(storage), false);
+
+  let s = reduceRobotBindingState(INITIAL_ROBOT_BINDING_STATE, {
+    type: 'scan-done',
+    detectedTools: ['claude-code', 'codex'],
+    offer: null,
+    rawEntriesFound: 0,
+    totalEffectiveTokens: 0,
+  });
+  assert.equal(s.step, 'tools-confirm');
+  s = reduceRobotBindingState(s, { type: 'toggle-tool', tool: 'codex' });
+  assert.deepEqual(s.selectedTools, ['claude-code']);
+
+  const backToConsent = reduceRobotBindingState(s, { type: 'go-back' });
+  assert.equal(backToConsent.step, 'consent');
+  assert.deepEqual(backToConsent.selectedTools, ['claude-code']);
+
+  const codePreview = reduceRobotBindingState(
+    { ...INITIAL_ROBOT_BINDING_STATE, step: 'code-paste' },
+    { type: 'bridge-synced', detectedTools: ['claude-code'], todayEffectiveTokens: 5000, offer: null },
+  );
+  assert.equal(codePreview.step, 'code-preview');
+  const backToPaste = reduceRobotBindingState(codePreview, { type: 'go-back' });
+  assert.equal(backToPaste.step, 'code-paste');
+  const backToIntro = reduceRobotBindingState(backToPaste, { type: 'go-back' });
+  assert.equal(backToIntro.step, 'code-intro');
 });

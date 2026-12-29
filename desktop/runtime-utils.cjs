@@ -777,10 +777,10 @@ function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500, option
     }
   };
 
-  const notifyErrorSafely = (err) => {
+  const notifyErrorSafely = (err, kind) => {
     if (!onError) return;
     try {
-      onError(err);
+      onError(err, kind);
     } catch {
       // ignore observer errors
     }
@@ -803,13 +803,13 @@ function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500, option
       created.on('error', (err) => {
         clearDebounceTimer();
         closeWatcherOnce();
-        notifyErrorSafely(err);
+        notifyErrorSafely(err, 'async');
       });
     }
   } catch (err) {
     clearDebounceTimer();
     closeWatcherOnce();
-    notifyErrorSafely(err);
+    notifyErrorSafely(err, 'init');
   }
 
   return () => {
@@ -818,6 +818,64 @@ function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500, option
     clearDebounceTimer();
     closeWatcherOnce();
   };
+}
+
+/**
+ * 为桌面端生成严格白名单的 watcher 降级结构化诊断并写入有限本地队列（不含路径/原始报错/堆栈）
+ */
+function recordDesktopWatcherDiagnostic(harnessHome, errorCode = 'WATCHER_ASYNC_ERROR') {
+  const safeCode = errorCode === 'WATCHER_INIT_ERROR' ? 'WATCHER_INIT_ERROR' : 'WATCHER_ASYNC_ERROR';
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.randomBytes(8);
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  const event = {
+    diagId: `LYD-${suffix}`,
+    incidentKey: `watcher_fallback:${safeCode}:desktop`,
+    eventKind: 'degraded',
+    stage: 'watcher_fallback',
+    errorCode: safeCode,
+    compatVersion: '0.2.0',
+    hostCategory: 'desktop',
+    serverResponseCategory: 'none',
+    retryState: 'degraded_polling',
+    retryCount: 0,
+    occurredAt: new Date().toISOString(),
+  };
+
+  try {
+    if (harnessHome) {
+      fs.mkdirSync(harnessHome, { recursive: true, mode: 0o700 });
+      const queuePath = path.join(harnessHome, 'diag-queue.json');
+      let existing = [];
+      if (fs.existsSync(queuePath)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(queuePath, 'utf8'));
+          if (Array.isArray(parsed)) existing = parsed;
+        } catch {
+          existing = [];
+        }
+      }
+      const idx = existing.findIndex(
+        (item) => item && item.incidentKey === event.incidentKey && item.eventKind === 'degraded',
+      );
+      if (idx >= 0) {
+        event.diagId = existing[idx].diagId || event.diagId;
+        existing[idx] = event;
+      } else {
+        existing.push(event);
+      }
+      const bounded = existing.slice(-50);
+      const tmp = `${queuePath}.${process.pid}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(bounded, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+      fs.renameSync(tmp, queuePath);
+    }
+  } catch {
+    // 诊断落盘失败绝不影响轮询降级
+  }
+  return event;
 }
 
 module.exports = {
@@ -834,6 +892,7 @@ module.exports = {
   shouldHideStudioOnClose,
   acquireDesktopRuntimeLock,
   watchHarnessSignalFile,
+  recordDesktopWatcherDiagnostic,
   createPixelPlanetPngBuffer,
   buildBootSplashHtml,
   buildStartupErrorHtml,

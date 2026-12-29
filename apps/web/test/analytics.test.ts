@@ -6,7 +6,9 @@ import {
   UMAMI_SCRIPT_URL,
   canTrackAnalytics,
   isPublicAnalyticsHost,
+  resetAnalyticsThrottleForTests,
   resolveUmamiWebsiteId,
+  sanitizeAnalyticsPayload,
   trackEvent,
 } from '../src/lib/analytics.ts';
 
@@ -132,6 +134,91 @@ test('trackEvent 在 SSR、本地、桌面端安全静默，仅在公网双域�
       },
     };
     assert.doesNotThrow(() => trackEvent('share_action', { action: 'save_poster' }));
+  } finally {
+    if (prevWindow === undefined) {
+      delete (globalThis as { window?: unknown }).window;
+    } else {
+      (globalThis as { window?: unknown }).window = prevWindow;
+    }
+    if (prevEnv === undefined) {
+      delete process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
+    } else {
+      process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID = prevEnv;
+    }
+  }
+});
+
+
+test('公网产品漏斗埋点：固定白名单拦截敏感字段，防刷节流且重试/轮询不重复计量', () => {
+  resetAnalyticsThrottleForTests();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const prevEnv = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
+
+  try {
+    // 1. 白名单过滤器严格剥离所有非白名单敏感字段（含 diagId、路径、原始报错、邮箱、用量）
+    const cleaned = sanitizeAnalyticsPayload('sync_error_enter', {
+      stage: 'upload',
+      category: 'server_error',
+      surface: 'binding',
+      diagId: 'LYD-SECRET01',
+      email: 'alice@example.com',
+      error: 'SyntaxError at /Users/alice/file.jsonl',
+      tokens: 99999,
+    });
+    assert.deepEqual(cleaned, {
+      stage: 'upload',
+      category: 'server_error',
+      surface: 'binding',
+    });
+    // 非法枚举值直接拒绝
+    assert.equal(
+      sanitizeAnalyticsPayload('sync_error_enter', {
+        stage: 'arbitrary',
+        category: 'server_error',
+        surface: 'binding',
+      }),
+      null,
+    );
+
+    const calls: Array<{ event: string; data?: Record<string, string | number | boolean> }> = [];
+    const sessionMap = new Map<string, string>();
+    delete process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
+    (globalThis as { window?: unknown }).window = {
+      location: { hostname: 'lingyu.dandantv.site' },
+      sessionStorage: {
+        getItem: (k: string) => sessionMap.get(k) ?? null,
+        setItem: (k: string, v: string) => sessionMap.set(k, v),
+      },
+      umami: {
+        track: (event: string, data?: Record<string, string | number | boolean>) => {
+          calls.push({ event, data });
+        },
+      },
+    };
+
+    trackEvent('binding_start', { entry: 'onboarding', mode: 'planet_code' });
+    trackEvent('binding_success', { mode: 'planet_code', has_memory_planet: true });
+    // first_valid_sync 同会话只计一次，避免重试/轮询重复计量
+    trackEvent('first_valid_sync', { mode: 'planet_code' });
+    trackEvent('first_valid_sync', { mode: 'cloud_pull' });
+    // sync_error_enter 与 sync_recovery_action 8 秒内相同事件自动节流防刷
+    trackEvent('sync_error_enter', { stage: 'upload', category: 'network_queued', surface: 'binding' });
+    trackEvent('sync_error_enter', { stage: 'upload', category: 'network_queued', surface: 'binding' });
+    trackEvent('sync_recovery_action', { action: 'retry', stage: 'upload', surface: 'binding' });
+    trackEvent('sync_recovery_action', { action: 'retry', stage: 'upload', surface: 'binding' });
+    trackEvent('sync_recovery_action', { action: 'later', stage: 'upload', surface: 'binding' });
+    trackEvent('sync_recovered', { stage: 'upload', surface: 'binding' });
+    trackEvent('sync_recovered', { stage: 'upload', surface: 'binding' });
+
+    assert.deepEqual(calls, [
+      { event: 'binding_start', data: { entry: 'onboarding', mode: 'planet_code' } },
+      { event: 'binding_success', data: { mode: 'planet_code', has_memory_planet: true } },
+      { event: 'first_valid_sync', data: { mode: 'planet_code' } },
+      { event: 'sync_error_enter', data: { stage: 'upload', category: 'network_queued', surface: 'binding' } },
+      { event: 'sync_recovery_action', data: { action: 'retry', stage: 'upload', surface: 'binding' } },
+      { event: 'sync_recovery_action', data: { action: 'later', stage: 'upload', surface: 'binding' } },
+      { event: 'sync_recovered', data: { stage: 'upload', surface: 'binding' } },
+    ]);
   } finally {
     if (prevWindow === undefined) {
       delete (globalThis as { window?: unknown }).window;

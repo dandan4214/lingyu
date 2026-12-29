@@ -12,11 +12,33 @@ import {
   type UsageInsightsSummary,
 } from '../parser.ts';
 import { computeStableMachineDeviceId, scanLocalUsage, type ScanOptions, type ScanResult } from '../scanner.ts';
+import {
+  DIAGNOSTIC_COMPAT_VERSION,
+  MAX_DIAG_BATCH_SIZE,
+  MAX_LOCAL_DIAG_QUEUE,
+  buildDiagnosticIncidentKey,
+  classifyServerResponseCategory,
+  deriveHostCategoryFromTools,
+  generateDiagnosticId,
+  isTimeoutError,
+  isValidDiagnosticId,
+  mergeDiagnosticEventIntoQueue,
+  sanitizeDiagnosticEvent,
+  type DiagnosticErrorCode,
+  type DiagnosticEventKind,
+  type DiagnosticHostCategory,
+  type DiagnosticRetryState,
+  type DiagnosticServerResponseCategory,
+  type DiagnosticStage,
+  type StructuredDiagnosticEvent,
+} from './diagnostics.ts';
 
 export const DEFAULT_MERGE_WINDOW_MS = 30 * 60 * 1000; // 30 分钟合并窗口
 export const DEFAULT_SIGNAL_DEBOUNCE_MS = 1500;
 export const MAX_RETRY_BACKOFF_MS = 15 * 60 * 1000;
 export const ACCESS_REFRESH_LEAD_MS = 60 * 1000; // 到期前 60s 主动续期
+export const DIAG_FLUSH_MIN_INTERVAL_MS = 5_000;
+export const DIAG_RATE_LIMIT_BACKOFF_MS = 60_000;
 
 export interface HarnessBindingConfig {
   version: 1 | 2;
@@ -46,6 +68,27 @@ export interface HarnessSignalRecord {
 }
 
 export type HarnessAuthStatus = 'ok' | 'revoked' | 'reauth_required';
+
+export interface ActiveDiagnosticIncident {
+  diagId: string;
+  stage: DiagnosticStage;
+  errorCode: DiagnosticErrorCode;
+  hostCategory: DiagnosticHostCategory;
+  serverResponseCategory: DiagnosticServerResponseCategory;
+  retryState: DiagnosticRetryState;
+  retryCount: number;
+  startedAt: string;
+  lastOccurredAt: string;
+  /** 是否已有待传用量桶或诊断被排队，决定前端能否提示“已保存待同步” */
+  queuedPending: boolean;
+}
+
+export interface ResolvedDiagnosticIncident {
+  diagId: string;
+  stage: DiagnosticStage;
+  errorCode: DiagnosticErrorCode;
+  resolvedAt: string;
+}
 
 export interface HarnessCursorState {
   version: 1;
@@ -84,6 +127,15 @@ export interface HarnessCursorState {
   lastDetectedTools: CollectorToolId[];
   lastTodayLogicalDate: string | null;
   lastTodayEffectiveTokens: number;
+  /** 当前活跃的结构化故障事件（无敏感信息，用于关联恢复与 UI 展示诊断编号） */
+  activeIncident: ActiveDiagnosticIncident | null;
+  /** 最近一次恢复的故障事件 */
+  lastResolvedIncident: ResolvedDiagnosticIncident | null;
+  /** 文件监听是否已降级为定时轮询 */
+  watcherDegraded: boolean;
+  watcherDiagId: string | null;
+  /** 客户端诊断上报限流下一次允许发送时间（毫秒时间戳） */
+  diagNextFlushAtMs: number | null;
 }
 
 export interface SyncCycleOptions {
@@ -99,6 +151,8 @@ export interface SyncCycleOptions {
   scanOptions?: Omit<ScanOptions, 'days' | 'now'>;
   /** 可选自定义 fetch（便于单测断网、到期续期与撤销） */
   fetchImpl?: typeof fetch;
+  /** 可选是否跳过诊断队列自动补报（默认 false；诊断上报绝不阻塞或影响采集结果） */
+  skipDiagnosticFlush?: boolean;
 }
 
 export interface SyncCycleResult {
@@ -118,6 +172,11 @@ export interface SyncCycleResult {
   retryCount: number;
   nextRetryAt: string | null;
   error: string | null;
+  diagId?: string | null;
+  diagStage?: DiagnosticStage | null;
+  diagErrorCode?: DiagnosticErrorCode | null;
+  diagQueueLength?: number;
+  diagnosticsFlushed?: number;
 }
 
 export interface RuntimeLockInfo {
@@ -153,7 +212,16 @@ const activeRefreshLocks = new Map<string, Promise<RefreshResult>>();
 
 type RefreshResult =
   | { ok: true; binding: HarnessBindingConfig }
-  | { ok: false; kind: 'revoked' | 'reauth_required' | 'transient'; code: string; message: string };
+  | {
+      ok: false;
+      kind: 'revoked' | 'reauth_required' | 'transient';
+      code: string;
+      message: string;
+      serverStatus?: number | null;
+      isTimeout?: boolean;
+      diagId?: string | null;
+      diagRecorded?: boolean;
+    };
 
 export function resolveHarnessHomeDir(customHome?: string): string {
   const chosen = customHome ?? process.env.LINGYU_HARNESS_HOME;
@@ -219,7 +287,89 @@ function createEmptyCursorState(): HarnessCursorState {
     lastDetectedTools: [],
     lastTodayLogicalDate: null,
     lastTodayEffectiveTokens: 0,
+    activeIncident: null,
+    lastResolvedIncident: null,
+    watcherDegraded: false,
+    watcherDiagId: null,
+    diagNextFlushAtMs: null,
   };
+}
+
+export function loadDiagnosticQueue(harnessHome?: string): StructuredDiagnosticEvent[] {
+  const filePath = path.join(resolveHarnessHomeDir(harnessHome), 'diag-queue.json');
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    const out: StructuredDiagnosticEvent[] = [];
+    for (const item of parsed.slice(-MAX_LOCAL_DIAG_QUEUE)) {
+      const clean = sanitizeDiagnosticEvent(item);
+      if (clean) out.push(clean);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveDiagnosticQueue(queue: ReadonlyArray<StructuredDiagnosticEvent>, harnessHome?: string): void {
+  const filePath = path.join(resolveHarnessHomeDir(harnessHome), 'diag-queue.json');
+  const bounded = queue.slice(-MAX_LOCAL_DIAG_QUEUE);
+  try {
+    writeJsonAtomic(filePath, bounded, 0o600);
+  } catch {
+    // 诊断落盘失败绝不影响主流程
+  }
+}
+
+export function enqueueLocalDiagnostic(
+  input: {
+    diagId?: string | null;
+    eventKind?: DiagnosticEventKind;
+    stage: DiagnosticStage;
+    errorCode: DiagnosticErrorCode;
+    hostCategory?: DiagnosticHostCategory;
+    serverResponseCategory?: DiagnosticServerResponseCategory;
+    retryState?: DiagnosticRetryState;
+    retryCount?: number;
+    resolvedDiagId?: string | null;
+    now?: Date;
+  },
+  harnessHome?: string,
+): StructuredDiagnosticEvent | null {
+  try {
+    const now = input.now ?? new Date();
+    const clean = sanitizeDiagnosticEvent(
+      {
+        diagId: isValidDiagnosticId(input.diagId) ? input.diagId : generateDiagnosticId(),
+        eventKind: input.eventKind ?? 'failure',
+        stage: input.stage,
+        errorCode: input.errorCode,
+        compatVersion: DIAGNOSTIC_COMPAT_VERSION,
+        hostCategory: input.hostCategory ?? 'cli',
+        serverResponseCategory: input.serverResponseCategory ?? 'none',
+        retryState: input.retryState ?? 'none',
+        retryCount: input.retryCount ?? 0,
+        occurredAt: now.toISOString(),
+        resolvedDiagId: input.resolvedDiagId ?? null,
+      },
+      now,
+    );
+    if (!clean) return null;
+    const prev = loadDiagnosticQueue(harnessHome);
+    const merged = mergeDiagnosticEventIntoQueue(prev, clean, MAX_LOCAL_DIAG_QUEUE);
+    saveDiagnosticQueue(merged, harnessHome);
+    return (
+      merged.find(
+        (item) =>
+          item.incidentKey === clean.incidentKey &&
+          item.eventKind === clean.eventKind &&
+          (item.resolvedDiagId ?? null) === (clean.resolvedDiagId ?? null),
+      ) ?? clean
+    );
+  } catch {
+    return null;
+  }
 }
 
 function validateEndpointUrl(rawEndpoint: string): string {
@@ -367,7 +517,33 @@ export function bindHarnessCollector(input: {
   saveBindingConfig(config, input.harnessHome);
 
   // 重新授权成功后清除撤销/认证阻塞标记，同时完整保留 pendingTodayBuckets / pendingHistoryBuckets 队列
-  if (cursor.authStatus !== 'ok' || cursor.lastError) {
+  // 并关联恢复事件（若此前存在活跃认证或配对故障）
+  if (cursor.authStatus !== 'ok' || cursor.lastError || (cursor.activeIncident && (cursor.activeIncident.stage === 'pairing' || cursor.activeIncident.stage === 'token_refresh' || cursor.activeIncident.errorCode === 'DEVICE_REVOKED' || cursor.activeIncident.errorCode === 'AUTH_INVALID'))) {
+    const prevIncident = cursor.activeIncident;
+    const now = input.now ?? new Date();
+    if (prevIncident && (cursor.authStatus !== 'ok' || prevIncident.stage === 'pairing' || prevIncident.stage === 'token_refresh')) {
+      enqueueLocalDiagnostic(
+        {
+          eventKind: 'recovered',
+          stage: prevIncident.stage,
+          errorCode: 'AUTH_RECOVERED',
+          hostCategory: prevIncident.hostCategory,
+          serverResponseCategory: 'http_2xx',
+          retryState: 'recovered',
+          retryCount: prevIncident.retryCount,
+          resolvedDiagId: prevIncident.diagId,
+          now,
+        },
+        input.harnessHome,
+      );
+      cursor.lastResolvedIncident = {
+        diagId: prevIncident.diagId,
+        stage: prevIncident.stage,
+        errorCode: prevIncident.errorCode,
+        resolvedAt: now.toISOString(),
+      };
+      cursor.activeIncident = null;
+    }
     cursor.authStatus = 'ok';
     cursor.authErrorCode = null;
     cursor.revokedAt = null;
@@ -395,23 +571,88 @@ export async function pairHarnessCollectorWithCode(input: {
 }): Promise<HarnessBindingConfig> {
   const endpoint = validateEndpointUrl(input.endpoint);
   const pairCode = input.pairCode.trim();
+  const now = input.now ?? new Date();
   if (!pairCode || pairCode.length < 16 || /\s/.test(pairCode)) {
+    const evt = enqueueLocalDiagnostic(
+      {
+        stage: 'pairing',
+        errorCode: 'PAIR_CODE_INVALID',
+        hostCategory: 'cli',
+        serverResponseCategory: 'none',
+        retryState: 'none',
+        now,
+      },
+      input.harnessHome,
+    );
+    const cursor = loadCursorState(input.harnessHome);
+    if (evt) {
+      cursor.activeIncident = {
+        diagId: evt.diagId,
+        stage: 'pairing',
+        errorCode: 'PAIR_CODE_INVALID',
+        hostCategory: 'cli',
+        serverResponseCategory: 'none',
+        retryState: 'none',
+        retryCount: 0,
+        startedAt: now.toISOString(),
+        lastOccurredAt: now.toISOString(),
+        queuedPending: Object.keys(cursor.pendingTodayBuckets).length > 0,
+      };
+      saveCursorState(cursor, input.harnessHome);
+    }
     throw new Error('无效的一次性配对码');
   }
   const deviceId = sanitizeDeviceIdInput(input.deviceId);
   const deviceLabel = (input.deviceLabel?.trim() || os.hostname() || 'Local Device').slice(0, 64);
   const fetchFn = input.fetchImpl ?? globalThis.fetch;
 
-  const res = await fetchFn(`${endpoint}/api/collector/exchange`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ pairCode, deviceId, deviceLabel }),
-    signal: AbortSignal.timeout(15_000),
-    redirect: 'error',
-  });
+  let res: Response;
+  try {
+    res = await fetchFn(`${endpoint}/api/collector/exchange`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pairCode, deviceId, deviceLabel }),
+      signal: AbortSignal.timeout(15_000),
+      redirect: 'error',
+    });
+  } catch (err) {
+    const timeout = isTimeoutError(err);
+    const evt = enqueueLocalDiagnostic(
+      {
+        stage: 'pairing',
+        errorCode: 'PAIR_NETWORK_ERROR',
+        hostCategory: 'cli',
+        serverResponseCategory: timeout ? 'timeout' : 'network_error',
+        retryState: 'none',
+        now,
+      },
+      input.harnessHome,
+    );
+    const cursor = loadCursorState(input.harnessHome);
+    if (evt) {
+      cursor.activeIncident = {
+        diagId: evt.diagId,
+        stage: 'pairing',
+        errorCode: 'PAIR_NETWORK_ERROR',
+        hostCategory: 'cli',
+        serverResponseCategory: timeout ? 'timeout' : 'network_error',
+        retryState: 'none',
+        retryCount: 0,
+        startedAt: now.toISOString(),
+        lastOccurredAt: now.toISOString(),
+        queuedPending: Object.keys(cursor.pendingTodayBuckets).length > 0,
+      };
+      saveCursorState(cursor, input.harnessHome);
+    }
+    throw new Error(sanitizeErrorMessage(err, [pairCode]));
+  }
+
   const body = (await res.json().catch(() => null)) as {
     ok?: boolean;
     error?: string;
+    code?: string;
+    diagId?: string;
+    diagRecorded?: boolean;
     deviceId?: string;
     accessToken?: string;
     accessExpiresAt?: string;
@@ -422,6 +663,43 @@ export async function pairHarnessCollectorWithCode(input: {
   } | null;
 
   if (!res.ok || !body?.accessToken || !body?.refreshToken) {
+    const errCode: DiagnosticErrorCode =
+      res.status === 400 || res.status === 401 || body?.code === 'INVALID_PAIR_CODE'
+        ? 'PAIR_CODE_INVALID'
+        : 'PAIR_HTTP_ERROR';
+    const respCat = classifyServerResponseCategory(res.status, body?.code);
+    let diagId: string | null = isValidDiagnosticId(body?.diagId) ? body.diagId : null;
+    if (!body?.diagRecorded) {
+      const evt = enqueueLocalDiagnostic(
+        {
+          diagId,
+          stage: 'pairing',
+          errorCode: errCode,
+          hostCategory: 'cli',
+          serverResponseCategory: respCat,
+          retryState: 'none',
+          now,
+        },
+        input.harnessHome,
+      );
+      diagId = evt?.diagId ?? diagId;
+    }
+    const cursor = loadCursorState(input.harnessHome);
+    if (diagId) {
+      cursor.activeIncident = {
+        diagId,
+        stage: 'pairing',
+        errorCode: errCode,
+        hostCategory: 'cli',
+        serverResponseCategory: respCat,
+        retryState: 'none',
+        retryCount: 0,
+        startedAt: now.toISOString(),
+        lastOccurredAt: now.toISOString(),
+        queuedPending: Object.keys(cursor.pendingTodayBuckets).length > 0,
+      };
+      saveCursorState(cursor, input.harnessHome);
+    }
     throw new Error(sanitizeErrorMessage(body?.error || `配对失败（HTTP ${res.status}）`, [pairCode]));
   }
 
@@ -437,7 +715,7 @@ export async function pairHarnessCollectorWithCode(input: {
     accountZone: body.accountZone ?? null,
     allowRebind: input.allowRebind ?? true,
     harnessHome: input.harnessHome,
-    now: input.now,
+    now,
   });
 }
 
@@ -467,6 +745,17 @@ export function loadCursorState(harnessHome?: string): HarnessCursorState {
       pendingHistoryBuckets:
         parsed.pendingHistoryBuckets && typeof parsed.pendingHistoryBuckets === 'object' ? parsed.pendingHistoryBuckets : {},
       lastDetectedTools: Array.isArray(parsed.lastDetectedTools) ? parsed.lastDetectedTools : [],
+      activeIncident: parsed.activeIncident && typeof parsed.activeIncident === 'object' ? parsed.activeIncident : null,
+      lastResolvedIncident:
+        parsed.lastResolvedIncident && typeof parsed.lastResolvedIncident === 'object'
+          ? parsed.lastResolvedIncident
+          : null,
+      watcherDegraded: Boolean(parsed.watcherDegraded),
+      watcherDiagId: typeof parsed.watcherDiagId === 'string' ? parsed.watcherDiagId : null,
+      diagNextFlushAtMs:
+        typeof parsed.diagNextFlushAtMs === 'number' && Number.isFinite(parsed.diagNextFlushAtMs)
+          ? parsed.diagNextFlushAtMs
+          : null,
     };
   } catch {
     return createEmptyCursorState();
@@ -876,6 +1165,8 @@ export class HarnessSyncEngine {
           ok?: boolean;
           error?: string;
           code?: string;
+          diagId?: string;
+          diagRecorded?: boolean;
           deviceId?: string;
           accessToken?: string;
           accessExpiresAt?: string;
@@ -893,6 +1184,9 @@ export class HarnessSyncEngine {
               kind: 'revoked',
               code,
               message: sanitizeErrorMessage(body?.error || '该设备授权已被撤销', secrets),
+              serverStatus: res.status,
+              diagId: isValidDiagnosticId(body?.diagId) ? body.diagId : null,
+              diagRecorded: Boolean(body?.diagRecorded),
             };
           }
           return {
@@ -900,6 +1194,9 @@ export class HarnessSyncEngine {
             kind: 'reauth_required',
             code,
             message: sanitizeErrorMessage(body?.error || '设备授权已失效，请在灵屿网页重新授权', secrets),
+            serverStatus: res.status,
+            diagId: isValidDiagnosticId(body?.diagId) ? body.diagId : null,
+            diagRecorded: Boolean(body?.diagRecorded),
           };
         }
 
@@ -909,6 +1206,9 @@ export class HarnessSyncEngine {
             kind: 'transient',
             code: `HTTP_${res.status}`,
             message: sanitizeErrorMessage(body?.error || `HTTP ${res.status}`, secrets),
+            serverStatus: res.status,
+            diagId: isValidDiagnosticId(body?.diagId) ? body.diagId : null,
+            diagRecorded: Boolean(body?.diagRecorded),
           };
         }
 
@@ -934,6 +1234,8 @@ export class HarnessSyncEngine {
           kind: 'transient',
           code: 'NETWORK_ERROR',
           message: sanitizeErrorMessage(err, secrets),
+          serverStatus: 0,
+          isTimeout: isTimeoutError(err),
         };
       }
     })();
@@ -945,6 +1247,74 @@ export class HarnessSyncEngine {
       if (activeRefreshLocks.get(this.harnessHome) === task) {
         activeRefreshLocks.delete(this.harnessHome);
       }
+    }
+  }
+
+  /**
+   * 将本地有限队列中的结构化诊断补报到灵屿第一方后台（非阻塞、限流、防递归）：
+   * - 上报失败绝不影响用量同步，绝不产生新的诊断事件，避免递归风暴；
+   * - 撤销或认证失效时保留队列不动，待重新授权后再补报。
+   */
+  async flushDiagnosticQueue(options: {
+    now?: Date;
+    fetchImpl?: typeof fetch;
+    force?: boolean;
+  } = {}): Promise<{ flushed: number; remaining: number; skippedReason?: string }> {
+    const queue = loadDiagnosticQueue(this.harnessHome);
+    if (queue.length === 0) return { flushed: 0, remaining: 0, skippedReason: 'empty' };
+
+    const binding = this.getBinding();
+    const state = this.getState();
+    if (!binding || state.authStatus !== 'ok') {
+      return { flushed: 0, remaining: queue.length, skippedReason: 'auth_or_unbound' };
+    }
+
+    const now = options.now ?? new Date();
+    const nowMs = now.getTime();
+    if (!options.force && state.diagNextFlushAtMs !== null && nowMs < state.diagNextFlushAtMs) {
+      return { flushed: 0, remaining: queue.length, skippedReason: 'rate_limited' };
+    }
+
+    const batch = queue.slice(0, MAX_DIAG_BATCH_SIZE);
+    const fetchFn = options.fetchImpl ?? globalThis.fetch;
+    const activeToken = binding.accessToken || binding.syncToken;
+    try {
+      const res = await fetchFn(`${binding.endpoint}/api/collector/diagnostics`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-lingyu-token': activeToken,
+        },
+        body: JSON.stringify({
+          deviceId: binding.deviceId,
+          events: batch,
+        }),
+        signal: AbortSignal.timeout(8_000),
+        redirect: 'error',
+      });
+
+      if (res.status === 429) {
+        state.diagNextFlushAtMs = nowMs + DIAG_RATE_LIMIT_BACKOFF_MS;
+        saveCursorState(state, this.harnessHome);
+        return { flushed: 0, remaining: queue.length, skippedReason: 'http_429' };
+      }
+      if (!res.ok) {
+        await res.body?.cancel?.().catch?.(() => undefined);
+        state.diagNextFlushAtMs = nowMs + DIAG_FLUSH_MIN_INTERVAL_MS;
+        saveCursorState(state, this.harnessHome);
+        return { flushed: 0, remaining: queue.length, skippedReason: `http_${res.status}` };
+      }
+
+      const remaining = queue.slice(batch.length);
+      saveDiagnosticQueue(remaining, this.harnessHome);
+      state.diagNextFlushAtMs = nowMs + DIAG_FLUSH_MIN_INTERVAL_MS;
+      saveCursorState(state, this.harnessHome);
+      return { flushed: batch.length, remaining: remaining.length };
+    } catch {
+      // 网络异常或任意报错静默保留在本地有限队列，绝不递归写诊断
+      state.diagNextFlushAtMs = nowMs + DIAG_FLUSH_MIN_INTERVAL_MS;
+      saveCursorState(state, this.harnessHome);
+      return { flushed: 0, remaining: queue.length, skippedReason: 'network_error' };
     }
   }
 
@@ -982,21 +1352,204 @@ export class HarnessSyncEngine {
         retryCount: state.retryCount,
         nextRetryAt: state.nextRetryAtMs ? new Date(state.nextRetryAtMs).toISOString() : null,
         error: '尚未完成一次性绑定',
+        diagId: state.activeIncident?.diagId ?? null,
+        diagStage: state.activeIncident?.stage ?? null,
+        diagErrorCode: state.activeIncident?.errorCode ?? null,
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed: 0,
       };
     }
 
+    const recordClientIncident = (params: {
+      stage: DiagnosticStage;
+      errorCode: DiagnosticErrorCode;
+      hostCategory: DiagnosticHostCategory;
+      serverResponseCategory: DiagnosticServerResponseCategory;
+      retryState: DiagnosticRetryState;
+      retryCount: number;
+      queuedPending: boolean;
+      serverDiagId?: string | null;
+      alreadyRecordedByServer?: boolean;
+      eventKind?: DiagnosticEventKind;
+    }): string => {
+      const sameActive =
+        state.activeIncident &&
+        state.activeIncident.stage === params.stage &&
+        state.activeIncident.errorCode === params.errorCode &&
+        state.activeIncident.hostCategory === params.hostCategory;
+      const stableDiagId =
+        isValidDiagnosticId(params.serverDiagId)
+          ? params.serverDiagId
+          : sameActive
+            ? state.activeIncident!.diagId
+            : generateDiagnosticId();
+
+      if (!params.alreadyRecordedByServer) {
+        enqueueLocalDiagnostic(
+          {
+            diagId: stableDiagId,
+            eventKind: params.eventKind ?? 'failure',
+            stage: params.stage,
+            errorCode: params.errorCode,
+            hostCategory: params.hostCategory,
+            serverResponseCategory: params.serverResponseCategory,
+            retryState: params.retryState,
+            retryCount: params.retryCount,
+            now,
+          },
+          this.harnessHome,
+        );
+      }
+
+      state.activeIncident = {
+        diagId: stableDiagId,
+        stage: params.stage,
+        errorCode: params.errorCode,
+        hostCategory: params.hostCategory,
+        serverResponseCategory: params.serverResponseCategory,
+        retryState: params.retryState,
+        retryCount: params.retryCount,
+        startedAt: sameActive ? state.activeIncident!.startedAt : now.toISOString(),
+        lastOccurredAt: now.toISOString(),
+        queuedPending: params.queuedPending,
+      };
+      return stableDiagId;
+    };
+
     // 扫描近 N 天日志并严格按账号时区 04:00 切日分离「今日」与「前 N 天历史」
     const days = Math.max(1, Math.min(90, options.days ?? 30));
-    const { scan, split } = this.scanOnly({
-      days,
-      now,
-      timeZone: accountZone,
-      scanOptions: options.scanOptions,
-    });
+    let scan: ScanResult;
+    let split: ReturnType<typeof splitUsageBucketsByLogicalToday>;
+    try {
+      const scanned = this.scanOnly({
+        days,
+        now,
+        timeZone: accountZone,
+        scanOptions: options.scanOptions,
+      });
+      scan = scanned.scan;
+      split = scanned.split;
+    } catch {
+      const diagId = recordClientIncident({
+        stage: 'aggregate',
+        errorCode: 'AGGREGATE_ERROR',
+        hostCategory: deriveHostCategoryFromTools(state.lastDetectedTools, 'cli'),
+        serverResponseCategory: 'none',
+        retryState: 'scheduled',
+        retryCount: state.retryCount + 1,
+        queuedPending: Object.keys(state.pendingTodayBuckets).length > 0,
+      });
+      state.retryCount += 1;
+      state.nextRetryAtMs = nowMs + Math.min(MAX_RETRY_BACKOFF_MS, 5_000 * Math.pow(2, Math.min(state.retryCount - 1, 8)));
+      state.lastError = '本地用量聚合异常';
+      saveCursorState(state, this.harnessHome);
+      return {
+        status: 'retry_scheduled',
+        authStatus: state.authStatus,
+        todayLogicalDate,
+        signalsConsumed: consumed.signals.length,
+        todayBucketsUploaded: 0,
+        historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
+        pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
+        pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
+        totalEffectiveToday: state.lastTodayEffectiveTokens,
+        detectedTools: state.lastDetectedTools,
+        retryCount: state.retryCount,
+        nextRetryAt: new Date(state.nextRetryAtMs).toISOString(),
+        error: state.lastError,
+        diagId,
+        diagStage: 'aggregate',
+        diagErrorCode: 'AGGREGATE_ERROR',
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed: 0,
+      };
+    }
+
     state.lastScannedAt = now.toISOString();
     state.lastDetectedTools = scan.insights.detectedTools;
     state.lastTodayLogicalDate = split.todayLogicalDate;
     state.lastTodayEffectiveTokens = split.todayBuckets.reduce((sum, b) => sum + b.tokens, 0);
+
+    // 捕获读取/解析与宿主探测阶段的结构化诊断（不阻塞已成功解析的有效桶）
+    const scanDiag = scan.diagnostics;
+    const hostCat = deriveHostCategoryFromTools(scan.insights.detectedTools, 'cli');
+    if (scanDiag) {
+      const affectedCat = deriveHostCategoryFromTools(scanDiag.affectedTools, hostCat);
+      if (scanDiag.sqliteErrors > 0) {
+        recordClientIncident({
+          stage: 'read_parse',
+          errorCode: 'SQLITE_READ_ERROR',
+          hostCategory: 'opencode',
+          serverResponseCategory: 'none',
+          retryState: 'none',
+          retryCount: 0,
+          queuedPending: Object.keys(state.pendingTodayBuckets).length > 0,
+        });
+      } else if (scanDiag.readErrors > 0) {
+        recordClientIncident({
+          stage: 'read_parse',
+          errorCode: 'LOG_READ_ERROR',
+          hostCategory: affectedCat,
+          serverResponseCategory: 'none',
+          retryState: 'none',
+          retryCount: 0,
+          queuedPending: Object.keys(state.pendingTodayBuckets).length > 0,
+        });
+      } else if (scanDiag.parseErrors > 0) {
+        recordClientIncident({
+          stage: 'read_parse',
+          errorCode: 'LOG_PARSE_ERROR',
+          hostCategory: affectedCat,
+          serverResponseCategory: 'none',
+          retryState: 'none',
+          retryCount: 0,
+          queuedPending: Object.keys(state.pendingTodayBuckets).length > 0,
+        });
+      } else if (scanDiag.unreadableDirs > 0) {
+        recordClientIncident({
+          stage: 'detect_host',
+          errorCode: 'HOST_DIR_UNREADABLE',
+          hostCategory: affectedCat,
+          serverResponseCategory: 'none',
+          retryState: 'none',
+          retryCount: 0,
+          queuedPending: Object.keys(state.pendingTodayBuckets).length > 0,
+        });
+      } else if (scan.insights.detectedTools.length === 0 && scan.rawEntriesFound === 0) {
+        // 仅在首次进入未发现工具状态时记录一次，避免轮询刷屏
+        if (state.activeIncident?.errorCode !== 'NO_TOOLS_DETECTED') {
+          recordClientIncident({
+            stage: 'detect_host',
+            errorCode: 'NO_TOOLS_DETECTED',
+            hostCategory: 'unknown',
+            serverResponseCategory: 'none',
+            retryState: 'none',
+            retryCount: 0,
+            queuedPending: false,
+          });
+        }
+      } else if (
+        scan.insights.detectedTools.length > 0 &&
+        scan.rawEntriesFound === 0 &&
+        Object.keys(state.committedTodayBuckets).length === 0 &&
+        Object.keys(state.pendingTodayBuckets).length === 0
+      ) {
+        if (state.activeIncident?.errorCode !== 'TOOLS_NO_USAGE_LOGS') {
+          recordClientIncident({
+            stage: 'detect_host',
+            errorCode: 'TOOLS_NO_USAGE_LOGS',
+            hostCategory: hostCat,
+            serverResponseCategory: 'none',
+            retryState: 'none',
+            retryCount: 0,
+            queuedPending: false,
+          });
+        }
+      }
+    }
 
     // 1. 将绑定日起的新增或增长正式桶并入待发队列（单调取最大值，断网跨日也能保留）
     let discoveredDelta = false;
@@ -1090,6 +1643,15 @@ export class HarnessSyncEngine {
     if (!hasPending) {
       state.mergeWindowStartedAtMs = null;
       saveCursorState(state, this.harnessHome);
+      let diagnosticsFlushed = 0;
+      if (!options.skipDiagnosticFlush && loadDiagnosticQueue(this.harnessHome).length > 0) {
+        const flushedRes = await this.flushDiagnosticQueue({
+          now,
+          fetchImpl: options.fetchImpl,
+          force: Boolean(options.forceFlush),
+        });
+        diagnosticsFlushed = flushedRes.flushed;
+      }
       return {
         status: 'noop',
         authStatus: state.authStatus,
@@ -1107,6 +1669,11 @@ export class HarnessSyncEngine {
         retryCount: state.retryCount,
         nextRetryAt: null,
         error: null,
+        diagId: state.activeIncident?.diagId ?? null,
+        diagStage: state.activeIncident?.stage ?? null,
+        diagErrorCode: state.activeIncident?.errorCode ?? null,
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed,
       };
     }
 
@@ -1178,12 +1745,43 @@ export class HarnessSyncEngine {
     const fetchFn = options.fetchImpl ?? globalThis.fetch;
     let refreshedToken = false;
 
-    const markAuthBlocked = (kind: 'revoked' | 'reauth_required', code: string, message: string): SyncCycleResult => {
+    const markAuthBlocked = (
+      kind: 'revoked' | 'reauth_required',
+      code: string,
+      message: string,
+      diagMeta?: {
+        stage: DiagnosticStage;
+        serverStatus?: number | null;
+        serverDiagId?: string | null;
+        alreadyRecordedByServer?: boolean;
+      },
+    ): SyncCycleResult => {
       state.authStatus = kind;
       state.authErrorCode = code;
       if (kind === 'revoked') state.revokedAt = now.toISOString();
       state.nextRetryAtMs = null;
       state.lastError = message;
+      const errCode: DiagnosticErrorCode =
+        kind === 'revoked' || code === 'DEVICE_REVOKED'
+          ? 'DEVICE_REVOKED'
+          : code === 'REFRESH_EXPIRED'
+            ? 'REFRESH_EXPIRED'
+            : code === 'TOKEN_EXPIRED'
+              ? 'TOKEN_EXPIRED'
+              : 'AUTH_INVALID';
+      const diagId = recordClientIncident({
+        stage: diagMeta?.stage ?? 'upload',
+        errorCode: errCode,
+        hostCategory: hostCat,
+        serverResponseCategory: classifyServerResponseCategory(diagMeta?.serverStatus ?? 401, code),
+        retryState: 'blocked_auth',
+        retryCount: state.retryCount,
+        queuedPending:
+          Object.keys(state.pendingTodayBuckets).length > 0 ||
+          Object.keys(state.pendingHistoryBuckets).length > 0,
+        serverDiagId: diagMeta?.serverDiagId ?? null,
+        alreadyRecordedByServer: Boolean(diagMeta?.alreadyRecordedByServer),
+      });
       saveCursorState(state, this.harnessHome);
       return {
         status: kind === 'revoked' ? 'revoked' : 'auth_required',
@@ -1202,14 +1800,43 @@ export class HarnessSyncEngine {
         retryCount: state.retryCount,
         nextRetryAt: null,
         error: state.lastError,
+        diagId,
+        diagStage: diagMeta?.stage ?? 'upload',
+        diagErrorCode: errCode,
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed: 0,
       };
     };
 
-    const scheduleTransientRetry = (errMsg: string): SyncCycleResult => {
+    const scheduleTransientRetry = (
+      errMsg: string,
+      diagMeta?: {
+        stage: DiagnosticStage;
+        errorCode: DiagnosticErrorCode;
+        serverResponseCategory: DiagnosticServerResponseCategory;
+        serverDiagId?: string | null;
+        alreadyRecordedByServer?: boolean;
+      },
+    ): SyncCycleResult => {
       state.retryCount += 1;
       const backoffMs = Math.min(MAX_RETRY_BACKOFF_MS, 5_000 * Math.pow(2, Math.min(state.retryCount - 1, 8)));
       state.nextRetryAtMs = nowMs + backoffMs;
       state.lastError = errMsg;
+      const stage = diagMeta?.stage ?? 'upload';
+      const errorCode = diagMeta?.errorCode ?? 'UPLOAD_NETWORK_ERROR';
+      const diagId = recordClientIncident({
+        stage,
+        errorCode,
+        hostCategory: hostCat,
+        serverResponseCategory: diagMeta?.serverResponseCategory ?? 'network_error',
+        retryState: 'scheduled',
+        retryCount: state.retryCount,
+        queuedPending:
+          Object.keys(state.pendingTodayBuckets).length > 0 ||
+          Object.keys(state.pendingHistoryBuckets).length > 0,
+        serverDiagId: diagMeta?.serverDiagId ?? null,
+        alreadyRecordedByServer: Boolean(diagMeta?.alreadyRecordedByServer),
+      });
       saveCursorState(state, this.harnessHome);
       return {
         status: 'retry_scheduled',
@@ -1228,6 +1855,11 @@ export class HarnessSyncEngine {
         retryCount: state.retryCount,
         nextRetryAt: new Date(state.nextRetryAtMs).toISOString(),
         error: state.lastError,
+        diagId,
+        diagStage: stage,
+        diagErrorCode: errorCode,
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed: 0,
       };
     };
 
@@ -1240,9 +1872,20 @@ export class HarnessSyncEngine {
       const refRes = await this.refreshDeviceCredentialSingleFlight(binding, fetchFn);
       if (!refRes.ok) {
         if (refRes.kind === 'revoked' || refRes.kind === 'reauth_required') {
-          return markAuthBlocked(refRes.kind, refRes.code, refRes.message);
+          return markAuthBlocked(refRes.kind, refRes.code, refRes.message, {
+            stage: 'token_refresh',
+            serverStatus: refRes.serverStatus,
+            serverDiagId: refRes.diagId,
+            alreadyRecordedByServer: refRes.diagRecorded,
+          });
         }
-        return scheduleTransientRetry(refRes.message);
+        return scheduleTransientRetry(refRes.message, {
+          stage: 'token_refresh',
+          errorCode: refRes.code === 'NETWORK_ERROR' ? 'REFRESH_NETWORK_ERROR' : 'REFRESH_HTTP_ERROR',
+          serverResponseCategory: classifyServerResponseCategory(refRes.serverStatus, refRes.code, refRes.isTimeout),
+          serverDiagId: refRes.diagId,
+          alreadyRecordedByServer: refRes.diagRecorded,
+        });
       }
       binding = refRes.binding;
       refreshedToken = true;
@@ -1276,10 +1919,20 @@ export class HarnessSyncEngine {
 
       // 若服务端返回 401 TOKEN_EXPIRED 且本轮尚未续期过：仅允许自动续期一次并重发，杜绝循环刷新
       if (res.status === 401) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: string;
+          code?: string;
+          diagId?: string;
+          diagRecorded?: boolean;
+        } | null;
         const code = errBody?.code || 'INVALID_TOKEN';
         if (code === 'DEVICE_REVOKED') {
-          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()));
+          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()), {
+            stage: 'upload',
+            serverStatus: 401,
+            serverDiagId: errBody?.diagId,
+            alreadyRecordedByServer: errBody?.diagRecorded,
+          });
         }
         if (
           code === 'TOKEN_EXPIRED' &&
@@ -1290,9 +1943,20 @@ export class HarnessSyncEngine {
           const refRes = await this.refreshDeviceCredentialSingleFlight(binding, fetchFn);
           if (!refRes.ok) {
             if (refRes.kind === 'revoked' || refRes.kind === 'reauth_required') {
-              return markAuthBlocked(refRes.kind, refRes.code, refRes.message);
+              return markAuthBlocked(refRes.kind, refRes.code, refRes.message, {
+                stage: 'token_refresh',
+                serverStatus: refRes.serverStatus,
+                serverDiagId: refRes.diagId,
+                alreadyRecordedByServer: refRes.diagRecorded,
+              });
             }
-            return scheduleTransientRetry(refRes.message);
+            return scheduleTransientRetry(refRes.message, {
+              stage: 'token_refresh',
+              errorCode: refRes.code === 'NETWORK_ERROR' ? 'REFRESH_NETWORK_ERROR' : 'REFRESH_HTTP_ERROR',
+              serverResponseCategory: classifyServerResponseCategory(refRes.serverStatus, refRes.code, refRes.isTimeout),
+              serverDiagId: refRes.diagId,
+              alreadyRecordedByServer: refRes.diagRecorded,
+            });
           }
           binding = refRes.binding;
           refreshedToken = true;
@@ -1302,26 +1966,68 @@ export class HarnessSyncEngine {
             'reauth_required',
             code,
             sanitizeErrorMessage(errBody?.error || `同步凭证无效或已过期（HTTP 401）`, allSecrets()),
+            {
+              stage: 'upload',
+              serverStatus: 401,
+              serverDiagId: errBody?.diagId,
+              alreadyRecordedByServer: errBody?.diagRecorded,
+            },
           );
         }
       }
 
       if (res.status === 401 || res.status === 403) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: string;
+          code?: string;
+          diagId?: string;
+          diagRecorded?: boolean;
+        } | null;
         const code = errBody?.code || 'INVALID_TOKEN';
         if (code === 'DEVICE_REVOKED') {
-          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()));
+          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()), {
+            stage: 'upload',
+            serverStatus: res.status,
+            serverDiagId: errBody?.diagId,
+            alreadyRecordedByServer: errBody?.diagRecorded,
+          });
         }
         return markAuthBlocked(
           'reauth_required',
           code,
           sanitizeErrorMessage(errBody?.error || `同步凭证无效或已过期（HTTP ${res.status}）`, allSecrets()),
+          {
+            stage: 'upload',
+            serverStatus: res.status,
+            serverDiagId: errBody?.diagId,
+            alreadyRecordedByServer: errBody?.diagRecorded,
+          },
         );
       }
 
       if (!res.ok) {
-        await res.body?.cancel();
-        throw new Error(`HTTP ${res.status}`);
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: string;
+          code?: string;
+          diagId?: string;
+          diagRecorded?: boolean;
+        } | null;
+        const errorCode: DiagnosticErrorCode =
+          res.status === 409
+            ? 'UPLOAD_CONFLICT'
+            : res.status >= 500
+              ? 'UPLOAD_SERVER_ERROR'
+              : 'UPLOAD_CLIENT_ERROR';
+        return scheduleTransientRetry(
+          sanitizeErrorMessage(errBody?.error || `HTTP ${res.status}`, allSecrets()),
+          {
+            stage: 'upload',
+            errorCode,
+            serverResponseCategory: classifyServerResponseCategory(res.status, errBody?.code),
+            serverDiagId: errBody?.diagId,
+            alreadyRecordedByServer: Boolean(errBody?.diagRecorded),
+          },
+        );
       }
 
       const okBody = (await res.json().catch(() => null)) as { receipt?: ServerUploadReceipt } | null;
@@ -1423,7 +2129,47 @@ export class HarnessSyncEngine {
       state.retryCount = 0;
       state.nextRetryAtMs = null;
       state.lastError = null;
+
+      // 恢复关联：若本轮上传成功，且此前存在活跃故障（排除仍存在的本次读取/解析错误），记录 recovered 事件并关联原 diagId
+      const hasCurrentScanError = Boolean(
+        scanDiag && (scanDiag.readErrors > 0 || scanDiag.parseErrors > 0 || scanDiag.sqliteErrors > 0),
+      );
+      if (state.activeIncident && (!hasCurrentScanError || state.activeIncident.stage !== 'read_parse')) {
+        const resolved = state.activeIncident;
+        enqueueLocalDiagnostic(
+          {
+            eventKind: 'recovered',
+            stage: resolved.stage,
+            errorCode: 'SYNC_RECOVERED',
+            hostCategory: resolved.hostCategory,
+            serverResponseCategory: 'http_2xx',
+            retryState: 'recovered',
+            retryCount: resolved.retryCount,
+            resolvedDiagId: resolved.diagId,
+            now,
+          },
+          this.harnessHome,
+        );
+        state.lastResolvedIncident = {
+          diagId: resolved.diagId,
+          stage: resolved.stage,
+          errorCode: resolved.errorCode,
+          resolvedAt: now.toISOString(),
+        };
+        state.activeIncident = null;
+      }
+
       saveCursorState(state, this.harnessHome);
+
+      let diagnosticsFlushed = 0;
+      if (!options.skipDiagnosticFlush && loadDiagnosticQueue(this.harnessHome).length > 0) {
+        const flushedRes = await this.flushDiagnosticQueue({
+          now,
+          fetchImpl: options.fetchImpl,
+          force: Boolean(options.forceFlush),
+        });
+        diagnosticsFlushed = flushedRes.flushed;
+      }
 
       return {
         status: 'uploaded',
@@ -1442,9 +2188,19 @@ export class HarnessSyncEngine {
         retryCount: 0,
         nextRetryAt: null,
         error: null,
+        diagId: state.activeIncident?.diagId ?? null,
+        diagStage: state.activeIncident?.stage ?? null,
+        diagErrorCode: state.activeIncident?.errorCode ?? null,
+        diagQueueLength: loadDiagnosticQueue(this.harnessHome).length,
+        diagnosticsFlushed,
       };
     } catch (err) {
-      return scheduleTransientRetry(sanitizeErrorMessage(err, allSecrets()));
+      const timeout = isTimeoutError(err);
+      return scheduleTransientRetry(sanitizeErrorMessage(err, allSecrets()), {
+        stage: 'upload',
+        errorCode: timeout ? 'UPLOAD_TIMEOUT' : 'UPLOAD_NETWORK_ERROR',
+        serverResponseCategory: timeout ? 'timeout' : 'network_error',
+      });
     }
   }
 }
@@ -1553,6 +2309,29 @@ export function startHarnessDaemon(options: {
     };
   }
 
+  const recordWatcherFallbackDiagnostic = (code: 'WATCHER_INIT_ERROR' | 'WATCHER_ASYNC_ERROR') => {
+    try {
+      const evt = enqueueLocalDiagnostic(
+        {
+          eventKind: 'degraded',
+          stage: 'watcher_fallback',
+          errorCode: code,
+          hostCategory: options.owner === 'electron' ? 'desktop' : 'cli',
+          serverResponseCategory: 'none',
+          retryState: 'degraded_polling',
+          retryCount: 0,
+        },
+        engine.harnessHome,
+      );
+      const cur = engine.getState();
+      cur.watcherDegraded = true;
+      cur.watcherDiagId = evt?.diagId ?? cur.watcherDiagId;
+      saveCursorState(cur, engine.harnessHome);
+    } catch {
+      // 监听降级诊断失败绝不影响定时轮询兜底
+    }
+  };
+
   fs.mkdirSync(engine.harnessHome, { recursive: true, mode: 0o700 });
   try {
     const resolvedHome = fs.realpathSync(engine.harnessHome);
@@ -1569,16 +2348,18 @@ export function startHarnessDaemon(options: {
     watcher = created;
     if (created && typeof created.on === 'function') {
       created.on('error', (err) => {
-        // 异步监听错误（如 EMFILE）：安全关闭并清理 watcher，静默降级为下方定时轮询
+        // 异步监听错误（如 EMFILE）：安全关闭并清理 watcher，静默降级为下方定时轮询，并记录结构化降级诊断
         clearDebounceTimer();
         closeWatcherOnce();
+        recordWatcherFallbackDiagnostic('WATCHER_ASYNC_ERROR');
         notifyWatchErrorSafely(err);
       });
     }
   } catch (err) {
-    // 某些环境不支持 fs.watch 时自动退化为定时轮询
+    // 某些环境不支持 fs.watch 时自动退化为定时轮询，并记录结构化降级诊断
     clearDebounceTimer();
     closeWatcherOnce();
+    recordWatcherFallbackDiagnostic('WATCHER_INIT_ERROR');
     notifyWatchErrorSafely(err);
   }
 

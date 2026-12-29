@@ -428,13 +428,19 @@ test('HarnessSyncEngine：一次绑定、首次历史与今日严格分流、30 
     });
     assert.equal(backoffRes.status, 'backoff');
 
-    // 5. 网络恢复（退避期过后自动重试）：验证 buckets 仅含今日、historyBuckets 单独隔离上传
+    // 5. 网络恢复（退避期过后自动重试）：验证 buckets 仅含今日、historyBuckets 单独隔离上传，并自动补报断网与恢复诊断
     const uploadedPayloads: Array<Record<string, unknown>> = [];
+    const diagPayloads: Array<Record<string, unknown>> = [];
     const recoveredRes = await engine.runSyncCycle({
       now: new Date(t0.getTime() + 20_000),
       scanOptions: { claudeDir },
-      fetchImpl: async (_url, init) => {
-        uploadedPayloads.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      fetchImpl: async (url, init) => {
+        const parsed = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        if (String(url).includes('/api/collector/diagnostics')) {
+          diagPayloads.push(parsed);
+          return new Response(JSON.stringify({ ok: true, accepted: 1, diagIds: [] }), { status: 200 });
+        }
+        uploadedPayloads.push(parsed);
         return new Response(JSON.stringify({ ok: true }), { status: 200 });
       },
     });
@@ -442,6 +448,7 @@ test('HarnessSyncEngine：一次绑定、首次历史与今日严格分流、30 
     assert.equal(recoveredRes.todayBucketsUploaded, 1);
     assert.equal(recoveredRes.historyBucketsUploaded, 1);
     assert.equal(uploadedPayloads.length, 1);
+    assert.equal(diagPayloads.length, 1);
     const firstPayload = uploadedPayloads[0]!;
     assert.deepEqual(firstPayload.buckets, [{ logicalDate: '2026-12-29', hour: 13, tokens: 2500 }]);
     assert.deepEqual(firstPayload.historyBuckets, [{ logicalDate: '2026-12-27', hour: 11, tokens: 5000 }]);

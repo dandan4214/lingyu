@@ -66,9 +66,25 @@ import {
   shouldTriggerSecondDesktopPrompt,
   type DesktopPromptVariant,
 } from '@/lib/desktopDownload';
-import type { CollectorToolId } from '@lingyu/collector';
+import type { CollectorToolId, ScanDiagnosticSummary, StoredDiagnosticRecord } from '@lingyu/collector';
 import type { BindingAccountResume } from '@/components/CloudAccountGate';
-import { isRobotBound, markRobotBound, saveEnabledTools } from '@/lib/robotBinding';
+import {
+  isRobotBindingDeferred,
+  isRobotBound,
+  markRobotBindingDeferred,
+  markRobotBound,
+  saveEnabledTools,
+} from '@/lib/robotBinding';
+import {
+  createNoToolsRecovery,
+  createParseOrServerRecovery,
+  createToolsNoLogsRecovery,
+  createWatcherDegradedRecovery,
+  deriveRecoveryFromDiagnosticRecord,
+  deriveRecoveryFromHttpFailure,
+  reportWebDiagnosticBestEffort,
+  type SyncRecoveryState,
+} from '@/lib/syncRecovery';
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
@@ -505,6 +521,11 @@ export default function LingyuStudio({
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [syncRecovery, setSyncRecovery] = useState<SyncRecoveryState | null>(null);
+  const [feedbackPrefillDiagId, setFeedbackPrefillDiagId] = useState<string | null>(null);
+  const [bindingEntrySource, setBindingEntrySource] = useState<
+    'onboarding' | 'planet_code' | 'profile' | 'settings' | 'status_bar' | 'reauth'
+  >('onboarding');
   const [view, setView] = useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet');
   const resumeBinding = bindingAccountResume && !bindingAccountResume.snapshot.planetNameLocked;
   const [robotBindingOpen, setRobotBindingOpen] = useState(Boolean(resumeBinding));
@@ -512,6 +533,9 @@ export default function LingyuStudio({
     () => resumeBinding ? bindingAccountResume?.toolPreferences : undefined,
   );
   const [robotBound, setRobotBound] = useState(false);
+  const [bindingDeferred, setBindingDeferred] = useState(false);
+  const hadActiveRecoveryRef = useRef<SyncRecoveryState | null>(null);
+  hadActiveRecoveryRef.current = syncRecovery;
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [sealOpen, setSealOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -551,13 +575,39 @@ export default function LingyuStudio({
     });
   }, []);
 
-  // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据
+  // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据与恢复状态
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const desk = window.lingyuDesktop;
     if (desk?.isDesktop) {
       setIsDesktopApp(true);
-      const unsub = desk.onSyncDone?.(() => {
+      void desk.getRuntimeStatus?.().then((rt) => {
+        if (rt?.watcherDegraded) {
+          setSyncRecovery((prev) => prev ?? createWatcherDegradedRecovery(rt.watcherDiagId ?? null));
+        }
+      }).catch(() => {});
+      const unsub = desk.onSyncDone?.((info) => {
+        if (info && !info.ok) {
+          setSyncRecovery(
+            deriveRecoveryFromHttpFailure({
+              status: info.status ?? 0,
+              code: info.code ?? null,
+              diagId: info.diagId ?? null,
+              isNetworkError: !info.status,
+              queuedPending: Boolean(info.queuedPending),
+              retryMode: 'local_scan',
+              stage: info.status === 401 || info.status === 403 ? 'upload' : 'server_validate_merge',
+            }),
+          );
+        } else if (info?.ok) {
+          setSyncRecovery((prev) => {
+            if (prev && prev.kind !== 'watcher_degraded') {
+              trackEvent('sync_recovered', { stage: prev.stage, surface: 'studio_status' });
+              return null;
+            }
+            return prev;
+          });
+        }
         void fetch('/api/planet', { cache: 'no-store' })
           .then((r) => (r.ok ? r.json() : null))
           .then((data) => {
@@ -604,15 +654,18 @@ export default function LingyuStudio({
   );
   const accountStorageScope = cloud ? (cloudEmail?.trim().toLowerCase() || 'cloud') : activeAccountId;
 
-  // 读取当前账号的小机器人绑定状态
+  // 读取当前账号的小机器人绑定状态与暂缓设置标记
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      setRobotBound(publicDemo
+      const bound = publicDemo
         ? !restartGuestTutorial && window.sessionStorage.getItem('lingyu-demo-robot-bound') === '1'
-        : isRobotBound(window.localStorage, accountStorageScope));
+        : isRobotBound(window.localStorage, accountStorageScope);
+      setRobotBound(bound);
+      setBindingDeferred(!bound && !publicDemo && isRobotBindingDeferred(window.localStorage));
     } catch {
       setRobotBound(false);
+      setBindingDeferred(false);
     }
   }, [accountStorageScope, publicDemo, restartGuestTutorial]);
 
@@ -759,6 +812,22 @@ export default function LingyuStudio({
     }
     setResumeToolPreferences(undefined);
     setRobotBound(true);
+    setBindingDeferred(false);
+    setRobotBindingOpen(false);
+  };
+
+  /** 用户主动选择「稍后设置／继续领养」：保留已注册/已领养进度，绝不伪造已绑定或 0 Token */
+  const deferRobotBinding = () => {
+    try {
+      if (!publicDemo) {
+        markRobotBindingDeferred(window.localStorage);
+        window.localStorage.setItem(`lingyu_onboarded_v1:${accountStorageScope}`, '1');
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setResumeToolPreferences(undefined);
+    setBindingDeferred(true);
     setRobotBindingOpen(false);
   };
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
@@ -1078,6 +1147,28 @@ export default function LingyuStudio({
     }
   };
 
+  const refreshSyncDiagnosticsQuietly = useCallback(async () => {
+    if (publicDemo || labMode) return;
+    try {
+      const res = await fetch('/api/collector/diagnostics?limit=5', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json().catch(() => null)) as { items?: StoredDiagnosticRecord[] } | null;
+      const items = Array.isArray(data?.items) ? data!.items : [];
+      const nextRec = deriveRecoveryFromDiagnosticRecord(items, {
+        retryMode: cloud && !isDesktopApp ? 'cloud_pull' : 'local_scan',
+      });
+      setSyncRecovery((prev) => {
+        if (!nextRec) {
+          // 若服务端诊断已恢复，清除除纯本地瞬时态之外的旧故障提示
+          return prev && prev.kind === 'watcher_degraded' ? prev : null;
+        }
+        return nextRec;
+      });
+    } catch {
+      // 诊断拉取失败绝不影响主流程
+    }
+  }, [publicDemo, labMode, cloud, isDesktopApp]);
+
   // 2.5 真实模式：启动时拉取本地持久化星球档案 + 每秒更新距次日 04:00 定格倒计时
   const refreshRealPlanet = async (showToast = false) => {
     setSyncBusy(true);
@@ -1087,7 +1178,22 @@ export default function LingyuStudio({
     }
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const errBody = (await res.json().catch(() => null)) as { code?: string; diagId?: string } | null;
+        if (hasRealSnapshotRef.current) {
+          setSyncRecovery(
+            deriveRecoveryFromHttpFailure({
+              status: res.status,
+              code: errBody?.code ?? null,
+              diagId: errBody?.diagId ?? null,
+              queuedPending: false,
+              retryMode: 'cloud_pull',
+              stage: 'cloud_pull',
+            }),
+          );
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
       const snap = (await res.json()) as PlanetSnapshotResponse;
       if (!hasRealSnapshotRef.current) {
         const config = generatePlanet(snap.planetSeed, snap.themeOverride === 'auto' ? {} : { themeOverride: snap.themeOverride });
@@ -1098,22 +1204,44 @@ export default function LingyuStudio({
       setInitialLoadState('ready');
       setInitialLoadError(null);
       if (showToast) {
-        setSyncNotice({ text: `已同步：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}` });
+        const prevRec = hadActiveRecoveryRef.current;
+        if (prevRec && (prevRec.kind === 'network_unqueued' || prevRec.kind === 'server_error')) {
+          trackEvent('sync_recovered', { stage: prevRec.stage, surface: 'settings' });
+          setSyncRecovery(null);
+        }
+        if (snap.todayTokens > 0 || snap.totalTokens > 0) {
+          trackEvent('first_valid_sync', { mode: 'cloud_pull' });
+          setSyncNotice({ text: `已刷新云端进度：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}` });
+        } else {
+          setSyncNotice({ text: '已刷新云端进度：当前暂未收到新的同步记录' });
+        }
+        void refreshSyncDiagnosticsQuietly();
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : '网络异常';
+      const isNetwork = !msg.startsWith('HTTP ');
       if (!hasRealSnapshotRef.current) {
         setInitialLoadState('error');
-        setInitialLoadError(`无法同步星球档案（${msg}），请检查服务后重试`);
+        setInitialLoadError('暂时无法连接星球档案，请检查网络后重试');
       } else if (showToast) {
-        setSyncNotice({ text: `同步失败（${msg}），已保留当前星球`, isError: true });
+        if (isNetwork) {
+          setSyncRecovery(
+            deriveRecoveryFromHttpFailure({
+              isNetworkError: true,
+              queuedPending: false,
+              retryMode: 'cloud_pull',
+              stage: 'cloud_pull',
+            }),
+          );
+        }
+        setSyncNotice({ text: '拉取云端进度失败，已保留当前星球', isError: true });
       }
     } finally {
       setSyncBusy(false);
     }
   };
 
-  /** 点击「↻ 刷新同步」时真正扫描本机 Claude Code / Codex 日志并写入当前账号星球 */
+  /** 点击本机同步时扫描本地 7 类工具日志并写入当前账号星球（绝不向用户堆叠内部报错文本） */
   const syncLocalLogsNow = async () => {
     setSyncBusy(true);
     try {
@@ -1123,14 +1251,30 @@ export default function LingyuStudio({
         body: JSON.stringify({ days: 30, intent: 'manual' }),
       });
       if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `HTTP ${res.status}`);
+        const errBody = (await res.json().catch(() => null)) as {
+          error?: string;
+          code?: string;
+          diagId?: string;
+        } | null;
+        setSyncRecovery(
+          deriveRecoveryFromHttpFailure({
+            status: res.status,
+            code: errBody?.code ?? null,
+            diagId: errBody?.diagId ?? null,
+            queuedPending: false,
+            retryMode: 'local_scan',
+            stage: res.status === 401 || res.status === 403 ? 'upload' : 'server_validate_merge',
+          }),
+        );
+        setSyncNotice({ text: '本机同步未完成，请查看恢复提示', isError: true });
+        return;
       }
       const data = (await res.json()) as {
-        snapshot: PlanetSnapshotResponse;
-        newlyLitCount: number;
-        skippedArchivedCount: number;
-        memoryPlanetCreated: ArchivedPlanetRecord | null;
+        cloudWeb?: boolean;
+        snapshot?: PlanetSnapshotResponse;
+        newlyLitCount?: number;
+        skippedArchivedCount?: number;
+        memoryPlanetCreated?: ArchivedPlanetRecord | null;
         claudeFilesScanned: number;
         codexFilesScanned: number;
         antigravityFilesScanned?: number;
@@ -1138,20 +1282,71 @@ export default function LingyuStudio({
         geminiFilesScanned?: number;
         opencodeFilesScanned?: number;
         clineFilesScanned?: number;
+        rawEntriesFound?: number;
+        totalEffectiveTokens?: number;
+        scanDiagnostics?: ScanDiagnosticSummary;
+        diagId?: string;
+        usageInsights?: { detectedTools?: CollectorToolId[] } | null;
       };
-      setRealSnapshot(data.snapshot);
-      setRealSeedDraft(data.snapshot.planetSeed);
-      setInitialLoadState('ready');
-      setInitialLoadError(null);
-      if (data.snapshot.todayTileIndex !== null) {
-        setSelectedIdx(data.snapshot.todayTileIndex);
+      if (data.cloudWeb) {
+        await refreshRealPlanet(true);
+        return;
+      }
+      if (data.snapshot) {
+        setRealSnapshot(data.snapshot);
+        setRealSeedDraft(data.snapshot.planetSeed);
+        setInitialLoadState('ready');
+        setInitialLoadError(null);
+        if (data.snapshot.todayTileIndex !== null) {
+          setSelectedIdx(data.snapshot.todayTileIndex);
+        }
       }
       void refreshAccounts();
+
+      const detectedCount = data.usageInsights?.detectedTools?.length ?? 0;
+      const diag = data.scanDiagnostics;
+      const hasParseErr = Boolean(diag && (diag.parseErrors > 0 || diag.readErrors > 0 || diag.sqliteErrors > 0));
+      const prevRec = hadActiveRecoveryRef.current;
+
+      if (hasParseErr) {
+        setSyncRecovery(
+          createParseOrServerRecovery({
+            isParse: true,
+            stage: 'read_parse',
+            retryMode: 'local_scan',
+            diagId: data.diagId ?? null,
+          }),
+        );
+      } else if (detectedCount === 0 && (data.rawEntriesFound ?? 0) === 0) {
+        setSyncRecovery(createNoToolsRecovery('local_scan'));
+      } else if (detectedCount > 0 && (data.rawEntriesFound ?? 0) === 0 && (data.totalEffectiveTokens ?? 0) === 0) {
+        setSyncRecovery(createToolsNoLogsRecovery(detectedCount, 'local_scan'));
+      } else {
+        if (prevRec && prevRec.kind !== 'watcher_degraded') {
+          trackEvent('sync_recovered', { stage: prevRec.stage, surface: 'settings' });
+          if (prevRec.diagId) {
+            void reportWebDiagnosticBestEffort({
+              eventKind: 'recovered',
+              stage: prevRec.stage === 'cloud_pull' ? 'upload' : prevRec.stage,
+              errorCode: 'SYNC_RECOVERED',
+              hostCategory: isDesktopApp ? 'desktop' : 'web',
+              serverResponseCategory: 'http_2xx',
+              retryState: 'recovered',
+              resolvedDiagId: prevRec.diagId,
+            });
+          }
+        }
+        setSyncRecovery(null);
+        if ((data.totalEffectiveTokens ?? 0) > 0) {
+          trackEvent('first_valid_sync', { mode: 'local_scan' });
+        }
+      }
+
       if (data.memoryPlanetCreated) {
         setSyncNotice({
           text: `发现 ${data.memoryPlanetCreated.litDays} 天历史足迹，已凝结为 0 号「${data.memoryPlanetCreated.planetName}」收藏进星系！今日启程第 1 颗星球`,
         });
-      } else {
+      } else if (data.snapshot) {
         const filesCount =
           data.claudeFilesScanned +
           data.codexFilesScanned +
@@ -1161,16 +1356,102 @@ export default function LingyuStudio({
           (data.opencodeFilesScanned ?? 0) +
           (data.clineFilesScanned ?? 0);
         setSyncNotice({
-          text: `已扫描 ${filesCount} 份本地日志 · 已亮 ${data.snapshot.litDays}/30 天（新破土 ${data.newlyLitCount} 块 · 今日 ${fmtTokens(data.snapshot.todayTokens)}）`,
+          text:
+            (data.rawEntriesFound ?? 0) === 0 && data.snapshot.todayTokens === 0
+              ? `已检查本机目录，暂未读到新的用量记录`
+              : `已扫描 ${filesCount} 份本地日志 · 已亮 ${data.snapshot.litDays}/30 天（今日 ${fmtTokens(data.snapshot.todayTokens)}）`,
         });
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : '网络异常';
-      setSyncNotice({ text: `扫描同步失败（${msg}）`, isError: true });
+    } catch {
+      setSyncRecovery(
+        deriveRecoveryFromHttpFailure({
+          isNetworkError: true,
+          queuedPending: false,
+          retryMode: 'local_scan',
+          stage: 'upload',
+        }),
+      );
+      setSyncNotice({ text: '暂时无法完成同步，已保留当前星球', isError: true });
     } finally {
       setSyncBusy(false);
     }
   };
+
+  /** 统一入口：明确区分纯网页拉取云端进度 vs 已连接桌面端/本地触发扫描 */
+  const handlePrimarySyncAction = async () => {
+    if (isDesktopApp && typeof window !== 'undefined' && window.lingyuDesktop?.syncNow) {
+      setSyncBusy(true);
+      try {
+        const res = await window.lingyuDesktop.syncNow();
+        if (res?.ok) {
+          const prevRec = hadActiveRecoveryRef.current;
+          if (prevRec && prevRec.kind !== 'watcher_degraded') {
+            trackEvent('sync_recovered', { stage: prevRec.stage, surface: 'settings' });
+          }
+          setSyncRecovery(null);
+          await refreshRealPlanet(false);
+          setSyncNotice({ text: res.summary || '已完成本机同步' });
+        } else if (res && !res.ok) {
+          setSyncRecovery(
+            deriveRecoveryFromHttpFailure({
+              status: res.status ?? 0,
+              code: res.code ?? null,
+              diagId: res.diagId ?? null,
+              isNetworkError: !res.status,
+              queuedPending: Boolean(res.queuedPending),
+              retryMode: 'local_scan',
+              stage: res.status === 401 || res.status === 403 ? 'upload' : 'server_validate_merge',
+            }),
+          );
+          setSyncNotice({ text: '本机采集未完成，请查看恢复提示', isError: true });
+        }
+      } catch {
+        setSyncRecovery(
+          deriveRecoveryFromHttpFailure({
+            isNetworkError: true,
+            queuedPending: false,
+            retryMode: 'local_scan',
+            stage: 'upload',
+          }),
+        );
+      } finally {
+        setSyncBusy(false);
+      }
+      return;
+    }
+    if (cloud && !isDesktopApp) {
+      await refreshRealPlanet(true);
+      return;
+    }
+    await syncLocalLogsNow();
+  };
+
+  const handleReauthDesktopDevice = async () => {
+    if (!isDesktopApp || typeof window === 'undefined' || !window.lingyuDesktop?.reauthorizeDevice) return;
+    setSyncBusy(true);
+    try {
+      const res = await window.lingyuDesktop.reauthorizeDevice();
+      if (res?.ok) {
+        if (hadActiveRecoveryRef.current) {
+          trackEvent('sync_recovered', { stage: 'token_refresh', surface: 'settings' });
+        }
+        setSyncRecovery(null);
+        setSyncNotice({ text: '本机采集已重新授权，正在恢复同步…' });
+        await handlePrimarySyncAction();
+      } else {
+        setSyncNotice({ text: '重新授权未完成，请确认云端登录状态后重试', isError: true });
+      }
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleOpenFeedbackWithDiag = useCallback((diagId?: string | null) => {
+    setRobotBindingOpen(false);
+    if (diagId) setFeedbackPrefillDiagId(diagId);
+    setSettingsDrawerOpen(true);
+    void refreshSyncDiagnosticsQuietly();
+  }, [refreshSyncDiagnosticsQuietly]);
 
   useEffect(() => {
     if (!publicDemo) {
@@ -1180,8 +1461,9 @@ export default function LingyuStudio({
       if (!cloud && (!initialAccounts || initialAccounts.length === 0)) {
         void refreshAccounts();
       }
+      void refreshSyncDiagnosticsQuietly();
     }
-  }, [publicDemo, cloud, initialSnapshot, initialAccounts]);
+  }, [publicDemo, cloud, initialSnapshot, initialAccounts, refreshSyncDiagnosticsQuietly]);
 
   // 真实/云端模式：无需重新粘贴星球码，标签页回前台或定时静默拉取 /api/planet 自动感知本机采集器新用量
   useEffect(() => {
@@ -1411,12 +1693,13 @@ export default function LingyuStudio({
     setNoteSavedTip(false);
   }, [selectedIdx, resolvedAll]);
 
-  // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定遮挡时自动进入全屏寻星
+  // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定/设置抽屉遮挡时自动进入全屏寻星
   useEffect(() => {
     if (publicDemo || dataMode !== 'real' || view === 'galaxy' || viewingArchive || onboardingOpen || robotBindingOpen ||
-        adoptionIntroOpen || onboardingScopeChecked !== accountStorageScope) return;
+        settingsDrawerOpen || adoptionIntroOpen || onboardingScopeChecked !== accountStorageScope) return;
     if (!realSnapshot || realSnapshot.planetNameLocked) return;
-    if (!robotBound) {
+    if (!robotBound && !bindingDeferred) {
+      setBindingEntrySource('onboarding');
       setRobotBindingOpen(true);
       return;
     }
@@ -1428,10 +1711,12 @@ export default function LingyuStudio({
     viewingArchive,
     onboardingOpen,
     robotBindingOpen,
+    settingsDrawerOpen,
     adoptionIntroOpen,
     onboardingScopeChecked,
     accountStorageScope,
     robotBound,
+    bindingDeferred,
     realSnapshot,
   ]);
 
@@ -2802,10 +3087,15 @@ export default function LingyuStudio({
             onCloudLogin={onCloudLogin}
             currentAccount={accounts.find((a) => a.id === activeAccountId)}
             robotBound={robotBound}
-            onReplayRobotBinding={() => setRobotBindingOpen(true)}
+            onReplayRobotBinding={() => {
+              setBindingEntrySource('profile');
+              setRobotBindingOpen(true);
+            }}
             syncBusy={syncBusy}
             syncNotice={syncNotice}
-            onSyncNow={() => void syncLocalLogsNow()}
+            syncRecovery={syncRecovery}
+            onSyncNow={() => void handlePrimarySyncAction()}
+            onReauthDevice={isDesktopApp ? () => void handleReauthDesktopDevice() : undefined}
             usageInsights={dataMode === 'real' ? (realSnapshot?.usageInsights ?? null) : null}
             activeBiome={curState.medium}
             onOpenOnboarding={() => setOnboardingOpen(true)}
@@ -3484,7 +3774,44 @@ export default function LingyuStudio({
                         {displayPlanetName} · {PLANET_SHAPE_LABELS[planet.shape]}
                       </span>
                     </div>
-                    <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点像素格看地块</span>
+                    {!publicDemo && !labMode && syncRecovery ? (
+                      <button
+                        type="button"
+                        data-testid="studio-sync-status-btn"
+                        onClick={() => setSettingsDrawerOpen(true)}
+                        className={`shrink-0 cursor-pointer border px-1.5 py-0.5 text-[10px] font-bold leading-none transition hover:brightness-110 ${
+                          syncRecovery.severity === 'error'
+                            ? 'border-[#e05d5d] bg-[#3a1620] text-[#ffb8c2]'
+                            : syncRecovery.severity === 'warn'
+                              ? 'border-[#ebb043] bg-[#332510] text-[#ffdb92]'
+                              : 'border-[#7ef3ff]/70 bg-[#122638] text-[#8ef0ff]'
+                        }`}
+                      >
+                        {syncRecovery.kind === 'auth_revoked' || syncRecovery.kind === 'auth_expired'
+                          ? '授权失效 · 去处理'
+                          : syncRecovery.kind === 'network_queued'
+                            ? '待补传 · 重试'
+                            : syncRecovery.kind === 'no_tools' || syncRecovery.kind === 'tools_no_logs'
+                              ? '尚无记录 · 检测'
+                              : syncRecovery.kind === 'watcher_degraded'
+                                ? '定时检查中'
+                                : '同步异常 · 查看'}
+                      </button>
+                    ) : !publicDemo && !labMode && !robotBound && bindingDeferred ? (
+                      <button
+                        type="button"
+                        data-testid="studio-deferred-binding-btn"
+                        onClick={() => {
+                          setBindingEntrySource('status_bar');
+                          setRobotBindingOpen(true);
+                        }}
+                        className="shrink-0 cursor-pointer border border-[#ebb043] bg-[#332510] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#ffdb92] transition hover:brightness-110"
+                      >
+                        待绑定采集 · 去设置
+                      </button>
+                    ) : (
+                      <span className="shrink-0 text-[11px] text-[var(--console-lcd-mute)]">点像素格看地块</span>
+                    )}
                   </div>
                   <div
                     className="grid grid-cols-15 gap-1"
@@ -3546,7 +3873,37 @@ export default function LingyuStudio({
                       </span>
                     </div>
                     <span className="font-pixel-en shrink-0 text-[11px] text-[var(--console-lcd-mute)]">
-                      {syncNotice ? (
+                      {!publicDemo && !labMode && syncRecovery ? (
+                        <button
+                          type="button"
+                          data-testid="studio-tile-sync-status-btn"
+                          onClick={() => setSettingsDrawerOpen(true)}
+                          className={`cursor-pointer border px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                            syncRecovery.severity === 'error'
+                              ? 'border-[#e05d5d] bg-[#3a1620] text-[#ffb8c2]'
+                              : syncRecovery.severity === 'warn'
+                                ? 'border-[#ebb043] bg-[#332510] text-[#ffdb92]'
+                                : 'border-[#7ef3ff]/70 bg-[#122638] text-[#8ef0ff]'
+                          }`}
+                        >
+                          {syncRecovery.kind === 'auth_revoked' || syncRecovery.kind === 'auth_expired'
+                            ? '授权失效 · 去处理'
+                            : syncRecovery.kind === 'network_queued'
+                              ? '待补传 · 重试'
+                              : '同步异常 · 查看'}
+                        </button>
+                      ) : !publicDemo && !labMode && !robotBound && bindingDeferred ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBindingEntrySource('status_bar');
+                            setRobotBindingOpen(true);
+                          }}
+                          className="cursor-pointer border border-[#ebb043] bg-[#332510] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#ffdb92]"
+                        >
+                          待绑定采集
+                        </button>
+                      ) : syncNotice ? (
                         <span className={syncNotice.isError ? 'text-rose-400' : 'text-[#5be37d]'}>{syncNotice.text}</span>
                       ) : (
                         <>04:00 定格 <FreezeCountdownText nextFreezeIso={realSnapshot?.nextFreezeIso} /></>
@@ -4782,7 +5139,15 @@ export default function LingyuStudio({
           pendingOverflowDays={realSnapshot?.pendingOverflowDays ?? 0}
           syncBusy={syncBusy}
           syncNotice={syncNotice}
-          onSyncNow={() => void syncLocalLogsNow()}
+          syncRecovery={syncRecovery}
+          onSyncNow={() => void handlePrimarySyncAction()}
+          onReauthDevice={isDesktopApp ? () => void handleReauthDesktopDevice() : undefined}
+          onReplayRobotBinding={() => {
+            setBindingEntrySource('settings');
+            setRobotBindingOpen(true);
+          }}
+          feedbackPrefillDiagId={feedbackPrefillDiagId}
+          onClearFeedbackPrefill={() => setFeedbackPrefillDiagId(null)}
           onOpenTimeline={() => setTimelineOpen(true)}
           onOpenOnboarding={() => setOnboardingOpen(true)}
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}
@@ -4802,16 +5167,19 @@ export default function LingyuStudio({
         publicDemo={publicDemo}
         planetCodeMode={Boolean((publicDemo || cloud) && !isDesktopApp)}
         alreadySignedIn={Boolean(cloud && !publicDemo)}
+        hasAdoptedPlanet={Boolean(planetNameLocked)}
+        entrySource={bindingEntrySource}
         needsAccount={!cloud}
         onAccountAuth={onBindingAccountAuth}
         accountForm={bindingAccountForm}
         accountBusy={bindingAuthBusy}
         accountAuthenticated={bindingAuthenticated}
         onContinueWithoutAccount={onCloseBindingAccountAuth}
+        onOpenFeedback={handleOpenFeedbackWithDiag}
         onSwitchToLogin={
           publicDemo && onCloudLogin
             ? () => {
-                finishRobotBinding();
+                deferRobotBinding();
                 onCloudLogin();
               }
             : undefined
@@ -4819,12 +5187,12 @@ export default function LingyuStudio({
         onProceedToRegister={
           publicDemo && onCloudRegister
             ? () => {
-                finishRobotBinding();
+                deferRobotBinding();
                 onCloudRegister();
               }
             : publicDemo && onCloudLogin
               ? () => {
-                  finishRobotBinding();
+                  deferRobotBinding();
                   onCloudLogin();
                 }
               : undefined
@@ -4832,7 +5200,7 @@ export default function LingyuStudio({
         onEnterDemo={
           publicDemo
             ? () => {
-                finishRobotBinding();
+                deferRobotBinding();
                 setView('planet');
               }
             : undefined
@@ -4841,6 +5209,7 @@ export default function LingyuStudio({
         onComplete={({ snapshot, forgedMemoryPlanet }) => {
           if (adoptionIntroOpen) return;
           finishRobotBinding();
+          setSyncRecovery(null);
           if (snapshot) {
             setRealSnapshot(snapshot);
             setRealSeedDraft(snapshot.planetSeed);
@@ -4867,7 +5236,7 @@ export default function LingyuStudio({
           }
         }}
         onSkip={() => {
-          finishRobotBinding();
+          deferRobotBinding();
           if (publicDemo) {
             setView('planet');
             return;

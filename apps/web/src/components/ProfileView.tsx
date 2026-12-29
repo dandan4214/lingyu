@@ -5,8 +5,10 @@ import type { MediumType } from '@lingyu/engine';
 import type { CollectorToolId, UsageInsightsSummary } from '@lingyu/collector';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
+import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
+import type { SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
@@ -72,7 +74,9 @@ export interface ProfileViewProps {
   onReplayRobotBinding: () => void;
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
+  syncRecovery?: SyncRecoveryState | null;
   onSyncNow: () => void;
+  onReauthDevice?: () => void;
   usageInsights: UsageInsightsSummary | null;
   // 偏好与关于
   activeBiome: MediumType;
@@ -95,7 +99,9 @@ export function ProfileView({
   onReplayRobotBinding,
   syncBusy,
   syncNotice,
+  syncRecovery = null,
   onSyncNow,
+  onReauthDevice,
   usageInsights,
   activeBiome,
   onOpenOnboarding,
@@ -117,6 +123,7 @@ export function ProfileView({
   const [pairBusy, setPairBusy] = useState(false);
   const [pairCopied, setPairCopied] = useState(false);
   const emailCopyTimerRef = useRef<number | null>(null);
+  const feedbackBoxRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!cloud || publicDemo) return;
@@ -328,20 +335,31 @@ export function ProfileView({
               </div>
             </div>
 
-            {/* 右：本机 6 大 AI 工具发现与一键同步 */}
+            {/* 右：本机 AI 工具发现与一键同步（网页端明确区分纯拉云端与本机扫描） */}
             <div className="px-lcd-panel flex flex-col justify-between gap-3 p-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#f3ecda]">本机 AI 编程工具发现</span>
+                  <span className="text-xs font-bold text-[#f3ecda]">
+                    {cloud && !isDesktopApp ? '云端同步与已发现工具' : '本机 AI 编程工具发现'}
+                  </span>
                   {!publicDemo && (
                     <button
                       type="button"
+                      data-testid="profile-sync-btn"
                       disabled={syncBusy}
                       onClick={onSyncNow}
                       className="px-console-btn-amber flex cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
                     >
                       <PixelIcon name="sync" size={11} />
-                      <span>{syncBusy ? '同步中…' : '立即同步'}</span>
+                      <span>
+                        {syncBusy
+                          ? cloud && !isDesktopApp
+                            ? '拉取中…'
+                            : '同步中…'
+                          : cloud && !isDesktopApp
+                            ? '刷新云端进度'
+                            : '立即同步'}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -363,6 +381,40 @@ export function ProfileView({
                   })}
                 </div>
               </div>
+              {syncRecovery && !publicDemo && (
+                <SyncRecoveryBanner
+                  state={syncRecovery}
+                  surface="profile"
+                  compact
+                  busy={syncBusy || pairBusy}
+                  onRetry={onSyncNow}
+                  onReauth={
+                    syncRecovery.showReauth
+                      ? () => {
+                          if (isDesktopApp && onReauthDevice) {
+                            onReauthDevice();
+                          } else if (cloud) {
+                            void handleGeneratePairCode();
+                          } else {
+                            onReplayRobotBinding();
+                          }
+                        }
+                      : undefined
+                  }
+                  onOpenFeedback={(diagId) => {
+                    setFeedbackExpanded(true);
+                    setFeedbackCategory('bug');
+                    if (diagId) {
+                      setFeedbackContent((prev) =>
+                        prev.includes(diagId) ? prev : `诊断编号：${diagId}\n遇到的问题：`,
+                      );
+                    }
+                    window.setTimeout(() => {
+                      feedbackBoxRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+                    }, 60);
+                  }}
+                />
+              )}
               {syncNotice ? (
                 <p
                   className={`text-[11px] ${
@@ -542,7 +594,7 @@ export function ProfileView({
             </div>
 
             {/* 问题反馈（可折叠） */}
-            <div className="px-deck-well p-3">
+            <div ref={feedbackBoxRef} className="px-deck-well p-3">
               <button
                 type="button"
                 aria-expanded={feedbackExpanded}

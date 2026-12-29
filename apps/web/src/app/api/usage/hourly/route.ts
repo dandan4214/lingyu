@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
 import {
+  classifyServerResponseCategory,
+  type DiagnosticErrorCode,
+  type DiagnosticStage,
+} from '@lingyu/collector';
+import {
+  CloudError,
   accountResponse,
   cloudEnabled,
-  cloudFailure,
   extractCloudSyncToken,
   syncCloudUsageFromSession,
   syncCloudUsageWithToken,
 } from '@/server/cloud';
+import { recordServerDiagnosticSafely } from '@/server/diagnostics';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
 import {
@@ -27,6 +33,7 @@ export async function POST(req: Request) {
         return accountResponse({ error: guard.error }, guard.status);
       }
     }
+    let deviceId: string | undefined;
     try {
       const body = (await req.json()) as {
         buckets?: IncomingHourlyBucket[];
@@ -35,10 +42,19 @@ export async function POST(req: Request) {
         insights?: UsageInsightsSummary | null;
         deviceId?: string;
       };
+      deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
       if (!Array.isArray(body.buckets)) {
-        return accountResponse({ error: 'buckets array is required' }, 400);
+        const diag = await recordServerDiagnosticSafely({
+          stage: 'server_validate_merge',
+          errorCode: 'SERVER_INVALID_PAYLOAD',
+          hostCategory: syncToken ? 'cli' : 'web',
+          serverResponseCategory: 'http_400',
+          deviceId: deviceId ?? null,
+          rawTokenForAssociation: syncToken,
+          useSessionAuth: !syncToken,
+        });
+        return accountResponse({ error: 'buckets array is required', code: 'SERVER_INVALID_PAYLOAD', ...diag }, 400);
       }
-      const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
       const historyBuckets = Array.isArray(body.historyBuckets) ? body.historyBuckets : undefined;
       const result = syncToken
         ? await syncCloudUsageWithToken(
@@ -52,12 +68,68 @@ export async function POST(req: Request) {
             body.usageInsights ?? body.insights ?? null,
             { deviceId, historyBuckets },
           );
+      if (result.receipt?.rejectedFormalKeys?.some((item) => item.reason === 'invalid')) {
+        void recordServerDiagnosticSafely({
+          stage: 'server_validate_merge',
+          errorCode: 'SERVER_BUCKET_REJECTED',
+          hostCategory: syncToken ? 'cli' : 'web',
+          serverResponseCategory: 'http_2xx',
+          deviceId: deviceId ?? null,
+          rawTokenForAssociation: syncToken,
+          useSessionAuth: !syncToken,
+        });
+      }
       return accountResponse(result);
     } catch (error) {
       if (error instanceof SyntaxError) {
-        return accountResponse({ error: '请求体 JSON 格式错误' }, 400);
+        const diag = await recordServerDiagnosticSafely({
+          stage: 'server_validate_merge',
+          errorCode: 'SERVER_INVALID_PAYLOAD',
+          hostCategory: syncToken ? 'cli' : 'web',
+          serverResponseCategory: 'http_400',
+          deviceId: deviceId ?? null,
+          rawTokenForAssociation: syncToken,
+          useSessionAuth: !syncToken,
+        });
+        return accountResponse({ error: '请求体 JSON 格式错误', code: 'SERVER_INVALID_PAYLOAD', ...diag }, 400);
       }
-      return cloudFailure(error);
+      const status = error instanceof CloudError ? error.status : 503;
+      const code = error instanceof CloudError ? error.code : undefined;
+      const stage: DiagnosticStage =
+        status === 401 || status === 403 ? 'upload' : 'server_validate_merge';
+      const errCode: DiagnosticErrorCode =
+        code === 'DEVICE_REVOKED'
+          ? 'DEVICE_REVOKED'
+          : code === 'TOKEN_EXPIRED'
+            ? 'TOKEN_EXPIRED'
+            : status === 401 || status === 403
+              ? 'SERVER_AUTH_REJECTED'
+              : status === 409
+                ? 'SERVER_MERGE_CONFLICT'
+                : status === 400
+                  ? 'SERVER_INVALID_PAYLOAD'
+                  : 'SERVER_DB_ERROR';
+      const diag = await recordServerDiagnosticSafely({
+        stage,
+        errorCode: errCode,
+        hostCategory: syncToken ? 'cli' : 'web',
+        serverResponseCategory: classifyServerResponseCategory(status, code),
+        retryState: status === 401 || status === 403 ? 'blocked_auth' : 'scheduled',
+        deviceId: deviceId ?? null,
+        rawTokenForAssociation: syncToken,
+        useSessionAuth: !syncToken,
+      });
+      if (error instanceof CloudError) {
+        return accountResponse(
+          {
+            error: error.message,
+            ...(error.code ? { code: error.code } : {}),
+            ...diag,
+          },
+          error.status,
+        );
+      }
+      return accountResponse({ error: '云端请求失败，请稍后重试', ...diag }, 503);
     }
   }
   const guard = verifyLocalWriteRequest(req);
@@ -73,7 +145,13 @@ export async function POST(req: Request) {
       insights?: UsageInsightsSummary | null;
     };
     if (!Array.isArray(body.buckets)) {
-      return NextResponse.json({ error: 'buckets array is required' }, { status: 400 });
+      const diag = await recordServerDiagnosticSafely({
+        stage: 'server_validate_merge',
+        errorCode: 'SERVER_INVALID_PAYLOAD',
+        hostCategory: 'cli',
+        serverResponseCategory: 'http_400',
+      });
+      return NextResponse.json({ error: 'buckets array is required', code: 'SERVER_INVALID_PAYLOAD', ...diag }, { status: 400 });
     }
     const result = await withAccountWriteLock(
       () =>
@@ -88,9 +166,15 @@ export async function POST(req: Request) {
       account.id,
     );
     return NextResponse.json({ accountId: account.id, ...result });
-  } catch (err) {
+  } catch {
+    const diag = await recordServerDiagnosticSafely({
+      stage: 'server_validate_merge',
+      errorCode: 'SERVER_INVALID_PAYLOAD',
+      hostCategory: 'cli',
+      serverResponseCategory: 'http_400',
+    });
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Invalid request body' },
+      { error: '请求格式无效，请重试', code: 'SERVER_INVALID_PAYLOAD', ...diag },
       { status: 400 },
     );
   }

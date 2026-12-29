@@ -89,6 +89,15 @@ export function computeStableMachineDeviceId(opts?: {
   return `machine:${computeStableMachineHash(opts)}`;
 }
 
+export interface ScanDiagnosticSummary {
+  readErrors: number;
+  parseErrors: number;
+  sqliteErrors: number;
+  unreadableDirs: number;
+  affectedTools: CollectorToolId[];
+  filesExamined: number;
+}
+
 export interface ScanResult {
   buckets: DailyHourlySummary[];
   claudeFilesScanned: number;
@@ -105,6 +114,8 @@ export interface ScanResult {
   cacheHits: number;
   /** 子形态/存储来源探测标记（区分 Kettu CLI vs Antigravity App、WorkBuddy 桌面 vs CLI、OpenCode SQLite vs 旧 JSON、Cline vs Roo） */
   harnessSubtypes?: DetectedHarnessSubtypes;
+  /** 仅含计数的非敏感读取/解析诊断摘要（不含任何路径、堆栈或原文） */
+  diagnostics?: ScanDiagnosticSummary;
   /** 多工具/模型族/速率/费用看板摘要（纯本地统计，绝不影响地皮成长） */
   insights: UsageInsightsSummary;
 }
@@ -118,6 +129,8 @@ interface FileMeta {
 interface ClaudeCachedFile {
   mtimeMs: number;
   size: number;
+  readErrors?: number;
+  parseErrors?: number;
   anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
   byMsgId: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
 }
@@ -125,12 +138,16 @@ interface ClaudeCachedFile {
 interface SimpleCachedFile {
   mtimeMs: number;
   size: number;
+  readErrors?: number;
+  parseErrors?: number;
   entries: Array<{ ms: number; entry: RawUsageEntry }>;
 }
 
 interface KeyedCachedFile {
   mtimeMs: number;
   size: number;
+  readErrors?: number;
+  parseErrors?: number;
   anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
   byKey: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
 }
@@ -139,6 +156,7 @@ interface SqliteCachedDb {
   fingerprint: string;
   cutoffBucketMs: number;
   rowsScanned: number;
+  parseErrors?: number;
   anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
   byKey: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
 }
@@ -203,6 +221,7 @@ function collectFilesByPredicate(
   rootDir: string,
   cutoffMs: number,
   predicate: (fileName: string, fullPath: string) => boolean,
+  onError?: (kind: 'dir' | 'file') => void,
 ): FileMeta[] {
   if (!rootDir || !fs.existsSync(rootDir)) return [];
   const results: FileMeta[] = [];
@@ -213,6 +232,7 @@ function collectFilesByPredicate(
     try {
       entries = fs.readdirSync(cur, { withFileTypes: true });
     } catch {
+      onError?.('dir');
       continue;
     }
     for (const ent of entries) {
@@ -226,7 +246,7 @@ function collectFilesByPredicate(
             results.push({ filePath: full, mtimeMs: st.mtimeMs, size: st.size });
           }
         } catch {
-          // ignore unreadable file
+          onError?.('file');
         }
       }
     }
@@ -252,11 +272,12 @@ function toTimestampInfo(raw: unknown, fallbackMs: number): { ts: string; ms: nu
 function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const localByMsgId = new Map<string, { ms: number; entry: RawUsageEntry }>();
+  let parseErrors = 0;
   let content: string;
   try {
     content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byMsgId: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, anonymousEntries: [], byMsgId: [] };
   }
 
   for (const line of content.split('\n')) {
@@ -265,6 +286,7 @@ function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
     try {
       obj = JSON.parse(line) as Record<string, unknown>;
     } catch {
+      parseErrors += 1;
       continue;
     }
     const ts = typeof obj.timestamp === 'string' ? obj.timestamp : null;
@@ -311,6 +333,8 @@ function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
   return {
     mtimeMs: meta.mtimeMs,
     size: meta.size,
+    readErrors: 0,
+    parseErrors,
     anonymousEntries,
     byMsgId: Array.from(localByMsgId.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
   };
@@ -318,11 +342,12 @@ function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
 
 function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
   const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let parseErrors = 0;
   let content: string;
   try {
     content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, entries: [] };
   }
 
   // P1-1：跟踪上一条 total_token_usage，过滤 Codex 重复广播的相同 token_count 事件
@@ -336,6 +361,7 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
     try {
       obj = JSON.parse(line) as Record<string, unknown>;
     } catch {
+      parseErrors += 1;
       continue;
     }
 
@@ -437,7 +463,7 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
     });
   }
 
-  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+  return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors, entries: out };
 }
 
 /**
@@ -446,11 +472,17 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
  */
 function parseGeminiFileForCache(meta: FileMeta): SimpleCachedFile {
   const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let text: string;
+  try {
+    text = fs.readFileSync(meta.filePath, 'utf8');
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, entries: [] };
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+    raw = JSON.parse(text);
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors: 1, entries: [] };
   }
 
   const rootObj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
@@ -584,11 +616,17 @@ function parseOpenCodeMessageRecord(
 function parseOpenCodeFileForCache(meta: FileMeta): KeyedCachedFile {
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const localByKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
+  let text: string;
+  try {
+    text = fs.readFileSync(meta.filePath, 'utf8');
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, anonymousEntries: [], byKey: [] };
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+    raw = JSON.parse(text);
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byKey: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors: 1, anonymousEntries: [], byKey: [] };
   }
 
   const items: unknown[] = Array.isArray(raw)
@@ -633,14 +671,18 @@ function parseOpenCodeFileForCache(meta: FileMeta): KeyedCachedFile {
 function parseOpenCodeSqliteForCache(
   dbPath: string,
   cutoffMs: number,
-): { cached: SqliteCachedDb; cacheHit: boolean } | null {
+): { cached: SqliteCachedDb; cacheHit: boolean; sqliteError?: boolean; sqliteUnavailable?: boolean } | null {
   if (!dbPath || !fs.existsSync(dbPath)) return null;
   let dbStat: fs.Stats;
   try {
     dbStat = fs.statSync(dbPath);
     if (!dbStat.isFile()) return null;
   } catch {
-    return null;
+    return {
+      cached: { fingerprint: '', cutoffBucketMs: 0, rowsScanned: 0, anonymousEntries: [], byKey: [] },
+      cacheHit: false,
+      sqliteError: true,
+    };
   }
 
   let walSig = 'nowal';
@@ -659,11 +701,18 @@ function parseOpenCodeSqliteForCache(
   }
 
   const sqlite = loadNodeSqliteSync();
-  if (!sqlite) return null;
+  if (!sqlite) {
+    return {
+      cached: { fingerprint, cutoffBucketMs, rowsScanned: 0, anonymousEntries: [], byKey: [] },
+      cacheHit: false,
+      sqliteUnavailable: true,
+    };
+  }
 
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const byKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
   let rowsScanned = 0;
+  let parseErrors = 0;
   let db: SqliteDatabaseLike | null = null;
   try {
     db = new sqlite.DatabaseSync(dbPath, { readOnly: true });
@@ -686,6 +735,7 @@ function parseOpenCodeSqliteForCache(
       try {
         parsedData = JSON.parse(dataStr) as Record<string, unknown>;
       } catch {
+        parseErrors += 1;
         continue;
       }
       const fallbackRawTs = row.time_updated ?? row.time_created;
@@ -704,7 +754,11 @@ function parseOpenCodeSqliteForCache(
       }
     }
   } catch {
-    return null;
+    return {
+      cached: { fingerprint, cutoffBucketMs, rowsScanned: 0, parseErrors, anonymousEntries: [], byKey: [] },
+      cacheHit: false,
+      sqliteError: true,
+    };
   } finally {
     try {
       db?.close();
@@ -717,6 +771,7 @@ function parseOpenCodeSqliteForCache(
     fingerprint,
     cutoffBucketMs,
     rowsScanned,
+    parseErrors,
     anonymousEntries,
     byKey: Array.from(byKey.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
   };
@@ -730,14 +785,20 @@ function parseOpenCodeSqliteForCache(
  */
 function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
   const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let text: string;
+  try {
+    text = fs.readFileSync(meta.filePath, 'utf8');
+  } catch {
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, entries: [] };
+  }
   let raw: unknown;
   try {
-    raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
+    raw = JSON.parse(text);
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors: 1, entries: [] };
   }
   if (!Array.isArray(raw)) {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors: 0, entries: [] };
   }
 
   const baseName = path.basename(meta.filePath);
@@ -837,11 +898,12 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
  */
 function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
   const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  let parseErrors = 0;
   let content: string;
   try {
     content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, entries: [] };
   }
 
   for (const line of content.split('\n')) {
@@ -853,6 +915,7 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
     try {
       obj = JSON.parse(line) as Record<string, unknown>;
     } catch {
+      parseErrors += 1;
       continue;
     }
 
@@ -881,7 +944,7 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
     });
   }
 
-  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+  return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 0, parseErrors, entries: out };
 }
 
 /**
@@ -893,11 +956,12 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
 function parseWorkbuddyFileForCache(meta: FileMeta): KeyedCachedFile {
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const byDedupKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
+  let parseErrors = 0;
   let content: string;
   try {
     content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byKey: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, readErrors: 1, parseErrors: 0, anonymousEntries: [], byKey: [] };
   }
 
   for (const line of content.split('\n')) {
@@ -906,6 +970,7 @@ function parseWorkbuddyFileForCache(meta: FileMeta): KeyedCachedFile {
     try {
       obj = JSON.parse(line) as Record<string, unknown>;
     } catch {
+      parseErrors += 1;
       continue;
     }
 
@@ -1006,6 +1071,8 @@ function parseWorkbuddyFileForCache(meta: FileMeta): KeyedCachedFile {
   return {
     mtimeMs: meta.mtimeMs,
     size: meta.size,
+    readErrors: 0,
+    parseErrors,
     anonymousEntries,
     byKey: Array.from(byDedupKey.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
   };
@@ -1117,19 +1184,43 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   if (harnessSubtypes.opencodeSqlite || harnessSubtypes.opencodeLegacyJson) detectedTools.push('opencode');
   if (clineDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('cline');
 
-  const claudeFiles = collectFilesByPredicate(claudeDir, cutoffMs, (name) => name.endsWith('.jsonl'));
-  const codexFiles = collectFilesByPredicate(codexDir, cutoffMs, (name) => name.endsWith('.jsonl'));
+  let diagReadErrors = 0;
+  let diagParseErrors = 0;
+  let diagSqliteErrors = 0;
+  let diagUnreadableDirs = 0;
+  const diagAffectedTools = new Set<CollectorToolId>();
+  const recordCollectError = (tool: CollectorToolId) => (kind: 'dir' | 'file') => {
+    diagAffectedTools.add(tool);
+    if (kind === 'dir') diagUnreadableDirs += 1;
+    else diagReadErrors += 1;
+  };
+  const recordParsedDiagnostics = (
+    tool: CollectorToolId,
+    parsed: { readErrors?: number; parseErrors?: number },
+  ) => {
+    if (parsed.readErrors && parsed.readErrors > 0) {
+      diagReadErrors += parsed.readErrors;
+      diagAffectedTools.add(tool);
+    }
+    if (parsed.parseErrors && parsed.parseErrors > 0) {
+      diagParseErrors += parsed.parseErrors;
+      diagAffectedTools.add(tool);
+    }
+  };
+
+  const claudeFiles = collectFilesByPredicate(claudeDir, cutoffMs, (name) => name.endsWith('.jsonl'), recordCollectError('claude-code'));
+  const codexFiles = collectFilesByPredicate(codexDir, cutoffMs, (name) => name.endsWith('.jsonl'), recordCollectError('codex'));
   const antigravityFiles: FileMeta[] = [];
   for (const dir of antigravityDirs) {
     // 严格仅匹配 transcript.jsonl，跳过 transcript_full.jsonl 防止双重计数
-    antigravityFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name === 'transcript.jsonl'));
+    antigravityFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name === 'transcript.jsonl', recordCollectError('antigravity')));
   }
   const workbuddyFiles: FileMeta[] = [];
   for (const dir of workbuddyDirs) {
-    workbuddyFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name.endsWith('.jsonl')));
+    workbuddyFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name.endsWith('.jsonl'), recordCollectError('workbuddy')));
   }
-  const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'));
-  const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'));
+  const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'), recordCollectError('gemini-cli'));
+  const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'), recordCollectError('opencode'));
 
   const clineRawFiles: FileMeta[] = [];
   for (const dir of clineDirs) {
@@ -1138,6 +1229,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
         dir,
         cutoffMs,
         (name) => name === 'ui_messages.json' || name === 'api_conversation_history.json',
+        recordCollectError('cline'),
       ),
     );
   }
@@ -1157,6 +1249,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseClaudeFileForCache(meta);
       claudeFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('claude-code', parsed);
 
     for (const item of parsed.anonymousEntries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
@@ -1183,6 +1276,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseCodexFileForCache(meta);
       codexFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('codex', parsed);
     for (const item of parsed.entries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
@@ -1200,6 +1294,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseAntigravityFileForCache(meta);
       antigravityFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('antigravity', parsed);
     for (const item of parsed.entries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
@@ -1220,6 +1315,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseWorkbuddyFileForCache(meta);
       workbuddyFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('workbuddy', parsed);
     for (const item of parsed.anonymousEntries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
@@ -1247,6 +1343,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseGeminiFileForCache(meta);
       geminiFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('gemini-cli', parsed);
     for (const item of parsed.entries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
@@ -1268,6 +1365,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseOpenCodeFileForCache(meta);
       opencodeFileCache.set(meta.filePath, parsed);
     }
+    recordParsedDiagnostics('opencode', parsed);
     for (const item of parsed.anonymousEntries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
@@ -1287,6 +1385,14 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       opencodeSourcesScanned += 1;
       opencodeSqliteRowsScanned = sqliteRes.cached.rowsScanned;
       if (sqliteRes.cacheHit) cacheHits += 1;
+      if (sqliteRes.sqliteError) {
+        diagSqliteErrors += 1;
+        diagAffectedTools.add('opencode');
+      }
+      if (sqliteRes.cached.parseErrors && sqliteRes.cached.parseErrors > 0) {
+        diagParseErrors += sqliteRes.cached.parseErrors;
+        diagAffectedTools.add('opencode');
+      }
       for (const item of sqliteRes.cached.anonymousEntries) {
         if (item.ms >= cutoffMs) allEntries.push(item.entry);
       }
@@ -1325,6 +1431,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
         parsed = parseClineFileForCache(group.ui);
         clineFileCache.set(group.ui.filePath, parsed);
       }
+      recordParsedDiagnostics('cline', parsed);
       for (const item of parsed.entries) {
         if (item.ms >= cutoffMs) {
           allEntries.push(item.entry);
@@ -1342,6 +1449,7 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
         parsed = parseClineFileForCache(group.history);
         clineFileCache.set(group.history.filePath, parsed);
       }
+      recordParsedDiagnostics('cline', parsed);
       for (const item of parsed.entries) {
         if (item.ms >= cutoffMs) allEntries.push(item.entry);
       }
@@ -1360,6 +1468,15 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     timeZone: options.timeZone,
   });
 
+  const filesExamined =
+    claudeFiles.length +
+    codexFiles.length +
+    antigravityFiles.length +
+    workbuddyFiles.length +
+    geminiFiles.length +
+    opencodeSourcesScanned +
+    clineFilesScanned;
+
   return {
     buckets,
     claudeFilesScanned: claudeFiles.length,
@@ -1374,6 +1491,14 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     totalEffectiveTokens,
     cacheHits,
     harnessSubtypes,
+    diagnostics: {
+      readErrors: diagReadErrors,
+      parseErrors: diagParseErrors,
+      sqliteErrors: diagSqliteErrors,
+      unreadableDirs: diagUnreadableDirs,
+      affectedTools: [...diagAffectedTools],
+      filesExamined,
+    },
     insights,
   };
 }

@@ -79,14 +79,45 @@ declare global {
       startMiniDrag?: () => void;
       moveMiniDrag?: () => void;
       endMiniDrag?: () => void;
-      syncNow?: () => Promise<{ ok: boolean; at?: string; summary?: string }>;
+      syncNow?: () => Promise<{
+        ok: boolean;
+        at?: string;
+        summary?: string;
+        status?: number;
+        code?: string | null;
+        diagId?: string | null;
+        queuedPending?: boolean;
+      }>;
+      reauthorizeDevice?: () => Promise<{ ok: boolean; error?: string; diagId?: string | null }>;
+      getRuntimeStatus?: () => Promise<{
+        runtimeActive: boolean;
+        owner: string;
+        deviceId: string;
+        trayBackgroundSupported: boolean;
+        lastSyncText: string;
+        watcherDegraded?: boolean;
+        watcherDiagId?: string | null;
+        lastDiagId?: string | null;
+        lastErrorCode?: string | null;
+        pendingQueueCount?: number;
+      }>;
       quitApp: () => void;
       setPetSize: (w: number, h: number) => void;
       onSwitchMode: (cb: (mode: 'tile' | 'planet') => void) => () => void;
       onPetStyleChange?: (cb: (style: 'full' | 'mini') => void) => () => void;
       onMiniTooltipSide?: (cb: (side: 'left' | 'right') => void) => () => void;
       onMiniTooltipLayout?: (cb: (layout: { side?: 'left' | 'right'; vAlign?: 'top' | 'bottom' }) => void) => () => void;
-      onSyncDone?: (cb: (info: { ok: boolean; at?: string; summary?: string }) => void) => () => void;
+      onSyncDone?: (
+        cb: (info: {
+          ok: boolean;
+          at?: string;
+          summary?: string;
+          status?: number;
+          code?: string | null;
+          diagId?: string | null;
+          queuedPending?: boolean;
+        }) => void,
+      ) => () => void;
     };
   }
 }

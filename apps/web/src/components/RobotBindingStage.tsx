@@ -4,9 +4,11 @@ import { AmbientSoundControl } from './AmbientSoundControl';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemoryPlanetArchiveReceipt } from './MemoryPlanetArchiveReceipt';
 import { MemoryPlanetPreviewCanvas } from './MemoryPlanetPreviewCanvas';
-import type { CollectorToolId } from '@lingyu/collector';
+import { SyncRecoveryBanner } from './SyncRecoveryBanner';
+import type { CollectorToolId, ScanDiagnosticSummary } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
+import { trackEvent } from '@/lib/analytics';
 import {
   BINDABLE_TOOLS_CATALOG,
   getToolDisplayLabel,
@@ -16,6 +18,15 @@ import {
   type RobotBindingFlowState,
   type RobotMemoryOffer,
 } from '@/lib/robotBinding';
+import {
+  createInvalidKeyRecovery,
+  createNoToolsRecovery,
+  createParseOrServerRecovery,
+  createToolsNoLogsRecovery,
+  deriveRecoveryFromHttpFailure,
+  reportWebDiagnosticBestEffort,
+  type SyncRecoveryState,
+} from '@/lib/syncRecovery';
 import {
   buildPlanetCodeAgentPrompt,
   buildPlanetCodeCommand,
@@ -36,6 +47,10 @@ export interface RobotBindingStageProps {
   planetCodeMode?: boolean;
   /** 是否已登录云端账号（true 时 Step 3 确认后直接写云端；false 时暂存 sessionStorage 并衔接注册页） */
   alreadySignedIn?: boolean;
+  /** 用户是否已领养当前星球（用于区分「稍后设置，先去领养」与「稍后设置，返回星球」） */
+  hasAdoptedPlanet?: boolean;
+  /** 入口来源（供公网漏斗归因） */
+  entrySource?: 'onboarding' | 'planet_code' | 'profile' | 'settings' | 'status_bar' | 'reauth';
   needsAccount?: boolean;
   onAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
   accountForm?: ReactNode;
@@ -45,10 +60,12 @@ export interface RobotBindingStageProps {
   onSwitchToLogin?: () => void;
   onProceedToRegister?: () => void;
   onEnterDemo?: () => void;
+  onOpenFeedback?: (diagId?: string | null) => void;
   resumedToolPreferences?: CollectorToolId[];
   onComplete: (outcome: {
     snapshot?: PlanetSnapshotResponse | null;
     forgedMemoryPlanet?: ArchivedPlanetRecord | null;
+    hasRealUsage?: boolean;
   }) => void;
   onSkip: () => void;
 }
@@ -76,6 +93,8 @@ export function RobotBindingStage({
   publicDemo = false,
   planetCodeMode = false,
   alreadySignedIn = false,
+  hasAdoptedPlanet = false,
+  entrySource = 'onboarding',
   needsAccount = false,
   onAccountAuth,
   accountForm,
@@ -85,6 +104,7 @@ export function RobotBindingStage({
   onSwitchToLogin,
   onProceedToRegister,
   onEnterDemo,
+  onOpenFeedback,
   resumedToolPreferences,
   onComplete,
   onSkip,
@@ -108,9 +128,12 @@ export function RobotBindingStage({
   const [pairId, setPairId] = useState<string>(() => generatePairId());
   const [keyInput, setKeyInput] = useState('');
   const [keyError, setKeyError] = useState<string | null>(null);
+  const [planetCodeRecovery, setPlanetCodeRecovery] = useState<SyncRecoveryState | null>(null);
+  const [lastFinalizeWantMemory, setLastFinalizeWantMemory] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [receipt, setReceipt] = useState<PlanetCodeReceiptPayload | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
+  const hadBindingErrorRef = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stepRef = useRef(flow.step);
@@ -145,8 +168,14 @@ export function RobotBindingStage({
       setPairId(generatePairId());
       setKeyInput('');
       setKeyError(null);
+      setPlanetCodeRecovery(null);
       setCopiedCode(false);
       setReceipt(null);
+      hadBindingErrorRef.current = false;
+      trackEvent('binding_start', {
+        entry: entrySource,
+        mode: planetCodeMode ? 'planet_code' : 'local_scan',
+      });
     }
     return () => {
       if (copyFeedbackTimerRef.current) {
@@ -154,7 +183,7 @@ export function RobotBindingStage({
         copyFeedbackTimerRef.current = null;
       }
     };
-  }, [open, initialFlow]);
+  }, [open, initialFlow, entrySource, planetCodeMode]);
 
   const handleCopyPlanetCode = useCallback(async () => {
     try {
@@ -187,11 +216,32 @@ export function RobotBindingStage({
     if (actionBusy) return;
     setActionBusy(true);
     setKeyError(null);
+    setPlanetCodeRecovery(null);
     try {
       const decoded = await decodePlanetReceiptKey(keyInput, pairId);
       if (!decoded.ok) {
+        hadBindingErrorRef.current = true;
         setKeyError(decoded.error);
+        const errorCode = decoded.error.includes('不匹配')
+          ? 'PAIR_CODE_MISMATCH'
+          : decoded.error.includes('损坏') || decoded.error.includes('解码')
+            ? 'PAIR_KEY_CORRUPT'
+            : 'PAIR_CODE_INVALID';
+        let diagId: string | null = null;
+        if (alreadySignedIn) {
+          diagId = await reportWebDiagnosticBestEffort({
+            stage: 'pairing',
+            errorCode,
+            hostCategory: 'web',
+            serverResponseCategory: 'none',
+          });
+        }
+        setPlanetCodeRecovery(createInvalidKeyRecovery(decoded.error, diagId));
         return;
+      }
+      if (hadBindingErrorRef.current) {
+        trackEvent('sync_recovered', { stage: 'pairing', surface: 'binding' });
+        hadBindingErrorRef.current = false;
       }
       setReceipt(decoded.payload);
       setFlow((prev) => ({
@@ -210,7 +260,9 @@ export function RobotBindingStage({
   const handleFinalizePlanetCode = async (wantMemoryPlanet: boolean) => {
     if (!receipt || !curatedMemoryPlanet || actionBusy) return;
     setActionBusy(true);
+    setLastFinalizeWantMemory(wantMemoryPlanet);
     setKeyError(null);
+    setPlanetCodeRecovery(null);
 
     if (!alreadySignedIn) {
       savePendingPlanetCodeSync(
@@ -223,11 +275,15 @@ export function RobotBindingStage({
           savedAt: new Date().toISOString(),
         },
       );
+      trackEvent('binding_success', {
+        mode: 'planet_code',
+        has_memory_planet: wantMemoryPlanet && receipt.pastActiveDays >= 1,
+      });
       setActionBusy(false);
       if (onProceedToRegister) {
         onProceedToRegister();
       } else {
-        onComplete({ snapshot: null, forgedMemoryPlanet: null });
+        onComplete({ snapshot: null, forgedMemoryPlanet: null, hasRealUsage: receipt.buckets.length > 0 });
       }
       return;
     }
@@ -267,9 +323,33 @@ export function RobotBindingStage({
       const hourlyData = (await hourlyRes.json().catch(() => null)) as {
         snapshot?: PlanetSnapshotResponse | null;
         error?: string;
+        code?: string;
+        diagId?: string;
       } | null;
       if (!hourlyRes.ok) {
-        throw new Error(hourlyData?.error || `同步失败（HTTP ${hourlyRes.status}）`);
+        hadBindingErrorRef.current = true;
+        // 将已校验的回执暂存到 sessionStorage，只有确实落入暂存队列才提示「已保存待同步」
+        savePendingPlanetCodeSync(
+          typeof window !== 'undefined' ? window.sessionStorage : null,
+          {
+            receipt,
+            wantMemoryPlanet: wantMemoryPlanet && historyBuckets.length > 0,
+            memoryPlanetSeed: curatedMemoryPlanet.seed,
+            memoryPlanetTheme: curatedMemoryPlanet.theme,
+            savedAt: new Date().toISOString(),
+          },
+        );
+        const rec = deriveRecoveryFromHttpFailure({
+          status: hourlyRes.status,
+          code: hourlyData?.code,
+          diagId: hourlyData?.diagId,
+          queuedPending: true,
+          retryMode: 'planet_code_verify',
+          stage: hourlyRes.status === 401 || hourlyRes.status === 403 ? 'upload' : 'server_validate_merge',
+        });
+        setPlanetCodeRecovery(rec);
+        setKeyError(rec.detail);
+        return;
       }
 
       let finalSnapshot: PlanetSnapshotResponse | null = hourlyData?.snapshot ?? null;
@@ -302,12 +382,42 @@ export function RobotBindingStage({
         }).catch(() => undefined);
       }
 
+      if (hadBindingErrorRef.current) {
+        trackEvent('sync_recovered', { stage: 'upload', surface: 'binding' });
+        hadBindingErrorRef.current = false;
+      }
+      trackEvent('binding_success', {
+        mode: 'planet_code',
+        has_memory_planet: Boolean(memoryPlanet),
+      });
+      if (receipt.todayTokens > 0 || receipt.buckets.length > 0) {
+        trackEvent('first_valid_sync', { mode: 'planet_code' });
+      }
       onComplete({
         snapshot: finalSnapshot,
         forgedMemoryPlanet: memoryPlanet,
+        hasRealUsage: receipt.todayTokens > 0 || receipt.buckets.length > 0,
       });
-    } catch (err) {
-      setKeyError(err instanceof Error ? err.message : '同步失败，请稍后重试');
+    } catch {
+      hadBindingErrorRef.current = true;
+      savePendingPlanetCodeSync(
+        typeof window !== 'undefined' ? window.sessionStorage : null,
+        {
+          receipt,
+          wantMemoryPlanet: wantMemoryPlanet && historyBuckets.length > 0,
+          memoryPlanetSeed: curatedMemoryPlanet.seed,
+          memoryPlanetTheme: curatedMemoryPlanet.theme,
+          savedAt: new Date().toISOString(),
+        },
+      );
+      const rec = deriveRecoveryFromHttpFailure({
+        isNetworkError: true,
+        queuedPending: true,
+        retryMode: 'planet_code_verify',
+        stage: 'upload',
+      });
+      setPlanetCodeRecovery(rec);
+      setKeyError(rec.detail);
     } finally {
       setActionBusy(false);
     }
@@ -448,15 +558,19 @@ export function RobotBindingStage({
     setFlow((prev) => reduceRobotBindingState(prev, { type: 'start-scan' }));
 
     try {
-      const [syncRes, memRes] = await Promise.all([
+      const [syncResp, memRes] = await Promise.all([
         fetch('/api/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ days: 30, intent: 'binding' }),
-          signal: AbortSignal.timeout(8000),
+          signal: AbortSignal.timeout(10000),
         })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
+          .then(async (r) => ({
+            ok: r.ok,
+            status: r.status,
+            data: (await r.json().catch(() => null)) as Record<string, unknown> | null,
+          }))
+          .catch(() => ({ ok: false, status: 0, data: null as Record<string, unknown> | null })),
         fetch('/api/galaxy/memory', {
           cache: 'no-store',
           signal: AbortSignal.timeout(6000),
@@ -465,7 +579,37 @@ export function RobotBindingStage({
           .catch(() => null),
       ]);
 
+      if (!syncResp.ok) {
+        hadBindingErrorRef.current = true;
+        const recovery = deriveRecoveryFromHttpFailure({
+          status: syncResp.status,
+          code: typeof syncResp.data?.code === 'string' ? syncResp.data.code : null,
+          diagId: typeof syncResp.data?.diagId === 'string' ? syncResp.data.diagId : null,
+          isNetworkError: syncResp.status === 0,
+          queuedPending: false,
+          retryMode: 'local_scan',
+          stage: syncResp.status === 0 ? 'upload' : 'server_validate_merge',
+        });
+        setFlow((prev) =>
+          reduceRobotBindingState(prev, {
+            type: 'scan-done',
+            detectedTools: [],
+            offer: null,
+            rawEntriesFound: null,
+            totalEffectiveTokens: null,
+            recovery,
+          }),
+        );
+        return;
+      }
+
+      const syncRes = syncResp.data;
       let detectedTools: CollectorToolId[] = [];
+      let rawEntriesFound = 0;
+      let totalEffectiveTokens = 0;
+      let scanDiagnostics: ScanDiagnosticSummary | null = null;
+      let serverDiagId: string | null = null;
+
       if (syncRes && typeof syncRes === 'object') {
         if ('snapshot' in syncRes && syncRes.snapshot) {
           const snap = syncRes.snapshot as PlanetSnapshotResponse;
@@ -482,6 +626,45 @@ export function RobotBindingStage({
         ) {
           detectedTools = (syncRes.usageInsights as { detectedTools: CollectorToolId[] }).detectedTools;
         }
+        if (typeof syncRes.rawEntriesFound === 'number') {
+          rawEntriesFound = syncRes.rawEntriesFound;
+        }
+        if (typeof syncRes.totalEffectiveTokens === 'number') {
+          totalEffectiveTokens = syncRes.totalEffectiveTokens;
+        }
+        if (syncRes.scanDiagnostics && typeof syncRes.scanDiagnostics === 'object') {
+          scanDiagnostics = syncRes.scanDiagnostics as ScanDiagnosticSummary;
+        }
+        if (typeof syncRes.diagId === 'string') {
+          serverDiagId = syncRes.diagId;
+        }
+      }
+
+      const hasParseOrReadError = Boolean(
+        scanDiagnostics &&
+          (scanDiagnostics.parseErrors > 0 ||
+            scanDiagnostics.readErrors > 0 ||
+            scanDiagnostics.sqliteErrors > 0),
+      );
+
+      let recovery: SyncRecoveryState | null = null;
+      if (hasParseOrReadError) {
+        hadBindingErrorRef.current = true;
+        recovery = createParseOrServerRecovery({
+          isParse: true,
+          stage: 'read_parse',
+          retryMode: 'local_scan',
+          diagId: serverDiagId,
+        });
+      } else if (detectedTools.length === 0) {
+        hadBindingErrorRef.current = true;
+        recovery = createNoToolsRecovery('local_scan');
+      } else if (rawEntriesFound === 0 && totalEffectiveTokens === 0) {
+        hadBindingErrorRef.current = true;
+        recovery = createToolsNoLogsRecovery(detectedTools.length, 'local_scan');
+      } else if (hadBindingErrorRef.current) {
+        trackEvent('sync_recovered', { stage: 'detect_host', surface: 'binding' });
+        hadBindingErrorRef.current = false;
       }
 
       const offer: RobotMemoryOffer | null =
@@ -500,14 +683,27 @@ export function RobotBindingStage({
           type: 'scan-done',
           detectedTools,
           offer,
+          rawEntriesFound,
+          totalEffectiveTokens,
+          recovery,
         }),
       );
     } catch {
+      hadBindingErrorRef.current = true;
+      const recovery = deriveRecoveryFromHttpFailure({
+        isNetworkError: true,
+        queuedPending: false,
+        retryMode: 'local_scan',
+        stage: 'upload',
+      });
       setFlow((prev) =>
         reduceRobotBindingState(prev, {
           type: 'scan-done',
           detectedTools: [],
           offer: null,
+          rawEntriesFound: null,
+          totalEffectiveTokens: null,
+          recovery,
         }),
       );
     } finally {
@@ -518,6 +714,17 @@ export function RobotBindingStage({
   const handleConfirmTools = () => {
     if (!publicDemo && typeof window !== 'undefined') {
       saveEnabledTools(window.localStorage, flow.selectedTools);
+    }
+    const hasRealUsage =
+      (flow.scanTotalEffectiveTokens ?? 0) > 0 || (flow.scanRawEntriesFound ?? 0) > 0;
+    if (flow.selectedTools.length > 0 && (!flow.scanRecovery || flow.scanRecovery.kind === 'parse_error')) {
+      trackEvent('binding_success', {
+        mode: 'local_scan',
+        has_memory_planet: Boolean(flow.offer?.eligible),
+      });
+    }
+    if (hasRealUsage) {
+      trackEvent('first_valid_sync', { mode: 'local_scan' });
     }
     setFlow((prev) => reduceRobotBindingState(prev, { type: 'confirm-tools', needsAccount }));
   };
@@ -773,27 +980,79 @@ export function RobotBindingStage({
                     {actionBusy ? '正在校验…' : '确认绑定并同步'}
                   </button>
                 </div>
-                {keyError && (
+                {planetCodeRecovery ? (
+                  <div className="mt-1">
+                    <SyncRecoveryBanner
+                      state={planetCodeRecovery}
+                      surface="binding"
+                      compact
+                      busy={actionBusy}
+                      onRetry={() => void handleVerifyKey()}
+                      onOpenFeedback={onOpenFeedback}
+                      onBack={() => {
+                        setPlanetCodeRecovery(null);
+                        setKeyError(null);
+                        setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }));
+                      }}
+                      onLater={() => {
+                        if (!alreadySignedIn && onProceedToRegister) {
+                          onProceedToRegister();
+                        } else {
+                          onSkip();
+                        }
+                      }}
+                      laterLabel={
+                        alreadySignedIn
+                          ? hasAdoptedPlanet
+                            ? '稍后设置，返回星球'
+                            : '稍后设置，先去领养'
+                          : '稍后设置，去注册'
+                      }
+                    />
+                  </div>
+                ) : keyError ? (
                   <p role="alert" data-testid="planet-code-error" className="text-xs leading-relaxed text-[#ff9ea8]">
                     {keyError}
                   </p>
-                )}
+                ) : null}
               </div>
 
-              <button
-                type="button"
-                data-testid="planet-code-skip-to-register-btn"
-                onClick={() => {
-                  if (!alreadySignedIn && onProceedToRegister) {
-                    onProceedToRegister();
-                  } else {
-                    onSkip();
-                  }
-                }}
-                className="mt-5 min-h-9 cursor-pointer text-xs text-[#8fa3c7] underline decoration-[#8fa3c7]/45 underline-offset-4 transition-colors hover:text-[#f5efe0]"
-              >
-                {alreadySignedIn ? '暂不绑定，返回' : '暂不绑定，直接去注册'}
-              </button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-4 md:justify-start">
+                <button
+                  type="button"
+                  data-testid="planet-code-back-btn"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    trackEvent('sync_recovery_action', { action: 'back', stage: 'pairing', surface: 'binding' });
+                    setPlanetCodeRecovery(null);
+                    setKeyError(null);
+                    setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }));
+                  }}
+                  className="min-h-9 cursor-pointer border border-[#39486d] px-3 text-xs text-[#b4c4e0] transition hover:border-[#8fa3c7] hover:text-[#f5efe0] disabled:opacity-45"
+                >
+                  返回上一步
+                </button>
+                <button
+                  type="button"
+                  data-testid="planet-code-skip-to-register-btn"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    trackEvent('sync_recovery_action', { action: 'later', stage: 'pairing', surface: 'binding' });
+                    if (!alreadySignedIn && onProceedToRegister) {
+                      onProceedToRegister();
+                    } else {
+                      onSkip();
+                    }
+                  }}
+                  className="min-h-9 cursor-pointer text-xs text-[#8fa3c7] underline decoration-[#8fa3c7]/45 underline-offset-4 transition-colors hover:text-[#f5efe0] disabled:opacity-45"
+                >
+                  {alreadySignedIn
+                    ? hasAdoptedPlanet
+                      ? '稍后设置，返回星球'
+                      : '稍后设置／继续领养'
+                    : '暂不绑定，直接去注册'}
+                </button>
+              </div>
             </div>
           )}
 
@@ -805,9 +1064,13 @@ export function RobotBindingStage({
                 本机数据已校验通过！
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
-                {detectedToolLabels.length > 0
-                  ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
-                  : `已完成本机校验，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`}
+                {receipt.todayTokens > 0
+                  ? detectedToolLabels.length > 0
+                    ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                    : `已完成本机校验，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                  : detectedToolLabels.length > 0
+                    ? `已发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日暂未读到新的用量记录，后续写代码会自动计入。`
+                    : '已完成本机校验，今日暂未读到新的用量记录（不会伪造 0 Token）。'}
               </p>
 
               {receipt.pastActiveDays >= 1 ? (
@@ -837,11 +1100,34 @@ export function RobotBindingStage({
                 </p>
               )}
 
-              {keyError && (
+              {planetCodeRecovery ? (
+                <div className="mt-3 w-full">
+                  <SyncRecoveryBanner
+                    state={planetCodeRecovery}
+                    surface="binding"
+                    compact
+                    busy={actionBusy}
+                    onRetry={() => void handleFinalizePlanetCode(lastFinalizeWantMemory)}
+                    onReauth={
+                      planetCodeRecovery.showReauth && onSwitchToLogin
+                        ? () => onSwitchToLogin()
+                        : undefined
+                    }
+                    onOpenFeedback={onOpenFeedback}
+                    onBack={() => {
+                      setPlanetCodeRecovery(null);
+                      setKeyError(null);
+                      setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }));
+                    }}
+                    onLater={onSkip}
+                    laterLabel={hasAdoptedPlanet ? '稍后设置，返回星球' : '稍后设置／继续领养'}
+                  />
+                </div>
+              ) : keyError ? (
                 <p role="alert" className="mt-3 text-xs text-[#ff9ea8]">
                   {keyError}
                 </p>
-              )}
+              ) : null}
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
                 {receipt.pastActiveDays >= 1 ? (
@@ -884,6 +1170,20 @@ export function RobotBindingStage({
                         : '下一步 · 注册账号保存进度'}
                   </button>
                 )}
+                <button
+                  type="button"
+                  data-testid="planet-code-preview-back-btn"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    trackEvent('sync_recovery_action', { action: 'back', stage: 'pairing', surface: 'binding' });
+                    setPlanetCodeRecovery(null);
+                    setKeyError(null);
+                    setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }));
+                  }}
+                  className="cursor-pointer border border-[#39486d] px-3 py-2 text-xs text-[#b4c4e0] transition hover:border-[#8fa3c7] hover:text-[#f5efe0] disabled:opacity-50"
+                >
+                  返回上一步
+                </button>
               </div>
             </div>
           )}
@@ -965,15 +1265,51 @@ export function RobotBindingStage({
           {flow.step === 'tools-confirm' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
-                {detectedCatalogItems.length > 0
-                  ? `已在本机发现 ${detectedCatalogItems.length} 个 AI 编程工具`
-                  : '暂未检测到已安装的 AI 编程工具'}
+                {flow.scanRecovery &&
+                flow.scanRecovery.kind !== 'no_tools' &&
+                flow.scanRecovery.kind !== 'tools_no_logs' &&
+                flow.scanRecovery.kind !== 'parse_error'
+                  ? flow.scanRecovery.title
+                  : detectedCatalogItems.length > 0
+                    ? flow.scanRecovery?.kind === 'tools_no_logs'
+                      ? `已发现 ${detectedCatalogItems.length} 款工具，尚无可用记录`
+                      : `已在本机发现 ${detectedCatalogItems.length} 个 AI 编程工具`
+                    : '暂未检测到已安装的 AI 编程工具'}
               </h1>
-              <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
-                {detectedCatalogItems.length > 0
-                  ? '名单来自当前设备的工具目录。勾选你希望统计有效 Token 用量的工具。'
-                  : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
-              </p>
+
+              {flow.scanRecovery ? (
+                <div className="mt-3 w-full">
+                  <SyncRecoveryBanner
+                    state={flow.scanRecovery}
+                    surface="binding"
+                    busy={actionBusy}
+                    onRetry={() => void handleAuthorizeAndScan()}
+                    onReauth={
+                      flow.scanRecovery.showReauth && onSwitchToLogin
+                        ? () => onSwitchToLogin()
+                        : undefined
+                    }
+                    onOpenFeedback={onOpenFeedback}
+                    onBack={() =>
+                      setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }))
+                    }
+                    onLater={handleSkip}
+                    laterLabel={
+                      needsAccount
+                        ? '稍后设置，去建账号'
+                        : hasAdoptedPlanet
+                          ? '稍后设置，返回星球'
+                          : '稍后设置／继续领养'
+                    }
+                  />
+                </div>
+              ) : (
+                <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
+                  {detectedCatalogItems.length > 0
+                    ? '名单来自当前设备的工具目录。勾选你希望统计有效 Token 用量的工具。'
+                    : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
+                </p>
+              )}
 
               {detectedCatalogItems.length > 0 && (
                 <div
@@ -1026,14 +1362,57 @@ export function RobotBindingStage({
               )}
 
               <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-                <button
-                  type="button"
-                  data-testid="robot-tools-confirm-btn"
-                  onClick={handleConfirmTools}
-                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
-                >
-                  确认绑定
-                </button>
+                {(!flow.scanRecovery ||
+                  flow.scanRecovery.kind === 'tools_no_logs' ||
+                  flow.scanRecovery.kind === 'parse_error' ||
+                  flow.scanRecovery.kind === 'no_tools') && (
+                  <button
+                    type="button"
+                    data-testid="robot-tools-confirm-btn"
+                    onClick={handleConfirmTools}
+                    className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                  >
+                    {flow.scanRecovery?.kind === 'no_tools' || flow.scanRecovery?.kind === 'tools_no_logs'
+                      ? hasAdoptedPlanet
+                        ? '确认绑定'
+                        : '确认绑定并继续领养'
+                      : '确认绑定'}
+                  </button>
+                )}
+                {!flow.scanRecovery && (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="robot-tools-back-btn"
+                      onClick={() => {
+                        trackEvent('sync_recovery_action', {
+                          action: 'back',
+                          stage: 'detect_host',
+                          surface: 'binding',
+                        });
+                        setFlow((prev) => reduceRobotBindingState(prev, { type: 'go-back' }));
+                      }}
+                      className="cursor-pointer border border-[#39486d] px-3 py-2 text-xs text-[#b4c4e0] transition hover:border-[#8fa3c7] hover:text-[#f5efe0]"
+                    >
+                      返回上一步
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="robot-tools-later-btn"
+                      onClick={() => {
+                        trackEvent('sync_recovery_action', {
+                          action: 'later',
+                          stage: 'detect_host',
+                          surface: 'binding',
+                        });
+                        handleSkip();
+                      }}
+                      className="cursor-pointer px-2 py-2 text-xs text-[#8fa3c7] underline decoration-[#8fa3c7]/45 underline-offset-4 transition hover:text-[#f5efe0]"
+                    >
+                      {hasAdoptedPlanet ? '稍后设置' : '稍后设置／继续领养'}
+                    </button>
+                  </>
+                )}
               </div>
             </>
           )}
@@ -1111,14 +1490,18 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
                 {resumedToolPreferences
                   ? '账号已连接，准备出发'
-                  : '小机器人已绑定成功！'}
+                  : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
+                    ? '工具偏好已保存，暂未读到用量记录'
+                    : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
                 {resumedToolPreferences
                   ? '你的工具选择已保留。准备好了，就去挑选第一颗星球。'
-                  : selectedToolLabels.length > 0
-                  ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
-                  : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
+                  : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
+                    ? '当前尚未采集到真实用量，绝不会伪造 0 Token。你可以先去挑选星球，后续写代码时会自动同步。'
+                    : selectedToolLabels.length > 0
+                      ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
+                      : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>
               <div className="mt-7">
                 <button
@@ -1128,6 +1511,8 @@ export function RobotBindingStage({
                     onComplete({
                       snapshot: latestSnapshot,
                       forgedMemoryPlanet: forgedPlanet,
+                      hasRealUsage:
+                        (flow.scanTotalEffectiveTokens ?? 0) > 0 || (flow.scanRawEntriesFound ?? 0) > 0,
                     })
                   }
                   className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"

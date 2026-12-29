@@ -2,8 +2,10 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
+import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
+import type { SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
@@ -64,7 +66,12 @@ export interface AccountSettingsDrawerProps {
   pendingOverflowDays: number;
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
+  syncRecovery?: SyncRecoveryState | null;
   onSyncNow: () => void;
+  onReauthDevice?: () => void;
+  onReplayRobotBinding?: () => void;
+  feedbackPrefillDiagId?: string | null;
+  onClearFeedbackPrefill?: () => void;
   onOpenTimeline: () => void;
   onOpenOnboarding: () => void;
   onOpenAdoptionPreview?: () => void;
@@ -90,7 +97,12 @@ export function AccountSettingsDrawer({
   pendingOverflowDays,
   syncBusy,
   syncNotice,
+  syncRecovery = null,
   onSyncNow,
+  onReauthDevice,
+  onReplayRobotBinding,
+  feedbackPrefillDiagId = null,
+  onClearFeedbackPrefill,
   onOpenTimeline,
   onOpenOnboarding,
   onOpenAdoptionPreview,
@@ -114,6 +126,22 @@ export function AccountSettingsDrawer({
   const [pairBusy, setPairBusy] = useState(false);
   const [pairCopied, setPairCopied] = useState(false);
   const emailCopyTimerRef = useRef<number | null>(null);
+  const feedbackSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open || !feedbackPrefillDiagId) return;
+    setFeedbackExpanded(true);
+    setFeedbackCategory('bug');
+    setFeedbackContent((prev) => {
+      const marker = `诊断编号：${feedbackPrefillDiagId}`;
+      if (prev.includes(marker)) return prev;
+      return `${marker}\n遇到的问题：`;
+    });
+    onClearFeedbackPrefill?.();
+    window.setTimeout(() => {
+      feedbackSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }, 60);
+  }, [open, feedbackPrefillDiagId, onClearFeedbackPrefill]);
 
   useEffect(() => {
     if (!open || !cloud || publicDemo) return;
@@ -359,23 +387,75 @@ export function AccountSettingsDrawer({
                 </div>
               )}
 
-              {/* 本机用量同步卡 */}
+              {/* 用量同步卡（网页端区分纯拉云端与已连接本机同步） */}
               <div className="px-lcd-panel flex flex-col gap-2.5 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex items-center gap-1.5 text-xs font-bold">
-                    <span className="inline-block h-2 w-2 bg-[#5be37d]" />
-                    <span>本机用量同步</span>
+                    <span
+                      className={`inline-block h-2 w-2 ${
+                        syncRecovery?.severity === 'error'
+                          ? 'bg-[#e05d5d]'
+                          : syncRecovery?.severity === 'warn'
+                            ? 'bg-[#ebb043]'
+                            : 'bg-[#5be37d]'
+                      }`}
+                    />
+                    <span>{cloud && !isDesktopApp ? '云端用量同步' : '本机用量同步'}</span>
                   </span>
                   <button
                     type="button"
+                    data-testid="settings-sync-btn"
                     disabled={syncBusy}
                     onClick={onSyncNow}
                     className="px-btn-deck flex shrink-0 cursor-pointer items-center gap-1 px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
                   >
                     <PixelIcon name="sync" size={11} />
-                    <span>{syncBusy ? '扫描中…' : '立即同步'}</span>
+                    <span>
+                      {syncBusy
+                        ? cloud && !isDesktopApp
+                          ? '拉取中…'
+                          : '扫描中…'
+                        : cloud && !isDesktopApp
+                          ? '刷新云端进度'
+                          : '立即同步'}
+                    </span>
                   </button>
                 </div>
+                {syncRecovery && (
+                  <SyncRecoveryBanner
+                    state={syncRecovery}
+                    surface="settings"
+                    compact
+                    busy={syncBusy || pairBusy}
+                    onRetry={onSyncNow}
+                    onReauth={
+                      syncRecovery.showReauth
+                        ? () => {
+                            if (isDesktopApp && onReauthDevice) {
+                              onReauthDevice();
+                            } else if (cloud) {
+                              void handleGeneratePairCode();
+                            } else if (onReplayRobotBinding) {
+                              onClose();
+                              onReplayRobotBinding();
+                            }
+                          }
+                        : undefined
+                    }
+                    onOpenFeedback={(diagId) => {
+                      setFeedbackExpanded(true);
+                      setFeedbackCategory('bug');
+                      if (diagId) {
+                        setFeedbackContent((prev) =>
+                          prev.includes(diagId) ? prev : `诊断编号：${diagId}\n遇到的问题：`,
+                        );
+                      }
+                      window.setTimeout(() => {
+                        feedbackSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+                      }, 60);
+                    }}
+                  />
+                )}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div className="min-w-0 border-2 border-[#080b12] bg-[#1a2438] px-2.5 py-1.5">
                     <div className="text-[var(--console-lcd-mute)]">今日有效 Token</div>
@@ -643,7 +723,7 @@ export function AccountSettingsDrawer({
           <SectionHeading index="04" title="画面与反馈" />
 
           {/* 问题反馈（折叠展开提交） */}
-          <div className="px-deck-well p-3">
+          <div ref={feedbackSectionRef} className="px-deck-well p-3">
             <button
               type="button"
               onClick={() => setFeedbackExpanded((v) => !v)}

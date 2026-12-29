@@ -32,6 +32,15 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     petStyle: 'full' | 'mini';
     miniPos: { x: number; y: number } | null;
   };
+  recordDesktopWatcherDiagnostic: (
+    harnessHome: string,
+    errorCode?: 'WATCHER_INIT_ERROR' | 'WATCHER_ASYNC_ERROR',
+  ) => {
+    diagId: string;
+    stage: string;
+    errorCode: string;
+    retryState: string;
+  };
   saveDesktopPrefs: (
     dataDir: string,
     prefs: { hideDockIcon: boolean; petStyle: 'full' | 'mini'; miniPos: { x: number; y: number } | null },
@@ -327,6 +336,30 @@ test('桌面端单一运行时协同：macOS 关窗退居托盘后台、同机�
 
     lock.release();
     assert.equal(fs.existsSync(path.join(tmpHarness, 'runtime.lock')), false);
+  } finally {
+    fs.rmSync(tmpHarness, { recursive: true, force: true });
+  }
+});
+
+
+test('recordDesktopWatcherDiagnostic：落盘严格白名单降级诊断，重复合并且无路径或堆栈泄露', () => {
+  const tmpHarness = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-desktop-diag-'));
+  try {
+    const evt1 = runtimeUtils.recordDesktopWatcherDiagnostic(tmpHarness, 'WATCHER_ASYNC_ERROR');
+    assert.match(evt1.diagId, /^LYD-[A-Z0-9]{8}$/);
+    assert.equal(evt1.stage, 'watcher_fallback');
+    assert.equal(evt1.errorCode, 'WATCHER_ASYNC_ERROR');
+    assert.equal(evt1.retryState, 'degraded_polling');
+
+    // 同类降级事件重复合并且保持 diagId 稳定
+    const evt2 = runtimeUtils.recordDesktopWatcherDiagnostic(tmpHarness, 'WATCHER_ASYNC_ERROR');
+    assert.equal(evt2.diagId, evt1.diagId);
+
+    const queueRaw = fs.readFileSync(path.join(tmpHarness, 'diag-queue.json'), 'utf8');
+    const queue = JSON.parse(queueRaw);
+    assert.equal(queue.length, 1);
+    assert.equal(queueRaw.includes(tmpHarness), false);
+    assert.equal(queueRaw.includes('EMFILE'), false);
   } finally {
     fs.rmSync(tmpHarness, { recursive: true, force: true });
   }

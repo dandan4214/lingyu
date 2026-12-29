@@ -1,7 +1,9 @@
 import type { CollectorToolId } from '@lingyu/collector';
+import type { SyncRecoveryState } from './syncRecovery';
 
 export const ROBOT_BOUND_STORAGE_KEY = 'lingyu-robot-bound';
 export const ENABLED_TOOLS_STORAGE_KEY = 'lingyu-enabled-tools';
+export const ROBOT_DEFERRED_STORAGE_KEY = 'lingyu-robot-binding-deferred';
 
 export type RobotBindingStep =
   | 'consent'
@@ -72,6 +74,34 @@ export function markRobotBound(storage?: StorageLike | null, scope?: string): vo
   try {
     storage.setItem(getRobotBoundKey(scope), '1');
     storage.setItem(ROBOT_BOUND_STORAGE_KEY, '1');
+    storage.removeItem?.(ROBOT_DEFERRED_STORAGE_KEY);
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+export function isRobotBindingDeferred(storage?: StorageLike | null): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(ROBOT_DEFERRED_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markRobotBindingDeferred(storage?: StorageLike | null): void {
+  if (!storage) return;
+  try {
+    storage.setItem(ROBOT_DEFERRED_STORAGE_KEY, '1');
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+export function clearRobotBindingDeferred(storage?: StorageLike | null): void {
+  if (!storage || !storage.removeItem) return;
+  try {
+    storage.removeItem(ROBOT_DEFERRED_STORAGE_KEY);
   } catch {
     // ignore storage restrictions
   }
@@ -120,6 +150,10 @@ export interface RobotBindingFlowState {
   forgedMemory: boolean;
   memoryHandled: boolean;
   bridgeTodayTokens: number;
+  /** 最近一次本地扫描命中的记录数与有效 Token（用于区分“未发现工具”与“已发现但尚无记录”，绝不伪造 0 Token 同步成功） */
+  scanRawEntriesFound: number | null;
+  scanTotalEffectiveTokens: number | null;
+  scanRecovery: SyncRecoveryState | null;
   error: string | null;
 }
 
@@ -131,12 +165,22 @@ export const INITIAL_ROBOT_BINDING_STATE: RobotBindingFlowState = {
   forgedMemory: false,
   memoryHandled: false,
   bridgeTodayTokens: 0,
+  scanRawEntriesFound: null,
+  scanTotalEffectiveTokens: null,
+  scanRecovery: null,
   error: null,
 };
 
 export type RobotBindingEvent =
   | { type: 'start-scan' }
-  | { type: 'scan-done'; detectedTools: CollectorToolId[]; offer: RobotMemoryOffer | null }
+  | {
+      type: 'scan-done';
+      detectedTools: CollectorToolId[];
+      offer: RobotMemoryOffer | null;
+      rawEntriesFound?: number | null;
+      totalEffectiveTokens?: number | null;
+      recovery?: SyncRecoveryState | null;
+    }
   | {
       type: 'bridge-synced';
       detectedTools: CollectorToolId[];
@@ -147,9 +191,10 @@ export type RobotBindingEvent =
   | { type: 'confirm-tools'; needsAccount?: boolean }
   | { type: 'memory-forged'; needsAccount?: boolean }
   | { type: 'memory-skipped'; needsAccount?: boolean }
+  | { type: 'go-back' }
   | { type: 'skip-binding' }
   | { type: 'continue-without-account' }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; recovery?: SyncRecoveryState | null }
   | { type: 'reset' };
 
 /**
@@ -158,6 +203,7 @@ export type RobotBindingEvent =
  *   tools-confirm（展示具体发现的工具名单并支持勾选，默认全选）→ (点击确认绑定) →
  *     - 若 offer.eligible === true → memory-offer → (收入/跳过) → account 或 ready
  *     - 否则 → account 或 ready（已登录用户直接到 ready）
+ * 支持保留进度的返回上一步（go-back）与异常恢复状态（scanRecovery）。
  */
 export function reduceRobotBindingState(
   state: RobotBindingFlowState,
@@ -170,6 +216,7 @@ export function reduceRobotBindingState(
       return {
         ...state,
         step: 'scanning',
+        scanRecovery: null,
         error: null,
       };
     case 'scan-done': {
@@ -180,6 +227,9 @@ export function reduceRobotBindingState(
         detectedTools: uniqueTools,
         selectedTools: uniqueTools,
         offer: event.offer && event.offer.eligible && event.offer.pastDays > 0 ? event.offer : null,
+        scanRawEntriesFound: event.rawEntriesFound ?? null,
+        scanTotalEffectiveTokens: event.totalEffectiveTokens ?? null,
+        scanRecovery: event.recovery ?? null,
         error: null,
       };
     }
@@ -193,6 +243,7 @@ export function reduceRobotBindingState(
         bridgeTodayTokens: Math.max(0, Math.round(event.todayEffectiveTokens || 0)),
         offer: event.offer && event.offer.eligible && event.offer.pastDays > 0 ? event.offer : null,
         memoryHandled: false,
+        scanRecovery: null,
         error: null,
       };
     }
@@ -235,6 +286,20 @@ export function reduceRobotBindingState(
         memoryHandled: true,
         error: null,
       };
+    case 'go-back': {
+      if (state.step === 'code-preview') return { ...state, step: 'code-paste', error: null };
+      if (state.step === 'code-paste') return { ...state, step: 'code-intro', error: null };
+      if (state.step === 'tools-confirm') return { ...state, step: 'consent', error: null };
+      if (state.step === 'memory-offer') return { ...state, step: 'tools-confirm', error: null };
+      if (state.step === 'account') {
+        return {
+          ...state,
+          step: state.detectedTools.length > 0 || state.scanRecovery ? 'tools-confirm' : 'consent',
+          error: null,
+        };
+      }
+      return state;
+    }
     case 'skip-binding':
       return { ...state, step: 'account' };
     case 'continue-without-account':
@@ -242,6 +307,7 @@ export function reduceRobotBindingState(
     case 'error':
       return {
         ...state,
+        scanRecovery: event.recovery ?? state.scanRecovery,
         error: event.message,
       };
   }
