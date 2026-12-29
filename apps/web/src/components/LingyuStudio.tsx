@@ -55,8 +55,17 @@ import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
 import { FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
+import { DesktopDownloadPrompt } from '@/components/DesktopDownloadPrompt';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
+import {
+  DESKTOP_PROMPT_AFTER_PET_KEY,
+  markDesktopPromptHandled,
+  recordDesktopPromptVisit,
+  shouldTriggerFirstDesktopPrompt,
+  shouldTriggerSecondDesktopPrompt,
+  type DesktopPromptVariant,
+} from '@/lib/desktopDownload';
 import type { CollectorToolId } from '@lingyu/collector';
 import type { BindingAccountResume } from '@/components/CloudAccountGate';
 import { isRobotBound, markRobotBound, saveEnabledTools } from '@/lib/robotBinding';
@@ -524,6 +533,25 @@ export default function LingyuStudio({
     return () => window.clearTimeout(timer);
   }, [adoptionArrival]);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
+  const [desktopPromptVariant, setDesktopPromptVariant] = useState<DesktopPromptVariant | null>(null);
+  const desktopVisitCountRef = useRef<number | null>(null);
+
+  const openDesktopPrompt = useCallback((variant: DesktopPromptVariant) => {
+    if (typeof window === 'undefined' || isDesktopApp || Boolean(window.lingyuDesktop?.isDesktop)) {
+      return;
+    }
+    markDesktopPromptHandled(window.localStorage, variant);
+    setDesktopPromptVariant(variant);
+  }, [isDesktopApp]);
+
+  const closeDesktopPrompt = useCallback(() => {
+    setDesktopPromptVariant((prev) => {
+      if (prev && typeof window !== 'undefined') {
+        markDesktopPromptHandled(window.localStorage, prev);
+      }
+      return null;
+    });
+  }, []);
 
   // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据
   useEffect(() => {
@@ -632,11 +660,26 @@ export default function LingyuStudio({
 
   function finishFirstLaunch(afterReturn?: () => void) {
     if (coachReturning) return;
-    if (!previewCoachReplay.current) {
+    const wasReplay = previewCoachReplay.current;
+    if (!wasReplay) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
     }
     previewCoachReplay.current = false;
-    coachAfterReturnRef.current = afterReturn ?? null;
+    coachAfterReturnRef.current = () => {
+      afterReturn?.();
+      const runningInDesktop =
+        isDesktopApp || (typeof window !== 'undefined' && Boolean(window.lingyuDesktop?.isDesktop));
+      if (!afterReturn && !wasReplay && !labMode && !runningInDesktop) {
+        if (
+          shouldTriggerFirstDesktopPrompt({
+            isDesktop: false,
+            localStorage: typeof window !== 'undefined' ? window.localStorage : null,
+          })
+        ) {
+          openDesktopPrompt('first');
+        }
+      }
+    };
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
     else setCoachReturning(true);
   }
@@ -658,6 +701,20 @@ export default function LingyuStudio({
         if (bridge?.openPetCoach) bridge.openPetCoach();
         else bridge?.togglePet?.();
       } else {
+        try {
+          if (
+            !isDesktopApp &&
+            !window.lingyuDesktop?.isDesktop &&
+            shouldTriggerFirstDesktopPrompt({
+              isDesktop: false,
+              localStorage: window.localStorage,
+            })
+          ) {
+            window.sessionStorage.setItem(DESKTOP_PROMPT_AFTER_PET_KEY, '1');
+          }
+        } catch {
+          // ignore storage limits
+        }
         getAmbientEngine().saveJourneyCursor();
         window.location.assign(`${COMPANION_PATH}?coach=1`);
       }
@@ -1990,6 +2047,88 @@ export default function LingyuStudio({
   }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
   useEffect(() => {
+    if (labMode || !demoHydrated || stageMode !== 'ready') return;
+    if (typeof window === 'undefined' || isDesktopApp || Boolean(window.lingyuDesktop?.isDesktop)) {
+      return;
+    }
+    if (desktopVisitCountRef.current === null) {
+      desktopVisitCountRef.current = recordDesktopPromptVisit({
+        isDesktop: false,
+        localStorage: window.localStorage,
+        sessionStorage: window.sessionStorage,
+      });
+    }
+    if (
+      anyModalOpen ||
+      firstLaunchStep ||
+      coachReturning ||
+      adoptionArrival ||
+      petCoachHandoff ||
+      desktopPromptVariant
+    ) {
+      return;
+    }
+
+    try {
+      if (window.sessionStorage.getItem(DESKTOP_PROMPT_AFTER_PET_KEY) === '1') {
+        window.sessionStorage.removeItem(DESKTOP_PROMPT_AFTER_PET_KEY);
+        if (
+          shouldTriggerFirstDesktopPrompt({
+            isDesktop: false,
+            localStorage: window.localStorage,
+          })
+        ) {
+          openDesktopPrompt('first');
+          return;
+        }
+      }
+    } catch {
+      // ignore storage restrictions
+    }
+
+    let completedInitialGuide = false;
+    try {
+      if (publicDemo) {
+        completedInitialGuide = window.localStorage.getItem('lingyu_public_onboarded_v1') === '1';
+      } else {
+        completedInitialGuide =
+          Boolean(realSnapshot?.planetNameLocked) ||
+          window.localStorage.getItem(`lingyu_onboarded_v1:${accountStorageScope}`) === '1' ||
+          window.localStorage.getItem(tourStorageKey) === '1';
+      }
+    } catch {
+      completedInitialGuide = Boolean(!publicDemo && realSnapshot?.planetNameLocked);
+    }
+
+    if (
+      shouldTriggerSecondDesktopPrompt({
+        isDesktop: false,
+        completedInitialGuide,
+        visitCount: desktopVisitCountRef.current,
+        localStorage: window.localStorage,
+      })
+    ) {
+      openDesktopPrompt('second');
+    }
+  }, [
+    labMode,
+    demoHydrated,
+    stageMode,
+    isDesktopApp,
+    anyModalOpen,
+    firstLaunchStep,
+    coachReturning,
+    adoptionArrival,
+    petCoachHandoff,
+    desktopPromptVariant,
+    publicDemo,
+    realSnapshot?.planetNameLocked,
+    accountStorageScope,
+    tourStorageKey,
+    openDesktopPrompt,
+  ]);
+
+  useEffect(() => {
     if (labMode || !demoHydrated) return;
     const audio = getAmbientEngine();
     if (onboardingOpen) audio.setJourneyStage('story');
@@ -2689,6 +2828,7 @@ export default function LingyuStudio({
         ) : view === 'profile' ? (
           <ProfileView
             isDark={isDark}
+            isDesktopApp={isDesktopApp}
             publicDemo={publicDemo}
             cloud={cloud}
             cloudEmail={cloudEmail}
@@ -4779,6 +4919,14 @@ export default function LingyuStudio({
             onSkip={() => finishFirstLaunch()}
           />
         )}
+
+      {!labMode && !isDesktopApp && (
+        <DesktopDownloadPrompt
+          variant={desktopPromptVariant}
+          isDark={isDark}
+          onClose={closeDesktopPrompt}
+        />
+      )}
 
       <OnboardingModal
         open={onboardingOpen}

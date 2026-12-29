@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { trackEvent } from '@/lib/analytics';
+import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
@@ -494,6 +495,35 @@ export function AccountSettingsDrawer({
               </div>
             )}
           </div>
+
+          {/* macOS 桌面端常驻下载入口（仅 Web 端显示，Electron 桌面端隐藏） */}
+          {!isDesktopApp && (
+            <div
+              data-testid="settings-mac-download-row"
+              className="px-deck-well flex flex-col gap-2 px-3 py-2.5"
+            >
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <PixelIcon name="pet" size={12} />
+                  <span>macOS 桌面端</span>
+                </div>
+                <p className="mt-0.5 text-[11px] leading-relaxed opacity-75">
+                  后台自动采集本地 Token 与透明悬浮桌宠，登录账号同步进度
+                </p>
+              </div>
+              <a
+                href={MAC_DESKTOP_DOWNLOAD_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="settings-mac-download-link"
+                onClick={() => trackEvent('download_dmg_click')}
+                className="px-console-btn-amber inline-flex w-full cursor-pointer items-center justify-center gap-1.5 py-1.5 text-xs font-bold no-underline"
+              >
+                <PixelIcon name="download" size={12} />
+                <span>下载 macOS 安装包</span>
+              </a>
+            </div>
+          )}
 
           {/* 联系作者邮箱（折叠/展开问题反馈均常驻可见） */}
           <div className="px-deck-well flex items-center justify-between gap-2 px-3 py-2.5">

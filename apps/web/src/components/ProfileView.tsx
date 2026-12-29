@@ -6,6 +6,7 @@ import type { CollectorToolId, UsageInsightsSummary } from '@lingyu/collector';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { trackEvent } from '@/lib/analytics';
+import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
@@ -35,6 +36,7 @@ function SectionTitle({ index, title, subtitle }: { index: string; title: string
 
 export interface ProfileViewProps {
   isDark: boolean;
+  isDesktopApp?: boolean;
   publicDemo: boolean;
   cloud: boolean;
   cloudEmail?: string;
@@ -58,6 +60,7 @@ export interface ProfileViewProps {
 
 export function ProfileView({
   isDark,
+  isDesktopApp = false,
   publicDemo,
   cloud,
   cloudEmail,
@@ -388,6 +391,35 @@ export function ProfileView({
                 </div>
               )}
             </div>
+
+            {/* macOS 桌面端常驻下载入口（仅 Web 端显示，Electron 桌面端隐藏） */}
+            {!isDesktopApp && (
+              <div
+                data-testid="profile-mac-download-row"
+                className="px-deck-well flex flex-wrap items-center justify-between gap-2.5 px-3 py-2.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-xs font-bold">
+                    <PixelIcon name="pet" size={12} />
+                    <span>macOS 桌面端</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] leading-relaxed opacity-75">
+                    后台自动采集本地 Token 与透明悬浮桌宠，登录账号同步进度
+                  </p>
+                </div>
+                <a
+                  href={MAC_DESKTOP_DOWNLOAD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="profile-mac-download-link"
+                  onClick={() => trackEvent('download_dmg_click')}
+                  className="px-console-btn-amber inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold no-underline"
+                >
+                  <PixelIcon name="download" size={12} />
+                  <span>下载 macOS 安装包</span>
+                </a>
+              </div>
+            )}
 
             {/* 联系作者邮箱 + 折叠赞赏码 */}
             <div className="grid gap-2.5 sm:grid-cols-2">
