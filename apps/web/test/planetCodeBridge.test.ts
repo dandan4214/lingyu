@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 import {
   buildPlanetCodeAgentPrompt,
   buildPlanetCodeCommand,
@@ -70,8 +71,9 @@ test('LY-KEY 编解码：正常往返、自动提取包裹文本，并严格拦�
   const key = await encodePlanetReceiptKey(payload);
   assert.ok(key.startsWith('LY-KEY-'));
 
-  // 即使 Agent 返回时前后包裹了说明文字或反引号，也能正确提取
-  const okRes = await decodePlanetReceiptKey(`这是你的回执 Key：\n\`\`\`\n${key}\n\`\`\``, pairId);
+  // 即使 Agent 返回时折成多行、夹杂空格/换行与反引号，也能 100% 正常解码
+  const wrappedMultilineKey = `\`\`\`\n${key.slice(0, 24)}\n  ${key.slice(24, 52)}\r\n${key.slice(52)}\n\`\`\`\n请复制上方回执。`;
+  const okRes = await decodePlanetReceiptKey(`这是你的回执 Key：\n${wrappedMultilineKey}`, pairId);
   assert.equal(okRes.ok, true);
   if (okRes.ok) {
     assert.equal(okRes.payload.pairId, pairId);
@@ -164,6 +166,32 @@ test('sync-script 输出合法可执行 JS，零外部依赖，覆盖 7 款工�
   assert.ok(src.includes('cache_read_input_tokens'));
   assert.ok(src.includes('LY-KEY-'));
   assert.ok(src.includes('sha256'));
+  assert.ok(src.includes('compactBucketsForReceiptKey'));
+});
+
+test('sync-script 实跑输出紧凑 LY-KEY（大幅瘦身）且可被 decodePlanetReceiptKey 完整还原今日与历史', async () => {
+  const pairId = generatePairId();
+  const src = buildLocalSyncScriptSource('https://lingyu.dandantv.site');
+  const stdout = execFileSync(process.execPath, ['-', '--pair-id', pairId], {
+    input: src,
+    encoding: 'utf8',
+    timeout: 15_000,
+  });
+  const keyLine = stdout.split('\n').map((l) => l.trim()).find((l) => l.startsWith('LY-KEY-'));
+  assert.ok(keyLine, 'sync-script 应输出 LY-KEY- 行');
+  // 瘦身后长度应远小于原来的 3909 字符（通常在 350~1000 字符内）
+  assert.ok(keyLine.length < 1200, `LY-KEY 长度应大幅缩小，实际为 ${keyLine.length}`);
+
+  // 模拟聊天框按每 64 字符折行后再解码
+  const folded = keyLine.replace(/(.{64})/g, '$1\n');
+  const decoded = await decodePlanetReceiptKey(`\`\`\`\n${folded}\n\`\`\``, pairId);
+  assert.equal(decoded.ok, true);
+  if (decoded.ok) {
+    assert.equal(decoded.payload.pairId, pairId);
+    assert.ok(decoded.payload.machineHash.length === 12);
+    assert.ok(decoded.payload.todayTokens >= 0);
+    assert.ok(decoded.payload.pastActiveDays <= 30);
+  }
 });
 
 test('CloudAccountGate 会话校验：瞬时 5xx/网络异常自动重试 1 次（800ms），401/404 不重试', async () => {

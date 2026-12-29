@@ -134,7 +134,7 @@ export function buildPlanetCodeAgentPrompt(origin: string, pairId: string): stri
   return [
     '请帮我绑定灵屿（Lingyu）的本机 Token 统计。',
     '这条公开零依赖脚本仅统计本机 7 款 AI 编程工具近 60 天的有效 Token 数字（严格排除 cacheReadTokens），绝不读取或上传任何代码与对话原文。',
-    '请直接帮我运行下面这条命令，并把终端输出的完整 LY-KEY-... 回执 Key 原样返回给我：',
+    '请直接帮我运行下面这条命令，并原样完整输出终端打印的那一行 LY-KEY-...，不要省略或改写任何字符：',
     cmd,
   ].join('\n');
 }
@@ -210,7 +210,7 @@ export type DecodePlanetKeyResult =
 
 /**
  * 解码并严格校验本地 Agent 返回的回执 Key（LY-KEY-...）：
- * 1. 自动从粘贴文本中提取 LY-KEY-...；
+ * 1. 自动从粘贴文本中提取 LY-KEY-...（容忍折行换行符、回车、空格与 Markdown 反引号）；
  * 2. 校验压缩包完整性与 v === 1；
  * 3. 严格核对 pairId === expectedPairId，彻底防并发串码与旧码误贴。
  */
@@ -222,14 +222,21 @@ export async function decodePlanetReceiptKey(
   if (!trimmed) {
     return { ok: false, error: '请先粘贴本地 Agent 返回的回执 Key（以 LY-KEY- 开头）' };
   }
-  const match = trimmed.match(/LY-KEY-([A-Za-z0-9_-]{12,})/);
-  if (!match || !match[1]) {
+  const cleanedInput = trimmed.replace(/`/g, '');
+  const prefixIdx = cleanedInput.indexOf(PLANET_CODE_KEY_PREFIX);
+  if (prefixIdx < 0) {
+    return { ok: false, error: '回执 Key 格式不正确，应以 LY-KEY- 开头，请检查是否完整复制' };
+  }
+  const afterPrefix = cleanedInput.slice(prefixIdx + PLANET_CODE_KEY_PREFIX.length);
+  const rawMatch = afterPrefix.match(/^([A-Za-z0-9_-\s]+)/);
+  const payloadB64 = rawMatch ? rawMatch[1]!.replace(/\s+/g, '') : '';
+  if (payloadB64.length < 12) {
     return { ok: false, error: '回执 Key 格式不正确，应以 LY-KEY- 开头，请检查是否完整复制' };
   }
 
   let parsed: Record<string, unknown>;
   try {
-    const bytes = base64UrlToBytes(match[1]);
+    const bytes = base64UrlToBytes(payloadB64);
     const inflated = await gzipDecompress(bytes);
     const jsonText = new TextDecoder().decode(inflated);
     const rawObj = JSON.parse(jsonText);

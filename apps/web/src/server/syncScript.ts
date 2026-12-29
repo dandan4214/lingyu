@@ -1049,7 +1049,43 @@ function countPastActiveDays(buckets, todayLogicalDate) {
   return Math.min(30, count);
 }
 
+function compactBucketsForReceiptKey(buckets, todayLogicalDate) {
+  const todayBuckets = [];
+  const pastByDate = new Map();
+  for (const b of buckets) {
+    if (!b || !b.logicalDate) continue;
+    const tok = Math.min(HOURLY_HARD_CAP, Math.max(0, Math.round(b.tokens || 0)));
+    if (tok <= 0) continue;
+    if (b.logicalDate >= todayLogicalDate) {
+      todayBuckets.push([b.logicalDate, b.hour, tok]);
+    } else {
+      pastByDate.set(b.logicalDate, Math.min(HOURLY_HARD_CAP, (pastByDate.get(b.logicalDate) || 0) + tok));
+    }
+  }
+  const pastDays = Array.from(pastByDate.entries())
+    .filter((pair) => pair[1] >= MIN_ACTIVE_TOKENS)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-30)
+    .map((pair) => [pair[0], 12, pair[1]]);
+  return pastDays.concat(todayBuckets);
+}
+
+function compactInsightsForReceiptKey(ins) {
+  if (!ins || typeof ins !== 'object') return undefined;
+  return {
+    todayLogicalDate: ins.todayLogicalDate,
+    todayEffectiveTokens: ins.todayEffectiveTokens,
+    todayCacheReadTokens: ins.todayCacheReadTokens,
+    todayEstimatedUsd: ins.todayEstimatedUsd,
+    burnRatePerMin: ins.burnRatePerMin,
+    detectedTools: Array.isArray(ins.detectedTools) ? ins.detectedTools : [],
+  };
+}
+
 function encodeReceiptKey(payload) {
+  const todayLogicalDate =
+    (payload.usageInsights && payload.usageInsights.todayLogicalDate) ||
+    getLogicalDateForTime(new Date());
   const compact = {
     v: 1,
     pairId: payload.pairId,
@@ -1058,10 +1094,10 @@ function encodeReceiptKey(payload) {
     detectedTools: payload.detectedTools,
     todayTokens: payload.todayTokens,
     pastActiveDays: payload.pastActiveDays,
-    buckets: payload.buckets.map((b) => [b.logicalDate, b.hour, b.tokens]),
-    usageInsights: payload.usageInsights,
+    buckets: compactBucketsForReceiptKey(payload.buckets, todayLogicalDate),
+    usageInsights: compactInsightsForReceiptKey(payload.usageInsights),
   };
-  const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(compact), 'utf8'));
+  const compressed = zlib.gzipSync(Buffer.from(JSON.stringify(compact), 'utf8'), { level: 9 });
   return 'LY-KEY-' + compressed.toString('base64url');
 }
 

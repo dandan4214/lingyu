@@ -750,18 +750,18 @@ export function RobotBindingStage({
                 <label className="text-xs font-medium text-[#b4c4e0]" htmlFor="planet-code-key-input">
                   粘贴本地 Agent 返回的回执 Key（LY-KEY-...）
                 </label>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+                  <textarea
                     id="planet-code-key-input"
                     data-testid="planet-code-key-input"
-                    type="text"
+                    rows={2}
                     value={keyInput}
                     onChange={(e) => {
                       setKeyInput(e.target.value);
                       if (keyError) setKeyError(null);
                     }}
                     placeholder="LY-KEY-..."
-                    className="h-11 flex-1 border-2 border-[#39486d] bg-[#0e1424]/92 px-3 text-xs font-mono text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92] sm:text-sm"
+                    className="min-h-11 flex-1 resize-none border-2 border-[#39486d] bg-[#0e1424]/92 px-3 py-2 text-xs font-mono text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92] sm:text-sm"
                   />
                   <button
                     type="button"
