@@ -5,15 +5,22 @@ import { getAmbientEngine } from '@/audio/ambientEngine';
 import { AmbientSoundControl } from './AmbientSoundControl';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
+import { RobotBindingStage } from './RobotBindingStage';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { CollectorToolId } from '@lingyu/collector';
 import type { PlanetSnapshotResponse } from '@/server/store';
 import type { BootAccountStatus } from '@/lib/bootSplash';
+import { fetchCloudAccountWithRetry } from '@/lib/cloudAccountSession';
+import {
+  clearPendingPlanetCodeSync,
+  loadPendingPlanetCodeSync,
+} from '@/lib/planetCodeBridge';
+import { markRobotBound } from '@/lib/robotBinding';
 
 type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
   | { mode: 'signed-in'; email: string };
-type View = 'intro' | 'login' | 'register' | 'confirm-email';
+type View = 'intro' | 'planet-code' | 'login' | 'register' | 'confirm-email';
 type Action = 'login' | 'register' | 'verify' | 'resend' | 'logout';
 
 const PIXEL_INPUT =
@@ -37,6 +44,7 @@ export interface CloudSessionInfo {
   logoutBusy?: boolean;
   onLogout?: () => void;
   onRequestLogin?: () => void;
+  onRequestRegister?: () => void;
   onBindingAuth?: (mode: 'login' | 'register', tools: CollectorToolId[]) => void;
   bindingAccountForm?: ReactNode;
   bindingAuthBusy?: boolean;
@@ -212,24 +220,35 @@ export function CloudAccountGate({
 
   async function loadAccount() {
     setBindingResume(undefined);
-    try {
-      const response = await fetch('/api/cloud/account', { cache: 'no-store' });
-      if (response.status === 404) {
-        setAccount({ mode: 'local' });
-      } else if (response.status === 401) {
-        try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
-        setHadCloudSession(false);
-        setAccount({ mode: 'signed-out' });
-      } else if (response.ok) {
-        try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
-        setHadCloudSession(true);
-        setAccount({ mode: 'signed-in', email: (await response.json()).email });
-      } else {
-        setAccount({ mode: 'error' });
-      }
-    } catch {
+    const result = await fetchCloudAccountWithRetry();
+    if (result.mode === 'local') {
+      setAccount({ mode: 'local' });
+    } else if (result.mode === 'signed-out') {
+      try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+      setHadCloudSession(false);
+      setAccount({ mode: 'signed-out' });
+    } else if (result.mode === 'signed-in') {
+      try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
+      setHadCloudSession(true);
+      setAccount({ mode: 'signed-in', email: result.email });
+    } else {
       setAccount({ mode: 'error' });
     }
+  }
+
+  function handleResetSessionToLogin() {
+    try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+    setHadCloudSession(false);
+    setAccount({ mode: 'signed-out' });
+    switchView('login');
+    setAuthPromptOpen(true);
+  }
+
+  function handleEnterGuestDemoFromError() {
+    try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+    setHadCloudSession(false);
+    setAuthPromptOpen(false);
+    setAccount({ mode: 'signed-out' });
   }
 
   useEffect(() => {
@@ -274,13 +293,65 @@ export function CloudAccountGate({
     if (next !== 'confirm-email') setOtpCode('');
   }
 
-  function leaveIntro(next: 'login' | 'register') {
+  function leaveIntro(next: 'login' | 'register' | 'planet-code') {
     try {
       localStorage.setItem('lingyu-cloud-intro-seen', '1');
     } catch {
       // 浏览器禁用存储时仍可继续注册或登录。
     }
     switchView(next);
+  }
+
+  /** 注册/登录成功后，自动落档 sessionStorage 中暂存的星球码本机数据与精选零号回忆星 */
+  async function flushPendingPlanetCodeSync(authenticatedEmail?: string) {
+    if (typeof window === 'undefined') return;
+    const pending = loadPendingPlanetCodeSync(window.sessionStorage);
+    if (!pending) return;
+    try {
+      const hourlyRes = await fetch('/api/usage/hourly', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buckets: pending.receipt.buckets,
+          usageInsights: pending.receipt.usageInsights ?? {
+            updatedAt: pending.receipt.generatedAt,
+            windowDays: 60,
+            todayLogicalDate: new Date().toISOString().slice(0, 10),
+            todayEffectiveTokens: pending.receipt.todayTokens,
+            todayCacheReadTokens: 0,
+            todayEstimatedUsd: 0,
+            totalEffectiveTokens: pending.receipt.todayTokens,
+            totalCacheReadTokens: 0,
+            totalEstimatedUsd: 0,
+            burnRatePerMin: 0,
+            todayActiveMinutes: 0,
+            byTool: [],
+            byModel: [],
+            detectedTools: pending.receipt.detectedTools,
+          },
+          deviceId: `key:${pending.receipt.machineHash}`,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (hourlyRes.ok) {
+        if (pending.wantMemoryPlanet && pending.receipt.pastActiveDays >= 1) {
+          await fetch('/api/galaxy/memory', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'forge',
+              memorySeed: pending.memoryPlanetSeed,
+              memoryTheme: pending.memoryPlanetTheme,
+            }),
+            signal: AbortSignal.timeout(10_000),
+          }).catch(() => undefined);
+        }
+        markRobotBound(window.localStorage, authenticatedEmail?.trim().toLowerCase() || 'cloud');
+        clearPendingPlanetCodeSync(window.sessionStorage);
+      }
+    } catch {
+      // 网络失败时不丢弃暂存，后续可重试
+    }
   }
 
   async function finishBindingAuth(tools: CollectorToolId[]) {
@@ -347,6 +418,7 @@ export function CloudAccountGate({
       } else {
         try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
         setHadCloudSession(true);
+        await flushPendingPlanetCodeSync(email.trim());
         if (bindingTools) {
           setBindingAuthenticated(true);
           await finishBindingAuth(bindingTools);
@@ -412,6 +484,28 @@ export function CloudAccountGate({
             setAccount({ mode: 'loading' });
             void loadAccount();
           }}
+          secondaryActions={
+            <>
+              <button
+                type="button"
+                data-testid="cloud-session-relogin-btn"
+                onClick={handleResetSessionToLogin}
+                className="min-h-9 cursor-pointer border border-[#4a5d87] bg-[#182238] px-3.5 py-1.5 text-xs font-semibold text-[#d9e2f3] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+              >
+                重新登录 / 切换账号
+              </button>
+              {allowGuestDemo && (
+                <button
+                  type="button"
+                  data-testid="cloud-session-guest-demo-btn"
+                  onClick={handleEnterGuestDemoFromError}
+                  className={PIXEL_LINK}
+                >
+                  查看示范星球
+                </button>
+              )}
+            </>
+          }
         />
       </main>
     );
@@ -463,7 +557,7 @@ export function CloudAccountGate({
       </h2>
 
       {account.mode === 'error' && (
-        <div className="mt-5">
+        <div className="mt-5 flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => void loadAccount()}
@@ -471,6 +565,24 @@ export function CloudAccountGate({
           >
             连接失败，点击重试
           </button>
+          <button
+            type="button"
+            data-testid="cloud-form-relogin-btn"
+            onClick={handleResetSessionToLogin}
+            className="cursor-pointer border border-[#4a5d87] bg-[#182238] px-4 py-2.5 text-xs font-semibold text-[#d9e2f3] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+          >
+            重新登录 / 切换账号
+          </button>
+          {allowGuestDemo && (
+            <button
+              type="button"
+              data-testid="cloud-form-guest-demo-btn"
+              onClick={handleEnterGuestDemoFromError}
+              className={PIXEL_LINK}
+            >
+              查看示范星球
+            </button>
+          )}
         </div>
       )}
 
@@ -637,6 +749,7 @@ export function CloudAccountGate({
           guestDemo: true,
           restartGuestTutorial,
           onRequestLogin: () => openGuestAuth('login'),
+          onRequestRegister: () => openGuestAuth('register'),
           onBindingAuth: (mode, tools) => {
             switchView(mode);
             setBindingTools(tools);
@@ -656,7 +769,43 @@ export function CloudAccountGate({
   }
 
   if (account.mode === 'signed-out' && view === 'intro') {
-    return <CloudGrowthIntro onRegister={() => allowGuestDemo ? selectAuthMode('register') : leaveIntro('register')} onLogin={() => leaveIntro('login')} />;
+    const isElectronDesktop =
+      typeof window !== 'undefined' && Boolean((window as unknown as { lingyuDesktop?: { isDesktop?: boolean } }).lingyuDesktop?.isDesktop);
+    return (
+      <CloudGrowthIntro
+        onRegister={() => {
+          if (isElectronDesktop) {
+            leaveIntro('register');
+          } else {
+            leaveIntro('planet-code');
+          }
+        }}
+        onLogin={() => leaveIntro('login')}
+      />
+    );
+  }
+
+  if (account.mode === 'signed-out' && view === 'planet-code') {
+    return (
+      <RobotBindingStage
+        open
+        journeySound
+        planetCodeMode
+        alreadySignedIn={false}
+        onSwitchToLogin={() => switchView('login')}
+        onProceedToRegister={() => switchView('register')}
+        onEnterDemo={
+          allowGuestDemo
+            ? () => {
+                setAuthPromptOpen(false);
+                switchView('login');
+              }
+            : undefined
+        }
+        onComplete={() => switchView('register')}
+        onSkip={() => switchView('register')}
+      />
+    );
   }
 
   return (

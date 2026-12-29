@@ -78,13 +78,10 @@ import { AccountSettingsDrawer } from '@/components/AccountSettingsDrawer';
 import type { AccountSummary } from '@/server/accounts';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
 
+const DEMO_SINGLE_PLANET_LIT_DAYS = 12;
+
 const DEMO_PLANET_PRESETS: ReadonlyArray<{ seed: string; theme: 'auto' | PlanetTheme }> = [
   { seed: 'LY-2026-A7', theme: 'auto' },
-  { seed: 'LY-2026-STAR', theme: 'astral_sea' },
-  { seed: 'LY-2026-DUNE', theme: 'desert_oasis' },
-  { seed: 'LY-2026-LAVA', theme: 'volcanic' },
-  { seed: 'LY-2026-GLAC', theme: 'frost_tundra' },
-  { seed: 'LY-2026-JADE', theme: 'terran' },
 ];
 
 const DEMO_GROWTH_STEPS = [
@@ -462,6 +459,7 @@ export default function LingyuStudio({
   cloudLogoutBusy = false,
   onCloudLogout,
   onCloudLogin,
+  onCloudRegister,
   onBindingAccountAuth,
   bindingAccountForm,
   bindingAuthBusy,
@@ -481,6 +479,7 @@ export default function LingyuStudio({
   cloudLogoutBusy?: boolean;
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
+  onCloudRegister?: () => void;
   onBindingAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
   bindingAccountForm?: React.ReactNode;
   bindingAuthBusy?: boolean;
@@ -794,7 +793,7 @@ export default function LingyuStudio({
       return next;
     });
   };
-  const [litCount, setLitCount] = useState(18);
+  const [litCount, setLitCount] = useState(publicDemo && !labMode ? DEMO_SINGLE_PLANET_LIT_DAYS : 18);
   const [selectedIdx, setSelectedIdx] = useState(() => {
     if (!publicDemo && initialSnapshot) {
       if (initialSnapshot.todayTileIndex !== null) return initialSnapshot.todayTileIndex;
@@ -973,7 +972,10 @@ export default function LingyuStudio({
     const ambs: AmbienceType[] = ['morning', 'noon', 'dusk', 'night'];
     const featuredIdx =
       (demoPlanetName ? planet.tiles.find((t) => t.revealOrder === 0)?.index : undefined) ??
-      (publicDemo ? planet.tiles.find((t) => t.medium === 'coast' && t.revealOrder < 18)?.index : undefined) ??
+      (publicDemo
+        ? planet.tiles.find((t) => t.medium === 'coast' && t.revealOrder < DEMO_SINGLE_PLANET_LIT_DAYS)?.index ??
+          planet.tiles.find((t) => t.revealOrder < DEMO_SINGLE_PLANET_LIT_DAYS)?.index
+        : undefined) ??
       planet.tiles.find((t) => t.revealOrder === 17)?.index ??
       planet.tiles.find((t) => t.revealOrder === 0)?.index ??
       0;
@@ -2672,7 +2674,7 @@ export default function LingyuStudio({
             <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 h-3.5 w-3.5 border-r-[3px] border-b-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             {stageMode === 'ready' && view !== 'profile' && (
               <>
-                <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[62%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
+                <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[68%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
                   <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
                   <span className="truncate">
                     {view === 'tile'
@@ -2681,6 +2683,14 @@ export default function LingyuStudio({
                         ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
                         : `GALAXY · 我的星系`}
                   </span>
+                  {publicDemo && !labMode && (
+                    <span
+                      data-testid="demo-planet-badge"
+                      className="shrink-0 border border-[#ebb043]/70 bg-[#2a2112] px-1.5 py-0.5 text-[10px] font-semibold text-[#ffdb92]"
+                    >
+                      示范星球 · 仅作示例
+                    </span>
+                  )}
                 </div>
                 <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
                   <span>DAY {litDaysNow}/30</span>
@@ -2929,8 +2939,30 @@ export default function LingyuStudio({
                   <span className={`font-pixel-en text-[11px] ${planetDark ? 'text-[#9be8ff]' : 'text-[#2c5282]'}`}>
                     {litDaysNow}/30
                   </span>
+                  {publicDemo && !labMode && (
+                    <span
+                      data-testid="demo-planet-badge"
+                      className={`border px-1.5 py-0.5 text-[10px] font-semibold ${
+                        planetDark
+                          ? 'border-[#ebb043]/70 bg-[#2a2112] text-[#ffdb92]'
+                          : 'border-[#8c4b14]/50 bg-[#f6e8c8] text-[#6d390b]'
+                      }`}
+                    >
+                      示范星球 · 仅作示例
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {publicDemo && !labMode && (
+                    <button
+                      type="button"
+                      data-testid="demo-bind-cta-btn"
+                      onClick={() => setRobotBindingOpen(true)}
+                      className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-2.5 py-1.5 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16] transition hover:brightness-105"
+                    >
+                      绑定星球码 / 开启我的星球
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setView('galaxy')}
@@ -4829,12 +4861,43 @@ export default function LingyuStudio({
         open={robotBindingOpen}
         journeySound={!labMode}
         publicDemo={publicDemo}
+        planetCodeMode={Boolean((publicDemo || cloud) && !isDesktopApp)}
+        alreadySignedIn={Boolean(cloud && !publicDemo)}
         needsAccount={!cloud}
         onAccountAuth={onBindingAccountAuth}
         accountForm={bindingAccountForm}
         accountBusy={bindingAuthBusy}
         accountAuthenticated={bindingAuthenticated}
         onContinueWithoutAccount={onCloseBindingAccountAuth}
+        onSwitchToLogin={
+          publicDemo && onCloudLogin
+            ? () => {
+                finishRobotBinding();
+                onCloudLogin();
+              }
+            : undefined
+        }
+        onProceedToRegister={
+          publicDemo && onCloudRegister
+            ? () => {
+                finishRobotBinding();
+                onCloudRegister();
+              }
+            : publicDemo && onCloudLogin
+              ? () => {
+                  finishRobotBinding();
+                  onCloudLogin();
+                }
+              : undefined
+        }
+        onEnterDemo={
+          publicDemo
+            ? () => {
+                finishRobotBinding();
+                setView('planet');
+              }
+            : undefined
+        }
         resumedToolPreferences={resumeToolPreferences}
         onComplete={({ snapshot, forgedMemoryPlanet }) => {
           if (adoptionIntroOpen) return;
@@ -4847,11 +4910,13 @@ export default function LingyuStudio({
           if (forgedMemoryPlanet) {
             setSyncNotice({ text: `已将「${forgedMemoryPlanet.planetName}」收入你的个人星系！` });
           }
-          const needsAdoption = publicDemo
-            ? !demoPlanetName
-            : !((snapshot ?? realSnapshot)?.planetNameLocked);
+          if (publicDemo) {
+            setView('planet');
+            return;
+          }
+          const needsAdoption = !((snapshot ?? realSnapshot)?.planetNameLocked);
           if (needsAdoption) {
-            const planetNumber = publicDemo ? 1 : (snapshot ?? realSnapshot)?.planetNumber ?? 1;
+            const planetNumber = (snapshot ?? realSnapshot)?.planetNumber ?? 1;
             if (planetNumber === 1 && !playedAdoptionIntros.current.has(accountStorageScope)) {
               playedAdoptionIntros.current.add(accountStorageScope);
               setAdoptionIntroOpen(true);
@@ -4864,7 +4929,11 @@ export default function LingyuStudio({
         }}
         onSkip={() => {
           finishRobotBinding();
-          const needsAdoption = publicDemo ? !demoPlanetName : !planetNameLocked;
+          if (publicDemo) {
+            setView('planet');
+            return;
+          }
+          const needsAdoption = !planetNameLocked;
           if (needsAdoption) {
             setAdoptionOpen(true);
           } else {
@@ -4911,6 +4980,18 @@ export default function LingyuStudio({
             growth={curEntry.st.tier.backendName}
             lit={curEntry.lit}
             demo={dataMode !== 'real'}
+            localSyncConnected={
+              dataMode !== 'real'
+                ? true
+                : Boolean(
+                    (realSnapshot?.totalTokens ?? 0) > 0 ||
+                    (realSnapshot?.todayTokens ?? 0) > 0 ||
+                    realSnapshot?.lastSyncAt ||
+                    realSnapshot?.usageInsights?.updatedAt ||
+                    (realSnapshot?.archivedPlanets?.length ?? 0) > 0 ||
+                    (!cloud && robotBound),
+                  )
+            }
             onOpenTile={() => openTile(coachTodayIdx)}
             onOpenPet={openCoachPet}
             onNext={advanceFirstLaunch}
@@ -4933,8 +5014,6 @@ export default function LingyuStudio({
           closeOnboarding();
           if (!labMode && !robotBound) {
             setRobotBindingOpen(true);
-          } else if (publicDemo && !labMode && !demoPlanetName) {
-            setAdoptionOpen(true);
           } else if (!publicDemo && !labMode && !planetNameLocked) {
             setAdoptionOpen(true);
           } else {
@@ -4945,8 +5024,6 @@ export default function LingyuStudio({
           closeOnboarding();
           if (!labMode && !robotBound) {
             setRobotBindingOpen(true);
-          } else if (publicDemo && !labMode && !demoPlanetName) {
-            setAdoptionOpen(true);
           } else if (!publicDemo && !labMode && !planetNameLocked) {
             setAdoptionOpen(true);
           } else {
@@ -4955,7 +5032,7 @@ export default function LingyuStudio({
         }}
         publicDemo={publicDemo}
         desktop={isDesktopApp}
-        finishLabel={publicDemo && !demoPlanetName ? '启动星海测绘 · 勘探专属星' : undefined}
+        finishLabel={publicDemo ? '绑定本机星球码' : undefined}
       />
     </main>
   );

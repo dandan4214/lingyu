@@ -7,6 +7,9 @@ export type RobotBindingStep =
   | 'consent'
   | 'scanning'
   | 'tools-confirm'
+  | 'code-intro'
+  | 'code-paste'
+  | 'code-preview'
   | 'memory-offer'
   | 'account'
   | 'ready';
@@ -115,6 +118,8 @@ export interface RobotBindingFlowState {
   selectedTools: CollectorToolId[];
   offer: RobotMemoryOffer | null;
   forgedMemory: boolean;
+  memoryHandled: boolean;
+  bridgeTodayTokens: number;
   error: string | null;
 }
 
@@ -124,12 +129,20 @@ export const INITIAL_ROBOT_BINDING_STATE: RobotBindingFlowState = {
   selectedTools: [],
   offer: null,
   forgedMemory: false,
+  memoryHandled: false,
+  bridgeTodayTokens: 0,
   error: null,
 };
 
 export type RobotBindingEvent =
   | { type: 'start-scan' }
   | { type: 'scan-done'; detectedTools: CollectorToolId[]; offer: RobotMemoryOffer | null }
+  | {
+      type: 'bridge-synced';
+      detectedTools: CollectorToolId[];
+      todayEffectiveTokens: number;
+      offer: RobotMemoryOffer | null;
+    }
   | { type: 'toggle-tool'; tool: CollectorToolId }
   | { type: 'confirm-tools'; needsAccount?: boolean }
   | { type: 'memory-forged'; needsAccount?: boolean }
@@ -170,6 +183,19 @@ export function reduceRobotBindingState(
         error: null,
       };
     }
+    case 'bridge-synced': {
+      const uniqueTools = [...new Set(event.detectedTools)];
+      return {
+        ...state,
+        step: 'code-preview',
+        detectedTools: uniqueTools,
+        selectedTools: uniqueTools,
+        bridgeTodayTokens: Math.max(0, Math.round(event.todayEffectiveTokens || 0)),
+        offer: event.offer && event.offer.eligible && event.offer.pastDays > 0 ? event.offer : null,
+        memoryHandled: false,
+        error: null,
+      };
+    }
     case 'toggle-tool': {
       const exists = state.selectedTools.includes(event.tool);
       const nextSelected = exists
@@ -198,6 +224,7 @@ export function reduceRobotBindingState(
         ...state,
         step: event.needsAccount ? 'account' : 'ready',
         forgedMemory: true,
+        memoryHandled: true,
         error: null,
       };
     case 'memory-skipped':
@@ -205,6 +232,7 @@ export function reduceRobotBindingState(
         ...state,
         step: event.needsAccount ? 'account' : 'ready',
         forgedMemory: false,
+        memoryHandled: true,
         error: null,
       };
     case 'skip-binding':

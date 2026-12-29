@@ -3,6 +3,7 @@
 import { AmbientSoundControl } from './AmbientSoundControl';
 import React, { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { MemoryPlanetArchiveReceipt } from './MemoryPlanetArchiveReceipt';
+import { MemoryPlanetPreviewCanvas } from './MemoryPlanetPreviewCanvas';
 import type { CollectorToolId } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
@@ -15,17 +16,33 @@ import {
   type RobotBindingFlowState,
   type RobotMemoryOffer,
 } from '@/lib/robotBinding';
+import {
+  buildPlanetCodeAgentPrompt,
+  buildPlanetCodeCommand,
+  decodePlanetReceiptKey,
+  generatePairId,
+  pickMemoryPlanetForMachine,
+  savePendingPlanetCodeSync,
+  type PlanetCodeReceiptPayload,
+} from '@/lib/planetCodeBridge';
 
 export interface RobotBindingStageProps {
   open: boolean;
   journeySound?: boolean;
   publicDemo?: boolean;
+  /** 公网 Web 版星球码绑定模式（无桌面端下载按钮，支持 4 步星球码 → 零号星 3D 预览 → 注册/落档） */
+  planetCodeMode?: boolean;
+  /** 是否已登录云端账号（true 时 Step 3 确认后直接写云端；false 时暂存 sessionStorage 并衔接注册页） */
+  alreadySignedIn?: boolean;
   needsAccount?: boolean;
   onAccountAuth?: (mode: 'register' | 'login', tools: CollectorToolId[]) => void;
   accountForm?: ReactNode;
   accountBusy?: boolean;
   accountAuthenticated?: boolean;
   onContinueWithoutAccount?: () => void;
+  onSwitchToLogin?: () => void;
+  onProceedToRegister?: () => void;
+  onEnterDemo?: () => void;
   resumedToolPreferences?: CollectorToolId[];
   onComplete: (outcome: {
     snapshot?: PlanetSnapshotResponse | null;
@@ -45,31 +62,77 @@ const BG_STARS = Array.from({ length: 28 }, (_, idx) => ({
 const ROBOT_CANVAS_W = 144;
 const ROBOT_CANVAS_H = 144;
 
+function formatCompactTokens(tokens: number): string {
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(2)}M`;
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}K`;
+  return String(Math.max(0, Math.round(tokens)));
+}
+
 export function RobotBindingStage({
   open,
   journeySound,
   publicDemo = false,
+  planetCodeMode = false,
+  alreadySignedIn = false,
   needsAccount = false,
   onAccountAuth,
   accountForm,
   accountBusy = false,
   accountAuthenticated = false,
   onContinueWithoutAccount,
+  onSwitchToLogin,
+  onProceedToRegister,
+  onEnterDemo,
   resumedToolPreferences,
   onComplete,
   onSkip,
 }: RobotBindingStageProps) {
-  const initialFlow = useMemo<RobotBindingFlowState>(() => resumedToolPreferences
-    ? { ...INITIAL_ROBOT_BINDING_STATE, step: 'ready', selectedTools: resumedToolPreferences }
-    : INITIAL_ROBOT_BINDING_STATE, [resumedToolPreferences]);
+  const initialFlow = useMemo<RobotBindingFlowState>(() => {
+    if (planetCodeMode) {
+      return { ...INITIAL_ROBOT_BINDING_STATE, step: 'code-intro' };
+    }
+    if (resumedToolPreferences) {
+      return { ...INITIAL_ROBOT_BINDING_STATE, step: 'ready', selectedTools: resumedToolPreferences };
+    }
+    return INITIAL_ROBOT_BINDING_STATE;
+  }, [planetCodeMode, resumedToolPreferences]);
+
   const [flow, setFlow] = useState(initialFlow);
   const [actionBusy, setActionBusy] = useState(false);
   const [latestSnapshot, setLatestSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [forgedPlanet, setForgedPlanet] = useState<ArchivedPlanetRecord | null>(null);
 
+  // 公网星球码 4 步绑定状态
+  const [pairId, setPairId] = useState<string>(() => generatePairId());
+  const [keyInput, setKeyInput] = useState('');
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [receipt, setReceipt] = useState<PlanetCodeReceiptPayload | null>(null);
+  const copyFeedbackTimerRef = useRef<number | null>(null);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stepRef = useRef(flow.step);
   stepRef.current = flow.step;
+
+  const siteOrigin = useMemo(() => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return window.location.origin;
+    }
+    return 'https://lingyu.dandantv.site';
+  }, []);
+
+  const agentPrompt = useMemo(
+    () => buildPlanetCodeAgentPrompt(siteOrigin, pairId),
+    [siteOrigin, pairId],
+  );
+  const previewCommand = useMemo(
+    () => buildPlanetCodeCommand(siteOrigin, pairId),
+    [siteOrigin, pairId],
+  );
+  const curatedMemoryPlanet = useMemo(
+    () => (receipt ? pickMemoryPlanetForMachine(receipt.machineHash) : null),
+    [receipt],
+  );
 
   useEffect(() => {
     if (open) {
@@ -77,10 +140,173 @@ export function RobotBindingStage({
       setActionBusy(false);
       setLatestSnapshot(null);
       setForgedPlanet(null);
+      setPairId(generatePairId());
+      setKeyInput('');
+      setKeyError(null);
+      setCopiedCode(false);
+      setReceipt(null);
     }
+    return () => {
+      if (copyFeedbackTimerRef.current) {
+        window.clearTimeout(copyFeedbackTimerRef.current);
+        copyFeedbackTimerRef.current = null;
+      }
+    };
   }, [open, initialFlow]);
 
+  const handleCopyPlanetCode = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(agentPrompt);
+    } catch {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = agentPrompt;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      } catch {
+        return;
+      }
+    }
+    setCopiedCode(true);
+    if (copyFeedbackTimerRef.current) {
+      window.clearTimeout(copyFeedbackTimerRef.current);
+    }
+    copyFeedbackTimerRef.current = window.setTimeout(() => {
+      setCopiedCode(false);
+      copyFeedbackTimerRef.current = null;
+    }, 2400);
+  }, [agentPrompt]);
+
+  const handleVerifyKey = async () => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    setKeyError(null);
+    try {
+      const decoded = await decodePlanetReceiptKey(keyInput, pairId);
+      if (!decoded.ok) {
+        setKeyError(decoded.error);
+        return;
+      }
+      setReceipt(decoded.payload);
+      setFlow((prev) => ({
+        ...prev,
+        step: 'code-preview',
+        detectedTools: decoded.payload.detectedTools,
+        selectedTools: decoded.payload.detectedTools,
+        bridgeTodayTokens: decoded.payload.todayTokens,
+        error: null,
+      }));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleFinalizePlanetCode = async (wantMemoryPlanet: boolean) => {
+    if (!receipt || !curatedMemoryPlanet || actionBusy) return;
+    setActionBusy(true);
+    setKeyError(null);
+
+    if (!alreadySignedIn) {
+      savePendingPlanetCodeSync(
+        typeof window !== 'undefined' ? window.sessionStorage : null,
+        {
+          receipt,
+          wantMemoryPlanet: wantMemoryPlanet && receipt.pastActiveDays >= 1,
+          memoryPlanetSeed: curatedMemoryPlanet.seed,
+          memoryPlanetTheme: curatedMemoryPlanet.theme,
+          savedAt: new Date().toISOString(),
+        },
+      );
+      setActionBusy(false);
+      if (onProceedToRegister) {
+        onProceedToRegister();
+      } else {
+        onComplete({ snapshot: null, forgedMemoryPlanet: null });
+      }
+      return;
+    }
+
+    // 已登录云端用户从「个人信息」补绑星球码：直接写云端并可选凝结零号回忆星
+    try {
+      const hourlyRes = await fetch('/api/usage/hourly', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          buckets: receipt.buckets,
+          usageInsights: receipt.usageInsights ?? {
+            updatedAt: receipt.generatedAt,
+            windowDays: 60,
+            todayLogicalDate: new Date().toISOString().slice(0, 10),
+            todayEffectiveTokens: receipt.todayTokens,
+            todayCacheReadTokens: 0,
+            todayEstimatedUsd: 0,
+            totalEffectiveTokens: receipt.todayTokens,
+            totalCacheReadTokens: 0,
+            totalEstimatedUsd: 0,
+            burnRatePerMin: 0,
+            todayActiveMinutes: 0,
+            byTool: [],
+            byModel: [],
+            detectedTools: receipt.detectedTools,
+          },
+          deviceId: `key:${receipt.machineHash}`,
+        }),
+      });
+      const hourlyData = (await hourlyRes.json().catch(() => null)) as {
+        snapshot?: PlanetSnapshotResponse | null;
+        error?: string;
+      } | null;
+      if (!hourlyRes.ok) {
+        throw new Error(hourlyData?.error || `同步失败（HTTP ${hourlyRes.status}）`);
+      }
+
+      let finalSnapshot: PlanetSnapshotResponse | null = hourlyData?.snapshot ?? null;
+      let memoryPlanet: ArchivedPlanetRecord | null = null;
+
+      if (wantMemoryPlanet && receipt.pastActiveDays >= 1) {
+        const memRes = await fetch('/api/galaxy/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'forge',
+            memorySeed: curatedMemoryPlanet.seed,
+            memoryTheme: curatedMemoryPlanet.theme,
+          }),
+        });
+        const memData = (await memRes.json().catch(() => null)) as {
+          memoryPlanet?: ArchivedPlanetRecord | null;
+          snapshot?: PlanetSnapshotResponse | null;
+        } | null;
+        if (memRes.ok) {
+          if (memData?.snapshot) finalSnapshot = memData.snapshot;
+          if (memData?.memoryPlanet) memoryPlanet = memData.memoryPlanet;
+        }
+      }
+
+      onComplete({
+        snapshot: finalSnapshot,
+        forgedMemoryPlanet: memoryPlanet,
+      });
+    } catch (err) {
+      setKeyError(err instanceof Error ? err.message : '同步失败，请稍后重试');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleSkip = useCallback(() => {
+    if (planetCodeMode) {
+      if (!alreadySignedIn && onEnterDemo) {
+        onEnterDemo();
+      } else {
+        onSkip();
+      }
+      return;
+    }
     if (flow.step === 'account') {
       onContinueWithoutAccount?.();
       setFlow((prev) => reduceRobotBindingState(prev, { type: 'continue-without-account' }));
@@ -91,7 +317,7 @@ export function RobotBindingStage({
       return;
     }
     if (flow.step !== 'memory-offer') onSkip();
-  }, [flow.step, needsAccount, onContinueWithoutAccount, onSkip]);
+  }, [planetCodeMode, alreadySignedIn, onEnterDemo, flow.step, needsAccount, onContinueWithoutAccount, onSkip]);
 
   // 账号步骤的跳过仍保留手动出发一步
   useEffect(() => {
@@ -137,7 +363,7 @@ export function RobotBindingStage({
         row = 4;
         frameIdx = 0;
         liftY = 0;
-      } else if (step === 'consent') {
+      } else if (step === 'consent' || step === 'code-intro' || step === 'code-paste') {
         row = 4;
         frameIdx = Math.floor(elapsedSec * 3.2) % 2;
         liftY = Math.round(Math.sin(elapsedSec * 2.2) * 2);
@@ -150,7 +376,7 @@ export function RobotBindingStage({
         frameIdx = Math.floor(elapsedSec * 3.5) % 4;
         liftY = Math.round(Math.sin(elapsedSec * 2.4) * 2);
       } else {
-        // ready：开心跳跃激活
+        // ready / code-preview：开心跳跃亮灯欢呼
         row = 4;
         frameIdx = Math.floor(elapsedSec * 6.5) % 2;
         liftY = Math.round(Math.abs(Math.sin(elapsedSec * 5.2)) * 10);
@@ -162,8 +388,8 @@ export function RobotBindingStage({
       ctx.fillRect(Math.round(cx - shadowW / 2) + 4, groundY - 2, Math.max(16, shadowW - 8), 8);
       ctx.fillRect(Math.round(cx - shadowW / 2), groundY, Math.max(24, shadowW), 4);
 
-      if (!reducedMotion && (step === 'scanning' || step === 'ready')) {
-        const ringColor = step === 'ready' ? '#ffdb92' : '#7ef3ff';
+      if (!reducedMotion && (step === 'scanning' || step === 'ready' || step === 'code-preview')) {
+        const ringColor = step === 'ready' || step === 'code-preview' ? '#ffdb92' : '#7ef3ff';
         ctx.fillStyle = ringColor;
         for (let i = 0; i < 6; i++) {
           const ang = elapsedSec * 2.6 + (i * Math.PI) / 3;
@@ -205,20 +431,6 @@ export function RobotBindingStage({
     if (actionBusy) return;
     setActionBusy(true);
     setFlow((prev) => reduceRobotBindingState(prev, { type: 'start-scan' }));
-
-    // 公开 Demo 态不扫描本机日志，演示亮出代表性工具列表
-    if (publicDemo) {
-      await new Promise((r) => window.setTimeout(r, 650));
-      setActionBusy(false);
-      setFlow((prev) =>
-        reduceRobotBindingState(prev, {
-          type: 'scan-done',
-          detectedTools: ['claude-code', 'codex', 'antigravity'],
-          offer: null,
-        }),
-      );
-      return;
-    }
 
     try {
       const [syncRes, memRes] = await Promise.all([
@@ -352,6 +564,7 @@ export function RobotBindingStage({
     flow.detectedTools.includes(item.id),
   );
   const selectedToolLabels = flow.selectedTools.map(getToolDisplayLabel);
+  const detectedToolLabels = flow.detectedTools.map(getToolDisplayLabel);
 
   return (
     <div
@@ -380,22 +593,36 @@ export function RobotBindingStage({
         ))}
       </div>
 
-      {/* 顶部：仅右上角极低调跳过 */}
+      {/* 顶部：左声景控制 + 右侧低调操作 */}
       <header className="relative z-10 flex w-full max-w-[880px] shrink-0 items-center justify-between">
         <div>{journeySound && <AmbientSoundControl biome="starlight" isDark compact journey />}</div>
-        <button
-          type="button"
-          data-testid="robot-binding-skip"
-          disabled={actionBusy || accountBusy || accountAuthenticated || flow.step === 'memory-offer'}
-          onClick={handleSkip}
-          className="min-h-9 cursor-pointer px-2 text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] disabled:opacity-40 sm:text-sm"
-        >
-          跳过
-        </button>
+        <div className="flex items-center gap-4">
+          {planetCodeMode && !alreadySignedIn && onSwitchToLogin ? (
+            <button
+              type="button"
+              data-testid="planet-code-login-btn"
+              disabled={actionBusy}
+              onClick={onSwitchToLogin}
+              className="min-h-9 cursor-pointer px-2 text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] disabled:opacity-40 sm:text-sm"
+            >
+              已有账号登录
+            </button>
+          ) : (
+            <button
+              type="button"
+              data-testid="robot-binding-skip"
+              disabled={actionBusy || accountBusy || accountAuthenticated || flow.step === 'memory-offer'}
+              onClick={handleSkip}
+              className="min-h-9 cursor-pointer px-2 text-xs text-[#8fa3c7] transition-colors hover:text-[#f5efe0] disabled:opacity-40 sm:text-sm"
+            >
+              跳过
+            </button>
+          )}
+        </div>
       </header>
 
       {/* 主体：彻底无框的左机器人 + 右轻盈对话提示区 */}
-      <main className="relative z-10 flex w-full max-w-[820px] flex-1 flex-col items-center justify-center gap-8 py-4 md:flex-row md:gap-12">
+      <main className="relative z-10 flex w-full max-w-[840px] flex-1 flex-col items-center justify-center gap-8 py-4 md:flex-row md:gap-12">
         {/* 左侧：放大锐利的灵屿像素小机器人 */}
         <div className="flex shrink-0 flex-col items-center">
           <canvas
@@ -409,19 +636,252 @@ export function RobotBindingStage({
         </div>
 
         {/* 右侧：干净无外框的像素对话区 */}
-        <section className="flex w-full max-w-[500px] flex-col items-center text-center md:items-start md:text-left">
+        <section className="flex w-full max-w-[540px] flex-col items-center text-center md:items-start md:text-left">
           {forgedPlanet && (flow.step === 'account' || flow.step === 'ready') && (
             <div className="mb-4 w-full">
               <MemoryPlanetArchiveReceipt planetName={forgedPlanet.planetName} />
             </div>
           )}
+
+          {/* 公网星球码 Step 1：支持工具透明告知 */}
+          {flow.step === 'code-intro' && (
+            <div data-testid="planet-code-step-intro" className="flex w-full flex-col items-center md:items-start">
+              <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">STEP 01 · SUPPORTED TOOLS</p>
+              <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
+                欢迎来到灵屿，先来绑定你的本机 AI 编程工具。
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-[#d9e2f3]">
+                目前暂支持以下 7 款本地 AI 编程工具的 Token 采集：Claude Code、Codex、Antigravity、WorkBuddy、Gemini CLI、OpenCode、Cline。如果您的工具在这 7 款之外，请联系作者添加支持（421467016@qq.com）。
+              </p>
+
+              <div className="mt-4 flex flex-wrap justify-center gap-1.5 md:justify-start">
+                {BINDABLE_TOOLS_CATALOG.map((tool) => (
+                  <span
+                    key={tool.id}
+                    className="border border-[#39486d] bg-[#101729] px-2 py-0.5 text-xs font-medium text-[#c5d4ee]"
+                  >
+                    {tool.label}
+                  </span>
+                ))}
+              </div>
+
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start">
+                <button
+                  type="button"
+                  data-testid="planet-code-start-btn"
+                  onClick={() => {
+                    setPairId(generatePairId());
+                    setKeyInput('');
+                    setKeyError(null);
+                    setFlow((prev) => ({ ...prev, step: 'code-paste' }));
+                  }}
+                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                >
+                  获取我的星球码
+                </button>
+              </div>
+
+              {!alreadySignedIn && onEnterDemo && (
+                <button
+                  type="button"
+                  data-testid="planet-code-skip-all-btn"
+                  onClick={onEnterDemo}
+                  className="mt-5 min-h-9 cursor-pointer text-xs text-[#8fa3c7] underline decoration-[#8fa3c7]/45 underline-offset-4 transition-colors hover:text-[#f5efe0]"
+                >
+                  跳过绑定与注册，看示范星球
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* 公网星球码 Step 2：领取专属星球码 & 粘贴回执 Key */}
+          {flow.step === 'code-paste' && (
+            <div data-testid="planet-code-step-paste" className="flex w-full flex-col items-center md:items-start">
+              <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">STEP 02 · PLANET CODE</p>
+              <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
+                这里是您的星球码，复制发给您的本地 Agent 进行绑定。
+              </h1>
+              <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
+                该步骤只负责提取您的 Token 消耗量日志，不会看到您的任何隐私部分。
+              </p>
+
+              {/* 专属星球码预览 + 唯一主复制按钮 */}
+              <div className="mt-4 w-full border-2 border-[#2f3d5f] bg-[#0c1222] px-3.5 py-2.5 text-left">
+                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7ef3ff]">
+                  <span>专属配对号：{pairId}</span>
+                  <span className="text-[#7e91b8]">仅限当前会话有效</span>
+                </div>
+                <code
+                  data-testid="planet-code-command-preview"
+                  className="mt-1.5 block overflow-x-auto whitespace-nowrap font-mono text-xs text-[#d9e2f3]"
+                >
+                  {previewCommand}
+                </code>
+              </div>
+
+              <div className="mt-4 flex w-full flex-wrap items-center justify-center gap-3 md:justify-start">
+                <button
+                  type="button"
+                  data-testid="planet-code-copy-btn"
+                  onClick={() => void handleCopyPlanetCode()}
+                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                >
+                  {copiedCode ? '已复制星球码' : '复制星球码'}
+                </button>
+              </div>
+
+              {/* 粘贴回执 Key 输入框 + 确认绑定并同步 */}
+              <div className="mt-5 flex w-full flex-col gap-2.5 text-left">
+                <label className="text-xs font-medium text-[#b4c4e0]" htmlFor="planet-code-key-input">
+                  粘贴本地 Agent 返回的回执 Key（LY-KEY-...）
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="planet-code-key-input"
+                    data-testid="planet-code-key-input"
+                    type="text"
+                    value={keyInput}
+                    onChange={(e) => {
+                      setKeyInput(e.target.value);
+                      if (keyError) setKeyError(null);
+                    }}
+                    placeholder="LY-KEY-..."
+                    className="h-11 flex-1 border-2 border-[#39486d] bg-[#0e1424]/92 px-3 text-xs font-mono text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92] sm:text-sm"
+                  />
+                  <button
+                    type="button"
+                    data-testid="planet-code-submit-btn"
+                    disabled={actionBusy || !keyInput.trim()}
+                    onClick={() => void handleVerifyKey()}
+                    className="h-11 shrink-0 cursor-pointer border-2 border-[#4a5d87] bg-[#182238] px-4 text-sm font-bold text-[#f5efe0] transition hover:border-[#ffdb92] hover:text-[#ffdb92] disabled:cursor-default disabled:opacity-45"
+                  >
+                    {actionBusy ? '正在校验…' : '确认绑定并同步'}
+                  </button>
+                </div>
+                {keyError && (
+                  <p role="alert" data-testid="planet-code-error" className="text-xs leading-relaxed text-[#ff9ea8]">
+                    {keyError}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                data-testid="planet-code-skip-to-register-btn"
+                onClick={() => {
+                  if (!alreadySignedIn && onProceedToRegister) {
+                    onProceedToRegister();
+                  } else {
+                    onSkip();
+                  }
+                }}
+                className="mt-5 min-h-9 cursor-pointer text-xs text-[#8fa3c7] underline decoration-[#8fa3c7]/45 underline-offset-4 transition-colors hover:text-[#f5efe0]"
+              >
+                {alreadySignedIn ? '暂不绑定，返回' : '暂不绑定，直接去注册'}
+              </button>
+            </div>
+          )}
+
+          {/* 公网星球码 Step 3：同步结果 & 专属「零号回忆星」3D 预览 */}
+          {flow.step === 'code-preview' && receipt && curatedMemoryPlanet && (
+            <div data-testid="planet-code-step-preview" className="flex w-full flex-col items-center md:items-start">
+              <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ff0a9]">STEP 03 · SYNC READY</p>
+              <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
+                本机数据已校验通过！
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
+                {detectedToolLabels.length > 0
+                  ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                  : `已完成本机校验，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`}
+              </p>
+
+              {receipt.pastActiveDays >= 1 ? (
+                <div className="mt-4 flex w-full flex-col items-center gap-4 border-2 border-[#39486d] bg-[#0e1527] p-4 sm:flex-row sm:text-left">
+                  <MemoryPlanetPreviewCanvas
+                    seed={curatedMemoryPlanet.seed}
+                    theme={curatedMemoryPlanet.theme}
+                    pastActiveDays={receipt.pastActiveDays}
+                    buckets={receipt.buckets}
+                    size={148}
+                  />
+                  <div className="flex flex-1 flex-col gap-1.5">
+                    <div className="text-xs font-semibold tracking-wider text-[#7ef3ff]">
+                      专属零号回忆星 · {curatedMemoryPlanet.label}
+                    </div>
+                    <p className="text-sm font-semibold leading-snug text-[#f5efe0]">
+                      已读取到你过往 {receipt.pastActiveDays} 天的活跃记录，为你凝结了这颗专属回忆星。
+                    </p>
+                    <p className="text-xs leading-relaxed text-[#9eb0cf]">
+                      收入「我的星系」后随时可旋转观赏；你的第一颗正式星球仍会从今天起重新养成。
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-2 text-xs leading-relaxed text-[#9eb0cf]">
+                  注册或登录云端账号后，今日用量会自动写入你的专属星球档案。
+                </p>
+              )}
+
+              {keyError && (
+                <p role="alert" className="mt-3 text-xs text-[#ff9ea8]">
+                  {keyError}
+                </p>
+              )}
+
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3 md:justify-start">
+                {receipt.pastActiveDays >= 1 ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="planet-code-accept-memory-btn"
+                      disabled={actionBusy}
+                      onClick={() => void handleFinalizePlanetCode(true)}
+                      className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-60"
+                    >
+                      {actionBusy
+                        ? '正在保存…'
+                        : alreadySignedIn
+                          ? '收入零号回忆星并同步'
+                          : '收入零号回忆星并去注册'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="planet-code-skip-memory-btn"
+                      disabled={actionBusy}
+                      onClick={() => void handleFinalizePlanetCode(false)}
+                      className="cursor-pointer border-2 border-[#39486d] bg-transparent px-4 py-2.5 text-sm font-medium text-[#b4c4e0] transition hover:border-[#8fa3c7] hover:text-[#f5efe0] disabled:opacity-60"
+                    >
+                      {alreadySignedIn ? '暂不需要，仅同步今日' : '暂不需要，直接去注册'}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="planet-code-next-register-btn"
+                    disabled={actionBusy}
+                    onClick={() => void handleFinalizePlanetCode(false)}
+                    className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-60"
+                  >
+                    {actionBusy
+                      ? '正在保存…'
+                      : alreadySignedIn
+                        ? '同步到我的星球'
+                        : '下一步 · 注册账号保存进度'}
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {flow.step === 'consent' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
                 欢迎来到灵屿，我是你的小机器人管家。
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                {publicDemo ? '你也可以体验工具绑定，演示不会扫描本机。' : '请阅读以下事项，并授权我采集本机 Token 读取权限：'}
+                {publicDemo
+                  ? '目前为示范星球体验态。绑定本机星球码并注册账号，即可每天点亮你的真实星球。'
+                  : '请阅读以下事项，并授权我采集本机 Token 读取权限：'}
               </p>
               <ol className="mt-5 space-y-3 text-left text-sm leading-relaxed text-[#d9e2f3]">
                 <li className="flex items-start gap-2.5">
@@ -437,15 +897,41 @@ export function RobotBindingStage({
               </ol>
 
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-                <button
-                  type="button"
-                  data-testid="robot-binding-confirm"
-                  disabled={actionBusy}
-                  onClick={() => void handleAuthorizeAndScan()}
-                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
-                >
-                  {publicDemo ? '体验工具绑定' : '授权并扫描本机工具'}
-                </button>
+                {publicDemo ? (
+                  <>
+                    <button
+                      type="button"
+                      data-testid="robot-guest-planet-code-btn"
+                      onClick={() => {
+                        setPairId(generatePairId());
+                        setKeyInput('');
+                        setKeyError(null);
+                        setFlow((prev) => ({ ...prev, step: 'code-intro' }));
+                      }}
+                      className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                    >
+                      去绑定本机星球码
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="robot-guest-demo-proceed"
+                      onClick={() => onComplete({ snapshot: null, forgedMemoryPlanet: null })}
+                      className="cursor-pointer border-2 border-[#4a5d87] bg-transparent px-5 py-2.5 text-sm font-semibold text-[#d9e2f3] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
+                    >
+                      继续查看示范星球
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="robot-binding-confirm"
+                    disabled={actionBusy}
+                    onClick={() => void handleAuthorizeAndScan()}
+                    className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:opacity-60"
+                  >
+                    授权并扫描本机工具
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -453,10 +939,10 @@ export function RobotBindingStage({
           {flow.step === 'scanning' && (
             <>
               <h1 className="text-xl font-semibold tracking-wide text-[#ffdb92] sm:text-2xl">
-                {publicDemo ? '正在准备工具绑定演示…' : '正在扫描本机 AI 编程工具…'}
+                正在扫描本机 AI 编程工具…
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
-                {publicDemo ? '本次体验使用示例工具，未读取本机。' : '正在读取本机工具的用量统计，请稍候。'}
+                正在读取本机工具的用量统计，请稍候。
               </p>
             </>
           )}
@@ -464,12 +950,12 @@ export function RobotBindingStage({
           {flow.step === 'tools-confirm' && (
             <>
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#f5efe0] sm:text-2xl">
-                {publicDemo ? '选择你关注的 AI 编程工具' : detectedCatalogItems.length > 0
+                {detectedCatalogItems.length > 0
                   ? `已在本机发现 ${detectedCatalogItems.length} 个 AI 编程工具`
                   : '暂未检测到已安装的 AI 编程工具'}
               </h1>
               <p className="mt-2.5 text-sm leading-relaxed text-[#b4c4e0]">
-                {publicDemo ? '以下是示例工具，未扫描本机。勾选仅记录工具偏好。' : detectedCatalogItems.length > 0
+                {detectedCatalogItems.length > 0
                   ? '名单来自当前设备的工具目录。勾选你希望统计有效 Token 用量的工具。'
                   : '后续你安装并开始使用 Claude Code、Codex、Antigravity、Gemini CLI、OpenCode 或 Cline 后，我会自动发现并统计。'}
               </p>
@@ -516,7 +1002,7 @@ export function RobotBindingStage({
                           </div>
                         </div>
                         <span className="shrink-0 border border-[#52d18c]/65 bg-[#10261b] px-1.5 py-0.5 text-[10px] font-semibold text-[#7ff0a9]">
-                          {publicDemo ? '演示' : '已发现'}
+                          已发现
                         </span>
                       </button>
                     );
@@ -610,12 +1096,12 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
                 {resumedToolPreferences
                   ? '账号已连接，准备出发'
-                  : publicDemo ? '工具绑定体验已完成' : '小机器人已绑定成功！'}
+                  : '小机器人已绑定成功！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
                 {resumedToolPreferences
                   ? '你的工具选择已保留。准备好了，就去挑选第一颗星球。'
-                  : publicDemo ? '准备好了，就去挑选第一颗星球。' : selectedToolLabels.length > 0
+                  : selectedToolLabels.length > 0
                   ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
                   : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>

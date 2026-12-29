@@ -142,6 +142,10 @@ export interface StoredPlanetProfile {
   archivedPlanets: ArchivedPlanetRecord[];
   /** 本地多工具 AI 用量看板指标摘要（仅用于看板展示，绝不影响地皮成长计算） */
   usageInsights?: UsageInsightsSummary | null;
+  /** 最近一次同步到达时间 ISO（用于云端网页搭桥实时感知） */
+  lastSyncAt?: string | null;
+  /** 云端网页搭桥回传的早于今日的历史小时桶，用于公网凝结「0 号回忆星」（确认或跳过后即清空） */
+  bridgePastBuckets?: IncomingHourlyBucket[];
 }
 
 export interface HydratedTileRecord {
@@ -191,6 +195,8 @@ export interface PlanetSnapshotResponse {
   memoryPlanetOfferPending?: boolean;
   /** 本地多工具 AI 用量看板指标摘要（旧存档缺省时为 null） */
   usageInsights?: UsageInsightsSummary | null;
+  /** 最近一次同步到达时间 ISO（用于云端网页搭桥实时感知） */
+  lastSyncAt?: string | null;
   /** 历史已体验地貌列表（含重复项以保留频次，用于新星领养未探索地貌优先权重） */
   seenMedia?: MediumType[];
 }
@@ -455,6 +461,7 @@ function buildMemoryPlanetRecord(
   pastBuckets: ReadonlyArray<IncomingHourlyBucket>,
   now: Date,
   landmarkRegistry: LandmarkRegistry | null,
+  options?: { seedOverride?: string; themeOverride?: PlanetTheme | 'auto'; minDays?: number },
 ): { archived: ArchivedPlanetRecord; consumedDates: string[] } | null {
   const byDate = new Map<string, Record<string, number>>();
   for (const b of pastBuckets) {
@@ -477,7 +484,8 @@ function buildMemoryPlanetRecord(
     }
   }
 
-  if (activeDates.length < 2) return null;
+  const minDays = options?.minDays ?? 2;
+  if (activeDates.length < minDays) return null;
 
   const selected = activeDates.slice(-TILES_PER_PLANET);
   const memHash = hashString(`MEM:${profile.deviceId}:${selected[0]!.logicalDate}:${selected.length}`)
@@ -485,8 +493,13 @@ function buildMemoryPlanetRecord(
     .toUpperCase()
     .slice(0, 4)
     .padStart(4, '0');
-  const memSeed = `LY-MEM-${memHash}`;
-  const memPlanet = generatePlanet(memSeed, {});
+  const memSeed = options?.seedOverride?.trim() || `LY-MEM-${memHash}`;
+  const memPlanet = generatePlanet(
+    memSeed,
+    options?.themeOverride && options.themeOverride !== 'auto'
+      ? { themeOverride: options.themeOverride }
+      : {},
+  );
   const revealQueue = [...memPlanet.tiles]
     .sort((a, b) => a.revealOrder - b.revealOrder)
     .map((t) => t.index);
@@ -1163,6 +1176,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
       !profile.memoryPlanetOfferDismissed &&
       !profile.archivedPlanets.some((p) => p.isMemoryPlanet),
     usageInsights: profile.usageInsights ?? null,
+    lastSyncAt: profile.lastSyncAt ?? profile.usageInsights?.updatedAt ?? null,
     seenMedia: collectSeenMediaFromProfile(profile),
   };
 }
@@ -1227,11 +1241,13 @@ export function forgeMemoryPlanetForProfile(
   profile: StoredPlanetProfile,
   buckets: IncomingHourlyBucket[],
   now: Date = new Date(),
+  options?: { seedOverride?: string; themeOverride?: PlanetTheme | 'auto' },
 ): { memoryPlanet: ArchivedPlanetRecord | null; snapshot: PlanetSnapshotResponse } {
   const existing = profile.archivedPlanets.find((p) => p.isMemoryPlanet) ?? null;
   if (existing) {
     profile.memoryPlanetChecked = true;
     profile.memoryPlanetOfferDismissed = true;
+    delete profile.bridgePastBuckets;
     return { memoryPlanet: existing, snapshot: buildPlanetSnapshot(profile, now) };
   }
   const currentLogicalDate = getLogicalDate(now);
@@ -1242,7 +1258,11 @@ export function forgeMemoryPlanetForProfile(
       b.logicalDate < currentLogicalDate &&
       !archived.has(b.logicalDate),
   );
-  const memoryRes = buildMemoryPlanetRecord(profile, pastBuckets, now, loadServerLandmarkRegistry());
+  const memoryRes = buildMemoryPlanetRecord(profile, pastBuckets, now, loadServerLandmarkRegistry(), {
+    seedOverride: options?.seedOverride,
+    themeOverride: options?.themeOverride,
+    minDays: options?.seedOverride ? 1 : 2,
+  });
   if (memoryRes) {
     profile.archivedPlanets = [memoryRes.archived, ...profile.archivedPlanets];
     profile.archivedDates = collectArchivedDates(profile.archivedPlanets, [
@@ -1255,6 +1275,7 @@ export function forgeMemoryPlanetForProfile(
   }
   profile.memoryPlanetChecked = true;
   profile.memoryPlanetOfferDismissed = true;
+  delete profile.bridgePastBuckets;
   return {
     memoryPlanet: memoryRes?.archived ?? null,
     snapshot: buildPlanetSnapshot(profile, now),
@@ -1267,6 +1288,7 @@ export function dismissMemoryPlanetOfferForProfile(
 ): PlanetSnapshotResponse {
   profile.memoryPlanetChecked = true;
   profile.memoryPlanetOfferDismissed = true;
+  delete profile.bridgePastBuckets;
   return buildPlanetSnapshot(profile, now);
 }
 

@@ -16,36 +16,31 @@ import {
   type BootPreloadResult,
 } from '@/lib/bootSplash';
 import type { PlanetSnapshotResponse } from '@/server/store';
+import { fetchCloudAccountWithRetry } from '@/lib/cloudAccountSession';
 
 type BootPhase = 'booting' | 'fading' | 'done';
 
 const FADE_OUT_MS = 300;
 
 async function detectBrowserAccount(): Promise<BootAccountStatus> {
-  try {
-    const res = await fetch('/api/cloud/account', { cache: 'no-store' });
-    if (res.status === 404) return { mode: 'local' };
-    if (res.status === 401) {
-      try {
-        window.sessionStorage.removeItem('lingyu-cloud-authed');
-      } catch {
-        // ignore
-      }
-      return { mode: 'signed-out' };
+  const result = await fetchCloudAccountWithRetry();
+  if (result.mode === 'signed-out') {
+    try {
+      window.sessionStorage.removeItem('lingyu-cloud-authed');
+    } catch {
+      // ignore
     }
-    if (res.ok) {
-      const body = (await res.json()) as { email?: string };
-      try {
-        window.sessionStorage.setItem('lingyu-cloud-authed', '1');
-      } catch {
-        // ignore
-      }
-      return { mode: 'signed-in', email: body.email ?? '' };
-    }
-    return { mode: 'error' };
-  } catch {
-    return { mode: 'error' };
+    return { mode: 'signed-out' };
   }
+  if (result.mode === 'signed-in') {
+    try {
+      window.sessionStorage.setItem('lingyu-cloud-authed', '1');
+    } catch {
+      // ignore
+    }
+    return { mode: 'signed-in', email: result.email };
+  }
+  return result;
 }
 
 async function triggerBrowserSync(
@@ -198,6 +193,7 @@ export default function StudioEntry({
               allowDemoPet={publicDemo}
               restartGuestTutorial={session.restartGuestTutorial}
               onCloudLogin={session.onRequestLogin}
+              onCloudRegister={session.onRequestRegister}
               onBindingAccountAuth={session.onBindingAuth}
               bindingAccountForm={session.bindingAccountForm}
               bindingAuthBusy={session.bindingAuthBusy}

@@ -13,6 +13,7 @@ export interface PlanetLoadingStageProps {
   onRetry?: () => void;
   retryLabel?: string;
   retrying?: boolean;
+  secondaryActions?: React.ReactNode;
   className?: string;
 }
 
@@ -32,6 +33,7 @@ export function PlanetLoadingStage({
   onRetry,
   retryLabel = '重新加载',
   retrying = false,
+  secondaryActions,
   className = '',
 }: PlanetLoadingStageProps) {
   const isError = Boolean(error);
@@ -235,21 +237,26 @@ export function PlanetLoadingStage({
           )}
         </div>
 
-        {/* 加载态：6 颗像素点依次正弦波浪轻盈起伏；失败态：硬边像素重新加载按钮 */}
+        {/* 加载态：6 颗像素点依次正弦波浪轻盈起伏；失败态：硬边像素重新加载按钮 + 退路操作 */}
         {isError ? (
-          onRetry && (
-            <button
-              type="button"
-              disabled={retrying}
-              onClick={onRetry}
-              className={`${
-                isDark ? 'px-btn-deck-active' : 'px-btn-stamp'
-              } mt-1 flex cursor-pointer items-center gap-1.5 px-4 py-1.5 text-xs font-bold disabled:opacity-60`}
-            >
-              <PixelIcon name="sync" size={12} />
-              <span>{retrying ? '正在加载…' : retryLabel}</span>
-            </button>
-          )
+          <div className="mt-1 flex flex-col items-center gap-2.5">
+            {onRetry && (
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={onRetry}
+                className={`${
+                  isDark ? 'px-btn-deck-active' : 'px-btn-stamp'
+                } flex cursor-pointer items-center gap-1.5 px-4 py-1.5 text-xs font-bold disabled:opacity-60`}
+              >
+                <PixelIcon name="sync" size={12} />
+                <span>{retrying ? '正在加载…' : retryLabel}</span>
+              </button>
+            )}
+            {secondaryActions && (
+              <div className="flex flex-wrap items-center justify-center gap-3">{secondaryActions}</div>
+            )}
+          </div>
         ) : (
           <div
             data-testid="planet-loading-dots"

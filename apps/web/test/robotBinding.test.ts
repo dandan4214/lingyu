@@ -130,7 +130,8 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(bindingSrc.includes('robot-detected-tools-list'));
   assert.ok(bindingSrc.includes('确认绑定'));
   assert.ok(bindingSrc.includes('将零号回忆星入库'));
-  assert.match(bindingSrc, /以下是示例工具，未扫描本机/);
+  assert.equal(bindingSrc.includes('以下是示例工具，未扫描本机'), false);
+  assert.ok(bindingSrc.includes('获取我的星球码'));
   assert.match(bindingSrc, /forgedPlanet && \(flow.step === 'account' \|\| flow.step === 'ready'\)/);
   assert.ok(bindingSrc.includes('暂不使用，从今天开始'));
   assert.ok(bindingSrc.includes('出发去寻星'));
@@ -173,9 +174,10 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.equal(profileSrc.includes('个人星系与回顾'), false);
   assert.ok(profileSrc.includes('账号与小机器人绑定'));
   assert.ok(profileSrc.includes('偏好与关于'));
-  // 正式版隐藏一次性体验重放自测入口，仅公开体验版保留
-  assert.match(profileSrc, /\{\(publicDemo \|\| !robotBound\) && \(\s*<button[\s\S]*?profile-replay-binding-btn/);
-  assert.match(profileSrc, /\{publicDemo && \(\s*<>[\s\S]*?重看引导[\s\S]*?重看机器人讲解[\s\S]*?重新寻星/);
+  // 正式版隐藏一次性体验重放自测入口，仅公开体验版保留重看引导与讲解，且移除重新寻星
+  assert.match(profileSrc, /\{\(publicDemo \|\| !robotBound \|\| \(cloud && !isDesktopApp\)\) && \(\s*<button[\s\S]*?profile-replay-binding-btn/);
+  assert.match(profileSrc, /\{publicDemo && \(\s*<>[\s\S]*?重看引导[\s\S]*?重看机器人讲解/);
+  assert.equal(profileSrc.includes('重新寻星'), false);
 
   const studioSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),

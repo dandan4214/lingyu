@@ -163,7 +163,7 @@ export function ProfileView({
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-sm font-bold text-[#f3ecda]">
                       {publicDemo
-                        ? '公开体验访客'
+                        ? '示范星球访客'
                         : cloud
                           ? cloudEmail || '云端星主'
                           : currentAccount?.displayName || '本机星主'}
@@ -181,7 +181,7 @@ export function ProfileView({
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--console-lcd-mute)]">
                     {publicDemo
-                      ? '当前为公网演示态，登录可同步本机真实星球'
+                      ? '当前仅展示示范星球，绑定星球码并注册即可开启你的真实星球'
                       : cloud
                         ? '云端账号已连接 · 多端进度实时同步'
                         : '本地独立档案 · 数据保存在本机'}
@@ -196,7 +196,7 @@ export function ProfileView({
                     onClick={onCloudLogin}
                     className="px-console-btn-amber cursor-pointer px-3 py-1.5 text-xs font-bold"
                   >
-                    登录 / 注册云端账号
+                    登录 / 注册开启真实星球
                   </button>
                 ) : cloud && onCloudLogout ? (
                   <button
@@ -217,14 +217,18 @@ export function ProfileView({
                   </button>
                 )}
 
-                {(publicDemo || !robotBound) && (
+                {(publicDemo || !robotBound || (cloud && !isDesktopApp)) && (
                   <button
                     type="button"
                     data-testid="profile-replay-binding-btn"
                     onClick={onReplayRobotBinding}
                     className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
                   >
-                    {robotBound ? '重新体验绑定' : '立即绑定小机器人'}
+                    {publicDemo
+                      ? '绑定本机星球码'
+                      : cloud && !isDesktopApp
+                        ? '绑定本机星球码'
+                        : '立即绑定小机器人'}
                   </button>
                 )}
               </div>
@@ -308,14 +312,6 @@ export function ProfileView({
                       重看机器人讲解
                     </button>
                   )}
-                  <button
-                    type="button"
-                    data-testid="profile-open-adoption-btn"
-                    onClick={onOpenAdoption}
-                    className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-                  >
-                    重新寻星
-                  </button>
                 </>
               )}
             </div>

@@ -1,0 +1,232 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import {
+  buildPlanetCodeAgentPrompt,
+  buildPlanetCodeCommand,
+  clearPendingPlanetCodeSync,
+  CURATED_MEMORY_PLANET_POOL,
+  decodePlanetReceiptKey,
+  encodePlanetReceiptKey,
+  generatePairId,
+  isValidPairId,
+  loadPendingPlanetCodeSync,
+  pickMemoryPlanetForMachine,
+  savePendingPlanetCodeSync,
+  type PlanetCodeReceiptPayload,
+  type SessionStorageLike,
+} from '../src/lib/planetCodeBridge.ts';
+import {
+  CLOUD_ACCOUNT_RETRY_DELAY_MS,
+  fetchCloudAccountWithRetry,
+} from '../src/lib/cloudAccountSession.ts';
+import { buildLocalSyncScriptSource } from '../src/server/syncScript.ts';
+
+function createMemoryStorage(): SessionStorageLike {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => { map.set(k, v); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+
+test('generatePairId 生成全局唯一 16 位十六进制配对号，且 buildPlanetCodeAgentPrompt 携带 pairId', () => {
+  const a = generatePairId();
+  const b = generatePairId();
+  assert.ok(isValidPairId(a));
+  assert.ok(isValidPairId(b));
+  assert.notEqual(a, b);
+
+  const cmd = buildPlanetCodeCommand('https://lingyu.dandantv.site/', a);
+  assert.equal(cmd, `curl -fsSL https://lingyu.dandantv.site/api/sync-script | node - --pair-id ${a}`);
+
+  const prompt = buildPlanetCodeAgentPrompt('https://lingyu.dandantv.site', a);
+  assert.ok(prompt.includes(a));
+  assert.ok(prompt.includes('LY-KEY-'));
+  assert.ok(prompt.includes('cacheReadTokens'));
+});
+
+test('LY-KEY 编解码：正常往返、自动提取包裹文本，并严格拦截 pairId 错配与损坏 Key', async () => {
+  const pairId = generatePairId();
+  const otherPairId = generatePairId();
+  const payload: PlanetCodeReceiptPayload = {
+    v: 1,
+    pairId,
+    machineHash: 'a1b2c3d4e5f6',
+    generatedAt: '2026-12-29T08:00:00.000Z',
+    detectedTools: ['claude-code', 'antigravity'],
+    todayTokens: 128_500,
+    pastActiveDays: 9,
+    buckets: [
+      { logicalDate: '2026-12-29', hour: 14, tokens: 128_500 },
+      { logicalDate: '2026-12-28', hour: 11, tokens: 64_000 },
+    ],
+  };
+
+  const key = await encodePlanetReceiptKey(payload);
+  assert.ok(key.startsWith('LY-KEY-'));
+
+  // 即使 Agent 返回时前后包裹了说明文字或反引号，也能正确提取
+  const okRes = await decodePlanetReceiptKey(`这是你的回执 Key：\n\`\`\`\n${key}\n\`\`\``, pairId);
+  assert.equal(okRes.ok, true);
+  if (okRes.ok) {
+    assert.equal(okRes.payload.pairId, pairId);
+    assert.equal(okRes.payload.machineHash, 'a1b2c3d4e5f6');
+    assert.deepEqual(okRes.payload.detectedTools, ['claude-code', 'antigravity']);
+    assert.equal(okRes.payload.todayTokens, 128_500);
+    assert.equal(okRes.payload.pastActiveDays, 9);
+    assert.equal(okRes.payload.buckets.length, 2);
+  }
+
+  // 防并发串码：pairId 不一致必须拒绝
+  const mismatch = await decodePlanetReceiptKey(key, otherPairId);
+  assert.equal(mismatch.ok, false);
+  if (!mismatch.ok) {
+    assert.match(mismatch.error, /不匹配/);
+  }
+
+  // 篡改 / 损坏 Key 必须拦截
+  const corrupted = await decodePlanetReceiptKey(`${key.slice(0, 18)}XXXX`, pairId);
+  assert.equal(corrupted.ok, false);
+
+  // 无前缀垃圾文本必须拦截
+  const invalid = await decodePlanetReceiptKey('not-a-valid-key', pairId);
+  assert.equal(invalid.ok, false);
+});
+
+test('pickMemoryPlanetForMachine 按匿名指纹确定性抽取精选零号回忆星，且 sessionStorage 暂存读写正常', () => {
+  assert.ok(CURATED_MEMORY_PLANET_POOL.length >= 6);
+  const p1 = pickMemoryPlanetForMachine('a1b2c3d4e5f6');
+  const p2 = pickMemoryPlanetForMachine('A1B2C3D4E5F6');
+  assert.deepEqual(p1, p2);
+  assert.ok(p1.seed.startsWith('LY-MEM-'));
+
+  const storage = createMemoryStorage();
+  assert.equal(loadPendingPlanetCodeSync(storage), null);
+  savePendingPlanetCodeSync(storage, {
+    receipt: {
+      v: 1,
+      pairId: 'lyp_0123456789abcdef',
+      machineHash: 'a1b2c3d4e5f6',
+      generatedAt: '2026-12-29T08:00:00.000Z',
+      detectedTools: ['codex'],
+      todayTokens: 5000,
+      buckets: [],
+      pastActiveDays: 3,
+    },
+    wantMemoryPlanet: true,
+    memoryPlanetSeed: p1.seed,
+    memoryPlanetTheme: p1.theme,
+    savedAt: '2026-12-29T08:01:00.000Z',
+  });
+  const loaded = loadPendingPlanetCodeSync(storage);
+  assert.equal(loaded?.wantMemoryPlanet, true);
+  assert.equal(loaded?.memoryPlanetSeed, p1.seed);
+  clearPendingPlanetCodeSync(storage);
+  assert.equal(loadPendingPlanetCodeSync(storage), null);
+});
+
+test('sync-script 输出合法可执行 JS，零外部依赖，覆盖 7 款工具并严格排除 cacheReadTokens', () => {
+  const src = buildLocalSyncScriptSource('https://lingyu.dandantv.site');
+  // 去掉 shebang 后用 vm.Script 校验完整 JS 语法无误
+  const body = src.replace(/^#!.*\n/, '');
+  assert.doesNotThrow(() => new vm.Script(body, { filename: 'sync-script.js' }));
+
+  // 严格校验仅使用 Node.js 内置模块（零第三方依赖）
+  const requires = [...src.matchAll(/require\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]);
+  assert.ok(requires.length >= 5);
+  for (const mod of requires) {
+    assert.ok(mod.startsWith('node:'), `不允许第三方依赖: ${mod}`);
+  }
+
+  // 覆盖 7 款工具 + cacheRead 排除 + 匿名指纹 + LY-KEY 输出
+  for (const tool of ['claude-code', 'codex', 'antigravity', 'workbuddy', 'gemini-cli', 'opencode', 'cline']) {
+    assert.ok(src.includes(tool), `缺少工具支持: ${tool}`);
+  }
+  assert.ok(src.includes('transcript.jsonl'));
+  assert.ok(src.includes('cache_read_input_tokens'));
+  assert.ok(src.includes('LY-KEY-'));
+  assert.ok(src.includes('sha256'));
+});
+
+test('CloudAccountGate 会话校验：瞬时 5xx/网络异常自动重试 1 次（800ms），401/404 不重试', async () => {
+  assert.equal(CLOUD_ACCOUNT_RETRY_DELAY_MS, 800);
+
+  // 场景 1：首次 503，重试后 200 成功
+  let calls = 0;
+  let waited = 0;
+  const recovered = await fetchCloudAccountWithRetry(
+    async () => {
+      calls += 1;
+      if (calls === 1) {
+        return { ok: false, status: 503, json: async () => ({}) };
+      }
+      return { ok: true, status: 200, json: async () => ({ email: 'star@lingyu.dev' }) };
+    },
+    {
+      sleep: async (ms) => { waited += ms; },
+    },
+  );
+  assert.equal(calls, 2);
+  assert.equal(waited, 800);
+  assert.deepEqual(recovered, { mode: 'signed-in', email: 'star@lingyu.dev' });
+
+  // 场景 2：两次网络异常后进入 error
+  let errCalls = 0;
+  const failed = await fetchCloudAccountWithRetry(
+    async () => {
+      errCalls += 1;
+      throw new Error('network down');
+    },
+    { sleep: async () => {} },
+  );
+  assert.equal(errCalls, 2);
+  assert.deepEqual(failed, { mode: 'error' });
+
+  // 场景 3：401 不重试，立即返回 signed-out
+  let unauthCalls = 0;
+  const unauth = await fetchCloudAccountWithRetry(
+    async () => {
+      unauthCalls += 1;
+      return { ok: false, status: 401, json: async () => ({}) };
+    },
+    { sleep: async () => {} },
+  );
+  assert.equal(unauthCalls, 1);
+  assert.deepEqual(unauth, { mode: 'signed-out' });
+});
+
+test('CloudAccountGate 错误页退路、RobotBindingStage 无桌面端下载按钮与示范星球收口防回归', () => {
+  const gateSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CloudAccountGate.tsx'),
+    'utf8',
+  );
+  assert.ok(gateSrc.includes('fetchCloudAccountWithRetry'));
+  assert.ok(gateSrc.includes('重新登录 / 切换账号'));
+  assert.ok(gateSrc.includes('查看示范星球'));
+  assert.ok(gateSrc.includes('flushPendingPlanetCodeSync'));
+
+  const bindingSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/RobotBindingStage.tsx'),
+    'utf8',
+  );
+  assert.equal(bindingSrc.includes('MAC_DESKTOP_DOWNLOAD_URL'), false);
+  assert.equal(bindingSrc.includes('下载 macOS 桌面端'), false);
+  assert.equal(bindingSrc.includes('以下是示例工具，未扫描本机'), false);
+  assert.ok(bindingSrc.includes('获取我的星球码'));
+  assert.ok(bindingSrc.includes('复制星球码'));
+  assert.ok(bindingSrc.includes('确认绑定并同步'));
+  assert.ok(bindingSrc.includes('MemoryPlanetPreviewCanvas'));
+  assert.ok(bindingSrc.includes('421467016@qq.com'));
+
+  const studioSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
+    'utf8',
+  );
+  assert.ok(studioSrc.includes('DEMO_SINGLE_PLANET_LIT_DAYS = 12'));
+  assert.ok(studioSrc.includes('示范星球 · 仅作示例'));
+  assert.ok(studioSrc.includes('localSyncConnected='));
+});

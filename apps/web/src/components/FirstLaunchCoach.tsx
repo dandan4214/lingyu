@@ -22,6 +22,7 @@ interface CoachProps extends RobotCoachProps {
   growth: string;
   lit: boolean;
   demo: boolean;
+  localSyncConnected?: boolean;
   onNext: () => void;
   onOpenTile: () => void;
   onOpenPet: () => void;

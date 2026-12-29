@@ -23,8 +23,20 @@ const MEMORY_HISTORY_SCAN_DAYS = 60;
  * 探测本机是否存在足够的历史 Claude Code / Codex 日志（>= 2 天），供首次引导弹窗邀请用户凝结「0 号回忆星」
  */
 export async function GET(req: Request) {
-  // 公网托管服务器无用户本机日志目录，直接返回不可用
+  // 公网托管服务器无用户本机日志目录，优先检查云端搭桥回传的历史小时桶
   if (process.env.VERCEL === '1') {
+    if (cloudEnabled()) {
+      try {
+        const now = new Date();
+        const summary = await withCloudState(
+          ({ profile }) => summarizePastHistoryForMemory(profile, profile.bridgePastBuckets ?? [], now),
+          false,
+        );
+        return accountResponse(summary);
+      } catch (error) {
+        return cloudFailure(error);
+      }
+    }
     return NextResponse.json({
       eligible: false,
       pastDays: 0,
@@ -40,7 +52,12 @@ export async function GET(req: Request) {
     if (cloudEnabled()) {
       try {
         const summary = await withCloudState(
-          ({ profile }) => summarizePastHistoryForMemory(profile, scan.buckets, now),
+          ({ profile }) =>
+            summarizePastHistoryForMemory(
+              profile,
+              scan.buckets.length > 0 ? scan.buckets : (profile.bridgePastBuckets ?? []),
+              now,
+            ),
           false,
         );
         return accountResponse(summary);
@@ -72,13 +89,16 @@ export async function POST(req: Request) {
   if (!guard.ok) {
     return NextResponse.json({ error: guard.error }, { status: guard.status });
   }
-  if (process.env.VERCEL === '1') {
-    return NextResponse.json({ error: '公网网页端无法读取本机历史日志，请在桌面客户端中凝结回忆星' }, { status: 400 });
-  }
-
   try {
-    const body = (await req.json().catch(() => ({}))) as { action?: 'forge' | 'skip' };
+    const body = (await req.json().catch(() => ({}))) as {
+      action?: 'forge' | 'skip';
+      memorySeed?: string;
+      memoryTheme?: 'auto' | 'terran' | 'archipelago' | 'desert_oasis' | 'frost_tundra' | 'volcanic' | 'ice_fire' | 'toxic_mire' | 'astral_sea';
+    };
     const action = body.action === 'skip' ? 'skip' : 'forge';
+    const seedOverride = typeof body.memorySeed === 'string' && body.memorySeed.trim() ? body.memorySeed.trim().slice(0, 64) : undefined;
+    const themeOverride = typeof body.memoryTheme === 'string' ? body.memoryTheme : undefined;
+    const forgeOpts = seedOverride || themeOverride ? { seedOverride, themeOverride } : undefined;
     const now = new Date();
 
     if (action === 'skip') {
@@ -102,11 +122,32 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, skipped: true, snapshot });
     }
 
+    if (process.env.VERCEL === '1') {
+      if (!cloudEnabled()) {
+        return NextResponse.json({ error: '公网网页端无法读取本机历史日志，请在桌面客户端中凝结回忆星' }, { status: 400 });
+      }
+      try {
+        const result = await withCloudState(
+          ({ profile }) => forgeMemoryPlanetForProfile(profile, profile.bridgePastBuckets ?? [], now, forgeOpts),
+          true,
+        );
+        return accountResponse({ ok: true, ...result });
+      } catch (error) {
+        return cloudFailure(error);
+      }
+    }
+
     const scan = scanLocalUsage({ days: MEMORY_HISTORY_SCAN_DAYS });
     if (cloudEnabled()) {
       try {
         const result = await withCloudState(
-          ({ profile }) => forgeMemoryPlanetForProfile(profile, scan.buckets, now),
+          ({ profile }) =>
+            forgeMemoryPlanetForProfile(
+              profile,
+              scan.buckets.length > 0 ? scan.buckets : (profile.bridgePastBuckets ?? []),
+              now,
+              forgeOpts,
+            ),
           true,
         );
         return accountResponse({ ok: true, ...result });
