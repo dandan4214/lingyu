@@ -25,6 +25,7 @@ import {
   createToolsNoLogsRecovery,
   deriveRecoveryFromHttpFailure,
   reportWebDiagnosticBestEffort,
+  type FeedbackPrefillPayload,
   type SyncRecoveryState,
 } from '@/lib/syncRecovery';
 import {
@@ -60,7 +61,7 @@ export interface RobotBindingStageProps {
   onSwitchToLogin?: () => void;
   onProceedToRegister?: () => void;
   onEnterDemo?: () => void;
-  onOpenFeedback?: (diagId?: string | null) => void;
+  onOpenFeedback?: (prefill: FeedbackPrefillPayload) => void;
   resumedToolPreferences?: CollectorToolId[];
   onComplete: (outcome: {
     snapshot?: PlanetSnapshotResponse | null;
@@ -653,6 +654,9 @@ export function RobotBindingStage({
         recovery = createParseOrServerRecovery({
           isParse: true,
           stage: 'read_parse',
+          targetEndpoint: 'local_collector',
+          detectedToolsCount: detectedTools.length,
+          retryAttempted: Boolean(flow.scanRecovery),
           retryMode: 'local_scan',
           diagId: serverDiagId,
         });

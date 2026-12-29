@@ -5,10 +5,18 @@ import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
-import type { SyncRecoveryState } from '@/lib/syncRecovery';
+import type { FeedbackPrefillPayload, SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
+
+function createFeedbackIdempotencyKey(): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : Math.random().toString(36).slice(2, 14);
+  return `fbk_${Date.now().toString(36)}_${rand}`;
+}
 
 interface BoundCollectorDevice {
   deviceId: string;
@@ -70,7 +78,7 @@ export interface AccountSettingsDrawerProps {
   onSyncNow: () => void;
   onReauthDevice?: () => void;
   onReplayRobotBinding?: () => void;
-  feedbackPrefillDiagId?: string | null;
+  feedbackPrefill?: FeedbackPrefillPayload | null;
   onClearFeedbackPrefill?: () => void;
   onOpenTimeline: () => void;
   onOpenOnboarding: () => void;
@@ -101,7 +109,7 @@ export function AccountSettingsDrawer({
   onSyncNow,
   onReauthDevice,
   onReplayRobotBinding,
-  feedbackPrefillDiagId = null,
+  feedbackPrefill = null,
   onClearFeedbackPrefill,
   onOpenTimeline,
   onOpenOnboarding,
@@ -113,8 +121,10 @@ export function AccountSettingsDrawer({
   const [feedbackExpanded, setFeedbackExpanded] = useState(false);
   const [feedbackCategory, setFeedbackCategory] = useState<'bug' | 'missing_tool' | 'suggestion'>('bug');
   const [feedbackContent, setFeedbackContent] = useState('');
+  const [feedbackMeta, setFeedbackMeta] = useState<Omit<FeedbackPrefillPayload, 'text'> | null>(null);
+  const [feedbackIdempotencyKey, setFeedbackIdempotencyKey] = useState<string>(() => createFeedbackIdempotencyKey());
   const [feedbackBusy, setFeedbackBusy] = useState(false);
-  const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean; canRetry?: boolean } | null>(null);
   const [cliExpanded, setCliExpanded] = useState(false);
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
@@ -128,20 +138,32 @@ export function AccountSettingsDrawer({
   const emailCopyTimerRef = useRef<number | null>(null);
   const feedbackSectionRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!open || !feedbackPrefillDiagId) return;
+  const applyFeedbackPrefill = (prefill: FeedbackPrefillPayload) => {
     setFeedbackExpanded(true);
     setFeedbackCategory('bug');
-    setFeedbackContent((prev) => {
-      const marker = `诊断编号：${feedbackPrefillDiagId}`;
-      if (prev.includes(marker)) return prev;
-      return `${marker}\n遇到的问题：`;
+    setFeedbackMeta({
+      diagId: prefill.diagId ?? null,
+      diagStage: prefill.diagStage ?? null,
+      targetEndpoint: prefill.targetEndpoint ?? null,
+      sourceSurface: prefill.sourceSurface,
     });
-    onClearFeedbackPrefill?.();
+    setFeedbackIdempotencyKey(createFeedbackIdempotencyKey());
+    setFeedbackStatus(null);
+    setFeedbackContent((prev) => {
+      const trimmedPrev = prev.trim();
+      if (trimmedPrev && prefill.diagId && trimmedPrev.includes(prefill.diagId)) return prev;
+      return prefill.text;
+    });
     window.setTimeout(() => {
       feedbackSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
     }, 60);
-  }, [open, feedbackPrefillDiagId, onClearFeedbackPrefill]);
+  };
+
+  useEffect(() => {
+    if (!open || !feedbackPrefill) return;
+    applyFeedbackPrefill(feedbackPrefill);
+    onClearFeedbackPrefill?.();
+  }, [open, feedbackPrefill, onClearFeedbackPrefill]);
 
   useEffect(() => {
     if (!open || !cloud || publicDemo) return;
@@ -252,16 +274,39 @@ export function AccountSettingsDrawer({
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: feedbackCategory, content: trimmed }),
+        body: JSON.stringify({
+          category: feedbackCategory,
+          content: trimmed,
+          idempotencyKey: feedbackIdempotencyKey,
+          ...(feedbackMeta?.diagId ? { diagId: feedbackMeta.diagId } : {}),
+          ...(feedbackMeta?.diagStage ? { diagStage: feedbackMeta.diagStage } : {}),
+          ...(feedbackMeta?.targetEndpoint ? { targetEndpoint: feedbackMeta.targetEndpoint } : {}),
+          sourceSurface: feedbackMeta?.sourceSurface ?? 'settings',
+        }),
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        duplicate?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data?.id) {
+        throw new Error(data?.error || '反馈暂未送达，已保留你的填写内容，请重试');
+      }
       setFeedbackContent('');
-      setFeedbackStatus({ text: '已提交反馈，感谢帮助我们改进！' });
-    } catch (err) {
+      setFeedbackMeta(null);
+      setFeedbackIdempotencyKey(createFeedbackIdempotencyKey());
       setFeedbackStatus({
-        text: err instanceof Error ? err.message : '提交失败，请稍后重试',
+        text: data.duplicate
+          ? `该条反馈已提交（编号：${data.id}），无需重复发送。`
+          : `已收到反馈（编号：${data.id}），感谢帮助我们改进！`,
+      });
+    } catch (err) {
+      // 提交失败绝不清空填写内容，保留相同 idempotencyKey 供安全重试防重
+      setFeedbackStatus({
+        text: err instanceof Error ? err.message : '提交失败，已保留填写内容，请点击重试',
         isError: true,
+        canRetry: true,
       });
     } finally {
       setFeedbackBusy(false);
@@ -442,18 +487,7 @@ export function AccountSettingsDrawer({
                           }
                         : undefined
                     }
-                    onOpenFeedback={(diagId) => {
-                      setFeedbackExpanded(true);
-                      setFeedbackCategory('bug');
-                      if (diagId) {
-                        setFeedbackContent((prev) =>
-                          prev.includes(diagId) ? prev : `诊断编号：${diagId}\n遇到的问题：`,
-                        );
-                      }
-                      window.setTimeout(() => {
-                        feedbackSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-                      }, 60);
-                    }}
+                    onOpenFeedback={(prefill) => applyFeedbackPrefill(prefill)}
                   />
                 )}
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -738,7 +772,9 @@ export function AccountSettingsDrawer({
             {feedbackExpanded && (
               <div className="mt-2.5 flex flex-col gap-2">
                 <p className="text-[11px] opacity-75">
-                  遇到 Bug、未收录的 AI 工具或有想法，都可以直接发给我们。
+                  {feedbackMeta
+                    ? '已按当前同步状态预填说明，可自由修改；不会自动附带原始日志或凭证，点击提交后才会发送。'
+                    : '遇到 Bug、未收录的 AI 工具或有想法，都可以直接发给我们。'}
                 </p>
                 <div className="grid grid-cols-3 gap-1 text-[11px]">
                   {([
@@ -784,11 +820,12 @@ export function AccountSettingsDrawer({
                 )}
                 <button
                   type="button"
+                  data-testid="settings-feedback-submit-btn"
                   disabled={feedbackBusy}
                   onClick={() => void handleSubmitFeedback()}
                   className="px-console-btn-amber w-full cursor-pointer py-1.5 text-xs font-bold disabled:opacity-50"
                 >
-                  {feedbackBusy ? '提交中…' : '提交反馈'}
+                  {feedbackBusy ? '提交中…' : feedbackStatus?.canRetry ? '重试提交' : '提交反馈'}
                 </button>
               </div>
             )}

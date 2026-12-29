@@ -8,10 +8,18 @@ import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
-import type { SyncRecoveryState } from '@/lib/syncRecovery';
+import type { FeedbackPrefillPayload, SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
+
+function createFeedbackIdempotencyKey(): string {
+  const rand =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+      : Math.random().toString(36).slice(2, 14);
+  return `fbk_${Date.now().toString(36)}_${rand}`;
+}
 
 const CORE_TOOLS: ReadonlyArray<{ id: CollectorToolId; label: string }> = [
   { id: 'claude-code', label: 'Claude Code' },
@@ -111,8 +119,10 @@ export function ProfileView({
   const [feedbackExpanded, setFeedbackExpanded] = useState(false);
   const [feedbackCategory, setFeedbackCategory] = useState<'bug' | 'missing_tool' | 'suggestion'>('bug');
   const [feedbackContent, setFeedbackContent] = useState('');
+  const [feedbackMeta, setFeedbackMeta] = useState<Omit<FeedbackPrefillPayload, 'text'> | null>(null);
+  const [feedbackIdempotencyKey, setFeedbackIdempotencyKey] = useState<string>(() => createFeedbackIdempotencyKey());
   const [feedbackBusy, setFeedbackBusy] = useState(false);
-  const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean; canRetry?: boolean } | null>(null);
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -236,16 +246,38 @@ export function ProfileView({
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: feedbackCategory, content: trimmed }),
+        body: JSON.stringify({
+          category: feedbackCategory,
+          content: trimmed,
+          idempotencyKey: feedbackIdempotencyKey,
+          ...(feedbackMeta?.diagId ? { diagId: feedbackMeta.diagId } : {}),
+          ...(feedbackMeta?.diagStage ? { diagStage: feedbackMeta.diagStage } : {}),
+          ...(feedbackMeta?.targetEndpoint ? { targetEndpoint: feedbackMeta.targetEndpoint } : {}),
+          sourceSurface: feedbackMeta?.sourceSurface ?? 'profile',
+        }),
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
-      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        id?: string;
+        duplicate?: boolean;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.ok || !data?.id) {
+        throw new Error(data?.error || '反馈暂未送达，已保留你的填写内容，请重试');
+      }
       setFeedbackContent('');
-      setFeedbackStatus({ text: '已提交反馈，感谢帮助我们改进！' });
+      setFeedbackMeta(null);
+      setFeedbackIdempotencyKey(createFeedbackIdempotencyKey());
+      setFeedbackStatus({
+        text: data.duplicate
+          ? `该条反馈已提交（编号：${data.id}），无需重复发送。`
+          : `已收到反馈（编号：${data.id}），感谢帮助我们改进！`,
+      });
     } catch (err) {
       setFeedbackStatus({
-        text: err instanceof Error ? err.message : '提交失败，请稍后重试',
+        text: err instanceof Error ? err.message : '提交失败，已保留填写内容，请点击重试',
         isError: true,
+        canRetry: true,
       });
     } finally {
       setFeedbackBusy(false);
@@ -401,14 +433,22 @@ export function ProfileView({
                         }
                       : undefined
                   }
-                  onOpenFeedback={(diagId) => {
+                  onOpenFeedback={(prefill) => {
                     setFeedbackExpanded(true);
                     setFeedbackCategory('bug');
-                    if (diagId) {
-                      setFeedbackContent((prev) =>
-                        prev.includes(diagId) ? prev : `诊断编号：${diagId}\n遇到的问题：`,
-                      );
-                    }
+                    setFeedbackMeta({
+                      diagId: prefill.diagId ?? null,
+                      diagStage: prefill.diagStage ?? null,
+                      targetEndpoint: prefill.targetEndpoint ?? null,
+                      sourceSurface: prefill.sourceSurface,
+                    });
+                    setFeedbackIdempotencyKey(createFeedbackIdempotencyKey());
+                    setFeedbackStatus(null);
+                    setFeedbackContent((prev) => {
+                      const trimmedPrev = prev.trim();
+                      if (trimmedPrev && prefill.diagId && trimmedPrev.includes(prefill.diagId)) return prev;
+                      return prefill.text;
+                    });
                     window.setTimeout(() => {
                       feedbackBoxRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
                     }, 60);
@@ -631,6 +671,11 @@ export function ProfileView({
                       </button>
                     ))}
                   </div>
+                  {feedbackMeta && (
+                    <p className="text-[11px] opacity-75">
+                      已按当前同步状态预填说明，可自由修改；不会自动附带原始日志或凭证，点击提交后才会发送。
+                    </p>
+                  )}
                   <textarea
                     rows={3}
                     maxLength={1000}
@@ -655,11 +700,12 @@ export function ProfileView({
                   )}
                   <button
                     type="button"
+                    data-testid="profile-feedback-submit-btn"
                     disabled={feedbackBusy}
                     onClick={() => void handleSubmitFeedback()}
                     className="px-console-btn-amber cursor-pointer self-start px-4 py-1.5 text-xs font-bold disabled:opacity-50"
                   >
-                    {feedbackBusy ? '提交中…' : '提交反馈'}
+                    {feedbackBusy ? '提交中…' : feedbackStatus?.canRetry ? '重试提交' : '提交反馈'}
                   </button>
                 </div>
               )}

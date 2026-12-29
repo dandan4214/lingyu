@@ -50,6 +50,7 @@ async function maybeRecordScanDiagnostics(scan: ScanResult, useSessionAuth: bool
   }
   const recorded = await recordServerDiagnosticSafely({
     stage,
+    targetEndpoint: 'local_collector',
     errorCode,
     hostCategory,
     serverResponseCategory: 'http_2xx',
@@ -128,6 +129,7 @@ export async function POST(req: Request) {
         const code = error instanceof CloudError ? error.code : undefined;
         const diag = await recordServerDiagnosticSafely({
           stage: status === 401 || status === 403 ? 'upload' : 'server_validate_merge',
+          targetEndpoint: 'local_sync',
           errorCode: status === 401 || status === 403 ? 'SERVER_AUTH_REJECTED' : status === 409 ? 'SERVER_MERGE_CONFLICT' : 'SERVER_DB_ERROR',
           hostCategory: 'desktop',
           serverResponseCategory: classifyServerResponseCategory(status, code),
@@ -187,6 +189,7 @@ export async function POST(req: Request) {
   } catch {
     const diag = await recordServerDiagnosticSafely({
       stage: 'aggregate',
+      targetEndpoint: 'local_collector',
       errorCode: 'AGGREGATE_ERROR',
       hostCategory: 'desktop',
       serverResponseCategory: 'http_5xx',

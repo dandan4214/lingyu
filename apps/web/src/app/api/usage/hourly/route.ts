@@ -46,6 +46,7 @@ export async function POST(req: Request) {
       if (!Array.isArray(body.buckets)) {
         const diag = await recordServerDiagnosticSafely({
           stage: 'server_validate_merge',
+          targetEndpoint: 'usage_hourly',
           errorCode: 'SERVER_INVALID_PAYLOAD',
           hostCategory: syncToken ? 'cli' : 'web',
           serverResponseCategory: 'http_400',
@@ -71,6 +72,7 @@ export async function POST(req: Request) {
       if (result.receipt?.rejectedFormalKeys?.some((item) => item.reason === 'invalid')) {
         void recordServerDiagnosticSafely({
           stage: 'server_validate_merge',
+          targetEndpoint: 'usage_hourly',
           errorCode: 'SERVER_BUCKET_REJECTED',
           hostCategory: syncToken ? 'cli' : 'web',
           serverResponseCategory: 'http_2xx',
@@ -84,6 +86,7 @@ export async function POST(req: Request) {
       if (error instanceof SyntaxError) {
         const diag = await recordServerDiagnosticSafely({
           stage: 'server_validate_merge',
+          targetEndpoint: 'usage_hourly',
           errorCode: 'SERVER_INVALID_PAYLOAD',
           hostCategory: syncToken ? 'cli' : 'web',
           serverResponseCategory: 'http_400',
@@ -111,6 +114,7 @@ export async function POST(req: Request) {
                   : 'SERVER_DB_ERROR';
       const diag = await recordServerDiagnosticSafely({
         stage,
+        targetEndpoint: 'usage_hourly',
         errorCode: errCode,
         hostCategory: syncToken ? 'cli' : 'web',
         serverResponseCategory: classifyServerResponseCategory(status, code),

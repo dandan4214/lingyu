@@ -833,9 +833,10 @@ function recordDesktopWatcherDiagnostic(harnessHome, errorCode = 'WATCHER_ASYNC_
   }
   const event = {
     diagId: `LYD-${suffix}`,
-    incidentKey: `watcher_fallback:${safeCode}:desktop`,
+    incidentKey: `watcher_fallback:host_signal:${safeCode}:desktop`,
     eventKind: 'degraded',
     stage: 'watcher_fallback',
+    targetEndpoint: 'host_signal',
     errorCode: safeCode,
     compatVersion: '0.2.0',
     hostCategory: 'desktop',

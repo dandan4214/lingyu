@@ -83,6 +83,7 @@ import {
   deriveRecoveryFromDiagnosticRecord,
   deriveRecoveryFromHttpFailure,
   reportWebDiagnosticBestEffort,
+  type FeedbackPrefillPayload,
   type SyncRecoveryState,
 } from '@/lib/syncRecovery';
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
@@ -522,7 +523,7 @@ export default function LingyuStudio({
   const [syncBusy, setSyncBusy] = useState(false);
   const [syncNotice, setSyncNotice] = useState<{ text: string; isError?: boolean } | null>(null);
   const [syncRecovery, setSyncRecovery] = useState<SyncRecoveryState | null>(null);
-  const [feedbackPrefillDiagId, setFeedbackPrefillDiagId] = useState<string | null>(null);
+  const [feedbackPrefill, setFeedbackPrefill] = useState<FeedbackPrefillPayload | null>(null);
   const [bindingEntrySource, setBindingEntrySource] = useState<
     'onboarding' | 'planet_code' | 'profile' | 'settings' | 'status_bar' | 'reauth'
   >('onboarding');
@@ -1181,14 +1182,38 @@ export default function LingyuStudio({
       if (!res.ok) {
         const errBody = (await res.json().catch(() => null)) as { code?: string; diagId?: string } | null;
         if (hasRealSnapshotRef.current) {
+          const respCat =
+            res.status === 429
+              ? 'http_429_rate_limit'
+              : res.status === 401
+                ? 'http_401_invalid'
+                : res.status === 403
+                  ? 'http_403'
+                  : res.status >= 500
+                    ? 'http_5xx'
+                    : 'http_400';
+          const recordedDiagId =
+            errBody?.diagId ??
+            (showToast
+              ? await reportWebDiagnosticBestEffort({
+                  stage: 'upload',
+                  targetEndpoint: 'web_state_read',
+                  errorCode: 'WEB_STATE_READ_ERROR',
+                  hostCategory: 'web',
+                  serverResponseCategory: respCat,
+                  retryState: hadActiveRecoveryRef.current ? 'retrying' : 'none',
+                })
+              : null);
           setSyncRecovery(
             deriveRecoveryFromHttpFailure({
               status: res.status,
               code: errBody?.code ?? null,
-              diagId: errBody?.diagId ?? null,
+              diagId: recordedDiagId,
               queuedPending: false,
+              retryAttempted: Boolean(hadActiveRecoveryRef.current),
               retryMode: 'cloud_pull',
               stage: 'cloud_pull',
+              targetEndpoint: 'web_state_read',
             }),
           );
         }
@@ -1313,6 +1338,9 @@ export default function LingyuStudio({
           createParseOrServerRecovery({
             isParse: true,
             stage: 'read_parse',
+            targetEndpoint: 'local_collector',
+            detectedToolsCount: detectedCount,
+            retryAttempted: Boolean(prevRec),
             retryMode: 'local_scan',
             diagId: data.diagId ?? null,
           }),
@@ -1446,9 +1474,9 @@ export default function LingyuStudio({
     }
   };
 
-  const handleOpenFeedbackWithDiag = useCallback((diagId?: string | null) => {
+  const handleOpenFeedbackWithDiag = useCallback((prefill: FeedbackPrefillPayload) => {
     setRobotBindingOpen(false);
-    if (diagId) setFeedbackPrefillDiagId(diagId);
+    setFeedbackPrefill(prefill);
     setSettingsDrawerOpen(true);
     void refreshSyncDiagnosticsQuietly();
   }, [refreshSyncDiagnosticsQuietly]);
@@ -5146,8 +5174,8 @@ export default function LingyuStudio({
             setBindingEntrySource('settings');
             setRobotBindingOpen(true);
           }}
-          feedbackPrefillDiagId={feedbackPrefillDiagId}
-          onClearFeedbackPrefill={() => setFeedbackPrefillDiagId(null)}
+          feedbackPrefill={feedbackPrefill}
+          onClearFeedbackPrefill={() => setFeedbackPrefill(null)}
           onOpenTimeline={() => setTimelineOpen(true)}
           onOpenOnboarding={() => setOnboardingOpen(true)}
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}

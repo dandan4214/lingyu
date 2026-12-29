@@ -47,8 +47,11 @@ export const DIAGNOSTIC_ERROR_CODES = [
   'UPLOAD_NETWORK_ERROR',
   'UPLOAD_TIMEOUT',
   'UPLOAD_CONFLICT',
+  'UPLOAD_RATE_LIMITED',
   'UPLOAD_SERVER_ERROR',
   'UPLOAD_CLIENT_ERROR',
+  // web state read
+  'WEB_STATE_READ_ERROR',
   // server_validate_merge
   'SERVER_INVALID_PAYLOAD',
   'SERVER_BUCKET_REJECTED',
@@ -112,6 +115,19 @@ export const DIAGNOSTIC_RETRY_STATES = [
 
 export type DiagnosticRetryState = (typeof DIAGNOSTIC_RETRY_STATES)[number];
 
+export const DIAGNOSTIC_TARGET_ENDPOINTS = [
+  'local_collector',
+  'host_signal',
+  'collector_exchange',
+  'collector_refresh',
+  'usage_hourly',
+  'local_sync',
+  'web_state_read',
+  'unknown',
+] as const;
+
+export type DiagnosticTargetEndpoint = (typeof DIAGNOSTIC_TARGET_ENDPOINTS)[number];
+
 export const DIAGNOSTIC_EVENT_KINDS = ['failure', 'degraded', 'recovered'] as const;
 export type DiagnosticEventKind = (typeof DIAGNOSTIC_EVENT_KINDS)[number];
 
@@ -119,13 +135,14 @@ export type DiagnosticSource = 'client' | 'server';
 
 /**
  * 第一方结构化采集诊断事件（严格白名单字段）：
- * 严禁包含命令、原始 error message、堆栈、文件路径、代码、提示词、输出、邮箱、凭证或具体 Token 用量。
+ * 严禁包含命令、原始 error message、堆栈、文件路径、URL query、代码、提示词、输出、邮箱、凭证或具体 Token 用量。
  */
 export interface StructuredDiagnosticEvent {
   diagId: string;
   incidentKey: string;
   eventKind: DiagnosticEventKind;
   stage: DiagnosticStage;
+  targetEndpoint: DiagnosticTargetEndpoint;
   errorCode: DiagnosticErrorCode;
   compatVersion: string;
   hostCategory: DiagnosticHostCategory;
@@ -146,6 +163,7 @@ export interface StoredDiagnosticRecord extends StructuredDiagnosticEvent {
 }
 
 const STAGE_SET = new Set<string>(DIAGNOSTIC_STAGES);
+const TARGET_ENDPOINT_SET = new Set<string>(DIAGNOSTIC_TARGET_ENDPOINTS);
 const ERROR_CODE_SET = new Set<string>(DIAGNOSTIC_ERROR_CODES);
 const HOST_CATEGORY_SET = new Set<string>(DIAGNOSTIC_HOST_CATEGORIES);
 const SERVER_RESP_SET = new Set<string>(DIAGNOSTIC_SERVER_RESPONSE_CATEGORIES);
@@ -169,12 +187,34 @@ export function isValidDiagnosticId(raw: unknown): raw is string {
   return typeof raw === 'string' && DIAG_ID_RE.test(raw.trim());
 }
 
+export function inferTargetEndpointFromStage(stage: DiagnosticStage): DiagnosticTargetEndpoint {
+  switch (stage) {
+    case 'pairing':
+      return 'collector_exchange';
+    case 'detect_host':
+    case 'read_parse':
+    case 'aggregate':
+      return 'local_collector';
+    case 'token_refresh':
+      return 'collector_refresh';
+    case 'upload':
+    case 'server_validate_merge':
+      return 'usage_hourly';
+    case 'watcher_fallback':
+      return 'host_signal';
+    default:
+      return 'unknown';
+  }
+}
+
 export function buildDiagnosticIncidentKey(
   stage: DiagnosticStage,
   errorCode: DiagnosticErrorCode,
   hostCategory: DiagnosticHostCategory,
+  targetEndpoint?: DiagnosticTargetEndpoint,
 ): string {
-  return `${stage}:${errorCode}:${hostCategory}`;
+  const endpoint = targetEndpoint ?? inferTargetEndpointFromStage(stage);
+  return `${stage}:${endpoint}:${errorCode}:${hostCategory}`;
 }
 
 export function deriveHostCategoryFromTools(
@@ -248,6 +288,11 @@ export function sanitizeDiagnosticEvent(
       ? (rec.hostCategory as DiagnosticHostCategory)
       : 'unknown';
 
+  const targetEndpoint: DiagnosticTargetEndpoint =
+    typeof rec.targetEndpoint === 'string' && TARGET_ENDPOINT_SET.has(rec.targetEndpoint)
+      ? (rec.targetEndpoint as DiagnosticTargetEndpoint)
+      : inferTargetEndpointFromStage(stage);
+
   const serverResponseCategory: DiagnosticServerResponseCategory =
     typeof rec.serverResponseCategory === 'string' && SERVER_RESP_SET.has(rec.serverResponseCategory)
       ? (rec.serverResponseCategory as DiagnosticServerResponseCategory)
@@ -281,9 +326,10 @@ export function sanitizeDiagnosticEvent(
 
   return {
     diagId,
-    incidentKey: buildDiagnosticIncidentKey(stage, errorCode, hostCategory),
+    incidentKey: buildDiagnosticIncidentKey(stage, errorCode, hostCategory, targetEndpoint),
     eventKind,
     stage,
+    targetEndpoint,
     errorCode,
     compatVersion,
     hostCategory,

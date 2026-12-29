@@ -1,21 +1,32 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
+import {
+  DIAGNOSTIC_STAGES,
+  DIAGNOSTIC_TARGET_ENDPOINTS,
+  isValidDiagnosticId,
+  type DiagnosticStage,
+  type DiagnosticTargetEndpoint,
+} from '@lingyu/collector';
+import { accountResponse, cloudFailure } from '@/server/cloud';
+import { submitUserFeedback } from '@/server/diagnostics';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
-import { resolveDataRootDir } from '@/server/store';
 
 export const dynamic = 'force-dynamic';
 
 const VALID_CATEGORIES = new Set(['bug', 'missing_tool', 'suggestion']);
+const VALID_STAGES = new Set<string>(DIAGNOSTIC_STAGES);
+const VALID_ENDPOINTS = new Set<string>(DIAGNOSTIC_TARGET_ENDPOINTS);
+const VALID_SURFACES = new Set(['binding', 'studio_status', 'settings', 'profile', 'web']);
 
 /**
  * POST /api/feedback
- * 接收用户反馈（Bug 报告 / 未收录工具或内容 / 体验建议），追加落盘到 .lingyu-data/feedback.jsonl 供开发者查验。
+ * 接收用户主动确认并提交的反馈：
+ * - 云端配置模式持久写入第一方 Supabase `user_feedback`（不假报成功、幂等防重、支持已登录与未登录体验、无公开读权限）；
+ * - 纯本机模式兼容写入 `.lingyu-data/feedback.jsonl`（同样支持幂等防重与诊断关联）。
  */
 export async function POST(req: NextRequest) {
   const guard = verifyLocalWriteRequest(req);
   if (!guard.ok) {
-    return NextResponse.json({ error: guard.error }, { status: guard.status });
+    return accountResponse({ error: guard.error }, guard.status);
   }
 
   try {
@@ -23,40 +34,55 @@ export async function POST(req: NextRequest) {
       category?: string;
       content?: string;
       contact?: string;
+      diagId?: string;
+      diagStage?: string;
+      targetEndpoint?: string;
+      sourceSurface?: string;
+      idempotencyKey?: string;
     };
-    const category = typeof body.category === 'string' && VALID_CATEGORIES.has(body.category)
-      ? body.category
-      : 'suggestion';
+
+    const category =
+      typeof body.category === 'string' && VALID_CATEGORIES.has(body.category)
+        ? (body.category as 'bug' | 'missing_tool' | 'suggestion')
+        : 'suggestion';
     const content = typeof body.content === 'string' ? body.content.trim().slice(0, 1000) : '';
     const contact = typeof body.contact === 'string' ? body.contact.trim().slice(0, 120) : '';
 
     if (content.length < 2) {
-      return NextResponse.json({ error: '请填写至少 2 个字的反馈内容' }, { status: 400 });
+      return accountResponse({ error: '请填写至少 2 个字的反馈内容' }, 400);
     }
 
-    const record = {
-      id: `fb_${Date.now().toString(36)}`,
-      createdAt: new Date().toISOString(),
+    const diagId = isValidDiagnosticId(body.diagId) ? body.diagId.trim() : null;
+    const diagStage =
+      typeof body.diagStage === 'string' && VALID_STAGES.has(body.diagStage)
+        ? (body.diagStage as DiagnosticStage)
+        : null;
+    const targetEndpoint =
+      typeof body.targetEndpoint === 'string' && VALID_ENDPOINTS.has(body.targetEndpoint)
+        ? (body.targetEndpoint as DiagnosticTargetEndpoint)
+        : null;
+    const sourceSurface =
+      typeof body.sourceSurface === 'string' && VALID_SURFACES.has(body.sourceSurface)
+        ? (body.sourceSurface as 'binding' | 'studio_status' | 'settings' | 'profile' | 'web')
+        : 'web';
+    const idempotencyKey = typeof body.idempotencyKey === 'string' ? body.idempotencyKey.trim() : null;
+
+    const result = await submitUserFeedback({
       category,
       content,
-      contact: contact || undefined,
-    };
+      contact: contact || null,
+      diagId,
+      diagStage,
+      targetEndpoint,
+      sourceSurface,
+      idempotencyKey,
+    });
 
-    if (process.env.VERCEL === '1') {
-      // Vercel Serverless 为只读文件系统，直接结构化输出到服务端运行日志，避免 EROFS 500
-      console.info('[lingyu-feedback]', JSON.stringify(record));
-    } else {
-      const rootDir = resolveDataRootDir();
-      fs.mkdirSync(rootDir, { recursive: true });
-      const filePath = path.join(rootDir, 'feedback.jsonl');
-      fs.appendFileSync(filePath, `${JSON.stringify(record)}\n`, 'utf8');
-    }
-
-    return NextResponse.json({ ok: true, id: record.id });
+    return accountResponse(result);
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : '提交反馈失败，请稍后重试' },
-      { status: 500 },
-    );
+    if (err instanceof SyntaxError) {
+      return accountResponse({ error: '请求格式错误，请重试' }, 400);
+    }
+    return cloudFailure(err);
   }
 }

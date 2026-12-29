@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 灵屿私有结构化诊断最小权限查询脚本（支持本地存档 JSON 或私有 API / Supabase service_role RPC）
+ * 灵屿私有结构化诊断、用户反馈与聚合指标最小权限查询脚本
  * 用法：
- *   node scripts/query_diagnostics.mjs [--diag-id LYD-...] [--stage upload] [--code UPLOAD_NETWORK_ERROR] [--since 2026-12-29T00:00:00Z] [--until ...] [--limit 50] [--local-file .lingyu-data/collector-diagnostics.json]
- *   或通过环境变量 LINGYU_DIAG_ENDPOINT + LINGYU_DIAG_ADMIN_TOKEN 查询私有 API。
+ *   node scripts/query_diagnostics.mjs [--view events|feedback|summary] [--diag-id LYD-...] [--feedback-id fb_...] [--stage upload] [--target usage_hourly] [--code UPLOAD_NETWORK_ERROR] [--category bug] [--since 2026-12-29T00:00:00Z] [--until ...] [--limit 50] [--local-file ...]
+ *   或配置环境变量 LINGYU_DIAG_ENDPOINT + LINGYU_DIAG_ADMIN_TOKEN 查询私有维护 API。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,10 +19,14 @@ function readFlag(argv, name) {
 
 async function main() {
   const argv = process.argv.slice(2);
+  const view = readFlag(argv, '--view') || 'events';
   const diagId = readFlag(argv, '--diag-id');
+  const feedbackId = readFlag(argv, '--feedback-id');
   const stage = readFlag(argv, '--stage');
+  const targetEndpoint = readFlag(argv, '--target');
   const errorCode = readFlag(argv, '--code');
   const eventKind = readFlag(argv, '--kind');
+  const category = readFlag(argv, '--category');
   const since = readFlag(argv, '--since');
   const until = readFlag(argv, '--until');
   const limit = Math.max(1, Math.min(200, Number(readFlag(argv, '--limit')) || 50));
@@ -33,10 +37,14 @@ async function main() {
 
   if (endpoint && adminToken) {
     const url = new URL('/api/collector/diagnostics/query', endpoint);
+    url.searchParams.set('view', view);
     if (diagId) url.searchParams.set('diagId', diagId);
+    if (feedbackId) url.searchParams.set('feedbackId', feedbackId);
     if (stage) url.searchParams.set('stage', stage);
+    if (targetEndpoint) url.searchParams.set('targetEndpoint', targetEndpoint);
     if (errorCode) url.searchParams.set('errorCode', errorCode);
     if (eventKind) url.searchParams.set('eventKind', eventKind);
+    if (category) url.searchParams.set('category', category);
     if (since) url.searchParams.set('since', since);
     if (until) url.searchParams.set('until', until);
     url.searchParams.set('limit', String(limit));
@@ -55,20 +63,58 @@ async function main() {
     return;
   }
 
-  const targetPath = path.resolve(
-    localFile || path.join(process.env.LINGYU_DATA_DIR || '.lingyu-data', 'collector-diagnostics.json'),
-  );
+  const dataDir = process.env.LINGYU_DATA_DIR || '.lingyu-data';
+  const sinceMs = since ? Date.parse(since) : Number.NaN;
+  const untilMs = until ? Date.parse(until) : Number.NaN;
+
+  if (view === 'feedback') {
+    const fbPath = path.resolve(localFile || path.join(dataDir, 'feedback.jsonl'));
+    if (!fs.existsSync(fbPath)) {
+      console.log(JSON.stringify({ ok: true, view: 'feedback', count: 0, items: [] }, null, 2));
+      return;
+    }
+    const items = fs
+      .readFileSync(fbPath, 'utf8')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((l) => {
+        try {
+          return JSON.parse(l);
+        } catch {
+          return null;
+        }
+      })
+      .filter(Boolean)
+      .filter((rec) => {
+        const fid = rec.feedbackId || rec.id;
+        if (feedbackId && fid !== feedbackId) return false;
+        if (diagId && rec.diagId !== diagId) return false;
+        if (stage && rec.diagStage !== stage) return false;
+        if (targetEndpoint && rec.targetEndpoint !== targetEndpoint) return false;
+        if (category && rec.category !== category) return false;
+        const t = Date.parse(rec.createdAt);
+        if (Number.isFinite(sinceMs) && t < sinceMs) return false;
+        if (Number.isFinite(untilMs) && t > untilMs) return false;
+        return true;
+      })
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .slice(0, limit);
+    console.log(JSON.stringify({ ok: true, view: 'feedback', count: items.length, items }, null, 2));
+    return;
+  }
+
+  const targetPath = path.resolve(localFile || path.join(dataDir, 'collector-diagnostics.json'));
   if (!fs.existsSync(targetPath)) {
-    console.log(JSON.stringify({ ok: true, count: 0, items: [] }, null, 2));
+    console.log(JSON.stringify({ ok: true, view, count: 0, items: [] }, null, 2));
     return;
   }
   const rows = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
-  const sinceMs = since ? Date.parse(since) : Number.NaN;
-  const untilMs = until ? Date.parse(until) : Number.NaN;
   const items = (Array.isArray(rows) ? rows : [])
     .filter((rec) => {
       if (diagId && rec.diagId !== diagId && rec.resolvedDiagId !== diagId) return false;
       if (stage && rec.stage !== stage) return false;
+      if (targetEndpoint && rec.targetEndpoint !== targetEndpoint) return false;
       if (errorCode && rec.errorCode !== errorCode) return false;
       if (eventKind && rec.eventKind !== eventKind) return false;
       const t = Date.parse(rec.lastSeenAt);
@@ -79,7 +125,7 @@ async function main() {
     .sort((a, b) => Date.parse(b.lastSeenAt) - Date.parse(a.lastSeenAt))
     .slice(0, limit);
 
-  console.log(JSON.stringify({ ok: true, count: items.length, items }, null, 2));
+  console.log(JSON.stringify({ ok: true, view: 'events', count: items.length, items }, null, 2));
 }
 
 main().catch((err) => {

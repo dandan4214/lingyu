@@ -3,7 +3,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
 import { trackEvent, type AnalyticsSurface } from '@/lib/analytics';
-import type { SyncRecoveryState } from '@/lib/syncRecovery';
+import {
+  buildHumanFeedbackDraft,
+  type FeedbackPrefillPayload,
+  type SyncRecoveryState,
+} from '@/lib/syncRecovery';
 
 export interface SyncRecoveryBannerProps {
   state: SyncRecoveryState;
@@ -12,7 +16,7 @@ export interface SyncRecoveryBannerProps {
   compact?: boolean;
   onRetry?: () => void;
   onReauth?: () => void;
-  onOpenFeedback?: (diagId?: string | null) => void;
+  onOpenFeedback?: (prefill: FeedbackPrefillPayload) => void;
   onBack?: () => void;
   onLater?: () => void;
   laterLabel?: string;
@@ -188,7 +192,7 @@ export function SyncRecoveryBanner({
                 stage: state.stage,
                 surface,
               });
-              onOpenFeedback(state.diagId);
+              onOpenFeedback(buildHumanFeedbackDraft(state, surface));
             }}
             className="cursor-pointer border border-current/40 bg-black/25 px-2.5 py-1 text-[11px] font-bold transition hover:bg-black/40"
           >

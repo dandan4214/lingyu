@@ -29,6 +29,7 @@ export async function POST(req: Request) {
     if (!deviceId || !refreshToken) {
       const diag = await recordServerDiagnosticSafely({
         stage: 'token_refresh',
+        targetEndpoint: 'collector_refresh',
         errorCode: 'AUTH_INVALID',
         hostCategory: 'cli',
         serverResponseCategory: 'http_400',
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
     if (error instanceof SyntaxError) {
       const diag = await recordServerDiagnosticSafely({
         stage: 'token_refresh',
+        targetEndpoint: 'collector_refresh',
         errorCode: 'SERVER_INVALID_PAYLOAD',
         hostCategory: 'cli',
         serverResponseCategory: 'http_400',
@@ -61,6 +63,7 @@ export async function POST(req: Request) {
             : 'REFRESH_HTTP_ERROR';
     const diag = await recordServerDiagnosticSafely({
       stage: 'token_refresh',
+      targetEndpoint: 'collector_refresh',
       errorCode: errCode,
       hostCategory: 'cli',
       serverResponseCategory: classifyServerResponseCategory(status, code),

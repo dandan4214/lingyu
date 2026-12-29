@@ -30,6 +30,7 @@ import {
   type DiagnosticRetryState,
   type DiagnosticServerResponseCategory,
   type DiagnosticStage,
+  type DiagnosticTargetEndpoint,
   type StructuredDiagnosticEvent,
 } from './diagnostics.ts';
 
@@ -72,6 +73,7 @@ export type HarnessAuthStatus = 'ok' | 'revoked' | 'reauth_required';
 export interface ActiveDiagnosticIncident {
   diagId: string;
   stage: DiagnosticStage;
+  targetEndpoint?: DiagnosticTargetEndpoint;
   errorCode: DiagnosticErrorCode;
   hostCategory: DiagnosticHostCategory;
   serverResponseCategory: DiagnosticServerResponseCategory;
@@ -327,6 +329,7 @@ export function enqueueLocalDiagnostic(
     diagId?: string | null;
     eventKind?: DiagnosticEventKind;
     stage: DiagnosticStage;
+    targetEndpoint?: DiagnosticTargetEndpoint;
     errorCode: DiagnosticErrorCode;
     hostCategory?: DiagnosticHostCategory;
     serverResponseCategory?: DiagnosticServerResponseCategory;
@@ -344,6 +347,7 @@ export function enqueueLocalDiagnostic(
         diagId: isValidDiagnosticId(input.diagId) ? input.diagId : generateDiagnosticId(),
         eventKind: input.eventKind ?? 'failure',
         stage: input.stage,
+        ...(input.targetEndpoint ? { targetEndpoint: input.targetEndpoint } : {}),
         errorCode: input.errorCode,
         compatVersion: DIAGNOSTIC_COMPAT_VERSION,
         hostCategory: input.hostCategory ?? 'cli',
@@ -2013,11 +2017,13 @@ export class HarnessSyncEngine {
           diagRecorded?: boolean;
         } | null;
         const errorCode: DiagnosticErrorCode =
-          res.status === 409
-            ? 'UPLOAD_CONFLICT'
-            : res.status >= 500
-              ? 'UPLOAD_SERVER_ERROR'
-              : 'UPLOAD_CLIENT_ERROR';
+          res.status === 429
+            ? 'UPLOAD_RATE_LIMITED'
+            : res.status === 409
+              ? 'UPLOAD_CONFLICT'
+              : res.status >= 500
+                ? 'UPLOAD_SERVER_ERROR'
+                : 'UPLOAD_CLIENT_ERROR';
         return scheduleTransientRetry(
           sanitizeErrorMessage(errBody?.error || `HTTP ${res.status}`, allSecrets()),
           {

@@ -18,12 +18,17 @@ import {
 } from '@lingyu/collector';
 import {
   queryLocalDiagnosticRecords,
+  queryLocalFeedbackRecords,
   resetLocalDiagnosticRateLimitForTests,
+  submitUserFeedback,
+  summarizeLocalDiagnostics,
   upsertLocalDiagnosticEvents,
   verifyPrivateDiagAdminToken,
 } from '../src/server/diagnostics.ts';
 import {
+  buildHumanFeedbackDraft,
   createNetworkRecovery,
+  createParseOrServerRecovery,
   deriveRecoveryFromDiagnosticRecord,
   deriveRecoveryFromHttpFailure,
 } from '../src/lib/syncRecovery.ts';
@@ -367,4 +372,177 @@ test('私有后台查询令牌鉴权与前端恢复态文案边界', () => {
   assert.equal(revoked.showReauth, true);
   assert.equal(revoked.showRetry, false);
   assert.match(revoked.detail, /不会清空/);
+});
+
+
+test('targetEndpoint 分类、401/429/5xx 注入、可编辑人话反馈预填、幂等提交与聚合统计', async () => {
+  resetLocalDiagnosticRateLimitForTests();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-diag-fb-'));
+  const t0 = new Date();
+  const prevUrl = process.env.LINGYU_SUPABASE_URL;
+  const prevKey = process.env.LINGYU_SUPABASE_PUBLISHABLE_KEY;
+
+  try {
+    delete process.env.LINGYU_SUPABASE_URL;
+    delete process.env.LINGYU_SUPABASE_PUBLISHABLE_KEY;
+
+    // 1. 注入 401 / 429 / 5xx 并验证 targetEndpoint 严格白名单（绝不含 URL query 或路径）
+    const e401 = sanitizeDiagnosticEvent(
+      {
+        diagId: 'LYD-ERR00401',
+        stage: 'token_refresh',
+        targetEndpoint: 'collector_refresh',
+        errorCode: 'DEVICE_REVOKED',
+        hostCategory: 'cli',
+        serverResponseCategory: 'http_401_revoked',
+        retryState: 'blocked_auth',
+        occurredAt: t0.toISOString(),
+        url: 'https://example.com/api/collector/refresh?token=secret123',
+      },
+      t0,
+    )!;
+    const e429 = sanitizeDiagnosticEvent(
+      {
+        diagId: 'LYD-ERR00429',
+        stage: 'upload',
+        targetEndpoint: 'usage_hourly',
+        errorCode: 'UPLOAD_RATE_LIMITED',
+        hostCategory: 'claude-code',
+        serverResponseCategory: 'http_429_rate_limit',
+        retryState: 'scheduled',
+        retryCount: 2,
+        occurredAt: t0.toISOString(),
+      },
+      t0,
+    )!;
+    const e5xx = sanitizeDiagnosticEvent(
+      {
+        diagId: 'LYD-ERR00503',
+        stage: 'upload',
+        targetEndpoint: 'web_state_read',
+        errorCode: 'WEB_STATE_READ_ERROR',
+        hostCategory: 'web',
+        serverResponseCategory: 'http_5xx',
+        retryState: 'scheduled',
+        retryCount: 1,
+        occurredAt: t0.toISOString(),
+      },
+      t0,
+    )!;
+
+    assert.equal(JSON.stringify(e401).includes('secret123'), false);
+    assert.equal(e401.targetEndpoint, 'collector_refresh');
+    assert.equal(e429.targetEndpoint, 'usage_hourly');
+    assert.equal(e5xx.targetEndpoint, 'web_state_read');
+
+    const r = upsertLocalDiagnosticEvents([e401, e429, e5xx], {
+      source: 'client',
+      deviceId: 'machine:112233445566',
+      now: t0,
+      dataDir: tmpDir,
+    });
+    assert.equal(r.ok, true);
+
+    // 429 恢复后聚合统计计算准确恢复率
+    const rec429 = sanitizeDiagnosticEvent(
+      {
+        diagId: 'LYD-REC00429',
+        eventKind: 'recovered',
+        stage: 'upload',
+        targetEndpoint: 'usage_hourly',
+        errorCode: 'SYNC_RECOVERED',
+        hostCategory: 'claude-code',
+        serverResponseCategory: 'http_2xx',
+        retryState: 'recovered',
+        resolvedDiagId: 'LYD-ERR00429',
+        occurredAt: new Date(t0.getTime() + 60_000).toISOString(),
+      },
+      new Date(t0.getTime() + 60_000),
+    )!;
+    upsertLocalDiagnosticEvents([rec429], {
+      source: 'client',
+      deviceId: 'machine:112233445566',
+      now: new Date(t0.getTime() + 60_000),
+      dataDir: tmpDir,
+    });
+
+    // 2. 可编辑人话预填：只在有真实工具数、重试态与诊断编号时填充对应句子
+    const recState = createParseOrServerRecovery({
+      isParse: false,
+      stage: 'upload',
+      targetEndpoint: 'usage_hourly',
+      detectedToolsCount: 2,
+      retryAttempted: true,
+      retryMode: 'local_scan',
+      diagId: 'LYD-ERR00429',
+    });
+    const draft = buildHumanFeedbackDraft(recState, 'settings');
+    assert.match(draft.text, /工具已检测到，上传用量时失败/);
+    assert.match(draft.text, /重试后仍未同步/);
+    assert.match(draft.text, /诊断编号：LYD-ERR00429/);
+    assert.equal(draft.diagStage, 'upload');
+    assert.equal(draft.targetEndpoint, 'usage_hourly');
+
+    // 无工具无重试无编号时不伪造
+    const plainState = createParseOrServerRecovery({
+      isParse: false,
+      stage: 'cloud_pull',
+      targetEndpoint: 'web_state_read',
+      retryMode: 'cloud_pull',
+    });
+    const plainDraft = buildHumanFeedbackDraft(plainState, 'profile');
+    assert.equal(plainDraft.text.includes('工具已检测到'), false);
+    assert.equal(plainDraft.text.includes('重试后'), false);
+    assert.equal(plainDraft.text.includes('诊断编号'), false);
+
+    // 3. 反馈提交幂等防重（同一 idempotencyKey 重试绝不重复写入）
+    const fb1 = await submitUserFeedback({
+      category: 'bug',
+      content: draft.text,
+      diagId: draft.diagId,
+      diagStage: draft.diagStage,
+      targetEndpoint: draft.targetEndpoint,
+      sourceSurface: draft.sourceSurface,
+      idempotencyKey: 'fbk_test_idem_001',
+      dataDir: tmpDir,
+    });
+    const fb2 = await submitUserFeedback({
+      category: 'bug',
+      content: draft.text,
+      diagId: draft.diagId,
+      diagStage: draft.diagStage,
+      targetEndpoint: draft.targetEndpoint,
+      sourceSurface: draft.sourceSurface,
+      idempotencyKey: 'fbk_test_idem_001',
+      dataDir: tmpDir,
+    });
+    assert.equal(fb1.duplicate, false);
+    assert.equal(fb2.duplicate, true);
+    assert.equal(fb2.id, fb1.id);
+
+    const fbRows = queryLocalFeedbackRecords({ diagId: 'LYD-ERR00429' }, tmpDir);
+    assert.equal(fbRows.length, 1);
+    assert.equal(fbRows[0]?.targetEndpoint, 'usage_hourly');
+
+    // 4. 聚合汇总：按日期/阶段/目标端点统计 401/429/5xx、恢复率与反馈数
+    const summary = summarizeLocalDiagnostics({
+      since: new Date(t0.getTime() - 3600_000).toISOString(),
+      until: new Date(t0.getTime() + 3600_000).toISOString(),
+      dataDir: tmpDir,
+    });
+    assert.equal(summary.totals.totalIncidents, 3);
+    assert.equal(summary.totals.recoveredIncidents, 1);
+    assert.equal(summary.totals.feedbackCount, 1);
+    const hourlyRow = summary.byDateStageEndpoint.find((b) => b.targetEndpoint === 'usage_hourly');
+    assert.ok(hourlyRow);
+    assert.equal(hourlyRow.http429Count, 1);
+    assert.equal(hourlyRow.recoveryRate, 1);
+    const webReadRow = summary.byDateStageEndpoint.find((b) => b.targetEndpoint === 'web_state_read');
+    assert.ok(webReadRow);
+    assert.equal(webReadRow.http5xxCount, 1);
+  } finally {
+    if (prevUrl !== undefined) process.env.LINGYU_SUPABASE_URL = prevUrl;
+    if (prevKey !== undefined) process.env.LINGYU_SUPABASE_PUBLISHABLE_KEY = prevKey;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

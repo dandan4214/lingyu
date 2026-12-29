@@ -31,6 +31,7 @@ export async function POST(req: Request) {
     if (!pairCode || !deviceId) {
       const diag = await recordServerDiagnosticSafely({
         stage: 'pairing',
+        targetEndpoint: 'collector_exchange',
         errorCode: 'PAIR_CODE_INVALID',
         hostCategory: 'cli',
         serverResponseCategory: 'http_400',
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
     if (error instanceof SyntaxError) {
       const diag = await recordServerDiagnosticSafely({
         stage: 'pairing',
+        targetEndpoint: 'collector_exchange',
         errorCode: 'SERVER_INVALID_PAYLOAD',
         hostCategory: 'cli',
         serverResponseCategory: 'http_400',
@@ -57,6 +59,7 @@ export async function POST(req: Request) {
     const code = error instanceof CloudError ? error.code : undefined;
     const diag = await recordServerDiagnosticSafely({
       stage: 'pairing',
+      targetEndpoint: 'collector_exchange',
       errorCode: code === 'INVALID_PAIR_CODE' ? 'PAIR_CODE_INVALID' : 'PAIR_HTTP_ERROR',
       hostCategory: 'cli',
       serverResponseCategory: classifyServerResponseCategory(status, code),
