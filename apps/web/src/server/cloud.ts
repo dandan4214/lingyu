@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { cookies } from 'next/headers';
-import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers.js';
+import { NextResponse } from 'next/server.js';
 import { createServerClient } from '@supabase/ssr';
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import { HOURLY_HARD_CAP } from '@lingyu/engine';
@@ -16,7 +16,7 @@ import {
   type IncomingHourlyBucket,
   type StoredPlanetProfile,
   type UsageInsightsSummary,
-} from './store';
+} from './store.ts';
 
 const table = 'cloud_account_states';
 type HourlyTotals = Record<string, number>;
@@ -82,8 +82,11 @@ export function createCloudTokenClient(accessToken: string): SupabaseClient {
 }
 
 export class CloudError extends Error {
-  constructor(message: string, readonly status: number) {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
     super(message);
+    this.status = status;
   }
 }
 
@@ -270,6 +273,8 @@ export function sanitizeUsageInsights(raw: unknown, now: Date): UsageInsightsSum
           cacheReadTokens: Math.round(num(item.cacheReadTokens)),
           estimatedUsd: Math.round(num(item.estimatedUsd) * 10_000) / 10_000,
           entriesCount: Math.round(num(item.entriesCount)),
+          cacheReadReportedEntries: optNum(item.cacheReadReportedEntries),
+          cacheReadMissingEntries: optNum(item.cacheReadMissingEntries),
         }))
     : [];
   const byModel = Array.isArray(rec.byModel)
@@ -315,6 +320,10 @@ export function sanitizeUsageInsights(raw: unknown, now: Date): UsageInsightsSum
     totalCacheSavedUsd: optNum(rec.totalCacheSavedUsd),
     requestsCount: optNum(rec.requestsCount),
     avgTokensPerRequest: optNum(rec.avgTokensPerRequest),
+    cacheReadReportedEntries: optNum(rec.cacheReadReportedEntries),
+    cacheReadMissingEntries: optNum(rec.cacheReadMissingEntries),
+    todayCacheReadReportedEntries: optNum(rec.todayCacheReadReportedEntries),
+    todayCacheReadMissingEntries: optNum(rec.todayCacheReadMissingEntries),
     burnRatePerMin: Math.round(num(rec.burnRatePerMin)),
     todayActiveMinutes: Math.round(num(rec.todayActiveMinutes)),
     hourlyToday: numArray24(rec.hourlyToday),
@@ -383,11 +392,12 @@ export function applyBridgePayloadToCloudState(
   accountId: string,
   buckets: ReadonlyArray<IncomingHourlyBucket>,
   usageInsights: unknown,
-  options: { deviceId?: string; now?: Date } = {},
+  options: { deviceId?: string; now?: Date; historyBuckets?: ReadonlyArray<IncomingHourlyBucket> } = {},
 ) {
   const now = options.now ?? new Date();
   const today = getLogicalDate(now);
   const sanitizedBuckets = sanitizeIncomingBuckets(buckets);
+  const sanitizedHistoryBuckets = options.historyBuckets ? sanitizeIncomingBuckets(options.historyBuckets) : [];
   const sanitizedInsights = sanitizeUsageInsights(usageInsights, now);
   state.profile.lastSyncAt = now.toISOString();
   if (sanitizedInsights) {
@@ -402,7 +412,6 @@ export function applyBridgePayloadToCloudState(
 
   // 若尚未凝结或跳过「0 号回忆星」，暂存早于今日的历史小时桶，供公网网页端一键凝结零号回忆星
   if (!state.profile.memoryPlanetOfferDismissed && !state.profile.archivedPlanets.some((p) => p.isMemoryPlanet)) {
-    const today = getLogicalDate(now);
     const oldest = getLogicalDate(new Date(now.getTime() - 61 * 86_400_000));
     const archived = new Set(state.profile.archivedDates ?? []);
     const mergedPast = new Map<string, IncomingHourlyBucket>();
@@ -411,7 +420,7 @@ export function applyBridgePayloadToCloudState(
         mergedPast.set(`${existing.logicalDate}#${existing.hour}`, existing);
       }
     }
-    for (const b of sanitizedBuckets) {
+    for (const b of [...sanitizedBuckets, ...sanitizedHistoryBuckets]) {
       if (b.logicalDate < today && b.logicalDate >= oldest && !archived.has(b.logicalDate)) {
         const key = `${b.logicalDate}#${b.hour}`;
         const prev = mergedPast.get(key);
@@ -455,7 +464,7 @@ export function syncCloudUsage(
 export async function syncCloudUsageFromSession(
   buckets: ReadonlyArray<IncomingHourlyBucket>,
   usageInsights?: unknown,
-  options: { deviceId?: string; now?: Date } = {},
+  options: { deviceId?: string; now?: Date; historyBuckets?: ReadonlyArray<IncomingHourlyBucket> } = {},
 ) {
   return withCloudState(
     (state, accountId) => applyBridgePayloadToCloudState(state, accountId, buckets, usageInsights, options),
@@ -468,7 +477,7 @@ export async function syncCloudUsageWithToken(
   accessToken: string,
   buckets: ReadonlyArray<IncomingHourlyBucket>,
   usageInsights?: unknown,
-  options: { deviceId?: string; now?: Date } = {},
+  options: { deviceId?: string; now?: Date; historyBuckets?: ReadonlyArray<IncomingHourlyBucket> } = {},
 ) {
   const { client, user } = await requireCloudAccountWithToken(accessToken);
   return withCloudStateUsingClient(

@@ -1183,6 +1183,58 @@ export default function LingyuStudio({
     }
   }, [publicDemo, cloud, initialSnapshot, initialAccounts]);
 
+  // 真实/云端模式：无需重新粘贴星球码，标签页回前台或定时静默拉取 /api/planet 自动感知本机采集器新用量
+  useEffect(() => {
+    if (!cloud || publicDemo || labMode) return;
+    const controller = new AbortController();
+    let disposed = false;
+    let lastPullAt = 0;
+
+    const pullLatestQuietly = () => {
+      if (disposed || document.hidden) return;
+      const nowMs = Date.now();
+      if (nowMs - lastPullAt < 4_000) return;
+      lastPullAt = nowMs;
+      void fetch('/api/planet', { cache: 'no-store', signal: controller.signal })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (disposed || !data) return;
+          const next = data as PlanetSnapshotResponse;
+          setRealSnapshot((prev) => {
+            if (
+              prev &&
+              prev.lastSyncAt === next.lastSyncAt &&
+              prev.todayTokens === next.todayTokens &&
+              prev.litDays === next.litDays &&
+              prev.totalTokens === next.totalTokens &&
+              prev.planetNameLocked === next.planetNameLocked &&
+              prev.archivedPlanets.length === next.archivedPlanets.length
+            ) {
+              return prev;
+            }
+            return next;
+          });
+        })
+        .catch(() => {});
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') pullLatestQuietly();
+    };
+    const onFocus = () => pullLatestQuietly();
+    const timer = window.setInterval(pullLatestQuietly, 15_000);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      disposed = true;
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [cloud, publicDemo, labMode]);
+
   const submitManualTokens = async (tokens: number) => {
     if (!Number.isFinite(tokens) || tokens <= 0) return;
     setSyncBusy(true);

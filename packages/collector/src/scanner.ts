@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -9,6 +10,17 @@ import {
   type RawUsageEntry,
   type UsageInsightsSummary,
 } from './parser.ts';
+
+export interface DetectedHarnessSubtypes {
+  antigravityApp: boolean;
+  antigravityKettuCli: boolean;
+  workbuddyDesktop: boolean;
+  workbuddyCodeCli: boolean;
+  opencodeSqlite: boolean;
+  opencodeLegacyJson: boolean;
+  clineExtension: boolean;
+  rooCodeExtension: boolean;
+}
 
 export interface ScanOptions {
   /** 仅扫描最近 N 天（默认 30 天） */
@@ -21,12 +33,16 @@ export interface ScanOptions {
   antigravityDir?: string;
   /** 自定义 Antigravity / Kettu 多个 brain 目录（默认 ~/.gemini/antigravity-cli/brain 与 ~/.gemini/antigravity/brain） */
   antigravityDirs?: string[];
-  /** 自定义 WorkBuddy 日志根目录（默认 ~/.workbuddy-ai/projects） */
+  /** 自定义 WorkBuddy 日志根目录（默认 ~/.workbuddy-ai/projects 与 ~/.codebuddy/projects） */
   workbuddyDir?: string;
+  /** 自定义 WorkBuddy 多个日志根目录（便于区分桌面端与 WorkBuddy Code CLI） */
+  workbuddyDirs?: string[];
   /** 自定义 Gemini CLI 日志根目录（默认 ~/.gemini/tmp） */
   geminiDir?: string;
-  /** 自定义 OpenCode 消息目录（默认 ~/.local/share/opencode/storage/message） */
+  /** 自定义 OpenCode 历史消息 JSON 目录（默认 ~/.local/share/opencode/storage/message） */
   opencodeDir?: string;
+  /** 自定义 OpenCode SQLite 数据库路径（默认 ~/.local/share/opencode/opencode.db，严格只读） */
+  opencodeDbPath?: string;
   /** 自定义 Cline / Roo Code 单个任务目录（便于单测） */
   clineDir?: string;
   /** 自定义 Cline / Roo Code 多个任务目录 */
@@ -43,11 +59,14 @@ export interface ScanResult {
   workbuddyFilesScanned: number;
   geminiFilesScanned: number;
   opencodeFilesScanned: number;
+  opencodeSqliteRowsScanned?: number;
   clineFilesScanned: number;
   rawEntriesFound: number;
   totalEffectiveTokens: number;
   /** 命中 mtime + size 增量缓存而跳过磁盘重读的文件数 */
   cacheHits: number;
+  /** 子形态/存储来源探测标记（区分 Kettu CLI vs Antigravity App、WorkBuddy 桌面 vs CLI、OpenCode SQLite vs 旧 JSON、Cline vs Roo） */
+  harnessSubtypes?: DetectedHarnessSubtypes;
   /** 多工具/模型族/速率/费用看板摘要（纯本地统计，绝不影响地皮成长） */
   insights: UsageInsightsSummary;
 }
@@ -71,12 +90,28 @@ interface SimpleCachedFile {
   entries: Array<{ ms: number; entry: RawUsageEntry }>;
 }
 
+interface KeyedCachedFile {
+  mtimeMs: number;
+  size: number;
+  anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
+  byKey: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
+}
+
+interface SqliteCachedDb {
+  fingerprint: string;
+  cutoffBucketMs: number;
+  rowsScanned: number;
+  anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }>;
+  byKey: Array<{ key: string; ms: number; entry: RawUsageEntry }>;
+}
+
 const claudeFileCache = new Map<string, ClaudeCachedFile>();
 const codexFileCache = new Map<string, SimpleCachedFile>();
 const antigravityFileCache = new Map<string, SimpleCachedFile>();
-const workbuddyFileCache = new Map<string, SimpleCachedFile>();
+const workbuddyFileCache = new Map<string, KeyedCachedFile>();
 const geminiFileCache = new Map<string, SimpleCachedFile>();
-const opencodeFileCache = new Map<string, SimpleCachedFile>();
+const opencodeFileCache = new Map<string, KeyedCachedFile>();
+const opencodeSqliteCache = new Map<string, SqliteCachedDb>();
 const clineFileCache = new Map<string, SimpleCachedFile>();
 
 /** 清空增量扫描缓存（主要用于测试隔离或手动强制全量重扫） */
@@ -87,7 +122,43 @@ export function clearScanCache(): void {
   workbuddyFileCache.clear();
   geminiFileCache.clear();
   opencodeFileCache.clear();
+  opencodeSqliteCache.clear();
   clineFileCache.clear();
+}
+
+/**
+ * 读取可选非负数值：所有候选字段均缺失时严格返回 undefined，避免把缺字段误判为 0。
+ */
+function readOptionalNonNegNumber(...values: unknown[]): number | undefined {
+  for (const val of values) {
+    if (val === undefined || val === null || val === '') continue;
+    const n = Number(val);
+    if (Number.isFinite(n) && n >= 0) return n;
+  }
+  return undefined;
+}
+
+interface SqliteDatabaseLike {
+  prepare(sql: string): { all(...params: unknown[]): Array<Record<string, unknown>> };
+  close(): void;
+}
+
+interface NodeSqliteModuleLike {
+  DatabaseSync: new (path: string, options?: { readOnly?: boolean; open?: boolean }) => SqliteDatabaseLike;
+}
+
+const requireFromHere = createRequire(import.meta.url);
+let cachedSqliteModule: NodeSqliteModuleLike | null | undefined;
+
+function loadNodeSqliteSync(): NodeSqliteModuleLike | null {
+  if (cachedSqliteModule !== undefined) return cachedSqliteModule;
+  try {
+    const mod = requireFromHere('node:sqlite') as NodeSqliteModuleLike;
+    cachedSqliteModule = mod && typeof mod.DatabaseSync === 'function' ? mod : null;
+  } catch {
+    cachedSqliteModule = null;
+  }
+  return cachedSqliteModule;
 }
 
 function collectFilesByPredicate(
@@ -174,6 +245,7 @@ function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
           ? obj.model
           : undefined;
 
+    const cacheReadOpt = readOptionalNonNegNumber(usage.cache_read_input_tokens);
     const entry: RawUsageEntry = {
       timestamp: ts,
       source: 'claude_code',
@@ -181,8 +253,8 @@ function parseClaudeFileForCache(meta: FileMeta): ClaudeCachedFile {
       inputTokens: Number(usage.input_tokens ?? 0) || 0,
       outputTokens: Number(usage.output_tokens ?? 0) || 0,
       cacheCreationTokens: Number(usage.cache_creation_input_tokens ?? 0) || 0,
-      // 严格排除 cache_read_input_tokens（仅保留用于看板统计）
-      cacheReadTokens: Number(usage.cache_read_input_tokens ?? 0) || 0,
+      // 严格排除 cache_read_input_tokens（仅保留用于看板诊断；缺字段保持 undefined）
+      ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
     };
 
     const msgId = typeof msg?.id === 'string' ? msg.id : null;
@@ -247,6 +319,8 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
     const lastUsage = (info?.last_token_usage ?? payload?.usage ?? obj.usage) as Record<string, unknown> | undefined;
 
     if (totalUsage && typeof totalUsage === 'object') {
+      const hasCachedField =
+        readOptionalNonNegNumber(totalUsage.cached_input_tokens, totalUsage.cache_read_input_tokens) !== undefined;
       const curTotal = {
         input: Number(totalUsage.input_tokens ?? 0) || 0,
         cached: Number(totalUsage.cached_input_tokens ?? totalUsage.cache_read_input_tokens ?? 0) || 0,
@@ -265,7 +339,7 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
       }
 
       let rawInput: number;
-      let cachedInput: number;
+      let cachedInput: number | undefined;
       let output: number;
       if (
         prevTotal &&
@@ -274,21 +348,21 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
         curTotal.output >= prevTotal.output
       ) {
         rawInput = curTotal.input - prevTotal.input;
-        cachedInput = curTotal.cached - prevTotal.cached;
+        cachedInput = hasCachedField ? curTotal.cached - prevTotal.cached : undefined;
         output = curTotal.output - prevTotal.output;
       } else if (lastUsage && typeof lastUsage === 'object') {
         rawInput = Number(lastUsage.input_tokens ?? 0) || 0;
-        cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
+        cachedInput = readOptionalNonNegNumber(lastUsage.cached_input_tokens, lastUsage.cache_read_input_tokens);
         output = Number(lastUsage.output_tokens ?? 0) || 0;
       } else {
         rawInput = curTotal.input;
-        cachedInput = curTotal.cached;
+        cachedInput = hasCachedField ? curTotal.cached : undefined;
         output = curTotal.output;
       }
 
       prevTotal = curTotal;
-      const effectiveInput = Math.max(0, rawInput - cachedInput);
-      if (effectiveInput + output <= 0 && cachedInput <= 0) continue;
+      const effectiveInput = Math.max(0, rawInput - (cachedInput ?? 0));
+      if (effectiveInput + output <= 0 && (cachedInput ?? 0) <= 0) continue;
 
       out.push({
         ms,
@@ -298,7 +372,7 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
           model: currentModel,
           inputTokens: effectiveInput,
           outputTokens: output,
-          cacheReadTokens: cachedInput,
+          ...(cachedInput !== undefined ? { cacheReadTokens: cachedInput } : {}),
         },
       });
       continue;
@@ -307,10 +381,10 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
     if (!lastUsage || typeof lastUsage !== 'object') continue;
 
     const rawInput = Number(lastUsage.input_tokens ?? 0) || 0;
-    const cachedInput = Number(lastUsage.cached_input_tokens ?? lastUsage.cache_read_input_tokens ?? 0) || 0;
-    const effectiveInput = Math.max(0, rawInput - cachedInput);
+    const cachedInput = readOptionalNonNegNumber(lastUsage.cached_input_tokens, lastUsage.cache_read_input_tokens);
+    const effectiveInput = Math.max(0, rawInput - (cachedInput ?? 0));
     const output = Number(lastUsage.output_tokens ?? 0) || 0;
-    if (effectiveInput + output <= 0 && cachedInput <= 0) continue;
+    if (effectiveInput + output <= 0 && (cachedInput ?? 0) <= 0) continue;
 
     out.push({
       ms,
@@ -320,7 +394,7 @@ function parseCodexFileForCache(meta: FileMeta): SimpleCachedFile {
         model: currentModel,
         inputTokens: effectiveInput,
         outputTokens: output,
-        cacheReadTokens: cachedInput,
+        ...(cachedInput !== undefined ? { cacheReadTokens: cachedInput } : {}),
       },
     });
   }
@@ -366,15 +440,18 @@ function parseGeminiFileForCache(meta: FileMeta): SimpleCachedFile {
     if (!tokensObj || typeof tokensObj !== 'object') continue;
 
     const rawInput = Number(tokensObj.input ?? tokensObj.promptTokenCount ?? tokensObj.input_tokens ?? 0) || 0;
-    const cached =
-      Number(tokensObj.cached ?? tokensObj.cachedContentTokenCount ?? tokensObj.cache_read_input_tokens ?? 0) || 0;
+    const cachedOpt = readOptionalNonNegNumber(
+      tokensObj.cached,
+      tokensObj.cachedContentTokenCount,
+      tokensObj.cache_read_input_tokens,
+    );
     const rawOut =
       Number(tokensObj.output ?? tokensObj.candidatesTokenCount ?? tokensObj.output_tokens ?? 0) || 0;
     const thoughts = Number(tokensObj.thoughts ?? tokensObj.thoughtsTokenCount ?? 0) || 0;
     const toolTok = Number(tokensObj.tool ?? tokensObj.toolUsePromptTokenCount ?? 0) || 0;
-    const effectiveInput = Math.max(0, rawInput - cached);
+    const effectiveInput = Math.max(0, rawInput - (cachedOpt ?? 0));
     const effectiveOutput = Math.max(0, rawOut + thoughts + toolTok);
-    if (effectiveInput + effectiveOutput <= 0 && cached <= 0) continue;
+    if (effectiveInput + effectiveOutput <= 0 && (cachedOpt ?? 0) <= 0) continue;
 
     const tsInfo = toTimestampInfo(
       rec.timestamp ?? rec.createdAt ?? rootObj?.lastUpdated ?? rootObj?.startTime,
@@ -391,7 +468,7 @@ function parseGeminiFileForCache(meta: FileMeta): SimpleCachedFile {
         model,
         inputTokens: effectiveInput,
         outputTokens: effectiveOutput,
-        cacheReadTokens: cached,
+        ...(cachedOpt !== undefined ? { cacheReadTokens: cachedOpt } : {}),
       },
     });
   }
@@ -400,16 +477,80 @@ function parseGeminiFileForCache(meta: FileMeta): SimpleCachedFile {
 }
 
 /**
+ * 解析单条 OpenCode 消息对象（兼容历史 JSON 文件与新版 opencode.db SQLite message.data）。
+ * 仅提取消息 ID、时间戳、modelID 与 tokens 数值，绝不读取消息正文或文件路径。
+ */
+function parseOpenCodeMessageRecord(
+  rec: Record<string, unknown>,
+  fallbackId: string | null,
+  fallbackMs: number,
+): { key: string | null; ms: number; entry: RawUsageEntry } | null {
+  const tokensObj = (rec.tokens ?? rec.usage) as Record<string, unknown> | undefined;
+  if (!tokensObj || typeof tokensObj !== 'object') return null;
+
+  const cacheObj = tokensObj.cache as Record<string, unknown> | undefined;
+  const input = Number(tokensObj.input ?? tokensObj.input_tokens ?? 0) || 0;
+  const output = Number(tokensObj.output ?? tokensObj.output_tokens ?? 0) || 0;
+  const reasoning = Number(tokensObj.reasoning ?? tokensObj.reasoning_tokens ?? 0) || 0;
+  const cacheWrite =
+    Number(cacheObj?.write ?? tokensObj.cacheWrite ?? tokensObj.cache_creation_input_tokens ?? 0) || 0;
+  const cacheReadOpt = readOptionalNonNegNumber(
+    cacheObj?.read,
+    tokensObj.cacheRead,
+    tokensObj.cache_read_input_tokens,
+  );
+
+  if (input + output + reasoning + cacheWrite <= 0 && (cacheReadOpt ?? 0) <= 0) return null;
+
+  const timeObj = rec.time as Record<string, unknown> | undefined;
+  const tsInfo = toTimestampInfo(
+    timeObj?.completed ?? timeObj?.created ?? rec.timestamp ?? rec.createdAt,
+    fallbackMs,
+  );
+  if (!tsInfo) return null;
+
+  const model =
+    typeof rec.modelID === 'string'
+      ? rec.modelID
+      : typeof rec.model === 'string'
+        ? rec.model
+        : undefined;
+
+  const msgId =
+    typeof rec.id === 'string' && rec.id.trim()
+      ? rec.id.trim()
+      : fallbackId && fallbackId.trim()
+        ? fallbackId.trim()
+        : null;
+
+  return {
+    key: msgId ? `oc:${msgId}` : null,
+    ms: tsInfo.ms,
+    entry: {
+      timestamp: tsInfo.ts,
+      source: 'opencode',
+      ...(msgId ? { entryId: `oc:${msgId}` } : {}),
+      model,
+      inputTokens: input,
+      outputTokens: output + reasoning,
+      cacheCreationTokens: cacheWrite,
+      ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
+    },
+  };
+}
+
+/**
  * 解析 OpenCode 本地消息 JSON（~/.local/share/opencode/storage/message/<session>/<msg>.json）
  * 仅提取时间戳、modelID 与 tokens，绝不读取消息正文。
  */
-function parseOpenCodeFileForCache(meta: FileMeta): SimpleCachedFile {
-  const out: Array<{ ms: number; entry: RawUsageEntry }> = [];
+function parseOpenCodeFileForCache(meta: FileMeta): KeyedCachedFile {
+  const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  const localByKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
   let raw: unknown;
   try {
     raw = JSON.parse(fs.readFileSync(meta.filePath, 'utf8'));
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byKey: [] };
   }
 
   const items: unknown[] = Array.isArray(raw)
@@ -420,52 +561,129 @@ function parseOpenCodeFileForCache(meta: FileMeta): SimpleCachedFile {
         : [raw]
       : [];
 
+  const fileBaseId = path.basename(meta.filePath, '.json');
   for (const item of items) {
     if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const tokensObj = (rec.tokens ?? rec.usage) as Record<string, unknown> | undefined;
-    if (!tokensObj || typeof tokensObj !== 'object') continue;
-
-    const cacheObj = tokensObj.cache as Record<string, unknown> | undefined;
-    const input = Number(tokensObj.input ?? tokensObj.input_tokens ?? 0) || 0;
-    const output = Number(tokensObj.output ?? tokensObj.output_tokens ?? 0) || 0;
-    const reasoning = Number(tokensObj.reasoning ?? tokensObj.reasoning_tokens ?? 0) || 0;
-    const cacheWrite =
-      Number(cacheObj?.write ?? tokensObj.cacheWrite ?? tokensObj.cache_creation_input_tokens ?? 0) || 0;
-    const cacheRead =
-      Number(cacheObj?.read ?? tokensObj.cacheRead ?? tokensObj.cache_read_input_tokens ?? 0) || 0;
-
-    if (input + output + reasoning + cacheWrite <= 0 && cacheRead <= 0) continue;
-
-    const timeObj = rec.time as Record<string, unknown> | undefined;
-    const tsInfo = toTimestampInfo(
-      timeObj?.completed ?? timeObj?.created ?? rec.timestamp ?? rec.createdAt,
+    const parsed = parseOpenCodeMessageRecord(
+      item as Record<string, unknown>,
+      items.length === 1 ? fileBaseId : null,
       meta.mtimeMs,
     );
-    if (!tsInfo) continue;
-
-    const model =
-      typeof rec.modelID === 'string'
-        ? rec.modelID
-        : typeof rec.model === 'string'
-          ? rec.model
-          : undefined;
-
-    out.push({
-      ms: tsInfo.ms,
-      entry: {
-        timestamp: tsInfo.ts,
-        source: 'opencode',
-        model,
-        inputTokens: input,
-        outputTokens: output + reasoning,
-        cacheCreationTokens: cacheWrite,
-        cacheReadTokens: cacheRead,
-      },
-    });
+    if (!parsed) continue;
+    if (parsed.key) {
+      const prev = localByKey.get(parsed.key);
+      const prevSum = (prev?.entry.inputTokens ?? 0) + (prev?.entry.outputTokens ?? 0) + (prev?.entry.cacheCreationTokens ?? 0);
+      const curSum = (parsed.entry.inputTokens ?? 0) + (parsed.entry.outputTokens ?? 0) + (parsed.entry.cacheCreationTokens ?? 0);
+      if (!prev || curSum >= prevSum) localByKey.set(parsed.key, { ms: parsed.ms, entry: parsed.entry });
+    } else {
+      anonymousEntries.push({ ms: parsed.ms, entry: parsed.entry });
+    }
   }
 
-  return { mtimeMs: meta.mtimeMs, size: meta.size, entries: out };
+  return {
+    mtimeMs: meta.mtimeMs,
+    size: meta.size,
+    anonymousEntries,
+    byKey: Array.from(localByKey.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
+  };
+}
+
+/**
+ * 严格只读解析新版 OpenCode SQLite（~/.local/share/opencode/opencode.db -> message 表）。
+ * 绝不写入、绝不尝试绕过加密或私有受限存储；若运行环境不支持 node:sqlite 或库不可读则静默降级。
+ */
+function parseOpenCodeSqliteForCache(
+  dbPath: string,
+  cutoffMs: number,
+): { cached: SqliteCachedDb; cacheHit: boolean } | null {
+  if (!dbPath || !fs.existsSync(dbPath)) return null;
+  let dbStat: fs.Stats;
+  try {
+    dbStat = fs.statSync(dbPath);
+    if (!dbStat.isFile()) return null;
+  } catch {
+    return null;
+  }
+
+  let walSig = 'nowal';
+  try {
+    const walStat = fs.statSync(`${dbPath}-wal`);
+    walSig = `${walStat.mtimeMs}:${walStat.size}`;
+  } catch {
+    // ignore missing wal
+  }
+  const fingerprint = `${dbStat.mtimeMs}:${dbStat.size}:${walSig}`;
+  // 按小时对齐 cutoff 缓存键，避免每毫秒都令 SQLite 查询缓存失效
+  const cutoffBucketMs = Math.floor(cutoffMs / 3_600_000) * 3_600_000;
+  const prev = opencodeSqliteCache.get(dbPath);
+  if (prev && prev.fingerprint === fingerprint && prev.cutoffBucketMs <= cutoffBucketMs) {
+    return { cached: prev, cacheHit: true };
+  }
+
+  const sqlite = loadNodeSqliteSync();
+  if (!sqlite) return null;
+
+  const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
+  const byKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
+  let rowsScanned = 0;
+  let db: SqliteDatabaseLike | null = null;
+  try {
+    db = new sqlite.DatabaseSync(dbPath, { readOnly: true });
+    // 兼容毫秒与秒两种时间戳存储
+    const cutoffSec = Math.floor(cutoffBucketMs / 1000);
+    const rows = db
+      .prepare(
+        `SELECT id, time_created, time_updated, data
+         FROM message
+         WHERE (time_updated >= ? OR time_created >= ? OR (time_updated < 1000000000000 AND time_updated >= ?))
+           AND data LIKE '%tokens%'`,
+      )
+      .all(cutoffBucketMs, cutoffBucketMs, cutoffSec);
+
+    rowsScanned = rows.length;
+    for (const row of rows) {
+      const dataStr = typeof row.data === 'string' ? row.data : null;
+      if (!dataStr) continue;
+      let parsedData: Record<string, unknown>;
+      try {
+        parsedData = JSON.parse(dataStr) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const fallbackRawTs = row.time_updated ?? row.time_created;
+      const fallbackInfo = toTimestampInfo(fallbackRawTs, dbStat.mtimeMs);
+      const fallbackMs = fallbackInfo?.ms ?? dbStat.mtimeMs;
+      const rowId = typeof row.id === 'string' ? row.id : null;
+      const parsed = parseOpenCodeMessageRecord(parsedData, rowId, fallbackMs);
+      if (!parsed) continue;
+      if (parsed.key) {
+        const cur = byKey.get(parsed.key);
+        const prevSum = (cur?.entry.inputTokens ?? 0) + (cur?.entry.outputTokens ?? 0) + (cur?.entry.cacheCreationTokens ?? 0);
+        const curSum = (parsed.entry.inputTokens ?? 0) + (parsed.entry.outputTokens ?? 0) + (parsed.entry.cacheCreationTokens ?? 0);
+        if (!cur || curSum >= prevSum) byKey.set(parsed.key, { ms: parsed.ms, entry: parsed.entry });
+      } else {
+        anonymousEntries.push({ ms: parsed.ms, entry: parsed.entry });
+      }
+    }
+  } catch {
+    return null;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // ignore close error
+    }
+  }
+
+  const cached: SqliteCachedDb = {
+    fingerprint,
+    cutoffBucketMs,
+    rowsScanned,
+    anonymousEntries,
+    byKey: Array.from(byKey.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
+  };
+  opencodeSqliteCache.set(dbPath, cached);
+  return { cached, cacheHit: false };
 }
 
 /**
@@ -506,9 +724,12 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
       const output = Number(payload.tokensOut ?? payload.outputTokens ?? payload.output_tokens ?? 0) || 0;
       const cacheWrite =
         Number(payload.cacheWrites ?? payload.cacheCreationTokens ?? payload.cache_creation_input_tokens ?? 0) || 0;
-      const cacheRead =
-        Number(payload.cacheReads ?? payload.cacheReadTokens ?? payload.cache_read_input_tokens ?? 0) || 0;
-      if (input + output + cacheWrite <= 0 && cacheRead <= 0) continue;
+      const cacheReadOpt = readOptionalNonNegNumber(
+        payload.cacheReads,
+        payload.cacheReadTokens,
+        payload.cache_read_input_tokens,
+      );
+      if (input + output + cacheWrite <= 0 && (cacheReadOpt ?? 0) <= 0) continue;
 
       const tsInfo = toTimestampInfo(rec.ts ?? rec.timestamp, meta.mtimeMs);
       if (!tsInfo) continue;
@@ -529,7 +750,7 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
           inputTokens: input,
           outputTokens: output,
           cacheCreationTokens: cacheWrite,
-          cacheReadTokens: cacheRead,
+          ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
         },
       });
     }
@@ -544,8 +765,11 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
       const input = Number(usage.input_tokens ?? usage.inputTokens ?? 0) || 0;
       const output = Number(usage.output_tokens ?? usage.outputTokens ?? 0) || 0;
       const cacheWrite = Number(usage.cache_creation_input_tokens ?? usage.cacheWrites ?? 0) || 0;
-      const cacheRead = Number(usage.cache_read_input_tokens ?? usage.cacheReads ?? 0) || 0;
-      if (input + output + cacheWrite <= 0 && cacheRead <= 0) continue;
+      const cacheReadOpt = readOptionalNonNegNumber(
+        usage.cache_read_input_tokens,
+        usage.cacheReads,
+      );
+      if (input + output + cacheWrite <= 0 && (cacheReadOpt ?? 0) <= 0) continue;
 
       const tsInfo = toTimestampInfo(rec.timestamp ?? rec.ts, meta.mtimeMs);
       if (!tsInfo) continue;
@@ -559,7 +783,7 @@ function parseClineFileForCache(meta: FileMeta): SimpleCachedFile {
           inputTokens: input,
           outputTokens: output,
           cacheCreationTokens: cacheWrite,
-          cacheReadTokens: cacheRead,
+          ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
         },
       });
     }
@@ -598,8 +822,8 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
     const input = Number(obj.input_tokens ?? 0) || 0;
     const output = Number(obj.output_tokens ?? 0) || 0;
     const cacheCreation = Number(obj.cache_creation_tokens ?? obj.cache_creation_input_tokens ?? 0) || 0;
-    const cacheRead = Number(obj.cache_read_tokens ?? obj.cache_read_input_tokens ?? 0) || 0;
-    if (input + output + cacheCreation <= 0 && cacheRead <= 0) continue;
+    const cacheReadOpt = readOptionalNonNegNumber(obj.cache_read_tokens, obj.cache_read_input_tokens);
+    if (input + output + cacheCreation <= 0 && (cacheReadOpt ?? 0) <= 0) continue;
 
     const tsInfo = toTimestampInfo(obj.created_at ?? obj.timestamp, meta.mtimeMs);
     if (!tsInfo) continue;
@@ -614,7 +838,7 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
         inputTokens: input,
         outputTokens: output,
         cacheCreationTokens: cacheCreation,
-        cacheReadTokens: cacheRead,
+        ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
       },
     });
   }
@@ -628,14 +852,14 @@ function parseAntigravityFileForCache(meta: FileMeta): SimpleCachedFile {
  * 当 input_tokens + output_tokens === total_tokens（或含 prompt_cache_miss_tokens）时，
  * 精确扣除 cache_read_input_tokens，严格满足地皮成长口径红线。
  */
-function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
+function parseWorkbuddyFileForCache(meta: FileMeta): KeyedCachedFile {
   const anonymousEntries: Array<{ ms: number; entry: RawUsageEntry }> = [];
   const byDedupKey = new Map<string, { ms: number; entry: RawUsageEntry }>();
   let content: string;
   try {
     content = fs.readFileSync(meta.filePath, 'utf8');
   } catch {
-    return { mtimeMs: meta.mtimeMs, size: meta.size, entries: [] };
+    return { mtimeMs: meta.mtimeMs, size: meta.size, anonymousEntries: [], byKey: [] };
   }
 
   for (const line of content.split('\n')) {
@@ -670,13 +894,11 @@ function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
           rawUsage?.prompt_cache_write_tokens ??
           0,
       ) || 0;
-    const cacheRead =
-      Number(
-        usage.cache_read_input_tokens ??
-          rawUsage?.cache_read_input_tokens ??
-          rawUsage?.prompt_cache_hit_tokens ??
-          0,
-      ) || 0;
+    const cacheReadOpt = readOptionalNonNegNumber(
+      usage.cache_read_input_tokens,
+      rawUsage?.cache_read_input_tokens,
+      rawUsage?.prompt_cache_hit_tokens,
+    );
 
     // 区分 OpenAI 风格（input_tokens 已含 cache_read）与 Anthropic 风格（input_tokens 已扣 cache_read）
     let effectiveInput: number;
@@ -686,13 +908,13 @@ function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
       rawUsage.prompt_cache_miss_tokens >= 0
     ) {
       effectiveInput = Math.round(rawUsage.prompt_cache_miss_tokens);
-    } else if (totalTokens > 0 && rawInput + output === totalTokens && cacheRead <= rawInput) {
-      effectiveInput = Math.max(0, rawInput - cacheRead);
+    } else if (totalTokens > 0 && rawInput + output === totalTokens && (cacheReadOpt ?? 0) <= rawInput) {
+      effectiveInput = Math.max(0, rawInput - (cacheReadOpt ?? 0));
     } else {
       effectiveInput = rawInput;
     }
 
-    if (effectiveInput + output + cacheCreation <= 0 && cacheRead <= 0) continue;
+    if (effectiveInput + output + cacheCreation <= 0 && (cacheReadOpt ?? 0) <= 0) continue;
 
     const tsInfo = toTimestampInfo(obj.timestamp ?? obj.createdAt, meta.mtimeMs);
     if (!tsInfo) continue;
@@ -716,7 +938,7 @@ function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
       inputTokens: effectiveInput,
       outputTokens: output,
       cacheCreationTokens: cacheCreation,
-      cacheReadTokens: cacheRead,
+      ...(cacheReadOpt !== undefined ? { cacheReadTokens: cacheReadOpt } : {}),
     };
 
     const msgId = typeof msg?.id === 'string' && msg.id ? msg.id : null;
@@ -746,8 +968,16 @@ function parseWorkbuddyFileForCache(meta: FileMeta): SimpleCachedFile {
   return {
     mtimeMs: meta.mtimeMs,
     size: meta.size,
-    entries: [...anonymousEntries, ...byDedupKey.values()],
+    anonymousEntries,
+    byKey: Array.from(byDedupKey.entries()).map(([key, v]) => ({ key, ms: v.ms, entry: v.entry })),
   };
+}
+
+function defaultWorkbuddyDirs(home: string): string[] {
+  return [
+    path.join(home, '.workbuddy-ai', 'projects'),
+    path.join(home, '.codebuddy', 'projects'),
+  ];
 }
 
 function defaultAntigravityDirs(home: string): string[] {
@@ -793,8 +1023,10 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     options.antigravityDir !== undefined ||
     options.antigravityDirs !== undefined ||
     options.workbuddyDir !== undefined ||
+    options.workbuddyDirs !== undefined ||
     options.geminiDir !== undefined ||
     options.opencodeDir !== undefined ||
+    options.opencodeDbPath !== undefined ||
     options.clineDir !== undefined ||
     options.clineDirs !== undefined;
 
@@ -807,10 +1039,18 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       : hasCustomDirs
         ? []
         : defaultAntigravityDirs(home);
-  const workbuddyDir = options.workbuddyDir ?? (hasCustomDirs ? '' : path.join(home, '.workbuddy-ai', 'projects'));
+  const workbuddyDirs: string[] = options.workbuddyDirs
+    ? options.workbuddyDirs
+    : options.workbuddyDir
+      ? [options.workbuddyDir]
+      : hasCustomDirs
+        ? []
+        : defaultWorkbuddyDirs(home);
   const geminiDir = options.geminiDir ?? (hasCustomDirs ? '' : path.join(home, '.gemini', 'tmp'));
   const opencodeDir =
     options.opencodeDir ?? (hasCustomDirs ? '' : path.join(home, '.local', 'share', 'opencode', 'storage', 'message'));
+  const opencodeDbPath =
+    options.opencodeDbPath ?? (hasCustomDirs ? '' : path.join(home, '.local', 'share', 'opencode', 'opencode.db'));
   const clineDirs: string[] = options.clineDirs
     ? options.clineDirs
     : options.clineDir
@@ -819,13 +1059,24 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
         ? []
         : defaultClineTaskDirs(home);
 
+  const harnessSubtypes: DetectedHarnessSubtypes = {
+    antigravityApp: antigravityDirs.some((d) => d && !d.includes('antigravity-cli') && fs.existsSync(d)),
+    antigravityKettuCli: antigravityDirs.some((d) => d && d.includes('antigravity-cli') && fs.existsSync(d)),
+    workbuddyDesktop: workbuddyDirs.some((d) => d && !d.includes('.codebuddy') && fs.existsSync(d)),
+    workbuddyCodeCli: workbuddyDirs.some((d) => d && d.includes('.codebuddy') && fs.existsSync(d)),
+    opencodeSqlite: Boolean(opencodeDbPath && fs.existsSync(opencodeDbPath)),
+    opencodeLegacyJson: Boolean(opencodeDir && fs.existsSync(opencodeDir)),
+    clineExtension: clineDirs.some((d) => d && !d.includes('roo-cline') && fs.existsSync(d)),
+    rooCodeExtension: clineDirs.some((d) => d && d.includes('roo-cline') && fs.existsSync(d)),
+  };
+
   const detectedTools: CollectorToolId[] = [];
   if (claudeDir && fs.existsSync(claudeDir)) detectedTools.push('claude-code');
   if (codexDir && fs.existsSync(codexDir)) detectedTools.push('codex');
   if (antigravityDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('antigravity');
-  if (workbuddyDir && fs.existsSync(workbuddyDir)) detectedTools.push('workbuddy');
+  if (workbuddyDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('workbuddy');
   if (geminiDir && fs.existsSync(geminiDir)) detectedTools.push('gemini-cli');
-  if (opencodeDir && fs.existsSync(opencodeDir)) detectedTools.push('opencode');
+  if (harnessSubtypes.opencodeSqlite || harnessSubtypes.opencodeLegacyJson) detectedTools.push('opencode');
   if (clineDirs.some((d) => d && fs.existsSync(d))) detectedTools.push('cline');
 
   const claudeFiles = collectFilesByPredicate(claudeDir, cutoffMs, (name) => name.endsWith('.jsonl'));
@@ -835,7 +1086,10 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     // 严格仅匹配 transcript.jsonl，跳过 transcript_full.jsonl 防止双重计数
     antigravityFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name === 'transcript.jsonl'));
   }
-  const workbuddyFiles = collectFilesByPredicate(workbuddyDir, cutoffMs, (name) => name.endsWith('.jsonl'));
+  const workbuddyFiles: FileMeta[] = [];
+  for (const dir of workbuddyDirs) {
+    workbuddyFiles.push(...collectFilesByPredicate(dir, cutoffMs, (name) => name.endsWith('.jsonl')));
+  }
   const geminiFiles = collectFilesByPredicate(geminiDir, cutoffMs, (name) => name.endsWith('.json'));
   const opencodeFiles = collectFilesByPredicate(opencodeDir, cutoffMs, (name) => name.endsWith('.json'));
 
@@ -916,8 +1170,9 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     if (dir) pruneCacheUnderRoot(antigravityFileCache, dir, activeAntigravityPaths);
   }
 
-  // 2.6 增量解析 WorkBuddy JSONL 日志（仅 ~/.workbuddy-ai/projects/**/*.jsonl）
+  // 2.6 增量解析并跨文件全局去重 WorkBuddy JSONL 日志（~/.workbuddy-ai/projects 与 ~/.codebuddy/projects）
   const activeWorkbuddyPaths = new Set<string>();
+  const workbuddyByKey = new Map<string, RawUsageEntry>();
   for (const meta of workbuddyFiles) {
     activeWorkbuddyPaths.add(meta.filePath);
     let parsed = workbuddyFileCache.get(meta.filePath);
@@ -927,11 +1182,21 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseWorkbuddyFileForCache(meta);
       workbuddyFileCache.set(meta.filePath, parsed);
     }
-    for (const item of parsed.entries) {
+    for (const item of parsed.anonymousEntries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
     }
+    for (const item of parsed.byKey) {
+      if (item.ms < cutoffMs) continue;
+      const prev = workbuddyByKey.get(item.key);
+      const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
+      const curSum = (item.entry.inputTokens ?? 0) + (item.entry.outputTokens ?? 0) + (item.entry.cacheCreationTokens ?? 0);
+      if (!prev || curSum >= prevSum) workbuddyByKey.set(item.key, item.entry);
+    }
   }
-  if (workbuddyDir) pruneCacheUnderRoot(workbuddyFileCache, workbuddyDir, activeWorkbuddyPaths);
+  allEntries.push(...workbuddyByKey.values());
+  for (const dir of workbuddyDirs) {
+    if (dir) pruneCacheUnderRoot(workbuddyFileCache, dir, activeWorkbuddyPaths);
+  }
 
   // 3. 增量解析 Gemini CLI 日志
   const activeGeminiPaths = new Set<string>();
@@ -950,8 +1215,12 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
   }
   if (geminiDir) pruneCacheUnderRoot(geminiFileCache, geminiDir, activeGeminiPaths);
 
-  // 4. 增量解析 OpenCode 日志
+  // 4. 增量解析 OpenCode 日志（同时支持新版只读 SQLite opencode.db 与历史 storage/message JSON，按消息 ID 全局去重防双计）
   const activeOpenCodePaths = new Set<string>();
+  const opencodeByKey = new Map<string, RawUsageEntry>();
+  let opencodeSqliteRowsScanned = 0;
+  let opencodeSourcesScanned = opencodeFiles.length;
+
   for (const meta of opencodeFiles) {
     activeOpenCodePaths.add(meta.filePath);
     let parsed = opencodeFileCache.get(meta.filePath);
@@ -961,11 +1230,38 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
       parsed = parseOpenCodeFileForCache(meta);
       opencodeFileCache.set(meta.filePath, parsed);
     }
-    for (const item of parsed.entries) {
+    for (const item of parsed.anonymousEntries) {
       if (item.ms >= cutoffMs) allEntries.push(item.entry);
+    }
+    for (const item of parsed.byKey) {
+      if (item.ms < cutoffMs) continue;
+      const prev = opencodeByKey.get(item.key);
+      const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
+      const curSum = (item.entry.inputTokens ?? 0) + (item.entry.outputTokens ?? 0) + (item.entry.cacheCreationTokens ?? 0);
+      if (!prev || curSum >= prevSum) opencodeByKey.set(item.key, item.entry);
     }
   }
   if (opencodeDir) pruneCacheUnderRoot(opencodeFileCache, opencodeDir, activeOpenCodePaths);
+
+  if (opencodeDbPath) {
+    const sqliteRes = parseOpenCodeSqliteForCache(opencodeDbPath, cutoffMs);
+    if (sqliteRes) {
+      opencodeSourcesScanned += 1;
+      opencodeSqliteRowsScanned = sqliteRes.cached.rowsScanned;
+      if (sqliteRes.cacheHit) cacheHits += 1;
+      for (const item of sqliteRes.cached.anonymousEntries) {
+        if (item.ms >= cutoffMs) allEntries.push(item.entry);
+      }
+      for (const item of sqliteRes.cached.byKey) {
+        if (item.ms < cutoffMs) continue;
+        const prev = opencodeByKey.get(item.key);
+        const prevSum = (prev?.inputTokens ?? 0) + (prev?.outputTokens ?? 0) + (prev?.cacheCreationTokens ?? 0);
+        const curSum = (item.entry.inputTokens ?? 0) + (item.entry.outputTokens ?? 0) + (item.entry.cacheCreationTokens ?? 0);
+        if (!prev || curSum >= prevSum) opencodeByKey.set(item.key, item.entry);
+      }
+    }
+  }
+  allEntries.push(...opencodeByKey.values());
 
   // 5. 增量解析 Cline / Roo Code 日志（同一 task 目录优先 ui_messages.json，避免与 api_conversation_history.json 双重计数）
   const activeClinePaths = new Set<string>();
@@ -1032,11 +1328,13 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     antigravityFilesScanned: antigravityFiles.length,
     workbuddyFilesScanned: workbuddyFiles.length,
     geminiFilesScanned: geminiFiles.length,
-    opencodeFilesScanned: opencodeFiles.length,
+    opencodeFilesScanned: opencodeSourcesScanned,
+    opencodeSqliteRowsScanned,
     clineFilesScanned,
     rawEntriesFound: allEntries.length,
     totalEffectiveTokens,
     cacheHits,
+    harnessSubtypes,
     insights,
   };
 }

@@ -16,17 +16,24 @@ export type RawUsageSource =
   | 'opencode'
   | 'cline';
 
+export const HOURLY_HARD_CAP = 20_000_000;
+
 export interface RawUsageEntry {
   /** ISO 时间戳 */
   timestamp: string;
   /** 来源工具（仅本地解析，绝不上传服务端） */
   source: RawUsageSource;
+  /** 可选规范去重键（仅本地解析与跨来源去重使用，绝不上传服务端） */
+  entryId?: string;
   /** 可选模型名（仅本地用于看板模型族归类与费用估算，绝不上传服务端） */
   model?: string;
   inputTokens?: number;
   outputTokens?: number;
   cacheCreationTokens?: number;
-  /** cache read 在本地会被严格排除，不计入有效养成 Token，仅用于看板展示 */
+  /**
+   * cache read 在本地会被严格排除，不计入有效养成 Token，仅用于看板与诊断统计。
+   * 注意：当宿主日志缺失该字段时必须保持 undefined（不可填 0），避免把「字段缺失」误报为「0 命中」。
+   */
   cacheReadTokens?: number;
 }
 
@@ -56,6 +63,10 @@ export interface ToolUsageBreakdown {
   cacheReadTokens: number;
   estimatedUsd: number;
   entriesCount: number;
+  /** 明确上报了 cacheRead 字段的条目数（含显式为 0 的条目） */
+  cacheReadReportedEntries?: number;
+  /** 缺失 cacheRead 字段的条目数（不可当成 0 缓存命中） */
+  cacheReadMissingEntries?: number;
 }
 
 export interface ModelUsageBreakdown {
@@ -109,6 +120,14 @@ export interface UsageInsightsSummary {
   requestsCount?: number;
   /** 窗口内平均单次请求有效 Token */
   avgTokensPerRequest?: number;
+  /** 窗口内明确包含 cacheRead 字段的条目数（含显式 0） */
+  cacheReadReportedEntries?: number;
+  /** 窗口内缺失 cacheRead 字段的条目数（诊断标记，避免把缺字段误算成 0 命中） */
+  cacheReadMissingEntries?: number;
+  /** 今日明确包含 cacheRead 字段的条目数 */
+  todayCacheReadReportedEntries?: number;
+  /** 今日缺失 cacheRead 字段的条目数 */
+  todayCacheReadMissingEntries?: number;
   /** 最近 1 小时燃烧速率（有效 Token / 分钟） */
   burnRatePerMin: number;
   /** 今日估算活跃分钟数 */
@@ -296,13 +315,67 @@ export function aggregateUsageEntries(entries: ReadonlyArray<RawUsageEntry>): Da
     const key = `${logicalDate}#${hour}`;
 
     const cur = map.get(key);
-    if (cur) cur.tokens += tokens;
-    else map.set(key, { logicalDate, hour, tokens });
+    if (cur) cur.tokens = Math.min(HOURLY_HARD_CAP, cur.tokens + tokens);
+    else map.set(key, { logicalDate, hour, tokens: Math.min(HOURLY_HARD_CAP, tokens) });
   }
 
   return [...map.values()].sort((a, b) =>
     a.logicalDate === b.logicalDate ? a.hour - b.hour : a.logicalDate.localeCompare(b.logicalDate),
   );
+}
+
+export interface SplitBucketsResult {
+  todayLogicalDate: string;
+  todayBuckets: DailyHourlySummary[];
+  historyBuckets: DailyHourlySummary[];
+  ignoredFutureCount: number;
+}
+
+/**
+ * 统一规则引擎：严格按 04:00 切日逻辑日拆分「今日」与「前 N 天历史（默认 30 天）」。
+ * 历史桶绝不能直接点亮第 1 颗正式新星，必须与今日桶严格分流。
+ */
+export function splitUsageBucketsByLogicalToday(
+  buckets: ReadonlyArray<DailyHourlySummary>,
+  options: { now?: Date; maxHistoryDays?: number } = {},
+): SplitBucketsResult {
+  const now = options.now ?? new Date();
+  const maxHistoryDays = Math.max(1, Math.min(90, options.maxHistoryDays ?? 30));
+  const todayLogicalDate = getLogicalDateForTime(now);
+  const oldestHistoryDate = getLogicalDateForTime(new Date(now.getTime() - maxHistoryDays * 24 * 3600 * 1000));
+
+  const todayBuckets: DailyHourlySummary[] = [];
+  const historyBuckets: DailyHourlySummary[] = [];
+  let ignoredFutureCount = 0;
+
+  for (const raw of buckets) {
+    if (!raw || typeof raw.logicalDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(raw.logicalDate)) continue;
+    if (!Number.isInteger(raw.hour) || raw.hour < 0 || raw.hour > 23) continue;
+    const tokens = Math.min(HOURLY_HARD_CAP, Math.max(0, Math.round(Number(raw.tokens) || 0)));
+    if (tokens <= 0) continue;
+
+    if (raw.logicalDate === todayLogicalDate) {
+      todayBuckets.push({ logicalDate: raw.logicalDate, hour: raw.hour, tokens });
+    } else if (raw.logicalDate < todayLogicalDate) {
+      if (raw.logicalDate >= oldestHistoryDate) {
+        historyBuckets.push({ logicalDate: raw.logicalDate, hour: raw.hour, tokens });
+      }
+    } else {
+      ignoredFutureCount += 1;
+    }
+  }
+
+  const sortFn = (a: DailyHourlySummary, b: DailyHourlySummary) =>
+    a.logicalDate === b.logicalDate ? a.hour - b.hour : a.logicalDate.localeCompare(b.logicalDate);
+  todayBuckets.sort(sortFn);
+  historyBuckets.sort(sortFn);
+
+  return {
+    todayLogicalDate,
+    todayBuckets,
+    historyBuckets,
+    ignoredFutureCount,
+  };
 }
 
 function roundUsd(val: number): number {
@@ -348,6 +421,8 @@ export function summarizeUsageInsights(
   let todayOutputTokens = 0;
   let todayCacheCreationTokens = 0;
   let todayCacheReadTokens = 0;
+  let todayCacheReadReportedEntries = 0;
+  let todayCacheReadMissingEntries = 0;
   let todayEstimatedUsd = 0;
   let todayCacheSavedUsd = 0;
   let todayRequestsCount = 0;
@@ -357,6 +432,8 @@ export function summarizeUsageInsights(
   let totalOutputTokens = 0;
   let totalCacheCreationTokens = 0;
   let totalCacheReadTokens = 0;
+  let cacheReadReportedEntries = 0;
+  let cacheReadMissingEntries = 0;
   let totalEstimatedUsd = 0;
   let totalCacheSavedUsd = 0;
   let requestsCount = 0;
@@ -374,7 +451,8 @@ export function summarizeUsageInsights(
     const out = Math.max(0, Math.round(Number(e.outputTokens ?? 0) || 0));
     const cc = Math.max(0, Math.round(Number(e.cacheCreationTokens ?? 0) || 0));
     const eff = inp + out + cc;
-    const cacheRead = Math.max(0, Math.round(Number(e.cacheReadTokens ?? 0) || 0));
+    const hasCacheReadField = typeof e.cacheReadTokens === 'number' && Number.isFinite(e.cacheReadTokens);
+    const cacheRead = hasCacheReadField ? Math.max(0, Math.round(e.cacheReadTokens!)) : 0;
     if (eff <= 0 && cacheRead <= 0) continue;
 
     const usd = estimateEntryUsd(e);
@@ -392,6 +470,8 @@ export function summarizeUsageInsights(
     totalOutputTokens += out;
     totalCacheCreationTokens += cc;
     totalCacheReadTokens += cacheRead;
+    if (hasCacheReadField) cacheReadReportedEntries += 1;
+    else cacheReadMissingEntries += 1;
     totalEstimatedUsd += usd;
     totalCacheSavedUsd += savedUsd;
 
@@ -407,6 +487,8 @@ export function summarizeUsageInsights(
       todayOutputTokens += out;
       todayCacheCreationTokens += cc;
       todayCacheReadTokens += cacheRead;
+      if (hasCacheReadField) todayCacheReadReportedEntries += 1;
+      else todayCacheReadMissingEntries += 1;
       todayEstimatedUsd += usd;
       todayCacheSavedUsd += savedUsd;
       todayActiveMinuteBuckets.add(Math.floor(ms / 60_000));
@@ -430,6 +512,8 @@ export function summarizeUsageInsights(
       prevTool.cacheReadTokens += cacheRead;
       prevTool.estimatedUsd += usd;
       prevTool.entriesCount += 1;
+      prevTool.cacheReadReportedEntries = (prevTool.cacheReadReportedEntries ?? 0) + (hasCacheReadField ? 1 : 0);
+      prevTool.cacheReadMissingEntries = (prevTool.cacheReadMissingEntries ?? 0) + (hasCacheReadField ? 0 : 1);
     } else {
       toolMap.set(tool, {
         tool,
@@ -437,6 +521,8 @@ export function summarizeUsageInsights(
         cacheReadTokens: cacheRead,
         estimatedUsd: usd,
         entriesCount: 1,
+        cacheReadReportedEntries: hasCacheReadField ? 1 : 0,
+        cacheReadMissingEntries: hasCacheReadField ? 0 : 1,
       });
     }
 
@@ -520,6 +606,10 @@ export function summarizeUsageInsights(
     totalCacheSavedUsd: roundUsd(totalCacheSavedUsd),
     requestsCount,
     avgTokensPerRequest: requestsCount > 0 ? Math.round(totalEffectiveTokens / requestsCount) : 0,
+    cacheReadReportedEntries,
+    cacheReadMissingEntries,
+    todayCacheReadReportedEntries,
+    todayCacheReadMissingEntries,
     burnRatePerMin: Math.round(lastHourEffectiveTokens / 60),
     todayActiveMinutes: todayActiveMinuteBuckets.size,
     hourlyToday,

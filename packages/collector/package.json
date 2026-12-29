@@ -5,10 +5,14 @@
   "exports": {
     ".": "./src/index.ts",
     "./parser": "./src/parser.ts",
-    "./scanner": "./src/scanner.ts"
+    "./scanner": "./src/scanner.ts",
+    "./harness": "./src/harness/runtime.ts",
+    "./mcp": "./src/harness/mcpServer.ts"
   },
   "scripts": {
     "start": "node src/cli.ts",
+    "harness": "node src/harness/cli.ts",
+    "mcp": "node src/harness/cli.ts mcp",
     "test": "node --test test/*.test.ts"
   }
 }

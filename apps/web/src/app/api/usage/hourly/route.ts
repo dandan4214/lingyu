@@ -30,6 +30,7 @@ export async function POST(req: Request) {
     try {
       const body = (await req.json()) as {
         buckets?: IncomingHourlyBucket[];
+        historyBuckets?: IncomingHourlyBucket[];
         usageInsights?: UsageInsightsSummary | null;
         insights?: UsageInsightsSummary | null;
         deviceId?: string;
@@ -38,17 +39,18 @@ export async function POST(req: Request) {
         return accountResponse({ error: 'buckets array is required' }, 400);
       }
       const deviceId = typeof body.deviceId === 'string' ? body.deviceId : undefined;
+      const historyBuckets = Array.isArray(body.historyBuckets) ? body.historyBuckets : undefined;
       const result = syncToken
         ? await syncCloudUsageWithToken(
             syncToken,
             body.buckets,
             body.usageInsights ?? body.insights ?? null,
-            { deviceId },
+            { deviceId, historyBuckets },
           )
         : await syncCloudUsageFromSession(
             body.buckets,
             body.usageInsights ?? body.insights ?? null,
-            { deviceId },
+            { deviceId, historyBuckets },
           );
       return accountResponse(result);
     } catch (error) {
