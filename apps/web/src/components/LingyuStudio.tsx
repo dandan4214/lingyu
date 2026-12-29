@@ -52,6 +52,7 @@ import {
 } from '@/components/MemoryPlanetOfferModal';
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
+import { projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
 import { FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
@@ -511,6 +512,9 @@ export default function LingyuStudio({
   const [onboardingScopeChecked, setOnboardingScopeChecked] = useState<string | null>(null);
   const [adoptionArrival, setAdoptionArrival] = useState(false);
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
+  const [coachReturning, setCoachReturning] = useState(false);
+  const coachReturnTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(coachReturnTimer.current), []);
   const previewCoachReplay = useRef(false);
   const autoCoachReplayStarted = useRef(false);
 
@@ -615,12 +619,23 @@ export default function LingyuStudio({
     setFirstLaunchStep('planet');
   }
 
-  function finishFirstLaunch() {
+  function finishFirstLaunch(afterReturn?: () => void) {
+    if (coachReturning) return;
     if (!previewCoachReplay.current) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
     }
     previewCoachReplay.current = false;
-    setFirstLaunchStep(null);
+    const finish = () => {
+      setCoachReturning(false);
+      setFirstLaunchStep(null);
+      afterReturn?.();
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      finish();
+    } else {
+      setCoachReturning(true);
+      coachReturnTimer.current = window.setTimeout(finish, 580);
+    }
   }
 
   const showPet = !publicDemo || allowDemoPet;
@@ -636,18 +651,21 @@ export default function LingyuStudio({
     else finishFirstLaunch();
   }
 
-  function toggleNativePet() {
-    window.lingyuDesktop?.togglePet?.();
-    if (firstLaunchStep === 'pet') finishFirstLaunch();
+  function openCoachPet() {
+    finishFirstLaunch(() => {
+      if (nativePet) {
+        const bridge = window.lingyuDesktop;
+        if (bridge?.openPetCoach) bridge.openPetCoach();
+        else bridge?.togglePet?.();
+      } else {
+        window.location.assign(`${COMPANION_PATH}?coach=1`);
+      }
+    });
   }
 
-  function openCoachPet() {
-    if (nativePet) {
-      toggleNativePet();
-    } else {
-      finishFirstLaunch();
-      window.location.assign(COMPANION_PATH);
-    }
+  function toggleNativePet() {
+    if (firstLaunchStep === 'pet') openCoachPet();
+    else window.lingyuDesktop?.togglePet?.();
   }
 
   useEffect(() => {
@@ -1962,6 +1980,22 @@ export default function LingyuStudio({
     return () => cancelAnimationFrame(raf);
   }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
+  const coachVisible = Boolean(firstLaunchStep && !adoptionArrival && !viewingArchive && (view === 'planet' || view === 'tile'));
+  function getCoachPose(position = true): CoachRobotPose | null {
+    const actual = dioramaRendererRef.current?.getRobotCoachPose();
+    const terrain = MEDIUM_TAXONOMY[curState.medium];
+    const look = {
+      form: view === 'tile' ? actual?.form ?? terrain.primaryForm : terrain.primaryForm,
+      facing: actual?.facing ?? 1 as const,
+    };
+    if (!position) return { x: 0, y: 0, ...look };
+    const canvas = view === 'tile' ? tileCanvasRef.current : planetCanvasRef.current;
+    if (!canvas) return null;
+    const point = view === 'tile' && actual?.x ? actual
+      : view === 'planet' ? planetRendererRef.current?.getVisibleTilePoint(selectedIdx) : null;
+    return { ...projectCoachPoint(canvas, point ?? { x: canvas.width / 2, y: canvas.height / 2 }), ...look };
+  }
+
   // 2.5D 深层生态箱渲染循环（24fps 像素黄金节拍；弹窗打开或后台时暂停，彻底释放主线程）
   useEffect(() => {
     if (stageMode !== 'ready' || view !== 'tile') return;
@@ -1985,6 +2019,7 @@ export default function LingyuStudio({
       lastDraw = now;
       paintedFirst = true;
       const dt = Math.max(0, Math.min(80, now - last)) / 16.67; last = now; t += dt / 60;
+      dioramaRendererRef.current!.setHideRobot(coachVisible);
       dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir);
       formTick += 1;
       if (formTick % 12 === 0) {
@@ -1994,7 +2029,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [stageMode, view, wind, windDir, curState, anyModalOpen]);
+  }, [stageMode, view, wind, windDir, curState, anyModalOpen, coachVisible]);
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
@@ -2242,6 +2277,8 @@ export default function LingyuStudio({
     !onboardingOpen && !robotBindingOpen && !adoptionOpen;
 
   const replayCoach = useCallback(() => {
+    window.clearTimeout(coachReturnTimer.current);
+    setCoachReturning(false);
     previewCoachReplay.current = true;
     setViewingArchive(null);
     setView('planet');
@@ -2416,10 +2453,10 @@ export default function LingyuStudio({
                   </button>
                 ) : (
                   <Link
-                    href={COMPANION_PATH}
+                    href={firstLaunchStep === 'pet' ? `${COMPANION_PATH}?coach=1` : COMPANION_PATH}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
-                    onClick={() => { if (firstLaunchStep === 'pet') finishFirstLaunch(); }}
+                    onClick={(event) => { if (firstLaunchStep === 'pet') { event.preventDefault(); openCoachPet(); } }}
                     title="打开悬浮陪伴桌宠"
                     className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -4674,12 +4711,13 @@ export default function LingyuStudio({
           </div>
         </div>
       )}
-      {firstLaunchStep && !adoptionArrival && !viewingArchive &&
-        (view === 'planet' || view === 'tile') && (
+      {firstLaunchStep && coachVisible && (
           <FirstLaunchCoach
             step={firstLaunchStep}
             sceneRef={stageRef}
             inTransit={phase !== 'idle'}
+            returning={coachReturning}
+            pose={getCoachPose}
             hasNext={Boolean(nextCoachStep)}
             nativePet={nativePet}
             onOpenPet={openCoachPet}
@@ -4691,7 +4729,7 @@ export default function LingyuStudio({
             demo={publicDemo}
             onOpenTile={() => openTile(selectedIdx)}
             onNext={advanceFirstLaunch}
-            onSkip={finishFirstLaunch}
+            onSkip={() => finishFirstLaunch()}
           />
         )}
 

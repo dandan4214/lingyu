@@ -1301,6 +1301,11 @@ export class DioramaRenderer {
     this.robot.requestFishing();
   }
 
+  public getRobotCoachPose() {
+    const { screenX, screenY, form, facing } = this.robot;
+    return { x: screenX, y: screenY, form, facing };
+  }
+
   public getRobotForm(): RobotBiomeForm {
     return this.robot.form;
   }
@@ -3489,7 +3494,7 @@ export class DioramaRenderer {
 
   public interactAt(mx: number, my: number): boolean {
     // 优先检测是否点中了陪伴小机器人
-    if (this.state && Math.hypot(mx - this.robot.screenX, my - (this.robot.screenY - 7)) < 14) {
+    if (this.state && !this.hideRobot && Math.hypot(mx - this.robot.screenX, my - (this.robot.screenY - 7)) < 14) {
       this.robot.onClick();
       return true;
     }

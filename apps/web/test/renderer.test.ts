@@ -5,7 +5,7 @@ import path from 'node:path';
 import { buildTileBlueprint, resolveTileState, type MediumType } from '@lingyu/engine';
 import { MEDIUM_REGISTRY, AMBIENCE_REGISTRY, mix, type RGB } from '../src/renderer/palettes.ts';
 import { buildSpriteFromSlot } from '../src/renderer/sprites.ts';
-import { resolvePlanetTileVisual } from '../src/renderer/dioramaRenderer.ts';
+import { DIORAMA_H, DIORAMA_W, DioramaRenderer, resolvePlanetTileVisual } from '../src/renderer/dioramaRenderer.ts';
 import {
   buildLandmarkPixelSprite,
   findLandmarkByIdOrAlias,
@@ -163,4 +163,24 @@ test('LandmarkAssetLibrary：全 8 大地貌 136 套奇观注册表、4 阶成�
   const satVisual = resolvePlanetTileVisual(stSat);
   assert.equal(satVisual.thumb.color.length, 48 * 48);
   assert.equal(satVisual.thumb.height.length, 48 * 48);
+});
+
+test('地块机器人离开讲解时只移除角色绘制，归位恢复同一帧', () => {
+  const renderer = new DioramaRenderer();
+  renderer.loadState(resolveTileState(buildTileBlueprint('coach-land', 'land'), 5400, 1, 'noon'));
+  const ctx = { putImageData() {} } as unknown as CanvasRenderingContext2D;
+  const image = { data: new Uint8ClampedArray(DIORAMA_W * DIORAMA_H * 4) } as ImageData;
+  const draw = () => {
+    renderer.renderFrame(ctx, image, 0, 0, 'calm', 1);
+    return new Uint32Array(image.data.buffer).slice();
+  };
+  const before = draw();
+  const pose = renderer.getRobotCoachPose();
+  renderer.setHideRobot(true);
+  const during = draw();
+  const changed = before.reduce((count, pixel, index) => count + Number(pixel !== during[index]), 0);
+  assert.ok(changed > 0 && changed < 500);
+  assert.deepEqual(renderer.getRobotCoachPose(), pose);
+  renderer.setHideRobot(false);
+  assert.deepEqual(draw(), before);
 });

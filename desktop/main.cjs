@@ -368,7 +368,7 @@ function createDockIcon() {
   return icon.isEmpty() ? nativeImage.createFromBuffer(createPixelPlanetPngBuffer(128)) : icon;
 }
 
-function createPetWindow(requestedStyle) {
+function createPetWindow(requestedStyle, coach = false) {
   if (!serverReady) return;
   const targetStyle = requestedStyle === 'mini' || requestedStyle === 'full'
     ? requestedStyle
@@ -383,6 +383,7 @@ function createPetWindow(requestedStyle) {
   }
   if (petWindow && !petWindow.isDestroyed()) {
     applyPetWindowStyle(targetStyle);
+    if (coach) petWindow.webContents.send('lingyu:pet-coach');
     if (targetStyle === 'mini') {
       petWindow.showInactive();
     } else {
@@ -445,7 +446,7 @@ function createPetWindow(requestedStyle) {
     }
   });
 
-  petWindow.loadURL(`${PET_URL}&petStyle=${targetStyle}`);
+  petWindow.loadURL(`${PET_URL}&petStyle=${targetStyle}${coach ? '&coach=1' : ''}`);
 
   petWindow.on('closed', () => {
     petWindow = null;
@@ -801,6 +802,7 @@ ipcMain.on('lingyu:hide-pet', () => {
   petWindow?.hide();
   rebuildTrayMenu();
 });
+ipcMain.on('lingyu:open-pet-coach', () => createPetWindow(undefined, true));
 ipcMain.on('lingyu:toggle-pet', () => {
   if (!serverReady) return;
   if (petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {

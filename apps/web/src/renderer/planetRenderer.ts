@@ -660,6 +660,19 @@ export class PlanetRenderer {
     }
   }
 
+  public getVisibleTilePoint(tile: number) {
+    let x = 0;
+    let y = 0;
+    let pixels = 0;
+    for (let i = 0; i < this.hitMap.length; i++) {
+      if (this.hitMap[i] !== tile) continue;
+      x += i % PLANET_W;
+      y += Math.floor(i / PLANET_W);
+      pixels++;
+    }
+    return pixels ? { x: x / pixels, y: y / pixels } : null;
+  }
+
   public renderFrame(
     ctx: CanvasRenderingContext2D,
     imgData: ImageData,

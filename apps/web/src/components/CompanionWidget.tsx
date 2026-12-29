@@ -8,6 +8,7 @@ import {
   createRng,
   generatePlanet,
   hashString,
+  MEDIUM_TAXONOMY,
   PLANET_THEME_LABELS,
   resolveTileState,
   type AmbienceType,
@@ -30,6 +31,8 @@ import { landmarkStore } from '@/renderer/landmarkLibrary';
 import { ShareCardModal } from '@/components/ShareCardModal';
 import { CosmicBackdrop } from '@/components/CosmicBackdrop';
 import { PixelIcon } from '@/components/PixelIcons';
+import { CoachRobot, RobotCoach } from '@/components/FirstLaunchCoach';
+import { PET_COACH_KEY, projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { MiniOrbitLoadingRing, PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveCompanionStageMode } from '@/lib/planetStageState';
@@ -66,6 +69,8 @@ declare global {
       showPet?: () => void;
       hidePet: () => void;
       togglePet?: () => void;
+      openPetCoach?: () => void;
+      onPetCoach?: (cb: () => void) => () => void;
       setAlwaysOnTop: (flag: boolean) => void;
       setHideDockIcon?: (flag: boolean) => void;
       setPetStyle?: (style: 'full' | 'mini') => void;
@@ -85,6 +90,8 @@ declare global {
   }
 }
 
+type PetCoachStep = 'pet-drag' | 'pet-mini' | 'pet-orbit' | 'pet-restore' | 'pet-back';
+
 export function CompanionWidget({
   publicDemo = false,
   cloudAvailable = false,
@@ -94,6 +101,33 @@ export function CompanionWidget({
 }) {
   const canQueryAccount = !publicDemo || cloudAvailable;
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
+  const [petCoach, setPetCoach] = useState<PetCoachStep | null>(null);
+  const [petCoachReturning, setPetCoachReturning] = useState(false);
+  const coachTimer = useRef<number | undefined>(undefined);
+  const petCoachActive = petCoach !== null;
+  const petCoachActiveRef = useRef(petCoachActive);
+  petCoachActiveRef.current = petCoachActive;
+  useEffect(() => () => window.clearTimeout(coachTimer.current), []);
+
+  function finishPetCoach() {
+    try { window.localStorage.setItem(PET_COACH_KEY, '1'); } catch { /* storage is optional */ }
+    window.clearTimeout(coachTimer.current);
+    const finish = () => {
+      setPetCoach(null);
+      setPetCoachReturning(false);
+    };
+    if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
+    else {
+      setPetCoachReturning(true);
+      coachTimer.current = window.setTimeout(finish, 580);
+    }
+  }
+
+  function replayPetCoach() {
+    window.clearTimeout(coachTimer.current);
+    setPetCoachReturning(false);
+    setPetCoach(petStyle === 'mini' ? 'pet-orbit' : 'pet-drag');
+  }
   const [miniHovered, setMiniHovered] = useState(false);
   const [miniTooltipSide, setMiniTooltipSide] = useState<'left' | 'right'>('right');
   const [miniTooltipVAlign, setMiniTooltipVAlign] = useState<'top' | 'bottom'>('top');
@@ -167,6 +201,23 @@ export function CompanionWidget({
       setIsDesktopApp(true);
       document.documentElement.classList.add('lingyu-pet-transparent');
     }
+    const startsMini = sp.get('petStyle') === 'mini' || sp.get('mode') === 'mini';
+    try {
+      if (sp.get('coach') === '1' || !window.localStorage.getItem(PET_COACH_KEY)) setPetCoach(startsMini ? 'pet-orbit' : 'pet-drag');
+    } catch {
+      setPetCoach(startsMini ? 'pet-orbit' : 'pet-drag');
+    }
+    if (sp.get('coach') === '1') {
+      sp.delete('coach');
+      const query = sp.toString();
+      window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : ''));
+    }
+    const unsubCoach = window.lingyuDesktop?.onPetCoach?.(() => {
+      window.clearTimeout(coachTimer.current);
+      setPetCoachReturning(false);
+      // The existing native window sends its style before the replay request.
+      setPetCoach('pet-drag');
+    });
     const { hostname, origin } = window.location;
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
       setShareOrigin(origin);
@@ -177,7 +228,7 @@ export function CompanionWidget({
     });
     const unsubStyle = window.lingyuDesktop?.onPetStyleChange?.((nextStyle) => {
       setPetStyle(nextStyle === 'mini' ? 'mini' : 'full');
-      setMiniHovered(false);
+      setMiniHovered(nextStyle === 'mini' && petCoachActiveRef.current);
     });
     const unsubSide = window.lingyuDesktop?.onMiniTooltipSide?.((side) => {
       setMiniTooltipSide(side === 'left' ? 'left' : 'right');
@@ -188,12 +239,28 @@ export function CompanionWidget({
     });
     return () => {
       document.documentElement.classList.remove('lingyu-pet-transparent');
+      unsubCoach?.();
       unsub?.();
       unsubStyle?.();
       unsubSide?.();
       unsubLayout?.();
     };
   }, []);
+
+  useEffect(() => {
+    if (petStyle === 'mini' && petCoachActive && isDesktopApp) {
+      setMiniHovered(true);
+      window.lingyuDesktop?.setMiniHover?.(true);
+    }
+  }, [petStyle, petCoachActive, isDesktopApp]);
+
+  useEffect(() => {
+    setPetCoach((step) => {
+      if (petStyle === 'mini' && (step === 'pet-drag' || step === 'pet-mini')) return 'pet-orbit';
+      if (petStyle === 'full' && (step === 'pet-orbit' || step === 'pet-restore')) return 'pet-back';
+      return step;
+    });
+  }, [petStyle, petCoach]);
 
   const switchPetStyle = useCallback(
     (nextStyle: 'full' | 'mini') => {
@@ -434,6 +501,7 @@ export function CompanionWidget({
             if (!dioramaImgDataRef.current) {
               dioramaImgDataRef.current = ctx.createImageData(DIORAMA_W, DIORAMA_H);
             }
+            renderer.setHideRobot(petCoachActive);
             renderer.renderFrame(ctx, dioramaImgDataRef.current, time, dt, 'breezy', 1);
             const info = renderer.getActiveLandmarkInfo();
             if (info) {
@@ -481,7 +549,7 @@ export function CompanionWidget({
 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [canRenderPlanet, mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark, shareOpen]);
+  }, [canRenderPlanet, mode, petStyle, planet, runtimeTiles, selectedIdx, isDesktopApp, petDark, shareOpen, petCoachActive]);
 
   // 点击今日地皮触发专属奇观交互
   const handleDioramaClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -587,9 +655,13 @@ export function CompanionWidget({
     const wasDrag = drag.moved;
     miniDragRef.current = null;
 
+    if (wasDrag && petCoach === 'pet-orbit') setPetCoach('pet-restore');
     if (isDesktopApp) {
       window.lingyuDesktop?.endMiniDrag?.();
-      if (!wasDrag) {
+      if (petCoachActive) {
+        setMiniHovered(true);
+        window.lingyuDesktop?.setMiniHover?.(true);
+      } else if (!wasDrag) {
         window.lingyuDesktop?.openStudio();
       }
       return;
@@ -614,6 +686,7 @@ export function CompanionWidget({
   };
 
   const handleMiniHoverChange = (hovered: boolean) => {
+    if (isDesktopApp && petCoachActive && !hovered) return;
     setMiniHovered(hovered);
     if (isDesktopApp) {
       window.lingyuDesktop?.setMiniHover?.(hovered);
@@ -647,6 +720,46 @@ export function CompanionWidget({
     [companionSharePayload, shareOrigin],
   );
 
+  const getPetCoachPose = (position = true): CoachRobotPose | null => {
+    const actual = dioramaRef.current?.getRobotCoachPose();
+    const look = {
+      form: actual?.form ?? MEDIUM_TAXONOMY[activeState.medium].primaryForm,
+      facing: actual?.facing ?? 1 as const,
+    };
+    if (!position) return { x: 0, y: 0, ...look };
+    const canvas = activeCanvasRef.current;
+    if (!canvas) return null;
+    const point = mode === 'tile' && petStyle === 'full' && actual?.x ? actual
+      : planetRendererRef.current?.getVisibleTilePoint(selectedIdx);
+    return {
+      ...projectCoachPoint(canvas, point ?? { x: canvas.width / 2, y: canvas.height / 2 }),
+      ...look,
+    };
+  };
+
+  const petMessages: Record<PetCoachStep, string> = {
+    'pet-drag': isDesktopApp
+      ? '我是地块里的小机器人。拖左上角圆点或画面留白，可以把桌宠窗口移到桌面的其他位置。拖动 3D 星球本体会旋转星球。'
+      : '我是地块里的小机器人。按住左上角圆点，用鼠标或手指把陪伴小窗移到网页里的其他位置。用键盘聚焦圆点后，也可以按方向键移动。',
+    'pet-mini': '点「微缩态」，我会把陪伴小窗收成一颗自转小球。',
+    'pet-orbit': isDesktopApp
+      ? '按住小球拖到桌面的任意角落，靠近边缘会吸附。'
+      : '按住小球拖到页面的其他位置。靠近顶部或左右边缘时会贴边。',
+    'pet-restore': isDesktopApp ? '点「恢复小窗」，就能回到完整桌宠。' : '点「陪伴小窗」，就能恢复今天的地块和 3D 星球。',
+    'pet-back': '陪伴小窗已经恢复。可以在「今日地块」和「3D 星球」之间切换。我先回地块啦。',
+  };
+  const petDialogue = petCoach && (
+    <RobotCoach step={petCoach} pose={getPetCoachPose} returning={petCoachReturning}
+      message={petMessages[petCoach]} onSkip={finishPetCoach}
+      nextLabel={petCoach === 'pet-back' ? '完成' : '下一条'}
+      onNext={petCoach === 'pet-drag' ? () => setPetCoach('pet-mini')
+        : petCoach === 'pet-orbit' ? () => setPetCoach('pet-restore')
+          : petCoach === 'pet-back' ? finishPetCoach : undefined}
+      action={petCoach === 'pet-mini' ? { label: '切换微缩态', run: () => switchPetStyle('mini') }
+        : petCoach === 'pet-restore' ? { label: '恢复小窗', run: () => switchPetStyle('full') } : undefined}
+    />
+  );
+
   if (petStyle === 'mini') {
     const tooltipVerticalClass = isDesktopApp
       ? miniTooltipVAlign === 'bottom'
@@ -667,6 +780,7 @@ export function CompanionWidget({
         {/* 56px 紧凑微缩自转像素星球本体：以自身固定尺寸为唯一布局锚点，悬停时 0px 位移 */}
         <div
           role="button"
+          data-tour-anchor="pet-orbit"
           tabIndex={0}
           aria-label={`${planetName} 微缩自转星球挂件`}
           title={isDesktopApp ? '单击唤起灵屿主工作台 · 按住拖动贴边' : '按住拖动可吸附屏幕边缘 · 悬停查看实时数据'}
@@ -674,6 +788,10 @@ export function CompanionWidget({
           onPointerMove={handleMiniPointerMove}
           onPointerUp={handleMiniPointerUp}
           onPointerCancel={() => {
+            if (miniDragRef.current && isDesktopApp) {
+              window.lingyuDesktop?.endMiniDrag?.();
+              if (petCoachActive) window.lingyuDesktop?.setMiniHover?.(true);
+            }
             miniDragRef.current = null;
           }}
           onFocus={() => handleMiniHoverChange(true)}
@@ -709,12 +827,26 @@ export function CompanionWidget({
         </div>
 
         {/* 鼠标悬停浮出的极简像素信息气泡：absolute 脱离文档流 + pl-3/pr-3 无缝透明桥接热区 */}
-        {miniHovered && (
+        {miniHovered && (isDesktopApp || !petCoachActive) && (
           <div
             className={`pointer-events-auto absolute z-30 ${tooltipVerticalClass} ${
               miniTooltipSide === 'left' ? 'right-full pr-3' : 'left-full pl-3'
             }`}
           >
+            {isDesktopApp && petCoach ? (
+              <div className="lingyu-no-drag px-deck-panel flex w-[176px] items-center gap-1 p-1.5 text-[#f3ecda]" aria-label="桌宠讲解">
+                <CoachRobot pose={getPetCoachPose} flight={null} talking />
+                <div className="min-w-0 text-[11px] leading-snug">
+                  <p role="status">{petMessages[petCoach]}</p>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    {petCoach === 'pet-orbit'
+                      ? <button type="button" onClick={() => setPetCoach('pet-restore')}>下一条</button>
+                      : <button type="button" onClick={() => switchPetStyle('full')}>恢复小窗</button>}
+                    <button type="button" className="underline" onClick={finishPetCoach}>跳过讲解</button>
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div
               data-testid="mini-orbit-tooltip"
               className="px-deck-panel flex w-[176px] flex-col gap-1.5 p-2.5 text-[#f3ecda]"
@@ -772,7 +904,14 @@ export function CompanionWidget({
                   </div>
                 </>
               )}
+              {isDesktopApp && (
+                <div className="lingyu-no-drag flex justify-between gap-1 text-[10px]">
+                  <button type="button" onClick={() => switchPetStyle('full')}>恢复小窗</button>
+                  <button type="button" onClick={replayPetCoach}>重看讲解</button>
+                </div>
+              )}
             </div>
+            )}
           </div>
         )}
       </div>
@@ -810,6 +949,7 @@ export function CompanionWidget({
           </button>
           <button
             type="button"
+            data-tour-anchor="pet-restore"
             onClick={() => switchPetStyle('full')}
             className="px-console-tab flex cursor-pointer items-center gap-1 px-2.5 py-1"
           >
@@ -845,8 +985,10 @@ export function CompanionWidget({
         </div>
 
         <div className="px-hud-pill relative z-10 mt-8 max-w-sm px-3 py-1.5 text-center text-xs">
-          悬停看今日用量与进度，按住可拖动贴边。
+          悬停或轻点查看用量，按住可拖动贴边。
+          <button type="button" className="ml-2 underline" onClick={replayPetCoach}>重看桌宠讲解</button>
         </div>
+        {petDialogue}
       </main>
     );
   }
@@ -869,7 +1011,7 @@ export function CompanionWidget({
         {/* 顶部极简控制条：桌面端悬停浮现，Web 端保持干净无多余徽标 */}
         <div
           className={`flex w-full flex-wrap items-center justify-between gap-2 transition-opacity duration-200 ${
-            isDesktopApp ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
+            isDesktopApp && !petCoachActive ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : 'opacity-100'
           }`}
         >
           <div className="lingyu-no-drag px-console-cartridge inline-flex shrink-0 whitespace-nowrap p-0.5 text-[11px] font-bold">
@@ -903,6 +1045,7 @@ export function CompanionWidget({
             />
             <button
               type="button"
+              data-tour-anchor="pet-mini"
               onClick={() => switchPetStyle('mini')}
               title="切换为微缩自转星球挂件（Mini Orbit）"
               className="px-console-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-bold"
@@ -910,6 +1053,8 @@ export function CompanionWidget({
               <PixelIcon name="planet" size={11} />
               <span>微缩态</span>
             </button>
+            <button type="button" aria-label="重看桌宠讲解" title="重看桌宠讲解"
+              className="px-console-btn cursor-pointer px-2 py-1 text-xs font-bold" onClick={replayPetCoach}>?</button>
             {!isDesktopApp && (
               <button
                 type="button"
@@ -984,17 +1129,21 @@ export function CompanionWidget({
           {/* 左上角小拖动手柄点：桌面端拖动整个悬浮窗口，Web 端拖动悬浮位置 */}
           {isDesktopApp ? (
             <div
+              data-tour-anchor="pet-drag"
               title="按住拖移桌宠位置"
               className="lingyu-drag-region absolute top-1 left-1 z-20 flex h-5 w-5 cursor-move items-center justify-center rounded-full border border-[#ffcb70]/50 bg-[#141928]/70 opacity-0 transition-opacity duration-200 group-hover:opacity-90"
+              style={petCoach === 'pet-drag' ? { opacity: 1 } : undefined}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#ffcb70]" />
             </div>
           ) : (
             <button
               type="button"
+              data-tour-anchor="pet-drag"
               aria-label="拖动陪伴浮窗"
               title="按住拖动浮窗位置"
               className="absolute top-1 left-1 z-20 flex h-5 w-5 touch-none cursor-grab items-center justify-center rounded-full border border-[#ffcb70]/60 bg-[#141928]/75 opacity-0 transition-opacity duration-200 group-hover:opacity-95 focus-visible:opacity-100 active:cursor-grabbing"
+              style={petCoach === 'pet-drag' ? { opacity: 1 } : undefined}
               onPointerDown={(event) => {
                 if (!event.isPrimary || event.button !== 0) return;
                 dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: panelOffset.x, dy: panelOffset.y };
@@ -1072,6 +1221,8 @@ export function CompanionWidget({
           )}
         </div>
       </div>
+
+      {petDialogue}
 
       {/* 分享名片弹窗 */}
       <ShareCardModal

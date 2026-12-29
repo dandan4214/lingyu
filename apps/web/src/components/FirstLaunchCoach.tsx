@@ -2,14 +2,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { paintRobotRocket } from '@/renderer/companionRobot';
+import { CompanionRobot, paintRobotRocket } from '@/renderer/companionRobot';
+import { pack } from '@/renderer/palettes';
+import type { CoachRobotPose } from '@/lib/coachRobot';
 
 export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet';
 
-interface CoachProps {
+interface CoachProps extends RobotCoachProps {
   step: FirstLaunchStep;
-  sceneRef: RefObject<HTMLElement | null>;
-  inTransit: boolean;
   hasNext: boolean;
   nativePet: boolean;
   onOpenPet: () => void;
@@ -20,7 +20,6 @@ interface CoachProps {
   lit: boolean;
   demo: boolean;
   onNext: () => void;
-  onSkip: () => void;
   onOpenTile: () => void;
 }
 
@@ -49,81 +48,152 @@ function getMessage({ step, todayTokens, tileTokens, litDays, growth, lit, demo,
   }
 }
 
-const ROCKET_W = 36;
-const ROCKET_H = 56;
+const ROBOT_W = 40;
+const ROBOT_H = 52;
+const FLIGHT_MS = 540;
 
-function CoachRocket({ talking }: { talking: boolean }) {
+type Flight = 'launch' | 'land' | null;
+
+export function CoachRobot({ pose, flight, talking }: {
+  pose: (position?: boolean) => CoachRobotPose | null;
+  flight: Flight;
+  talking: boolean;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const speaking = useRef(talking);
-  speaking.current = talking;
+  const appearance = useRef({ pose, flight, talking });
+  appearance.current = { pose, flight, talking };
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
     if (!ctx) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const puppet = new CompanionRobot();
+    const image = ctx.createImageData(20, 26);
+    const pixels = new Uint32Array(image.data.buffer);
     let raf = 0;
     let last = -Infinity;
-    function draw(time: number) {
-      if (!ctx) return;
-      ctx.clearRect(0, 0, ROCKET_W, ROCKET_H);
-      const nod = speaking.current && !motion.matches ? Math.round(Math.sin(time * 14)) * 2 : 0;
-      const blink = !motion.matches && Math.floor(time * 12) % 31 === 30;
-      paintRobotRocket((x, y, [r, g, b]) => {
-        ctx.fillStyle = blink && y === -10 && Math.abs(x) === 1 ? '#1d2436' : `rgb(${r}, ${g}, ${b})`;
-        ctx.fillRect(18 + x * 2, 35 + y * 2 + nod, 2, 2);
-      }, time);
-    }
-    const animate = (now: number) => {
-      raf = window.requestAnimationFrame(animate);
-      if (document.hidden || now - last < 65) return;
+
+    const draw = (now: number) => {
+      const current = appearance.current;
+      const source = current.pose(false);
+      const time = now / 1000;
+      const nod = current.talking && !motion.matches ? Math.round(Math.sin(time * 13)) : 0;
+      pixels.fill(0);
+      if (current.flight && !motion.matches) {
+        paintRobotRocket((x, y, color) => {
+          const col = 10 + x * (source?.facing ?? 1);
+          const row = 17 + y;
+          if (col >= 0 && col < 20 && row >= 0 && row < 26) pixels[row * 20 + col] = pack(color);
+        }, time, current.flight === 'land');
+      } else {
+        puppet.screenX = 10;
+        puppet.screenY = 17 + nod;
+        puppet.facing = source?.facing ?? 1;
+        puppet.form = source?.form ?? 'gardener';
+        puppet.forcedMode = nod > 0 ? 4 : 0;
+        puppet.draw(pixels, 20, 26, (color) => color, false);
+      }
+      ctx.putImageData(image, 0, 0);
+    };
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      if (document.hidden || now - last < 60) return;
       last = now;
-      draw(now / 1000);
+      draw(now);
     };
-    const reset = () => {
-      window.cancelAnimationFrame(raf);
-      draw(0);
-      if (!motion.matches) raf = window.requestAnimationFrame(animate);
-    };
-    reset();
-    motion.addEventListener('change', reset);
-    return () => {
-      motion.removeEventListener('change', reset);
-      window.cancelAnimationFrame(raf);
-    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
   }, []);
-  return (
-    <canvas
-      ref={canvas}
-      width={ROCKET_W}
-      height={ROCKET_H}
-      aria-hidden="true"
-      className="block h-14 w-9 motion-safe:animate-[lyCoachHover_2s_ease-in-out_infinite] [image-rendering:pixelated]"
-    />
-  );
+  return <canvas ref={canvas} width={20} height={26} aria-hidden="true" className="block h-[52px] w-10 [image-rendering:pixelated]" />;
+}
+
+interface RobotCoachProps {
+  sceneRef?: RefObject<HTMLElement | null>;
+  inTransit?: boolean;
+  returning?: boolean;
+  pose: (position?: boolean) => CoachRobotPose | null;
+  onSkip: () => void;
 }
 
 interface Layout {
-  scene: HTMLElement;
-  left: number;
-  top: number;
+  x: number;
+  y: number;
+  bubbleX: number;
+  bubbleY: number;
+  tail: 'left' | 'right' | 'top' | 'bottom';
   width: number;
   height: number;
-  flightLeft: number;
-  flightTop: number;
   target: DOMRect | null;
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
 
-export function FirstLaunchCoach(props: CoachProps) {
-  const { step, sceneRef, inTransit, onNext, onSkip, onOpenTile, onOpenPet } = props;
-  const message = getMessage(props);
-  const letters = Array.from(message);
-  const [entered, setEntered] = useState<{ message: string; count: number }>({ message: '', count: 0 });
+function placeDialogue(rect: DOMRect, target: DOMRect | null): Layout {
+  const left = Math.max(4, rect.left + 6);
+  const right = Math.min(innerWidth - 4, rect.right - 6);
+  const top = Math.max(4, rect.top + 6);
+  const bottom = Math.min(innerHeight - 4, rect.bottom - 6);
+  const width = Math.min(260, Math.max(100, right - left));
+  const height = Math.min(151, Math.max(72, bottom - top - ROBOT_H - 12));
+  const gap = 8;
+  const tx = target ? target.left + target.width / 2 : left + (right - left) * .25;
+  const ty = target ? target.top + target.height / 2 : top + (bottom - top) * .45;
+  const rx = clamp(tx - ROBOT_W / 2, left, right - ROBOT_W);
+  const ry = clamp(ty - ROBOT_H / 2, top, bottom - ROBOT_H);
+  const horizontalY = clamp(ry - 17, top, bottom - height);
+  const verticalX = clamp(rx + ROBOT_W / 2 - width / 2, left, right - width);
+  const options = [
+    { x: rx, y: ry, bx: rx + ROBOT_W + gap, by: horizontalY, tail: 'left' },
+    { x: rx, y: ry, bx: rx - width - gap, by: horizontalY, tail: 'right' },
+    { x: rx, y: ry, bx: verticalX, by: ry - height - gap, tail: 'bottom' },
+    { x: rx, y: ry, bx: verticalX, by: ry + ROBOT_H + gap, tail: 'top' },
+  ] as const;
+  const sensible = !target ? options : options.map((option) => {
+    const padding = 12;
+    if (option.tail === 'bottom') {
+      const y = clamp(target.top - ROBOT_H - padding, top + height + gap, bottom - ROBOT_H);
+      return { ...option, y, by: y - height - gap };
+    }
+    if (option.tail === 'top') {
+      const y = clamp(target.bottom + padding, top, bottom - ROBOT_H - height - gap);
+      return { ...option, y, by: y + ROBOT_H + gap };
+    }
+    const x = option.tail === 'left'
+      ? Math.max(rx, target.right + padding)
+      : Math.min(rx, target.left - ROBOT_W - padding);
+    return { ...option, x, bx: option.tail === 'left' ? x + ROBOT_W + gap : x - width - gap };
+  });
+  const fits = (o: typeof sensible[number]) =>
+    o.x >= left && o.x + ROBOT_W <= right && o.y >= top && o.y + ROBOT_H <= bottom &&
+    o.bx >= left && o.bx + width <= right && o.by >= top && o.by + height <= bottom;
+  const clearsTarget = (o: typeof sensible[number]) => !target ||
+    o.bx + width <= target.left || o.bx >= target.right || o.by + height <= target.top || o.by >= target.bottom;
+  const chosen = sensible.find((o) => fits(o) && clearsTarget(o)) ?? options.find(fits);
+  const x = chosen?.x ?? rx;
+  const y = chosen?.y ?? clamp(ry, top, bottom - ROBOT_H - height - gap);
+  return { x, y, bubbleX: (chosen?.bx ?? verticalX) - x, bubbleY: (chosen?.by ?? y + ROBOT_H + gap) - y,
+    tail: chosen?.tail ?? 'top', width, height, target };
+}
+
+export function RobotCoach({
+  sceneRef, step, message, inTransit, returning, pose, onSkip, nextLabel, onNext, action,
+}: RobotCoachProps & {
+  step: string;
+  message: string;
+  nextLabel?: string;
+  onNext?: () => void;
+  action?: { label: string; run: () => void };
+}) {
+  const [entered, setEntered] = useState({ message: '', count: 0 });
   const [layout, setLayout] = useState<Layout | null>(null);
-  const [hasDeparted, setHasDeparted] = useState(false);
-  const [reduceFlight, setReduceFlight] = useState(false);
+  const [origin, setOrigin] = useState<{ x: number; y: number } | null>(null);
+  const [departed, setDeparted] = useState(false);
+  const [airborne, setAirborne] = useState(true);
+  const [initialSettled, setInitialSettled] = useState(false);
   const typingTimer = useRef<number | undefined>(undefined);
+  const poseRef = useRef(pose);
+  poseRef.current = pose;
+  const letters = Array.from(message);
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -131,7 +201,7 @@ export function FirstLaunchCoach(props: CoachProps) {
     setEntered({ message, count: reduced ? letters.length : 0 });
     if (reduced) return;
     const timer = window.setInterval(() => {
-      count = Math.min(letters.length, count + 1);
+      count++;
       setEntered({ message, count });
       if (count === letters.length) window.clearInterval(timer);
     }, 27);
@@ -140,142 +210,111 @@ export function FirstLaunchCoach(props: CoachProps) {
   }, [message, letters.length]);
 
   useLayoutEffect(() => {
-    const scene = sceneRef.current;
-    if (!scene) return;
-    const anchor = document.querySelector(`[data-tour-anchor="${step}"]`);
-    const place = () => {
+    const scene = sceneRef?.current ?? document.documentElement;
+    let lastPlacement = '';
+    function place() {
+      const anchor = document.querySelector(`[data-tour-anchor="${step}"]`);
+      const bounds = anchor?.getBoundingClientRect();
+      const target = bounds && bounds.width && bounds.height &&
+        bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight ? bounds : null;
       const rect = scene.getBoundingClientRect();
-      const left = Math.max(0, rect.left);
-      const right = Math.min(window.innerWidth, rect.right);
-      const top = Math.max(0, rect.top);
-      const bottom = Math.min(window.innerHeight, rect.bottom);
-      if (right - left < 90 || bottom - top < 60) return;
-      const border = 10;
-      const targetRect = anchor?.getBoundingClientRect();
-      const target = targetRect && targetRect.width > 0 && targetRect.height > 0 &&
-        targetRect.bottom <= window.innerHeight && targetRect.right <= window.innerWidth &&
-        targetRect.top >= 0 && targetRect.left >= 0 ? targetRect : null;
-      const width = Math.min(312, Math.floor(right - left - border * 2));
-      const toolbarTarget = Boolean(target && target.top < top);
-      const cardTop = top + (bottom - top >= 220 ? (toolbarTarget ? 106 : 70) : border);
-      const flightX = target ? target.left + target.width / 2 - ROCKET_W / 2
-        : rect.left + rect.width * (step === 'tile' ? 0.36 : 0.25) - ROCKET_W / 2;
-      const flightY = target ? (toolbarTarget ? top + 48 : target.top - ROCKET_H - 17)
-        : rect.top + rect.height * (step === 'tile' ? 0.61 : 0.50) - ROCKET_H / 2;
-      setLayout({
-        scene,
-        left: right - width - border,
-        top: cardTop,
-        width,
-        height: Math.floor(bottom - cardTop - border),
-        flightLeft: clamp(flightX, left + 6, right - ROCKET_W - 6) - rect.left,
-        flightTop: clamp(flightY, top + 4, bottom - ROCKET_H - 8) - rect.top,
-        target,
-      });
-    };
+      if (rect.width < 100 || rect.height < 120) return;
+      const placement = [rect.x, rect.y, rect.width, rect.height, target?.x, target?.y, target?.width, target?.height].join(',');
+      if (placement === lastPlacement) return;
+      lastPlacement = placement;
+      setLayout(placeDialogue(rect, target));
+    }
     const observer = new ResizeObserver(place);
     observer.observe(scene);
+    const anchor = document.querySelector(`[data-tour-anchor="${step}"]`);
     if (anchor) observer.observe(anchor);
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     place();
+    const follow = window.setInterval(place, 90);
     return () => {
+      window.clearInterval(follow);
       observer.disconnect();
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
   }, [sceneRef, step, inTransit]);
 
-  const positioned = layout !== null;
-  useEffect(() => {
-    if (!positioned) return;
+  const ready = layout !== null;
+  useLayoutEffect(() => {
+    if (!ready) return;
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setReduceFlight(motion.matches);
-    update();
-    motion.addEventListener('change', update);
+    const initial = poseRef.current();
+    setOrigin(initial);
     let second = 0;
-    const first = window.requestAnimationFrame(() => {
-      second = window.requestAnimationFrame(() => setHasDeparted(true));
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setDeparted(true));
     });
-    return () => {
-      motion.removeEventListener('change', update);
-      window.cancelAnimationFrame(first);
-      window.cancelAnimationFrame(second);
-    };
-  }, [positioned]);
+    if (motion.matches) setDeparted(true);
+    const settled = window.setTimeout(() => setInitialSettled(true), motion.matches ? 0 : FLIGHT_MS + 35);
+    return () => { cancelAnimationFrame(first); cancelAnimationFrame(second); window.clearTimeout(settled); };
+  }, [ready]);
+
+  useLayoutEffect(() => {
+    if (returning) setOrigin(poseRef.current());
+  }, [returning]);
+
+  useEffect(() => {
+    setAirborne(true);
+    const timer = window.setTimeout(() => setAirborne(false), FLIGHT_MS);
+    return () => window.clearTimeout(timer);
+  }, [step]);
 
   const count = entered.message === message ? entered.count : 0;
   const reading = count < letters.length;
   if (!layout) return null;
-  return (
-    <>
-      {createPortal(
-        <div className="pointer-events-none absolute inset-0 z-[34] overflow-hidden" aria-hidden="true">
-          <div
-            data-testid="coach-rocket"
-            className="absolute motion-safe:transition-[top,left] motion-safe:duration-700 motion-safe:ease-in-out"
-            style={{ left: hasDeparted || reduceFlight ? layout.flightLeft : -ROCKET_W, top: layout.flightTop }}
-          >
-            <CoachRocket talking={!inTransit && reading} />
-          </div>
-        </div>,
-        layout.scene,
+  const destination = (returning || !departed) ? origin : null;
+  const horizontal = layout.tail === 'left' || layout.tail === 'right';
+  const tailStyle = horizontal
+    ? { top: clamp(20 - layout.bubbleY, 8, layout.height - 14), [layout.tail]: -5 }
+    : { left: clamp(20 - layout.bubbleX, 8, layout.width - 14), [layout.tail]: -5 };
+  return createPortal(
+    <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
+      {!inTransit && !returning && layout.target && (
+        <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
+          style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
       )}
-      {!inTransit && createPortal(
-        <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
-          {layout.target && (
-            <span
-              aria-hidden="true"
-              data-testid="coach-target"
-              className="absolute border-2 border-[#ffdb92] shadow-[2px_2px_0_#111827]"
-              style={{
-                top: Math.max(0, layout.target.top - 2),
-                left: Math.max(0, layout.target.left - 2),
-                width: Math.min(layout.target.width + 4, window.innerWidth - Math.max(0, layout.target.left - 2)),
-                height: Math.min(layout.target.height + 4, window.innerHeight - Math.max(0, layout.target.top - 2)),
-              }}
-            />
-          )}
-          <section
-            aria-label="小机器人对话"
-            data-testid="coach-bubble"
-            className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-3 py-2 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
-            style={{ left: layout.left, top: layout.top, width: layout.width, maxHeight: layout.height }}
-          >
-            <span aria-hidden="true" className="absolute -bottom-1 -left-1 h-2 w-2 border-b border-l border-[#52678d] bg-[#161f36]" />
+      <div className="absolute motion-safe:transition-[left,top] motion-safe:duration-[540ms] motion-safe:ease-in-out"
+        style={{ left: destination ? clamp(destination.x - 20, 0, innerWidth - 40) : layout.x,
+          top: destination ? clamp(destination.y - 34, 0, innerHeight - 52) : layout.y }}>
+        <div data-testid="coach-rocket" aria-hidden="true">
+          <CoachRobot pose={pose} flight={returning ? 'land' : airborne || inTransit ? 'launch' : null} talking={!inTransit && !returning && reading} />
+        </div>
+        {!inTransit && !returning && departed && initialSettled && (
+          <section aria-label="小机器人对话" data-testid="coach-bubble"
+            className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-2.5 py-1.5 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
+            style={{ left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>
+            <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
             <p className="sr-only" role="status">{message}</p>
-            <p aria-hidden="true" className="pointer-events-auto grid min-h-0 overflow-y-auto text-[13px] leading-relaxed sm:text-sm">
-              <span className="invisible col-start-1 row-start-1">{message}</span>
-              <span className="col-start-1 row-start-1" data-testid="coach-typed">{letters.slice(0, count).join('')}</span>
+            <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
+              <span data-testid="coach-typed">{letters.slice(0, count).join('')}</span>
             </p>
             <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
-              <button type="button" className="min-h-8 cursor-pointer text-[#b4c4e0] underline underline-offset-4" onClick={onSkip}>跳过讲解</button>
+              <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer text-[#b4c4e0] underline" onClick={onSkip}>跳过讲解</button>
               {reading ? (
-                <button type="button" className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]" onClick={() => { window.clearInterval(typingTimer.current); setEntered({ message, count: letters.length }); }}>
-                  显示全文
-                </button>
+                <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={() => { window.clearInterval(typingTimer.current); setEntered({ message, count: letters.length }); }}>显示全文</button>
               ) : (
                 <>
-                  {step === 'pet' && (
-                    <button type="button" data-testid="coach-open-pet" className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]" onClick={onOpenPet}>
-                      打开桌宠
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="coach-next"
-                    className="min-h-8 cursor-pointer font-semibold text-[#ffdb92]"
-                    onClick={step === 'planet' ? onOpenTile : onNext}
-                  >
-                    {step === 'planet' ? '进入地块' : props.hasNext ? '下一条' : '完成'}
-                  </button>
+                  {action && <button type="button" data-testid="coach-open-pet" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={action.run}>{action.label}</button>}
+                  {onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
                 </>
               )}
             </div>
           </section>
-        </div>,
-        document.body,
-      )}
-    </>
+        )}
+      </div>
+    </div>, document.body,
   );
+}
+
+export function FirstLaunchCoach(props: CoachProps) {
+  return <RobotCoach {...props} message={getMessage(props)}
+    action={props.step === 'pet' ? { label: '打开桌宠', run: props.onOpenPet } : undefined}
+    nextLabel={props.step === 'planet' ? '进入地块' : props.hasNext ? '下一条' : '完成'}
+    onNext={props.step === 'planet' ? props.onOpenTile : props.onNext} />;
 }
