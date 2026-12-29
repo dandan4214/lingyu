@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -29,6 +30,7 @@ import {
   recordHookSignal,
   redactToken,
   sanitizeErrorMessage,
+  startHarnessDaemon,
 } from '../src/harness/runtime.ts';
 
 const requireFromHere = createRequire(import.meta.url);
@@ -858,6 +860,80 @@ test('目标 1 & 3 & 5 回归：设备级配对与到期受限续期、撤销停
     });
     assert.equal(unknownCov.status, 'unknown');
     assert.equal(unknownCov.hitRatePct, null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('startHarnessDaemon：异步 watcher EMFILE 降级为定时轮询、信号触发防抖且停止时资源不重复释放', async () => {
+  clearScanCache();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-daemon-watch-err-'));
+  const harnessHome = path.join(tmpDir, 'home');
+  const emptyDir = path.join(tmpDir, 'empty');
+  fs.mkdirSync(emptyDir, { recursive: true });
+
+  const isolatedScan = {
+    claudeDir: emptyDir,
+    codexDir: emptyDir,
+    antigravityDirs: [emptyDir],
+    workbuddyDirs: [emptyDir],
+    geminiDir: emptyDir,
+    opencodeDir: emptyDir,
+    opencodeDbPath: path.join(emptyDir, 'none.db'),
+    clineDirs: [emptyDir],
+  };
+
+  try {
+    let closeCount = 0;
+    let cycleCount = 0;
+    let capturedListener: ((eventType: string, filename: string | Buffer | null) => void) | null = null;
+    const watchErrors: unknown[] = [];
+    const fakeWatcher = Object.assign(new EventEmitter(), {
+      close: () => {
+        closeCount += 1;
+      },
+    });
+
+    const handle = startHarnessDaemon({
+      harnessHome,
+      owner: 'daemon',
+      pollIntervalMs: 40,
+      debounceMs: 10,
+      scanOptions: isolatedScan,
+      watchImpl: (_dir, listener) => {
+        capturedListener = listener;
+        return fakeWatcher;
+      },
+      onWatchError: (err) => watchErrors.push(err),
+      onCycle: () => {
+        cycleCount += 1;
+      },
+    });
+
+    assert.equal(handle.lockAcquired, true);
+    assert.ok(capturedListener);
+
+    // 1. 信号事件可触发同步周期
+    (capturedListener as (eventType: string, filename: string | Buffer | null) => void)('change', 'signals.ndjson');
+    await new Promise((r) => setTimeout(r, 35));
+    const countBeforeError = cycleCount;
+    assert.ok(countBeforeError >= 1);
+
+    // 2. 注入异步 EMFILE watcher error -> 绝不崩进程、关闭 watcher 仅一次、定时轮询持续运转
+    const emfile = Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' });
+    fakeWatcher.emit('error', emfile);
+    assert.equal(watchErrors.length, 1);
+    assert.equal((watchErrors[0] as NodeJS.ErrnoException).code, 'EMFILE');
+    assert.equal(closeCount, 1);
+
+    await new Promise((r) => setTimeout(r, 110));
+    assert.ok(cycleCount > countBeforeError, `Expected polling to continue after EMFILE, got ${cycleCount} vs ${countBeforeError}`);
+
+    // 3. 多次 stop 幂等，watcher 不重复 close，runtime.lock 干净释放
+    handle.stop();
+    handle.stop();
+    assert.equal(closeCount, 1);
+    assert.equal(inspectRuntimeLock(harnessHome).alive, false);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

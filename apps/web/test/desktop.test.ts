@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -64,7 +65,18 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     touch: () => void;
     release: () => void;
   };
-  watchHarnessSignalFile: (harnessHome: string, onSignal: () => void, debounceMs?: number) => () => void;
+  watchHarnessSignalFile: (
+    harnessHome: string,
+    onSignal: () => void,
+    debounceMs?: number,
+    options?: {
+      watchImpl?: (dir: string, listener: (eventType: string, filename: string | null) => void) => {
+        close: () => void;
+        on?: (event: string, cb: (err: unknown) => void) => unknown;
+      };
+      onError?: (err: unknown) => void;
+    },
+  ) => () => void;
   createPixelPlanetPngBuffer: (size?: number) => Buffer;
   buildBootSplashHtml: (opts?: { statusText?: string }) => string;
   buildStartupErrorHtml: (opts: { port?: number; reason?: string; logs?: string }) => string;
@@ -214,7 +226,7 @@ test('桌面端零真空启动过渡页 buildBootSplashHtml：深靛蓝同底色
   assert.ok(!escapedHtml.includes('<script>alert(1)</script>'));
 });
 
-test('桌面端单一运行时协同：macOS 关窗退居托盘后台、同机设备身份一致、共享运行锁与信号监听', async () => {
+test('桌面端单一运行时协同：macOS 关窗退居托盘后台、同机设备身份一致、共享运行锁与信号监听及 EMFILE 异步降级', async () => {
   // macOS 非退出关窗走隐藏退居托盘，退出或非 macOS 正常关闭
   assert.equal(runtimeUtils.shouldHideStudioOnClose({ platform: 'darwin', isQuitting: false }), true);
   assert.equal(runtimeUtils.shouldHideStudioOnClose({ platform: 'darwin', isQuitting: true }), false);
@@ -230,18 +242,88 @@ test('桌面端单一运行时协同：macOS 关窗退居托盘后台、同机�
     assert.equal(lock.owner, 'electron');
     assert.ok(fs.existsSync(path.join(tmpHarness, 'runtime.lock')));
 
+    // 1. 注入可预测 watcher：验证仅 signals.ndjson 触发防抖回调，且重复 stop 不重复 close
     let signalCount = 0;
-    const stopWatch = runtimeUtils.watchHarnessSignalFile(tmpHarness, () => {
-      signalCount += 1;
-    }, 25);
-    await new Promise((r) => setTimeout(r, 60));
-    fs.appendFileSync(path.join(tmpHarness, 'signals.ndjson'), JSON.stringify({ harness: 'claude-code', event: 'Stop' }) + '\n');
-    const deadline = Date.now() + 1500;
-    while (signalCount === 0 && Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 30));
-    }
+    let closeCount = 0;
+    let capturedListener: ((eventType: string, filename: string | null) => void) | null = null;
+    const fakeWatcher = Object.assign(new EventEmitter(), {
+      close: () => {
+        closeCount += 1;
+      },
+    });
+    const stopWatch = runtimeUtils.watchHarnessSignalFile(
+      tmpHarness,
+      () => {
+        signalCount += 1;
+      },
+      15,
+      {
+        watchImpl: (_dir, listener) => {
+          capturedListener = listener;
+          return fakeWatcher;
+        },
+      },
+    );
+
+    assert.ok(capturedListener);
+    const emitChange = capturedListener as (eventType: string, filename: string | null) => void;
+    // 无关文件不触发
+    emitChange('change', 'state.json');
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(signalCount, 0);
+    // signals.ndjson 连续写入折叠为一次回调
+    emitChange('change', 'signals.ndjson');
+    emitChange('change', 'signals.ndjson');
+    await new Promise((r) => setTimeout(r, 45));
+    assert.equal(signalCount, 1);
+
     stopWatch();
-    assert.ok(signalCount >= 1);
+    stopWatch(); // 幂等停止，绝不重复 close
+    assert.equal(closeCount, 1);
+
+    // 2. 注入异步 watcher error（模拟 EMFILE）：绝不抛出未处理异常、安全关闭一次、可安全重复停止
+    let emfileCloseCount = 0;
+    const observedErrors: unknown[] = [];
+    const failingWatcher = Object.assign(new EventEmitter(), {
+      close: () => {
+        emfileCloseCount += 1;
+      },
+    });
+    const stopFailing = runtimeUtils.watchHarnessSignalFile(
+      tmpHarness,
+      () => {
+        signalCount += 1;
+      },
+      15,
+      {
+        watchImpl: () => failingWatcher,
+        onError: (err) => observedErrors.push(err),
+      },
+    );
+    const emfileErr = Object.assign(new Error('EMFILE: too many open files, watch'), { code: 'EMFILE' });
+    failingWatcher.emit('error', emfileErr);
+    assert.equal(observedErrors.length, 1);
+    assert.equal((observedErrors[0] as NodeJS.ErrnoException).code, 'EMFILE');
+    assert.equal(emfileCloseCount, 1);
+    stopFailing();
+    stopFailing();
+    assert.equal(emfileCloseCount, 1);
+
+    // 3. 同步 fs.watch 抛出 EMFILE 时同样平稳降级
+    const syncErrors: unknown[] = [];
+    const stopSyncErr = runtimeUtils.watchHarnessSignalFile(
+      tmpHarness,
+      () => {},
+      15,
+      {
+        watchImpl: () => {
+          throw emfileErr;
+        },
+        onError: (err) => syncErrors.push(err),
+      },
+    );
+    assert.equal(syncErrors.length, 1);
+    stopSyncErr();
 
     lock.release();
     assert.equal(fs.existsSync(path.join(tmpHarness, 'runtime.lock')), false);

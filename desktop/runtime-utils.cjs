@@ -749,36 +749,74 @@ function acquireDesktopRuntimeLock(harnessHome) {
 
 /**
  * 监听本地 Harness 信号文件 signals.ndjson（宿主钩子写入后立刻防抖触发单一本机采集运行时）
+ * - 同时捕获同步异常与异步 watcher 'error' 事件（如 EMFILE），安全关闭释放且不重复 close；
+ * - 监听降级后不影响 Electron 原有定时采集与唤醒补采循环。
  */
-function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500) {
+function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500, options = {}) {
   let closed = false;
   let timer = null;
   let watcher = null;
+  const watchImpl = typeof options?.watchImpl === 'function' ? options.watchImpl : fs.watch;
+  const onError = typeof options?.onError === 'function' ? options.onError : null;
+
+  const clearDebounceTimer = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const closeWatcherOnce = () => {
+    if (!watcher) return;
+    const target = watcher;
+    watcher = null;
+    try {
+      target.close();
+    } catch {
+      // ignore close error
+    }
+  };
+
+  const notifyErrorSafely = (err) => {
+    if (!onError) return;
+    try {
+      onError(err);
+    } catch {
+      // ignore observer errors
+    }
+  };
+
   try {
     fs.mkdirSync(harnessHome, { recursive: true, mode: 0o700 });
     const resolvedHome = fs.realpathSync(harnessHome);
-    watcher = fs.watch(resolvedHome, (_eventType, filename) => {
+    const created = watchImpl(resolvedHome, (_eventType, filename) => {
       if (closed) return;
       if (filename && filename !== 'signals.ndjson') return;
-      if (timer) clearTimeout(timer);
+      clearDebounceTimer();
       timer = setTimeout(() => {
         timer = null;
         if (!closed) onSignal();
       }, debounceMs);
     });
-  } catch {
-    // ignore unsupported fs.watch
-  }
-  return () => {
-    closed = true;
-    if (timer) clearTimeout(timer);
-    if (watcher) {
-      try {
-        watcher.close();
-      } catch {
-        // ignore
-      }
+    watcher = created;
+    if (created && typeof created.on === 'function') {
+      created.on('error', (err) => {
+        clearDebounceTimer();
+        closeWatcherOnce();
+        notifyErrorSafely(err);
+      });
     }
+  } catch (err) {
+    clearDebounceTimer();
+    closeWatcherOnce();
+    notifyErrorSafely(err);
+  }
+
+  return () => {
+    if (closed) return;
+    closed = true;
+    clearDebounceTimer();
+    closeWatcherOnce();
   };
 }
 

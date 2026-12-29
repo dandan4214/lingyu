@@ -1457,17 +1457,53 @@ export function startHarnessDaemon(options: {
   owner?: 'electron' | 'daemon';
   pollIntervalMs?: number;
   mergeWindowMs?: number;
+  debounceMs?: number;
   scanOptions?: Omit<ScanOptions, 'days' | 'now'>;
+  fetchImpl?: typeof fetch;
+  watchImpl?: (
+    dir: string,
+    listener: (eventType: string, filename: string | Buffer | null) => void,
+  ) => Pick<fs.FSWatcher, 'close'> & { on?: (event: string, cb: (err: unknown) => void) => unknown };
+  onWatchError?: (err: unknown) => void;
   onCycle?: (res: SyncCycleResult) => void;
 }): { stop: () => void; triggerNow: (forceFlush?: boolean) => Promise<SyncCycleResult>; lockAcquired: boolean } {
   const engine = new HarnessSyncEngine(options.harnessHome);
   const lock = acquireRuntimeLock(options.owner ?? 'daemon', engine.harnessHome);
-  const pollIntervalMs = Math.max(1000, options.pollIntervalMs ?? 15_000);
+  const pollIntervalMs = Math.max(20, options.pollIntervalMs ?? 15_000);
   const mergeWindowMs = options.mergeWindowMs ?? DEFAULT_MERGE_WINDOW_MS;
+  const debounceMs = Math.max(0, options.debounceMs ?? DEFAULT_SIGNAL_DEBOUNCE_MS);
+  const watchFn = options.watchImpl ?? fs.watch;
   let stopped = false;
   let running = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let watcher: fs.FSWatcher | null = null;
+  let watcher: (Pick<fs.FSWatcher, 'close'> & { on?: (event: string, cb: (err: unknown) => void) => unknown }) | null = null;
+
+  const clearDebounceTimer = () => {
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+  };
+
+  const closeWatcherOnce = () => {
+    if (!watcher) return;
+    const target = watcher;
+    watcher = null;
+    try {
+      target.close();
+    } catch {
+      // ignore close error
+    }
+  };
+
+  const notifyWatchErrorSafely = (err: unknown) => {
+    if (!options.onWatchError) return;
+    try {
+      options.onWatchError(err);
+    } catch {
+      // ignore observer error
+    }
+  };
 
   const run = async (forceFlush = false): Promise<SyncCycleResult> => {
     if (running) {
@@ -1498,6 +1534,7 @@ export function startHarnessDaemon(options: {
         forceFlush,
         mergeWindowMs,
         scanOptions: options.scanOptions,
+        fetchImpl: options.fetchImpl,
       });
       options.onCycle?.(res);
       return res;
@@ -1518,17 +1555,31 @@ export function startHarnessDaemon(options: {
 
   fs.mkdirSync(engine.harnessHome, { recursive: true, mode: 0o700 });
   try {
-    watcher = fs.watch(engine.harnessHome, (_eventType, filename) => {
+    const resolvedHome = fs.realpathSync(engine.harnessHome);
+    const created = watchFn(resolvedHome, (_eventType, filename) => {
       if (stopped) return;
-      if (filename && filename !== 'signals.ndjson') return;
-      if (debounceTimer) clearTimeout(debounceTimer);
+      const name = typeof filename === 'string' ? filename : filename?.toString('utf8');
+      if (name && name !== 'signals.ndjson') return;
+      clearDebounceTimer();
       debounceTimer = setTimeout(() => {
         debounceTimer = null;
         if (!stopped) void run(false);
-      }, DEFAULT_SIGNAL_DEBOUNCE_MS);
+      }, debounceMs);
     });
-  } catch {
+    watcher = created;
+    if (created && typeof created.on === 'function') {
+      created.on('error', (err) => {
+        // 异步监听错误（如 EMFILE）：安全关闭并清理 watcher，静默降级为下方定时轮询
+        clearDebounceTimer();
+        closeWatcherOnce();
+        notifyWatchErrorSafely(err);
+      });
+    }
+  } catch (err) {
     // 某些环境不支持 fs.watch 时自动退化为定时轮询
+    clearDebounceTimer();
+    closeWatcherOnce();
+    notifyWatchErrorSafely(err);
   }
 
   const timer = setInterval(() => {
@@ -1539,10 +1590,11 @@ export function startHarnessDaemon(options: {
 
   return {
     stop: () => {
+      if (stopped) return;
       stopped = true;
       clearInterval(timer);
-      if (debounceTimer) clearTimeout(debounceTimer);
-      watcher?.close();
+      clearDebounceTimer();
+      closeWatcherOnce();
       lock.release();
     },
     triggerNow: (forceFlush = true) => run(forceFlush),
