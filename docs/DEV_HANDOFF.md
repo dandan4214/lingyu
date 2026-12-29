@@ -79,3 +79,14 @@
   - 包内 `registry.json` 与源码 `apps/web/public/assets/landmarks/registry.json` 逐字节一致（136 套奇观，已含新绘本命名如 `驼铃古驿`、`镜水梯田`）；
   - 包内 Web standalone（`server.js` 与静态/服务端 chunk）已含最新 7 工具采集逻辑（含 `antigravity-cli` 与 `workbuddy`）、4 方向球面邻接强连通修复（`resolveDirectionalNeighbors`）与地皮 30 格悬停快捷抽屉，`app.asar` 已含 `MiniOrbit` 微缩自转星球挂件与仅菜单栏模式。
 - 对外发布文案已按观猹（Watcha）、小红书/即刻、V2EX/GitHub README 三渠道更新于 `docs/发布文案.md`；DMG 仍为未签名/未公证内测候选包，首次打开需执行 `xattr -dr com.apple.quarantine /Applications/Lingyu.app`。托管 SMTP、移动真机与第二台干净 Mac 仍待人工外部复验。
+
+## v6.2 网页端 macOS 下载双触点 + 启动音频 0.0s 同步上线（0.2.0，2026-12-29）
+
+- **最新主干基线**：`main` 分支 `e6655b4`（含网页端 macOS 下载双触点与 `ProfileView`/`AccountSettingsDrawer` 常驻入口、Electron 桌面端彻底隐藏、启动页 `0.0s` 立即触发音频与桌面端 `autoplay-policy: no-user-gesture-required`；全仓 `pnpm -r test` `112/112` 与 `typecheck` 全绿）。
+- **公网双域名部署**：已通过 `CI=1 vercel --prod --yes` 部署至 [https://lingyu.dandantv.site](https://lingyu.dandantv.site/) 与 [https://lingyu-pi.vercel.app](https://lingyu-pi.vercel.app/)（生产构建 `https://lingyu-7v6tavm5d-leochens-projects-dd951aa3.vercel.app`），双域名 `/`、`/share`、`/companion`、`/assets/landmarks/registry.json`、`/assets/audio/lingyu-onboarding.mp3`、`/assets/audio/lingyu-boot-chime.mp3`、`/og-cover.png` 共 14 项端点均返回 HTTP 200 且静态资源逐字节一致。
+- **最新 macOS Apple Silicon 安装包（覆盖重打）**：
+  - **版本**：`0.2.0`
+  - **路径**：`desktop/dist/Lingyu-0.2.0-arm64.dmg`
+  - **大小**：`128,986,811` 字节（约 `123.0 MiB`）
+  - **SHA-256**：`e9055b7cac5cfd046785083a33b53f88eaf85871cd609f9f8a33a6d30933bad4`
+  - **挂载冒烟校验**：只读挂载校验 `Info.plist` 版本 `0.2.0`、包内 `registry.json`、`lingyu-onboarding.mp3`、`lingyu-boot-chime.mp3` 均与源码 SHA-256 一致，已干净卸载镜像。
