@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { JourneyAudio } from '../src/audio/journeyAudio.ts';
+import { readFileSync } from 'node:fs';
+import { JOURNEY_AUDIO_POS_KEY, JourneyAudio } from '../src/audio/journeyAudio.ts';
 import {
   AUDIO_PREFS_STORAGE_KEY,
   AmbientSoundEngine,
@@ -66,6 +67,7 @@ function withFakeBrowserEnv(
   const frames = new Map<number, (time: number) => void>();
   const listeners = new Map<string, Set<() => void>>();
   const storage = new Map<string, string>();
+  const session = new Map<string, string>();
   if (options.storedPrefs) {
     storage.set(AUDIO_PREFS_STORAGE_KEY, JSON.stringify(options.storedPrefs));
   }
@@ -97,6 +99,15 @@ function withFakeBrowserEnv(
         getItem: (k: string) => storage.get(k) ?? null,
         setItem: (k: string, v: string) => {
           storage.set(k, v);
+        },
+      },
+      sessionStorage: {
+        getItem: (k: string) => session.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          session.set(k, v);
+        },
+        removeItem: (k: string) => {
+          session.delete(k);
         },
       },
     },
@@ -251,4 +262,60 @@ test('用户曾显式静音时，刷新启动页尊重偏好不播音也不挂�
       engine.close();
     },
   );
+});
+
+test('主界面 pet 步骤跨页前往桌宠教学时延续引导配乐，桌宠讲解完成后淡出交接正式背景音乐', async () => {
+  await withFakeBrowserEnv({}, async ({ tracks, tick }) => {
+    // 1. 主界面机器人讲解中
+    const studioEngine = new AmbientSoundEngine('starlight', true);
+    studioEngine.startBootAudio();
+    studioEngine.setJourneyStage('coach');
+    tick(700);
+    const studioMusic = tracks.find((t) => t.src.endsWith('lingyu-onboarding.mp3'));
+    assert.ok(studioMusic);
+    studioMusic.currentTime = 12.5;
+
+    // 2. 点击「去看看桌宠」跳转前暂存播放游标，并销毁主页面实例模拟整页跳转
+    studioEngine.saveJourneyCursor();
+    assert.equal(window.sessionStorage.getItem(JOURNEY_AUDIO_POS_KEY), '12.5');
+    studioEngine.close();
+
+    // 3. 桌宠页 /companion?coach=1 接管教学，从原秒数续播引导轻音乐
+    const petEngine = new AmbientSoundEngine('coast', false);
+    petEngine.continueJourneyAtCoach();
+    tick(700);
+    const petTracks = tracks.filter((t) => t.src.endsWith('lingyu-onboarding.mp3'));
+    const petMusic = petTracks[petTracks.length - 1]!;
+    assert.equal(petMusic.paused, false);
+    assert.equal(petMusic.currentTime, 12.5);
+    assert.equal(window.sessionStorage.getItem(JOURNEY_AUDIO_POS_KEY), null);
+
+    // 4. 桌宠讲解完成后进入 home：引导轻音乐平滑淡出并释放
+    petEngine.setJourneyStage('home');
+    tick(700);
+    assert.equal(petMusic.paused, true);
+    assert.equal(petMusic.src, '');
+
+    petEngine.close();
+  });
+});
+
+test('pet 步骤接续去看看桌宠与桌面端 openPetCoach 桥接完整存在', () => {
+  const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
+  const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
+  const companionSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
+  const desktopMain = readFileSync(new URL('../../../desktop/main.cjs', import.meta.url), 'utf8');
+  const desktopPreload = readFileSync(new URL('../../../desktop/preload.cjs', import.meta.url), 'utf8');
+
+  assert.match(coachSrc, /去看看桌宠/);
+  assert.match(coachSrc, /props\.onOpenPet/);
+  assert.match(studioSrc, /openCoachPet/);
+  assert.match(studioSrc, /\$\{COMPANION_PATH\}\?coach=1/);
+  assert.match(studioSrc, /petCoachHandoff/);
+  assert.match(companionSrc, /continueJourneyAtCoach/);
+  assert.match(companionSrc, /onPetCoach/);
+  assert.match(desktopMain, /lingyu:open-pet-coach/);
+  assert.match(desktopMain, /lingyu:pet-coach/);
+  assert.match(desktopPreload, /openPetCoach/);
+  assert.match(desktopPreload, /onPetCoach/);
 });

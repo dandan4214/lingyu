@@ -24,6 +24,7 @@ interface CoachProps extends RobotCoachProps {
   demo: boolean;
   onNext: () => void;
   onOpenTile: () => void;
+  onOpenPet: () => void;
 }
 
 function getMessage(props: CoachProps): string {
@@ -44,8 +45,8 @@ function getMessage(props: CoachProps): string {
       return '想给朋友看看你的星球？点「分享」，就能制作一张星球卡片。';
     case 'pet':
       return nativePet
-        ? '想让我到桌面陪你？讲解结束后，点主界面的「桌宠」。'
-        : '想打开陪伴小窗？讲解结束后，点主界面的「桌宠」。';
+        ? '想让我到桌面陪你？点「去看看桌宠」，我带你认识一下桌面小窗。'
+        : '想看看陪伴小窗？点「去看看桌宠」，我带你认识一下桌宠小窗。';
   }
 }
 
@@ -367,6 +368,20 @@ export function RobotCoach({
 export function FirstLaunchCoach(props: CoachProps) {
   return <RobotCoach {...props} message={getMessage(props)}
     onSkip={props.step === 'planet' ? props.onSkip : undefined}
-    nextLabel={props.step === 'planet' ? '进入地块' : props.hasNext ? '下一步' : '完成'}
-    onNext={props.step === 'planet' ? props.onOpenTile : props.onNext} />;
+    nextLabel={
+      props.step === 'planet'
+        ? '进入地块'
+        : props.step === 'pet'
+          ? '去看看桌宠'
+          : props.hasNext
+            ? '下一步'
+            : '完成'
+    }
+    onNext={
+      props.step === 'planet'
+        ? props.onOpenTile
+        : props.step === 'pet'
+          ? props.onOpenPet
+          : props.onNext
+    } />;
 }

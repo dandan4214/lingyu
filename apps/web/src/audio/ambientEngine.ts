@@ -1,5 +1,5 @@
 import type { MediumType } from '@lingyu/engine';
-import { JourneyAudio, type JourneyStage } from './journeyAudio.ts';
+import { JOURNEY_AUDIO_POS_KEY, JourneyAudio, type JourneyStage } from './journeyAudio.ts';
 
 export type UiChimeKind = 'lock' | 'grow' | 'select';
 
@@ -306,6 +306,71 @@ export class AmbientSoundEngine {
     } else {
       this.syncJourney();
     }
+  }
+
+  /**
+   * 跨页接续（如从主界面跳往 /companion?coach=1）前暂存当前播放秒数，
+   * 让目标页无缝续播同一段引导轻音乐。
+   */
+  saveJourneyCursor() {
+    if (typeof window === 'undefined') return;
+    const pos = this.journey.getCurrentTime();
+    if (pos <= 0) return;
+    try {
+      window.sessionStorage?.setItem(JOURNEY_AUDIO_POS_KEY, String(pos));
+    } catch {
+      // ignore storage restrictions
+    }
+  }
+
+  /**
+   * 桌面端原生桌宠窗口接管教学时，主窗口静默暂停并让出引导音轨，
+   * 暂不切回正式声景，避免双窗口叠加播放。
+   */
+  yieldJourneyToChildWindow() {
+    this.disarmGestureUnlock();
+    this.journeyOwnsBuses = true;
+    this.stopLofiLoop();
+    this.applyBusGains(0.12);
+    this.journey.pause();
+  }
+
+  /**
+   * 在桌宠界面（/companion?coach=1 或桌面端桌宠教学）继续播放引导轻音乐：
+   * - 若存在跨页播放游标则从原位置续播并清除游标；
+   * - 若用户未显式静音则维持柔和压低音量（coach 档），被 Autoplay 拦截则挂一次性手势解锁监听；
+   * - 直到桌宠讲解完成/跳过调用 setJourneyStage('home') 才平滑淡出并交接正式背景音乐。
+   */
+  continueJourneyAtCoach() {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage?.getItem(JOURNEY_AUDIO_POS_KEY);
+        if (raw) {
+          window.sessionStorage?.removeItem(JOURNEY_AUDIO_POS_KEY);
+          const parsed = Number(raw);
+          if (Number.isFinite(parsed) && parsed > 0) {
+            this.journey.setPendingStartTime(parsed);
+          }
+        }
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+    if (this.state.soundAllowed === false || this.state.volume <= 0) {
+      this.setJourneyStage('coach');
+      return;
+    }
+    this.journeyArmed = true;
+    this.journey.retryOnGesture();
+    if (!this.state.enabled) {
+      this.state = { ...this.state, enabled: true };
+      this.emit();
+    }
+    this.journeyStage = 'coach';
+    this.journeyOwnsBuses = true;
+    this.stopLofiLoop();
+    this.applyBusGains(0.12);
+    this.syncJourney();
   }
 
   /**

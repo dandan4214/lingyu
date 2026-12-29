@@ -34,6 +34,7 @@ import { PixelIcon } from '@/components/PixelIcons';
 import { CoachRobot, RobotCoach, useCoachTyping } from '@/components/FirstLaunchCoach';
 import { PET_COACH_KEY, projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
+import { getAmbientEngine } from '@/audio/ambientEngine';
 import { MiniOrbitLoadingRing, PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveCompanionStageMode } from '@/lib/planetStageState';
 import type { PlanetSnapshotResponse } from '@/server/store';
@@ -69,6 +70,8 @@ declare global {
       showPet?: () => void;
       hidePet: () => void;
       togglePet?: () => void;
+      openPetCoach?: () => void;
+      onPetCoach?: (cb: () => void) => () => void;
       setAlwaysOnTop: (flag: boolean) => void;
       setHideDockIcon?: (flag: boolean) => void;
       setPetStyle?: (style: 'full' | 'mini') => void;
@@ -101,9 +104,23 @@ export function CompanionWidget({
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
   const [petCoach, setPetCoach] = useState<PetCoachStep | null>(null);
   const [petCoachReturning, setPetCoachReturning] = useState(false);
+  const [petCoachJourneyAudio, setPetCoachJourneyAudio] = useState(false);
   const petCoachActive = petCoach !== null;
   const petCoachActiveRef = useRef(petCoachActive);
   petCoachActiveRef.current = petCoachActive;
+
+  useEffect(() => getAmbientEngine().attachStudio(), []);
+
+  useEffect(() => {
+    if (!petCoachJourneyAudio) return;
+    const audio = getAmbientEngine();
+    if (petCoachActive) {
+      audio.continueJourneyAtCoach();
+    } else {
+      audio.setJourneyStage('home');
+      setPetCoachJourneyAudio(false);
+    }
+  }, [petCoachActive, petCoachJourneyAudio]);
 
 
   function finishPetReturn() {
@@ -195,16 +212,26 @@ export function CompanionWidget({
       document.documentElement.classList.add('lingyu-pet-transparent');
     }
     const startsMini = sp.get('petStyle') === 'mini' || sp.get('mode') === 'mini';
+    const hasCoachQuery = sp.get('coach') === '1';
     try {
-      if (sp.get('coach') === '1' || !window.localStorage.getItem(PET_COACH_KEY)) setPetCoach(startsMini ? 'pet-orbit' : 'pet-drag');
+      if (hasCoachQuery || !window.localStorage.getItem(PET_COACH_KEY)) {
+        setPetCoach(startsMini ? 'pet-orbit' : 'pet-drag');
+        if (hasCoachQuery) setPetCoachJourneyAudio(true);
+      }
     } catch {
       setPetCoach(startsMini ? 'pet-orbit' : 'pet-drag');
+      if (hasCoachQuery) setPetCoachJourneyAudio(true);
     }
-    if (sp.get('coach') === '1') {
+    if (hasCoachQuery) {
       sp.delete('coach');
       const query = sp.toString();
       window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : ''));
     }
+    const unsubCoach = window.lingyuDesktop?.onPetCoach?.(() => {
+      setPetCoachReturning(false);
+      setPetCoachJourneyAudio(true);
+      setPetCoach('pet-drag');
+    });
     const { hostname, origin } = window.location;
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
       setShareOrigin(origin);
@@ -226,6 +253,7 @@ export function CompanionWidget({
     });
     return () => {
       document.documentElement.classList.remove('lingyu-pet-transparent');
+      unsubCoach?.();
       unsub?.();
       unsubStyle?.();
       unsubSide?.();
@@ -1036,6 +1064,7 @@ export function CompanionWidget({
               biome={activeState.medium}
               isDark={isDesktopApp || petDark}
               compact
+              journey={petCoachActive && petCoachJourneyAudio}
             />
             <button
               type="button"

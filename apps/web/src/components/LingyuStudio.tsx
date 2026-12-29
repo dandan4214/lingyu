@@ -619,17 +619,24 @@ export default function LingyuStudio({
     setFirstLaunchStep('planet');
   }
 
+  const coachAfterReturnRef = useRef<(() => void) | null>(null);
+  const [petCoachHandoff, setPetCoachHandoff] = useState(false);
+
   const finishCoachReturn = useCallback(() => {
     setCoachReturning(false);
     setFirstLaunchStep(null);
+    const afterReturn = coachAfterReturnRef.current;
+    coachAfterReturnRef.current = null;
+    afterReturn?.();
   }, []);
 
-  function finishFirstLaunch() {
+  function finishFirstLaunch(afterReturn?: () => void) {
     if (coachReturning) return;
     if (!previewCoachReplay.current) {
       try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
     }
     previewCoachReplay.current = false;
+    coachAfterReturnRef.current = afterReturn ?? null;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
     else setCoachReturning(true);
   }
@@ -642,8 +649,29 @@ export default function LingyuStudio({
   if (showPet) coachSteps.push('pet');
   const nextCoachStep = firstLaunchStep ? coachSteps[coachSteps.indexOf(firstLaunchStep) + 1] : undefined;
 
+  function openCoachPet() {
+    setPetCoachHandoff(true);
+    finishFirstLaunch(() => {
+      if (nativePet) {
+        getAmbientEngine().yieldJourneyToChildWindow();
+        const bridge = window.lingyuDesktop;
+        if (bridge?.openPetCoach) bridge.openPetCoach();
+        else bridge?.togglePet?.();
+      } else {
+        getAmbientEngine().saveJourneyCursor();
+        window.location.assign(`${COMPANION_PATH}?coach=1`);
+      }
+    });
+  }
+
+  function toggleNativePet() {
+    if (firstLaunchStep === 'pet') openCoachPet();
+    else window.lingyuDesktop?.togglePet?.();
+  }
+
   function advanceFirstLaunch() {
     if (nextCoachStep) setFirstLaunchStep(nextCoachStep);
+    else if (firstLaunchStep === 'pet') openCoachPet();
     else finishFirstLaunch();
   }
 
@@ -1968,10 +1996,10 @@ export default function LingyuStudio({
     else if (robotBindingOpen) audio.setJourneyStage('binding');
     else if (adoptionIntroOpen || (adoptionOpen && !planetNameLocked)) audio.setJourneyStage('adoption');
     else if (adoptionArrival) audio.setJourneyStage('arrival');
-    else if (firstLaunchStep) audio.setJourneyStage('coach');
+    else if (firstLaunchStep || petCoachHandoff) audio.setJourneyStage('coach');
     else if (stageMode === 'ready') audio.setJourneyStage('home');
   }, [labMode, demoHydrated, onboardingOpen, robotBindingOpen, adoptionIntroOpen, adoptionOpen,
-    planetNameLocked, firstLaunchStep, adoptionArrival, stageMode]);
+    planetNameLocked, firstLaunchStep, petCoachHandoff, adoptionArrival, stageMode]);
 
   const coachVisible = Boolean(firstLaunchStep && !adoptionArrival && !viewingArchive && (view === 'planet' || view === 'tile'));
   const coachTodayIdx = dataMode === 'real'
@@ -2446,7 +2474,7 @@ export default function LingyuStudio({
                 nativePet ? (
                   <button
                     type="button"
-                    onClick={() => window.lingyuDesktop?.togglePet?.()}
+                    onClick={toggleNativePet}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
                     title="唤出或隐藏独立透明悬浮桌宠窗口"
@@ -2457,9 +2485,15 @@ export default function LingyuStudio({
                   </button>
                 ) : (
                   <Link
-                    href={COMPANION_PATH}
+                    href={firstLaunchStep === 'pet' ? `${COMPANION_PATH}?coach=1` : COMPANION_PATH}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
+                    onClick={(event) => {
+                      if (firstLaunchStep === 'pet') {
+                        event.preventDefault();
+                        openCoachPet();
+                      }
+                    }}
                     title="打开悬浮陪伴桌宠"
                     className="px-console-btn flex h-8 items-center gap-1.5 px-2 text-xs font-bold sm:px-2.5"
                   >
@@ -4740,6 +4774,7 @@ export default function LingyuStudio({
             lit={curEntry.lit}
             demo={dataMode !== 'real'}
             onOpenTile={() => openTile(coachTodayIdx)}
+            onOpenPet={openCoachPet}
             onNext={advanceFirstLaunch}
             onSkip={() => finishFirstLaunch()}
           />
