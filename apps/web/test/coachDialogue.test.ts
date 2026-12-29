@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { planetCoachMessage, tileCoachMessage } from '../src/lib/coachDialogue.ts';
 import { getCoachFlightTiming } from '../src/lib/coachRobot.ts';
@@ -25,4 +26,11 @@ test('短程飞行参考距离，长程保留可辨识的起飞和落地', () =>
   assert.ok(near.travel < far.travel);
   assert.ok(far.travel >= 900 && far.travel <= 1200);
   assert.ok(far.ignition >= 120 && far.landing >= 120);
+});
+
+test('Web 微缩小球态移除底部黑色提示框且顶部切换栏独立 fixed 定位避免拖动移位', () => {
+  const src = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /className="px-hud-pill[^"]*"[^>]*>[\s\S]*?\{orbitHelp\}/);
+  assert.doesNotMatch(src, />重看桌宠讲解</);
+  assert.match(src, /data-testid="mini-top-bar"[\s\S]{0,120}\bfixed\b/);
 });

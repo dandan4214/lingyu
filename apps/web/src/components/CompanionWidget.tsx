@@ -959,8 +959,11 @@ export function CompanionWidget({
       >
         <CosmicBackdrop dark={petDark} />
 
-        {/* Web 端 /companion 模式切换顶栏：支持一键切换「微缩自转星球 ↔ 完整陪伴小窗」 */}
-        <div className="px-console-cartridge relative z-40 mb-8 inline-flex flex-wrap items-center gap-1.5 p-1 text-xs font-bold">
+        {/* Web 端 /companion 模式切换顶栏：独立固定定位在上方居中，拖动小球时严格 0px 位移 */}
+        <div
+          data-testid="mini-top-bar"
+          className="px-console-cartridge fixed top-6 left-1/2 z-40 inline-flex max-w-[calc(100vw-24px)] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 p-1 text-xs font-bold"
+        >
           <button
             type="button"
             onClick={() => switchPetStyle('mini')}
@@ -1004,11 +1007,6 @@ export function CompanionWidget({
           className="relative z-20"
         >
           {miniOrbitNode}
-        </div>
-
-        <div className="px-hud-pill relative z-10 mt-8 max-w-sm px-3 py-1.5 text-center text-xs">
-          {orbitHelp}
-          <button type="button" className="ml-2 underline" onClick={replayPetCoach}>重看桌宠讲解</button>
         </div>
         {petDialogue}
       </main>
