@@ -2479,7 +2479,18 @@ export default function LingyuStudio({
           >
             {/* 左侧：电源呼吸灯 + 品牌铭牌 */}
             <div className="lingyu-no-drag order-1 flex items-center gap-1.5 sm:gap-2">
-              <span className="px-console-led shrink-0" title={publicDemo ? '体验模式在线' : '本机采集监听在线'} />
+              <span
+                className="px-console-led shrink-0"
+                title={
+                  publicDemo
+                    ? '体验模式在线'
+                    : isDesktopApp
+                      ? '桌面本机采集运行中'
+                      : cloud
+                        ? '云端账号已连接（需桌面端或已授权设备上报）'
+                        : '本地服务在线'
+                }
+              />
               <button
                 type="button"
                 onClick={() => openTile(selectedIdx)}

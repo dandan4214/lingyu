@@ -1,3 +1,4 @@
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -663,6 +664,124 @@ function computeMiniHoverLayout({
   };
 }
 
+/**
+ * 与 packages/collector 及星球码完全一致的本机规范设备标识（machine:<12hex>）
+ */
+function computeDesktopMachineDeviceId(env = process.env) {
+  const explicit = typeof env.LINGYU_DEVICE_ID === 'string' ? env.LINGYU_DEVICE_ID.trim() : '';
+  if (explicit) {
+    const cleaned = explicit.replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 48);
+    if (cleaned.length >= 4) return cleaned;
+  }
+  const raw = [os.hostname(), os.homedir(), os.platform(), os.arch()].join('|');
+  const hash = crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12);
+  return `machine:${hash}`;
+}
+
+function resolveDesktopHarnessHome(env = process.env) {
+  if (typeof env.LINGYU_HARNESS_HOME === 'string' && env.LINGYU_HARNESS_HOME.trim()) {
+    return path.resolve(env.LINGYU_HARNESS_HOME.trim());
+  }
+  return path.join(env.HOME || os.homedir(), '.lingyu-harness');
+}
+
+function shouldHideStudioOnClose({ platform = process.platform, isQuitting = false } = {}) {
+  return platform === 'darwin' && !isQuitting;
+}
+
+function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return Boolean(err && err.code === 'EPERM');
+  }
+}
+
+/**
+ * 与 Harness CLI/daemon 共享的单一本机采集运行时互斥锁（runtime.lock）
+ */
+function acquireDesktopRuntimeLock(harnessHome) {
+  const lockFile = path.join(harnessHome, 'runtime.lock');
+  try {
+    fs.mkdirSync(harnessHome, { recursive: true, mode: 0o700 });
+    if (fs.existsSync(lockFile)) {
+      const existing = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+      if (existing && typeof existing.pid === 'number' && existing.pid !== process.pid && isPidAlive(existing.pid)) {
+        return { acquired: false, owner: existing.owner || null, pid: existing.pid, touch: () => {}, release: () => {} };
+      }
+    }
+  } catch {
+    // ignore corrupt lock file
+  }
+
+  const token = crypto.randomBytes(6).toString('hex');
+  const startedAt = new Date().toISOString();
+  const writeLock = () => {
+    try {
+      fs.mkdirSync(harnessHome, { recursive: true, mode: 0o700 });
+      const tmp = `${lockFile}.${process.pid}.tmp`;
+      fs.writeFileSync(
+        tmp,
+        JSON.stringify({ pid: process.pid, owner: 'electron', token, startedAt, heartbeatAt: new Date().toISOString() }, null, 2) + '\n',
+        { encoding: 'utf8', mode: 0o600 },
+      );
+      fs.renameSync(tmp, lockFile);
+    } catch {
+      // ignore lock write failure
+    }
+  };
+  writeLock();
+
+  const release = () => {
+    try {
+      if (!fs.existsSync(lockFile)) return;
+      const cur = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+      if (cur && cur.token === token) fs.unlinkSync(lockFile);
+    } catch {
+      // ignore cleanup errors
+    }
+  };
+
+  return { acquired: true, owner: 'electron', pid: process.pid, touch: writeLock, release };
+}
+
+/**
+ * 监听本地 Harness 信号文件 signals.ndjson（宿主钩子写入后立刻防抖触发单一本机采集运行时）
+ */
+function watchHarnessSignalFile(harnessHome, onSignal, debounceMs = 1500) {
+  let closed = false;
+  let timer = null;
+  let watcher = null;
+  try {
+    fs.mkdirSync(harnessHome, { recursive: true, mode: 0o700 });
+    const resolvedHome = fs.realpathSync(harnessHome);
+    watcher = fs.watch(resolvedHome, (_eventType, filename) => {
+      if (closed) return;
+      if (filename && filename !== 'signals.ndjson') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        if (!closed) onSignal();
+      }, debounceMs);
+    });
+  } catch {
+    // ignore unsupported fs.watch
+  }
+  return () => {
+    closed = true;
+    if (timer) clearTimeout(timer);
+    if (watcher) {
+      try {
+        watcher.close();
+      } catch {
+        // ignore
+      }
+    }
+  };
+}
+
 module.exports = {
   buildAugmentedEnv,
   resolveExecutableInPath,
@@ -672,6 +791,11 @@ module.exports = {
   saveDesktopPrefs,
   snapMiniOrbitPosition,
   computeMiniHoverLayout,
+  computeDesktopMachineDeviceId,
+  resolveDesktopHarnessHome,
+  shouldHideStudioOnClose,
+  acquireDesktopRuntimeLock,
+  watchHarnessSignalFile,
   createPixelPlanetPngBuffer,
   buildBootSplashHtml,
   buildStartupErrorHtml,

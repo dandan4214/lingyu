@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { scanLocalUsage } from '@lingyu/collector';
-import { accountResponse, cloudEnabled, cloudFailure, sanitizeIncomingBuckets, withCloudState } from '@/server/cloud';
+import {
+  accountResponse,
+  clearCloudMemoryHistoryPool,
+  cloudEnabled,
+  cloudFailure,
+  sanitizeIncomingBuckets,
+  withCloudState,
+} from '@/server/cloud';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
 import {
@@ -29,7 +36,7 @@ export async function GET(req: Request) {
       try {
         const now = new Date();
         const summary = await withCloudState(
-          ({ profile }) => summarizePastHistoryForMemory(profile, profile.bridgePastBuckets ?? [], now),
+          ({ profile, zone }) => summarizePastHistoryForMemory(profile, profile.bridgePastBuckets ?? [], now, zone),
           false,
         );
         return accountResponse(summary);
@@ -52,11 +59,12 @@ export async function GET(req: Request) {
     if (cloudEnabled()) {
       try {
         const summary = await withCloudState(
-          ({ profile }) =>
+          ({ profile, zone }) =>
             summarizePastHistoryForMemory(
               profile,
               scan.buckets.length > 0 ? scan.buckets : (profile.bridgePastBuckets ?? []),
               now,
+              zone,
             ),
           false,
         );
@@ -109,7 +117,10 @@ export async function POST(req: Request) {
       if (cloudEnabled()) {
         try {
           const snapshot = await withCloudState(
-            ({ profile }) => dismissMemoryPlanetOfferForProfile(profile, now),
+            (state) => {
+              clearCloudMemoryHistoryPool(state);
+              return dismissMemoryPlanetOfferForProfile(state.profile, now, state.zone);
+            },
             true,
           );
           return accountResponse({ ok: true, skipped: true, snapshot });
@@ -132,13 +143,16 @@ export async function POST(req: Request) {
       }
       try {
         const result = await withCloudState(
-          ({ profile }) =>
-            forgeMemoryPlanetForProfile(
-              profile,
-              explicitHistoryBuckets.length > 0 ? explicitHistoryBuckets : (profile.bridgePastBuckets ?? []),
+          (state) => {
+            const res = forgeMemoryPlanetForProfile(
+              state.profile,
+              explicitHistoryBuckets.length > 0 ? explicitHistoryBuckets : (state.profile.bridgePastBuckets ?? []),
               now,
-              forgeOpts,
-            ),
+              { ...(forgeOpts ?? {}), timeZone: state.zone },
+            );
+            clearCloudMemoryHistoryPool(state);
+            return res;
+          },
           true,
         );
         return accountResponse({ ok: true, ...result });
@@ -151,17 +165,20 @@ export async function POST(req: Request) {
     if (cloudEnabled()) {
       try {
         const result = await withCloudState(
-          ({ profile }) =>
-            forgeMemoryPlanetForProfile(
-              profile,
+          (state) => {
+            const res = forgeMemoryPlanetForProfile(
+              state.profile,
               explicitHistoryBuckets.length > 0
                 ? explicitHistoryBuckets
                 : scan && scan.buckets.length > 0
                   ? scan.buckets
-                  : (profile.bridgePastBuckets ?? []),
+                  : (state.profile.bridgePastBuckets ?? []),
               now,
-              forgeOpts,
-            ),
+              { ...(forgeOpts ?? {}), timeZone: state.zone },
+            );
+            clearCloudMemoryHistoryPool(state);
+            return res;
+          },
           true,
         );
         return accountResponse({ ok: true, ...result });

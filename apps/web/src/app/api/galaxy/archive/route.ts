@@ -19,9 +19,9 @@ export async function POST(req: Request) {
     };
     if (cloudEnabled()) {
       try {
-        return accountResponse(await withCloudState(({ profile }, accountId) => ({
+        return accountResponse(await withCloudState(({ profile, zone }, accountId) => ({
           accountId,
-          ...sealPlanet(profile, { nextSeed: body.nextSeed, deferUntilAdopted: true }),
+          ...sealPlanet(profile, { nextSeed: body.nextSeed, deferUntilAdopted: true, timeZone: zone }),
         }), true));
       } catch (error) {
         if (error instanceof Error && error.message.startsWith('当前仅点亮')) {

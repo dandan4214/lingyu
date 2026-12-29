@@ -6,7 +6,7 @@ import {
 } from '../parser.ts';
 import type { ScanOptions } from '../scanner.ts';
 import { HARNESS_ADAPTER_SPECS } from './registry.ts';
-import { HarnessSyncEngine } from './runtime.ts';
+import { HarnessSyncEngine, inspectRuntimeLock } from './runtime.ts';
 
 export interface McpToolDefinition {
   name: string;
@@ -285,16 +285,28 @@ export function handleReadOnlyMcpRequest(
     if (toolName === 'lingyu_get_harness_status') {
       const binding = engine.getBinding();
       const state = engine.getState();
+      const runtime = inspectRuntimeLock(options.harnessHome);
       const detectedSet = new Set<CollectorToolId>(state.lastDetectedTools);
       const payload = {
         readonly: true,
         bound: Boolean(binding),
+        authMode: binding?.authMode ?? null,
+        scope: binding?.scope ?? null,
+        authStatus: state.authStatus,
+        authErrorCode: state.authErrorCode,
+        revokedAt: state.revokedAt,
         endpointHost: safeEndpointHost(binding?.endpoint),
         deviceId: binding?.deviceId ?? null,
+        bindingLogicalDate: binding?.bindingLogicalDate ?? null,
+        accountZone: binding?.accountZone ?? null,
         boundAt: binding?.boundAt ?? null,
+        runtimeActive: runtime.alive,
+        runtimeOwner: runtime.owner,
+        runtimeHeartbeatAt: runtime.heartbeatAt,
         initialHistorySynced: state.initialHistorySynced,
         pendingTodayBucketsCount: Object.keys(state.pendingTodayBuckets).length,
         pendingHistoryBucketsCount: Object.keys(state.pendingHistoryBuckets).length,
+        pendingInsightsDirty: state.pendingInsightsDirty,
         committedTodayBucketsCount: Object.keys(state.committedTodayBuckets).length,
         lastSignalAt: state.lastSignalAt,
         lastScannedAt: state.lastScannedAt,

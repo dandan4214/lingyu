@@ -18,7 +18,13 @@ import {
   type PlanetTheme,
 } from '@lingyu/engine';
 
-import type { UsageInsightsSummary } from '@lingyu/collector';
+import {
+  getLogicalDateForTime,
+  getZonedDateTimeParts,
+  isValidTimeZone,
+  shiftCalendarDate,
+  type UsageInsightsSummary,
+} from '@lingyu/collector';
 import { generateArchivedPlanet } from '../lib/archivedPlanet.ts';
 import type { AdoptionDraw } from '../lib/adoptionDraw.ts';
 
@@ -208,26 +214,38 @@ export interface IncomingHourlyBucket {
 }
 
 /**
- * 按凌晨 04:00 切日规则计算逻辑日 YYYY-MM-DD
+ * 按凌晨 04:00 切日规则计算逻辑日 YYYY-MM-DD（支持显式账号 IANA 时区）
  */
-export function getLogicalDate(now = new Date()): string {
-  const shifted = new Date(now.getTime() - 4 * 3600 * 1000);
-  const yyyy = shifted.getFullYear();
-  const mm = String(shifted.getMonth() + 1).padStart(2, '0');
-  const dd = String(shifted.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+export function getLogicalDate(now = new Date(), timeZone?: string): string {
+  return getLogicalDateForTime(now, timeZone);
 }
 
 /**
- * 计算距离下一次凌晨 04:00 定格的 ISO 时间戳
+ * 计算距离下一次凌晨 04:00 定格的 ISO 时间戳（支持显式账号 IANA 时区）
  */
-export function getNextFreezeDate(now = new Date()): Date {
-  const next = new Date(now);
-  next.setHours(4, 0, 0, 0);
-  if (now.getHours() >= 4) {
-    next.setDate(next.getDate() + 1);
+export function getNextFreezeDate(now = new Date(), timeZone?: string): Date {
+  if (!timeZone || !isValidTimeZone(timeZone)) {
+    const next = new Date(now);
+    next.setHours(4, 0, 0, 0);
+    if (now.getHours() >= 4) {
+      next.setDate(next.getDate() + 1);
+    }
+    return next;
   }
-  return next;
+  const cur = getZonedDateTimeParts(now, timeZone);
+  const baseDate = `${cur.year}-${String(cur.month).padStart(2, '0')}-${String(cur.day).padStart(2, '0')}`;
+  const targetDate = cur.hour >= 4 ? shiftCalendarDate(baseDate, 1) : baseDate;
+  const [ty, tm, td] = targetDate.split('-').map(Number);
+  const targetWallMs = Date.UTC(ty!, tm! - 1, td!, 4, 0, 0);
+  let guess = targetWallMs;
+  for (let i = 0; i < 3; i++) {
+    const p = getZonedDateTimeParts(new Date(guess), timeZone);
+    const actualWallMs = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, 0);
+    const diff = targetWallMs - actualWallMs;
+    if (diff === 0) break;
+    guess += diff;
+  }
+  return new Date(guess);
 }
 
 export const DEFAULT_ACCOUNT_ID = 'default';
@@ -612,6 +630,7 @@ function buildMemoryPlanetRecord(
 type IngestOptions = {
   mode?: 'set' | 'add';
   now?: Date;
+  timeZone?: string;
   enableMemoryPlanet?: boolean;
   deferUntilAdopted?: boolean;
   source?: 'collector' | 'manual';
@@ -635,7 +654,8 @@ export function applyHourlyUsage(
 ) {
   const mode = options.mode ?? 'set';
   const now = options.now ?? new Date();
-  const currentLogicalDate = getLogicalDate(now);
+  const timeZone = options.timeZone;
+  const currentLogicalDate = getLogicalDate(now, timeZone);
   const landmarkRegistry = loadServerLandmarkRegistry();
   const deferTiles = options.deferUntilAdopted && !profile.planetNameLocked && !hasAssignedTiles(profile);
 
@@ -779,7 +799,7 @@ export function applyHourlyUsage(
   }
 
   return {
-    snapshot: buildPlanetSnapshot(profile, now),
+    snapshot: buildPlanetSnapshot(profile, now, timeZone),
     newlyLitCount,
     updatedDates: [...updatedDatesSet].sort(),
     skippedArchivedCount,
@@ -855,6 +875,7 @@ type PlanetAdoptionOptions = {
   candidateIndex?: number;
   candidateSeed?: string;
   roundId?: string;
+  timeZone?: string;
 };
 
 export function applyPlanetName(
@@ -864,7 +885,7 @@ export function applyPlanetName(
   options: PlanetAdoptionOptions = {},
 ): PlanetSnapshotResponse {
   const cleaned = rawName.trim().replace(/\s+/g, ' ').slice(0, 24);
-  const { candidateIndex, candidateSeed, roundId } = options;
+  const { candidateIndex, candidateSeed, roundId, timeZone } = options;
   if (profile.planetNameLocked) {
     // A response can be lost after the winning adoption has been saved. Only
     // replay the exact pick encoded in the saved seed; other picks stay locked.
@@ -872,7 +893,7 @@ export function applyPlanetName(
         typeof roundId === 'string' && /^[0-9a-f]{16}$/.test(roundId) &&
         candidateIndex !== undefined && Number.isInteger(candidateIndex) && candidateIndex >= 0 && candidateIndex <= 2 &&
         new RegExp(`-R${roundId}-P\\d+C${candidateIndex + 1}(?:X\\d+)?$`).test(candidateSeed)) {
-      return buildPlanetSnapshot(profile, now);
+      return buildPlanetSnapshot(profile, now, timeZone);
     }
     throw new PlanetNameLockedError();
   }
@@ -905,7 +926,7 @@ export function applyPlanetName(
   profile.customPlanetName = cleaned;
   profile.planetNameLocked = true;
   delete profile.adoptionDraw;
-  return applyHourlyUsage(profile, [], { now, enableMemoryPlanet: false }).snapshot;
+  return applyHourlyUsage(profile, [], { now, timeZone, enableMemoryPlanet: false }).snapshot;
 }
 
 export function lockPlanetName(
@@ -961,7 +982,7 @@ export function saveTileDailyNote(
 /**
  * 封存当前星球至个人星系，并生成下一颗全新星球开启新 30 天周期
  */
-type SealOptions = { now?: Date; nextSeed?: string; force?: boolean; deferUntilAdopted?: boolean };
+type SealOptions = { now?: Date; timeZone?: string; nextSeed?: string; force?: boolean; deferUntilAdopted?: boolean };
 
 export function sealCurrentPlanetAndStartNext(
   options: SealOptions & { customDir?: string; accountId?: string } = {},
@@ -974,7 +995,8 @@ export function sealCurrentPlanetAndStartNext(
 
 export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = {}) {
   const now = options.now ?? new Date();
-  const snap = buildPlanetSnapshot(profile, now);
+  const timeZone = options.timeZone;
+  const snap = buildPlanetSnapshot(profile, now, timeZone);
 
   if (!options.force && snap.litDays < TILES_PER_PLANET) {
     throw new Error(`当前仅点亮 ${snap.litDays}/${TILES_PER_PLANET} 块地块，需 30 天全亮后才可正式封存`);
@@ -1030,7 +1052,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
     planetName: profile.customPlanetName?.trim() || planet.name,
     theme: planet.theme,
     themeOverride: profile.themeOverride,
-    startedAt: dates[0] ?? getLogicalDate(new Date(profile.createdAt)),
+    startedAt: dates[0] ?? getLogicalDate(new Date(profile.createdAt), timeZone),
     sealedAt: now.toISOString(),
     litDays: snap.litDays,
     totalTokens: snap.totalTokens,
@@ -1059,7 +1081,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
     ...(profile.archivedDates ?? []),
     ...dates,
   ]);
-  profile.planetStartDate = overflowDates[0] ?? getLogicalDate(now);
+  profile.planetStartDate = overflowDates[0] ?? getLogicalDate(now, timeZone);
   profile.memoryPlanetChecked = true;
   const randSuffix = crypto.randomBytes(2).toString('hex').toUpperCase();
   profile.planetSeed = options.nextSeed?.trim() || `LY-2026-${randSuffix}`;
@@ -1074,6 +1096,7 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
     const carried = applyHourlyUsage(profile, overflowBuckets, {
       mode: 'set',
       now,
+      timeZone,
       enableMemoryPlanet: false,
       deferUntilAdopted: options.deferUntilAdopted,
     });
@@ -1084,12 +1107,47 @@ export function sealPlanet(profile: StoredPlanetProfile, options: SealOptions = 
   }
   return {
     archived,
-    snapshot: buildPlanetSnapshot(profile, now),
+    snapshot: buildPlanetSnapshot(profile, now, timeZone),
   };
 }
 
-export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date()): PlanetSnapshotResponse {
-  const currentLogicalDate = getLogicalDate(now);
+function projectUsageInsightsForLogicalDate(
+  insights: UsageInsightsSummary | null | undefined,
+  currentLogicalDate: string,
+): UsageInsightsSummary | null {
+  if (!insights) return null;
+  if (insights.todayLogicalDate === currentLogicalDate) return insights;
+  // 跨 04:00 新逻辑日尚未有新上传时，绝不把昨日 today 诊断数据污染到今日视图
+  return {
+    ...insights,
+    todayLogicalDate: currentLogicalDate,
+    todayEffectiveTokens: 0,
+    todayInputTokens: 0,
+    todayOutputTokens: 0,
+    todayCacheCreationTokens: 0,
+    todayCacheReadTokens: 0,
+    todayEstimatedUsd: 0,
+    todayCacheSavedUsd: 0,
+    todayRequestsCount: 0,
+    todayAvgTokensPerRequest: 0,
+    todayCacheReadReportedEntries: 0,
+    todayCacheReadMissingEntries: 0,
+    burnRatePerMin: 0,
+    todayActiveMinutes: 0,
+    hourlyToday: Array.from({ length: 24 }, () => 0),
+    busiestHour: null,
+    todayActiveHours: 0,
+    yesterdaySameTimeEffectiveTokens: null,
+    todayVsYesterdayPct: null,
+  };
+}
+
+export function buildPlanetSnapshot(
+  profile: StoredPlanetProfile,
+  now = new Date(),
+  timeZone?: string,
+): PlanetSnapshotResponse {
+  const currentLogicalDate = getLogicalDate(now, timeZone);
   const byTileIndex = new Map<number, DailyTileUsage>();
   let totalTokens = 0;
 
@@ -1164,7 +1222,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     settingsLocked: litDays > 0 || hasAssignedTiles(profile),
     hasManualEntries,
     currentLogicalDate,
-    nextFreezeIso: getNextFreezeDate(now).toISOString(),
+    nextFreezeIso: getNextFreezeDate(now, timeZone).toISOString(),
     litDays,
     pendingOverflowDays,
     todayTokens,
@@ -1175,7 +1233,7 @@ export function buildPlanetSnapshot(profile: StoredPlanetProfile, now = new Date
     memoryPlanetOfferPending:
       !profile.memoryPlanetOfferDismissed &&
       !profile.archivedPlanets.some((p) => p.isMemoryPlanet),
-    usageInsights: profile.usageInsights ?? null,
+    usageInsights: projectUsageInsightsForLogicalDate(profile.usageInsights, currentLogicalDate),
     lastSyncAt: profile.lastSyncAt ?? profile.usageInsights?.updatedAt ?? null,
     seenMedia: collectSeenMediaFromProfile(profile),
   };
@@ -1197,11 +1255,12 @@ export function summarizePastHistoryForMemory(
   profile: StoredPlanetProfile,
   buckets: IncomingHourlyBucket[],
   now: Date = new Date(),
+  timeZone?: string,
 ): MemoryPlanetOfferSummary {
   if (profile.memoryPlanetOfferDismissed || profile.archivedPlanets.some((p) => p.isMemoryPlanet)) {
     return { eligible: false, pastDays: 0, totalTokens: 0, earliestDate: null, latestDate: null };
   }
-  const currentLogicalDate = getLogicalDate(now);
+  const currentLogicalDate = getLogicalDate(now, timeZone);
   const archived = new Set(profile.archivedDates ?? []);
   const byDate = new Map<string, Record<string, number>>();
   for (const b of buckets) {
@@ -1241,16 +1300,17 @@ export function forgeMemoryPlanetForProfile(
   profile: StoredPlanetProfile,
   buckets: IncomingHourlyBucket[],
   now: Date = new Date(),
-  options?: { seedOverride?: string; themeOverride?: PlanetTheme | 'auto' },
+  options?: { seedOverride?: string; themeOverride?: PlanetTheme | 'auto'; timeZone?: string },
 ): { memoryPlanet: ArchivedPlanetRecord | null; snapshot: PlanetSnapshotResponse } {
+  const timeZone = options?.timeZone;
   const existing = profile.archivedPlanets.find((p) => p.isMemoryPlanet) ?? null;
   if (existing) {
     profile.memoryPlanetChecked = true;
     profile.memoryPlanetOfferDismissed = true;
     delete profile.bridgePastBuckets;
-    return { memoryPlanet: existing, snapshot: buildPlanetSnapshot(profile, now) };
+    return { memoryPlanet: existing, snapshot: buildPlanetSnapshot(profile, now, timeZone) };
   }
-  const currentLogicalDate = getLogicalDate(now);
+  const currentLogicalDate = getLogicalDate(now, timeZone);
   const archived = new Set(profile.archivedDates ?? []);
   const pastBuckets = buckets.filter(
     (b) =>
@@ -1278,15 +1338,16 @@ export function forgeMemoryPlanetForProfile(
   delete profile.bridgePastBuckets;
   return {
     memoryPlanet: memoryRes?.archived ?? null,
-    snapshot: buildPlanetSnapshot(profile, now),
+    snapshot: buildPlanetSnapshot(profile, now, timeZone),
   };
 }
 
 export function dismissMemoryPlanetOfferForProfile(
   profile: StoredPlanetProfile,
   now: Date = new Date(),
+  timeZone?: string,
 ): PlanetSnapshotResponse {
-  const currentLogicalDate = getLogicalDate(now);
+  const currentLogicalDate = getLogicalDate(now, timeZone);
   // 跳过 0 号回忆星后，立即将新星起始水位线锁定在今天，防止后续扫描将历史天数混入第 1 颗正式新星
   if (!profile.planetStartDate || (!hasAssignedTiles(profile) && profile.planetStartDate < currentLogicalDate)) {
     profile.planetStartDate = currentLogicalDate;
@@ -1299,7 +1360,7 @@ export function dismissMemoryPlanetOfferForProfile(
   profile.memoryPlanetChecked = true;
   profile.memoryPlanetOfferDismissed = true;
   delete profile.bridgePastBuckets;
-  return buildPlanetSnapshot(profile, now);
+  return buildPlanetSnapshot(profile, now, timeZone);
 }
 
 export function forgeMemoryPlanetLocal(

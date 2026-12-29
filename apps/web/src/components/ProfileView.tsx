@@ -15,10 +15,34 @@ const CORE_TOOLS: ReadonlyArray<{ id: CollectorToolId; label: string }> = [
   { id: 'claude-code', label: 'Claude Code' },
   { id: 'codex', label: 'Codex' },
   { id: 'antigravity', label: 'Antigravity' },
+  { id: 'workbuddy', label: 'WorkBuddy' },
   { id: 'gemini-cli', label: 'Gemini CLI' },
   { id: 'opencode', label: 'OpenCode' },
   { id: 'cline', label: 'Cline' },
 ];
+
+interface BoundCollectorDevice {
+  deviceId: string;
+  deviceLabel: string;
+  bindingLogicalDate: string;
+  accountZone: string;
+  scope: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  status: 'active' | 'revoked';
+}
+
+function fmtShortTime(iso: string | null): string {
+  if (!iso) return '尚未上报';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '尚未上报';
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${mm}-${dd} ${hh}:${mi}`;
+}
 
 function SectionTitle({ index, title, subtitle }: { index: string; title: string; subtitle?: string }) {
   return (
@@ -85,7 +109,87 @@ export function ProfileView({
   const [feedbackStatus, setFeedbackStatus] = useState<{ text: string; isError?: boolean } | null>(null);
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devices, setDevices] = useState<BoundCollectorDevice[]>([]);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [pairCodeInfo, setPairCodeInfo] = useState<{ pairCode: string; expiresAt: string; bindingLogicalDate: string } | null>(null);
+  const [pairBusy, setPairBusy] = useState(false);
+  const [pairCopied, setPairCopied] = useState(false);
   const emailCopyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!cloud || publicDemo) return;
+    const ctrl = new AbortController();
+    setDevicesLoading(true);
+    setDevicesError(null);
+    void fetch('/api/collector/devices', { cache: 'no-store', signal: ctrl.signal })
+      .then(async (res) => {
+        const data = (await res.json().catch(() => null)) as { devices?: BoundCollectorDevice[]; error?: string } | null;
+        if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+        setDevices(Array.isArray(data?.devices) ? data!.devices : []);
+      })
+      .catch((err) => {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        setDevicesError(err instanceof Error ? err.message : '无法加载已授权设备');
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setDevicesLoading(false);
+      });
+    return () => ctrl.abort();
+  }, [cloud, publicDemo]);
+
+  const handleGeneratePairCode = async () => {
+    setPairBusy(true);
+    setDevicesError(null);
+    setPairCopied(false);
+    try {
+      const res = await fetch('/api/collector/devices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pair' }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        pairCode?: string;
+        expiresAt?: string;
+        bindingLogicalDate?: string;
+        error?: string;
+      } | null;
+      if (!res.ok || !data?.pairCode) throw new Error(data?.error || `HTTP ${res.status}`);
+      setPairCodeInfo({
+        pairCode: data.pairCode,
+        expiresAt: data.expiresAt ?? '',
+        bindingLogicalDate: data.bindingLogicalDate ?? '',
+      });
+    } catch (err) {
+      setDevicesError(err instanceof Error ? err.message : '生成一次性配对码失败');
+    } finally {
+      setPairBusy(false);
+    }
+  };
+
+  const handleRevokeDevice = async (deviceId: string) => {
+    setRevokingId(deviceId);
+    setDevicesError(null);
+    try {
+      const res = await fetch('/api/collector/devices', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId }),
+      });
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; revokedAt?: string; error?: string } | null;
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+      setDevices((prev) =>
+        prev.map((d) =>
+          d.deviceId === deviceId ? { ...d, status: 'revoked', revokedAt: data?.revokedAt ?? new Date().toISOString() } : d,
+        ),
+      );
+    } catch (err) {
+      setDevicesError(err instanceof Error ? err.message : '撤销设备失败');
+    } finally {
+      setRevokingId(null);
+    }
+  };
 
   useEffect(() => {
     return () => {
@@ -273,6 +377,137 @@ export function ProfileView({
                 </p>
               )}
             </div>
+
+            {/* 底部跨列：已授权设备管理与真实本机运行状态（仅云端真实登录态） */}
+            {cloud && !publicDemo && (
+              <div
+                data-testid="profile-collector-devices-panel"
+                className="px-lcd-panel flex flex-col gap-2.5 p-3 sm:col-span-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#ffcb70]">已授权采集设备与真实运行状态</span>
+                  <button
+                    type="button"
+                    data-testid="profile-generate-pair-code-btn"
+                    disabled={pairBusy}
+                    onClick={() => void handleGeneratePairCode()}
+                    className="px-console-btn cursor-pointer px-2.5 py-1 text-[11px] font-bold disabled:opacity-50"
+                  >
+                    {pairBusy ? '生成中…' : '生成一次性配对码'}
+                  </button>
+                </div>
+
+                {(() => {
+                  const activeDevices = devices.filter((d) => d.status === 'active');
+                  if (isDesktopApp) {
+                    return (
+                      <div className="flex items-start gap-2 border border-[#244c36] bg-[#10261b] px-2.5 py-1.5 text-[11px] text-[#a9f5bc]">
+                        <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
+                        <span>桌面端单一本机采集运行中（macOS 关闭主窗口后仍常驻菜单栏托盘，无需在终端贴命令）。</span>
+                      </div>
+                    );
+                  }
+                  if (activeDevices.length > 0) {
+                    return (
+                      <div className="flex items-start gap-2 border border-[#293856] bg-[#152035] px-2.5 py-1.5 text-[11px] text-[#cbd5e1]">
+                        <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
+                        <span>
+                          已授权 {activeDevices.length} 台仅限用量上报的设备（网页退出登录不影响）；纯网页端本身无本地后台进程，无钩子的工具需开启灵屿桌面端。
+                        </span>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="flex items-start gap-2 border border-[#5e4520] bg-[#2a2013] px-2.5 py-1.5 text-[11px] text-[#ffe094]">
+                      <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#ebb043]" />
+                      <span>
+                        未检测到本机后台采集进程与活跃设备：当前环境无可靠钩子或本地运行时，不会自动上报；请使用灵屿桌面端或授权设备。
+                      </span>
+                    </div>
+                  );
+                })()}
+
+                {pairCodeInfo && (
+                  <div className="flex flex-col gap-1.5 border-2 border-[#ebb043] bg-[#12192a] p-2.5 text-[11px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#ffcb70]">10 分钟一次性配对码（仅限用量上报）</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard.writeText(pairCodeInfo.pairCode).then(() => setPairCopied(true)).catch(() => {});
+                        }}
+                        className="cursor-pointer text-[11px] font-bold text-[#5be37d] hover:underline"
+                      >
+                        {pairCopied ? '已复制' : '复制配对码'}
+                      </button>
+                    </div>
+                    <code
+                      data-testid="profile-pair-code-value"
+                      className="block break-all border border-[#080b12] bg-[#0a0f18] px-2 py-1 font-mono text-[11px] text-[#f3ecda]"
+                    >
+                      {pairCodeInfo.pairCode}
+                    </code>
+                    <span className="text-[10px] text-[var(--console-lcd-mute)]">
+                      服务端锁定起始日 {pairCodeInfo.bindingLogicalDate} · 仅消费一次 · 绝不含网页登录凭证
+                    </span>
+                  </div>
+                )}
+
+                {devicesError && (
+                  <div className="border border-rose-500/70 bg-rose-950/60 px-2.5 py-1.5 text-[11px] text-rose-200">
+                    {devicesError}
+                  </div>
+                )}
+
+                {devicesLoading ? (
+                  <div className="text-[11px] text-[var(--console-lcd-mute)]">正在读取已授权设备…</div>
+                ) : devices.length > 0 ? (
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {devices.map((dev) => (
+                      <div
+                        key={dev.deviceId}
+                        className="flex items-center justify-between gap-2 border border-[#25324b] bg-[#11192a] px-2.5 py-2 text-[11px]"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`inline-block h-1.5 w-1.5 shrink-0 ${
+                                dev.status === 'active' ? 'bg-[#5be37d]' : 'bg-[#64748b]'
+                              }`}
+                            />
+                            <span className="truncate font-bold text-[#f3ecda]">
+                              {dev.deviceLabel || dev.deviceId}
+                            </span>
+                            <span
+                              className={`shrink-0 border px-1 text-[9px] font-bold ${
+                                dev.status === 'active'
+                                  ? 'border-[#244c36] bg-[#10261b] text-[#5be37d]'
+                                  : 'border-[#475569] bg-[#1e293b] text-[#94a3b8]'
+                              }`}
+                            >
+                              {dev.status === 'active' ? '使用中' : '已撤销'}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[10px] text-[var(--console-lcd-mute)] tabular-nums">
+                            起始 {dev.bindingLogicalDate} · 最近 {fmtShortTime(dev.lastUsedAt)}
+                          </div>
+                        </div>
+                        {dev.status === 'active' && (
+                          <button
+                            type="button"
+                            disabled={revokingId === dev.deviceId}
+                            onClick={() => void handleRevokeDevice(dev.deviceId)}
+                            className="shrink-0 cursor-pointer border border-rose-500/70 bg-rose-950/60 px-2 py-0.5 text-[10px] font-bold text-rose-200 hover:bg-rose-900/70 disabled:opacity-50"
+                          >
+                            {revokingId === dev.deviceId ? '撤销中…' : '撤销'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            )}
           </div>
         </section>
 

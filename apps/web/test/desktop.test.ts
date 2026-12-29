@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 
+import { computeStableMachineDeviceId } from '@lingyu/collector';
+
 const require = createRequire(import.meta.url);
 type EnvRecord = Record<string, string | undefined>;
 const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
@@ -53,6 +55,16 @@ const runtimeUtils = require('../../../desktop/runtime-utils.cjs') as {
     vAlign: 'top' | 'bottom';
     bounds: { x: number; y: number; width: number; height: number };
   };
+  computeDesktopMachineDeviceId: (env?: EnvRecord) => string;
+  shouldHideStudioOnClose: (opts?: { platform?: string; isQuitting?: boolean }) => boolean;
+  acquireDesktopRuntimeLock: (harnessHome: string) => {
+    acquired: boolean;
+    owner: string | null;
+    pid: number;
+    touch: () => void;
+    release: () => void;
+  };
+  watchHarnessSignalFile: (harnessHome: string, onSignal: () => void, debounceMs?: number) => () => void;
   createPixelPlanetPngBuffer: (size?: number) => Buffer;
   buildBootSplashHtml: (opts?: { statusText?: string }) => string;
   buildStartupErrorHtml: (opts: { port?: number; reason?: string; logs?: string }) => string;
@@ -200,4 +212,40 @@ test('桌面端零真空启动过渡页 buildBootSplashHtml：深靛蓝同底色
   });
   assert.ok(escapedHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt; &amp; 唤醒中'));
   assert.ok(!escapedHtml.includes('<script>alert(1)</script>'));
+});
+
+test('桌面端单一运行时协同：macOS 关窗退居托盘后台、同机设备身份一致、共享运行锁与信号监听', async () => {
+  // macOS 非退出关窗走隐藏退居托盘，退出或非 macOS 正常关闭
+  assert.equal(runtimeUtils.shouldHideStudioOnClose({ platform: 'darwin', isQuitting: false }), true);
+  assert.equal(runtimeUtils.shouldHideStudioOnClose({ platform: 'darwin', isQuitting: true }), false);
+  assert.equal(runtimeUtils.shouldHideStudioOnClose({ platform: 'linux', isQuitting: false }), false);
+
+  // 桌面端与 Harness 共享完全一致的本机规范设备标识
+  assert.equal(runtimeUtils.computeDesktopMachineDeviceId({}), computeStableMachineDeviceId());
+
+  const tmpHarness = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-desktop-harness-'));
+  try {
+    const lock = runtimeUtils.acquireDesktopRuntimeLock(tmpHarness);
+    assert.equal(lock.acquired, true);
+    assert.equal(lock.owner, 'electron');
+    assert.ok(fs.existsSync(path.join(tmpHarness, 'runtime.lock')));
+
+    let signalCount = 0;
+    const stopWatch = runtimeUtils.watchHarnessSignalFile(tmpHarness, () => {
+      signalCount += 1;
+    }, 25);
+    await new Promise((r) => setTimeout(r, 60));
+    fs.appendFileSync(path.join(tmpHarness, 'signals.ndjson'), JSON.stringify({ harness: 'claude-code', event: 'Stop' }) + '\n');
+    const deadline = Date.now() + 1500;
+    while (signalCount === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 30));
+    }
+    stopWatch();
+    assert.ok(signalCount >= 1);
+
+    lock.release();
+    assert.equal(fs.existsSync(path.join(tmpHarness, 'runtime.lock')), false);
+  } finally {
+    fs.rmSync(tmpHarness, { recursive: true, force: true });
+  }
 });

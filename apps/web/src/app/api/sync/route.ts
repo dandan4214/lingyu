@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server';
-import { accountResponse, cloudEnabled, cloudFailure, getCloudPlanet, syncCloudUsage, requireCloudAccount } from '@/server/cloud';
+import {
+  accountResponse,
+  cloudEnabled,
+  cloudFailure,
+  getCloudPlanet,
+  requireCloudAccount,
+  syncCloudUsage,
+  withCloudState,
+} from '@/server/cloud';
 import { scanLocalUsage } from '@lingyu/collector';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
@@ -39,11 +47,20 @@ export async function POST(req: Request) {
             usageInsights: null,
           });
         }
+        let accountZone: string | undefined;
         if (automatic) {
-          const snapshot = await getCloudPlanet();
-          if (!snapshot.planetNameLocked) return accountResponse({ accountId: user.id, snapshot });
+          const info = await withCloudState(({ profile, zone }) => ({
+            zone,
+            snapshot: buildPlanetSnapshot(profile, new Date(), zone),
+          }));
+          accountZone = info.zone;
+          if (!info.snapshot.planetNameLocked) {
+            return accountResponse({ accountId: user.id, snapshot: info.snapshot });
+          }
+        } else {
+          accountZone = await withCloudState(({ zone }) => zone, false);
         }
-        const scan = scanLocalUsage({ days });
+        const scan = scanLocalUsage({ days, timeZone: accountZone });
         return accountResponse({
           claudeFilesScanned: scan.claudeFilesScanned,
           codexFilesScanned: scan.codexFilesScanned,

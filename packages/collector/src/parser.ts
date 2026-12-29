@@ -275,15 +275,122 @@ export function estimateEntryCacheSavedUsd(entry: RawUsageEntry): number {
   return (cr * diffPerM) / 1_000_000;
 }
 
-/**
- * 按凌晨 04:00 切日规则计算某时间戳对应的逻辑日 YYYY-MM-DD
- */
-export function getLogicalDateForTime(dt: Date): string {
-  const shifted = new Date(dt.getTime() - 4 * 3600 * 1000);
-  const yyyy = shifted.getFullYear();
-  const mm = String(shifted.getMonth() + 1).padStart(2, '0');
-  const dd = String(shifted.getDate()).padStart(2, '0');
+const zonedFormatterCache = new Map<string, Intl.DateTimeFormat>();
+
+export function isValidTimeZone(timeZone?: string | null): timeZone is string {
+  if (!timeZone || typeof timeZone !== 'string') return false;
+  const trimmed = timeZone.trim();
+  if (!trimmed || trimmed.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: trimmed });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getZonedFormatter(timeZone: string): Intl.DateTimeFormat {
+  let fmt = zonedFormatterCache.get(timeZone);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    zonedFormatterCache.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+export function getZonedDateTimeParts(
+  dt: Date,
+  timeZone?: string,
+): { year: number; month: number; day: number; hour: number; minute: number } {
+  if (timeZone && isValidTimeZone(timeZone)) {
+    const parts = getZonedFormatter(timeZone).formatToParts(dt);
+    let year = 0;
+    let month = 0;
+    let day = 0;
+    let hour = 0;
+    let minute = 0;
+    for (const p of parts) {
+      if (p.type === 'year') year = Number(p.value);
+      else if (p.type === 'month') month = Number(p.value);
+      else if (p.type === 'day') day = Number(p.value);
+      else if (p.type === 'hour') hour = Number(p.value) % 24;
+      else if (p.type === 'minute') minute = Number(p.value);
+    }
+    return { year, month, day, hour, minute };
+  }
+  return {
+    year: dt.getFullYear(),
+    month: dt.getMonth() + 1,
+    day: dt.getDate(),
+    hour: dt.getHours(),
+    minute: dt.getMinutes(),
+  };
+}
+
+export function shiftCalendarDate(yyyyMmDd: string, deltaDays: number): string {
+  const [y, m, d] = yyyyMmDd.split('-').map(Number);
+  const utc = new Date(Date.UTC(y!, m! - 1, d! + deltaDays));
+  const yyyy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * 按凌晨 04:00 切日规则计算某时间戳对应的逻辑日 YYYY-MM-DD（支持显式 IANA 时区，跨时区设备严格对齐账号时区）
+ */
+export function getLogicalDateForTime(dt: Date, timeZone?: string): string {
+  const { year, month, day, hour } = getZonedDateTimeParts(dt, timeZone);
+  const baseDate = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return hour < 4 ? shiftCalendarDate(baseDate, -1) : baseDate;
+}
+
+export function getHourForTime(dt: Date, timeZone?: string): number {
+  return getZonedDateTimeParts(dt, timeZone).hour;
+}
+
+export interface CacheReadCoverageResult {
+  status: 'known' | 'partial' | 'unknown' | 'empty';
+  cacheReadTokens: number;
+  reportedEntries: number;
+  missingEntries: number;
+  /** 仅在明确有上报条目（reportedEntries > 0）或旧档显式有缓存读取值时给出百分比；未知一律返回 null，绝不误报 0% */
+  hitRatePct: number | null;
+}
+
+export function computeCacheReadCoverage(params: {
+  cacheReadTokens: number;
+  inputTotalTokens: number;
+  outputTokens: number;
+  reportedEntries?: number;
+  missingEntries?: number;
+}): CacheReadCoverageResult {
+  const cacheReadTokens = Math.max(0, Math.round(params.cacheReadTokens || 0));
+  const inputTotalTokens = Math.max(0, Math.round(params.inputTotalTokens || 0));
+  const outputTokens = Math.max(0, Math.round(params.outputTokens || 0));
+  const reportedEntries = Math.max(0, Math.round(params.reportedEntries ?? 0));
+  const missingEntries = Math.max(0, Math.round(params.missingEntries ?? 0));
+  const denom = cacheReadTokens + inputTotalTokens + outputTokens;
+
+  if (reportedEntries === 0 && missingEntries > 0 && cacheReadTokens === 0) {
+    return { status: 'unknown', cacheReadTokens: 0, reportedEntries: 0, missingEntries, hitRatePct: null };
+  }
+  if (denom <= 0 && reportedEntries === 0 && missingEntries === 0) {
+    return { status: 'empty', cacheReadTokens: 0, reportedEntries: 0, missingEntries: 0, hitRatePct: null };
+  }
+  const hitRatePct = denom > 0 ? Math.round((cacheReadTokens / denom) * 100) : 0;
+  if (missingEntries > 0) {
+    return { status: 'partial', cacheReadTokens, reportedEntries, missingEntries, hitRatePct };
+  }
+  return { status: 'known', cacheReadTokens, reportedEntries, missingEntries: 0, hitRatePct };
 }
 
 /**
@@ -297,11 +404,15 @@ export function computeEffectiveTokens(entry: RawUsageEntry): number {
 }
 
 /**
- * 按本地凌晨 04:00 切日规则，将一组本地记录聚合为可上传的最小匿名小时桶
+ * 按本地或账号时区凌晨 04:00 切日规则，将一组本地记录聚合为可上传的最小匿名小时桶
  * 注意：输出中不包含模型名、项目路径、提示词内容或任何隐私字段。
  */
-export function aggregateUsageEntries(entries: ReadonlyArray<RawUsageEntry>): DailyHourlySummary[] {
+export function aggregateUsageEntries(
+  entries: ReadonlyArray<RawUsageEntry>,
+  options: { timeZone?: string } = {},
+): DailyHourlySummary[] {
   const map = new Map<string, DailyHourlySummary>();
+  const tz = options.timeZone;
 
   for (const e of entries) {
     const tokens = computeEffectiveTokens(e);
@@ -310,8 +421,8 @@ export function aggregateUsageEntries(entries: ReadonlyArray<RawUsageEntry>): Da
     if (Number.isNaN(dt.getTime())) continue;
 
     // 凌晨 00:00~03:59 归属前一个逻辑日
-    const logicalDate = getLogicalDateForTime(dt);
-    const hour = dt.getHours();
+    const logicalDate = getLogicalDateForTime(dt, tz);
+    const hour = getHourForTime(dt, tz);
     const key = `${logicalDate}#${hour}`;
 
     const cur = map.get(key);
@@ -337,12 +448,12 @@ export interface SplitBucketsResult {
  */
 export function splitUsageBucketsByLogicalToday(
   buckets: ReadonlyArray<DailyHourlySummary>,
-  options: { now?: Date; maxHistoryDays?: number } = {},
+  options: { now?: Date; maxHistoryDays?: number; timeZone?: string } = {},
 ): SplitBucketsResult {
   const now = options.now ?? new Date();
   const maxHistoryDays = Math.max(1, Math.min(90, options.maxHistoryDays ?? 30));
-  const todayLogicalDate = getLogicalDateForTime(now);
-  const oldestHistoryDate = getLogicalDateForTime(new Date(now.getTime() - maxHistoryDays * 24 * 3600 * 1000));
+  const todayLogicalDate = getLogicalDateForTime(now, options.timeZone);
+  const oldestHistoryDate = shiftCalendarDate(todayLogicalDate, -maxHistoryDays);
 
   const todayBuckets: DailyHourlySummary[] = [];
   const historyBuckets: DailyHourlySummary[] = [];
@@ -382,8 +493,9 @@ function roundUsd(val: number): number {
   return Math.round(val * 10_000) / 10_000;
 }
 
-function getLogicalMinuteOfDay(dt: Date): number {
-  return ((dt.getHours() - 4 + 24) % 24) * 60 + dt.getMinutes();
+function getLogicalMinuteOfDay(dt: Date, timeZone?: string): number {
+  const { hour, minute } = getZonedDateTimeParts(dt, timeZone);
+  return ((hour - 4 + 24) % 24) * 60 + minute;
 }
 
 /**
@@ -396,14 +508,16 @@ export function summarizeUsageInsights(
     now?: Date;
     windowDays?: number;
     detectedTools?: ReadonlyArray<CollectorToolId>;
+    timeZone?: string;
   } = {},
 ): UsageInsightsSummary {
   const now = options.now ?? new Date();
   const nowMs = now.getTime();
+  const tz = options.timeZone;
   const oneHourAgoMs = nowMs - 60 * 60 * 1000;
-  const todayLogicalDate = getLogicalDateForTime(now);
-  const yesterdayLogicalDate = getLogicalDateForTime(new Date(nowMs - 24 * 3600 * 1000));
-  const nowLogicalMinute = getLogicalMinuteOfDay(now);
+  const todayLogicalDate = getLogicalDateForTime(now, tz);
+  const yesterdayLogicalDate = shiftCalendarDate(todayLogicalDate, -1);
+  const nowLogicalMinute = getLogicalMinuteOfDay(now, tz);
   const windowDays = Math.max(1, Math.min(90, options.windowDays ?? 30));
 
   const toolMap = new Map<CollectorToolId, ToolUsageBreakdown>();
@@ -459,8 +573,8 @@ export function summarizeUsageInsights(
     const savedUsd = estimateEntryCacheSavedUsd(e);
     const tool = normalizeToolId(e.source);
     const modelFamily = normalizeModelFamily(e.model, e.source);
-    const logicalDate = getLogicalDateForTime(dt);
-    const hour = dt.getHours();
+    const logicalDate = getLogicalDateForTime(dt, tz);
+    const hour = getHourForTime(dt, tz);
 
     detectedSet.add(tool);
     activeLogicalDates.add(logicalDate);
@@ -497,7 +611,7 @@ export function summarizeUsageInsights(
       }
     } else if (logicalDate === yesterdayLogicalDate) {
       hasYesterdayData = true;
-      if (getLogicalMinuteOfDay(dt) <= nowLogicalMinute) {
+      if (getLogicalMinuteOfDay(dt, tz) <= nowLogicalMinute) {
         yesterdaySameTimeEffectiveTokens += eff;
       }
     }

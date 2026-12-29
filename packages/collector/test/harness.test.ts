@@ -8,17 +8,23 @@ import { execFileSync } from 'node:child_process';
 import {
   HOURLY_HARD_CAP,
   aggregateUsageEntries,
+  computeCacheReadCoverage,
+  getLogicalDateForTime,
   splitUsageBucketsByLogicalToday,
 } from '../src/parser.ts';
-import { clearScanCache, scanLocalUsage } from '../src/scanner.ts';
+import { clearScanCache, computeStableMachineDeviceId, scanLocalUsage } from '../src/scanner.ts';
 import {
   HARNESS_ADAPTER_SPECS,
   generateIsolatedHarnessConfigs,
 } from '../src/harness/registry.ts';
 import {
   HarnessSyncEngine,
+  acquireRuntimeLock,
   bindHarnessCollector,
+  inspectRuntimeLock,
+  loadBindingConfig,
   loadCursorState,
+  pairHarnessCollectorWithCode,
   parseCodexAppServerSignalLine,
   recordHookSignal,
   redactToken,
@@ -563,6 +569,295 @@ test('隔离配置生成器覆盖 7 类 Harness、安全拦截真实全局配置
       { harness: 'codex', event: 'turn/completed' },
     );
     assert.equal(parseCodexAppServerSignalLine(JSON.stringify({ method: 'item/agentMessage/delta' })), null);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('目标 1 & 3 & 5 回归：设备级配对与到期受限续期、撤销停摆保护队列、仅缓存变化上报、服务端回执推进游标与跨时区 04:00', async () => {
+  clearScanCache();
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lingyu-harness-device-auth-'));
+  const harnessHome = path.join(tmpDir, 'harness-home');
+  const claudeDir = path.join(tmpDir, 'claude');
+  const emptyDir = path.join(tmpDir, 'empty');
+  fs.mkdirSync(claudeDir, { recursive: true });
+  fs.mkdirSync(emptyDir, { recursive: true });
+
+  const isolatedScan = {
+    claudeDir,
+    codexDir: emptyDir,
+    antigravityDirs: [emptyDir],
+    workbuddyDirs: [emptyDir],
+    geminiDir: emptyDir,
+    opencodeDir: emptyDir,
+    opencodeDbPath: path.join(emptyDir, 'none.db'),
+    clineDirs: [emptyDir],
+  };
+
+  try {
+    const bindTime = new Date('2026-12-28T21:00:00+08:00');
+    const afterCutoff = new Date('2026-12-29T04:10:00+08:00');
+
+    // 1. 写入 12/28 22:00 的 5,400 有效 Token（模拟断网跨 04:00 后首次上传）
+    const logFile = path.join(claudeDir, 'session.jsonl');
+    fs.writeFileSync(
+      logFile,
+      JSON.stringify({
+        timestamp: '2026-12-28T22:15:00+08:00',
+        message: {
+          id: 'msg-cross-day',
+          model: 'claude-sonnet-4-5',
+          usage: { input_tokens: 4_000, output_tokens: 1_400, cache_read_input_tokens: 10_000 },
+        },
+      }) + '\n',
+    );
+
+    // 2. 一次性配对码兑换设备级 usage:write 凭证（短效 5 秒到期）
+    let refreshCalls = 0;
+    let uploadCalls = 0;
+    let forceRevoked = false;
+    let rejectAsFutureOnce = false;
+
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+
+      if (url.endsWith('/api/collector/exchange')) {
+        assert.equal(body.pairCode, 'lyp_pair_1234567890abcdef');
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            deviceId: body.deviceId,
+            accessToken: 'lyd_at_initial_token_aaaaaaaaaa',
+            accessExpiresAt: new Date(bindTime.getTime() + 5_000).toISOString(),
+            refreshToken: 'lyd_rt_initial_refresh_bbbbbbbb',
+            refreshExpiresAt: new Date(bindTime.getTime() + 86_400_000).toISOString(),
+            bindingLogicalDate: '2026-12-28',
+            accountZone: 'Asia/Shanghai',
+            scope: 'usage:write',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.endsWith('/api/collector/refresh')) {
+        refreshCalls += 1;
+        if (forceRevoked) {
+          return new Response(
+            JSON.stringify({ error: '该设备授权已被撤销', code: 'DEVICE_REVOKED' }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            deviceId: body.deviceId,
+            accessToken: `lyd_at_refreshed_${refreshCalls}_xxxxxxxx`,
+            accessExpiresAt: new Date(afterCutoff.getTime() + 3600_000).toISOString(),
+            refreshToken: `lyd_rt_refreshed_${refreshCalls}_yyyyyyyy`,
+            refreshExpiresAt: new Date(afterCutoff.getTime() + 86_400_000).toISOString(),
+            bindingLogicalDate: '2026-12-28',
+            accountZone: 'Asia/Shanghai',
+            scope: 'usage:write',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      if (url.endsWith('/api/usage/hourly')) {
+        uploadCalls += 1;
+        if (forceRevoked) {
+          return new Response(
+            JSON.stringify({ error: '该设备授权已被撤销', code: 'DEVICE_REVOKED' }),
+            { status: 401, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        const sentBuckets = Array.isArray(body.buckets) ? body.buckets : [];
+        if (rejectAsFutureOnce) {
+          rejectAsFutureOnce = false;
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              receipt: {
+                accountZone: 'Asia/Shanghai',
+                acceptedFormalKeys: [],
+                rejectedFormalKeys: sentBuckets.map((b: { logicalDate: string; hour: number }) => ({
+                  key: `${b.logicalDate}#${b.hour}`,
+                  reason: 'future',
+                })),
+                acceptedHistoryKeys: [],
+                rejectedHistoryKeys: [],
+                insightsUpdated: true,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            receipt: {
+              accountZone: 'Asia/Shanghai',
+              acceptedFormalKeys: sentBuckets.map((b: { logicalDate: string; hour: number }) => `${b.logicalDate}#${b.hour}`),
+              rejectedFormalKeys: [],
+              acceptedHistoryKeys: [],
+              rejectedHistoryKeys: [],
+              insightsUpdated: true,
+            },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
+    };
+
+    const paired = await pairHarnessCollectorWithCode({
+      endpoint: 'http://127.0.0.1:3840',
+      pairCode: 'lyp_pair_1234567890abcdef',
+      harnessHome,
+      fetchImpl: mockFetch,
+      now: bindTime,
+    });
+    assert.equal(paired.authMode, 'device');
+    assert.equal(paired.scope, 'usage:write');
+    assert.equal(paired.bindingLogicalDate, '2026-12-28');
+    assert.equal(paired.accountZone, 'Asia/Shanghai');
+    assert.equal(paired.deviceId, computeStableMachineDeviceId());
+
+    const engine = new HarnessSyncEngine(harnessHome);
+
+    // 3. 服务端返回 future 拒绝时，即便 HTTP 200 也绝不错误提交游标（待发队列保留）
+    rejectAsFutureOnce = true;
+    const resFuture = await engine.runSyncCycle({
+      now: afterCutoff,
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resFuture.status, 'uploaded');
+    assert.equal(resFuture.refreshedToken, true); // 5 秒短效 token 自动续期一次！
+    assert.equal(refreshCalls, 1);
+    assert.equal(resFuture.todayBucketsUploaded, 0);
+    assert.equal(resFuture.pendingTodayCount, 1); // 绝未误提交！
+
+    // 4. 正常回执接收后：提交 2026-12-28#22 = 5400，且无需再次刷新
+    const resAccepted = await engine.runSyncCycle({
+      now: new Date(afterCutoff.getTime() + 60_000),
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resAccepted.status, 'uploaded');
+    assert.equal(resAccepted.refreshedToken, false);
+    assert.equal(refreshCalls, 1);
+    assert.equal(resAccepted.todayBucketsUploaded, 1);
+    assert.equal(resAccepted.pendingTodayCount, 0);
+    assert.equal(loadCursorState(harnessHome).committedTodayBuckets['2026-12-28#22'], 5_400);
+
+    // 5. 仅 cacheRead 增加（有效 Token 不变）：必须能检测到诊断变化并触发上报
+    fs.appendFileSync(
+      logFile,
+      JSON.stringify({
+        timestamp: '2026-12-29T04:20:00+08:00',
+        message: {
+          id: 'msg-cache-only',
+          model: 'claude-sonnet-4-5',
+          usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 45_000 },
+        },
+      }) + '\n',
+    );
+    clearScanCache();
+    const prevUploads = uploadCalls;
+    const resCacheOnly = await engine.runSyncCycle({
+      now: new Date('2026-12-29T04:25:00+08:00'),
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resCacheOnly.status, 'uploaded');
+    assert.equal(resCacheOnly.insightsUploaded, true);
+    assert.equal(uploadCalls, prevUploads + 1);
+
+    // 6. 撤销设备：新增 2026-12-29 有效桶后遭遇 DEVICE_REVOKED -> 立即停止重试并完整保护 pending 队列
+    fs.appendFileSync(
+      logFile,
+      JSON.stringify({
+        timestamp: '2026-12-29T05:00:00+08:00',
+        message: {
+          id: 'msg-after-revoke',
+          model: 'claude-sonnet-4-5',
+          usage: { input_tokens: 2_500, output_tokens: 500, cache_read_input_tokens: 0 },
+        },
+      }) + '\n',
+    );
+    clearScanCache();
+    forceRevoked = true;
+    const resRevoked = await engine.runSyncCycle({
+      now: new Date('2026-12-29T05:05:00+08:00'),
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resRevoked.status, 'revoked');
+    assert.equal(resRevoked.authStatus, 'revoked');
+    assert.equal(resRevoked.pendingTodayCount, 1); // 已排队桶完整受保护！
+
+    // 再次调用绝不发网络请求空转
+    const uploadsAtRevoke = uploadCalls;
+    const resStillRevoked = await engine.runSyncCycle({
+      now: new Date('2026-12-29T05:10:00+08:00'),
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resStillRevoked.status, 'revoked');
+    assert.equal(uploadCalls, uploadsAtRevoke);
+    assert.equal(resStillRevoked.pendingTodayCount, 1);
+
+    // 重新授权后恢复并顺利补发受保护的待发队列
+    forceRevoked = false;
+    await pairHarnessCollectorWithCode({
+      endpoint: 'http://127.0.0.1:3840',
+      pairCode: 'lyp_pair_1234567890abcdef',
+      harnessHome,
+      fetchImpl: mockFetch,
+      now: new Date('2026-12-29T05:12:00+08:00'),
+    });
+    const resRecovered = await engine.runSyncCycle({
+      now: new Date('2026-12-29T05:13:00+08:00'),
+      forceFlush: true,
+      scanOptions: isolatedScan,
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resRecovered.status, 'uploaded');
+    assert.equal(resRecovered.todayBucketsUploaded, 1);
+    assert.equal(loadCursorState(harnessHome).committedTodayBuckets['2026-12-29#5'], 3_000);
+
+    // 7. 单一运行锁 + 脱敏校验 + 跨时区边界 + 未知缓存不误报 0%
+    const lock = acquireRuntimeLock('daemon', harnessHome);
+    assert.equal(lock.acquired, true);
+    assert.equal(inspectRuntimeLock(harnessHome).alive, true);
+    assert.equal(inspectRuntimeLock(harnessHome).owner, 'daemon');
+    lock.release();
+    assert.equal(inspectRuntimeLock(harnessHome).alive, false);
+
+    assert.equal(sanitizeErrorMessage('failed lyd_at_secret12345678 and lyd_rt_secret999999'), 'failed lyd_*** and lyd_***');
+    assert.equal(loadBindingConfig(harnessHome)?.authMode, 'device');
+
+    const crossUtc = new Date('2026-12-28T20:10:00Z'); // Shanghai 12-29 04:10 -> 12-29; LA 12-28 12:10 -> 12-28
+    assert.equal(getLogicalDateForTime(crossUtc, 'Asia/Shanghai'), '2026-12-29');
+    assert.equal(getLogicalDateForTime(crossUtc, 'America/Los_Angeles'), '2026-12-28');
+
+    const unknownCov = computeCacheReadCoverage({
+      cacheReadTokens: 0,
+      inputTotalTokens: 3_000,
+      outputTokens: 1_000,
+      reportedEntries: 0,
+      missingEntries: 2,
+    });
+    assert.equal(unknownCov.status, 'unknown');
+    assert.equal(unknownCov.hitRatePct, null);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

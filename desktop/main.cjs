@@ -1,5 +1,6 @@
 const { app, BrowserWindow, Tray, Menu, nativeImage, ipcMain, screen, net, shell, powerMonitor } = require('electron');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
@@ -10,6 +11,11 @@ const {
   saveDesktopPrefs,
   snapMiniOrbitPosition,
   computeMiniHoverLayout,
+  computeDesktopMachineDeviceId,
+  resolveDesktopHarnessHome,
+  shouldHideStudioOnClose,
+  acquireDesktopRuntimeLock,
+  watchHarnessSignalFile,
   createPixelPlanetPngBuffer,
   buildBootSplashHtml,
   buildStartupErrorHtml,
@@ -44,6 +50,8 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const DATA_DIR = process.env.LINGYU_DATA_DIR || (app.isPackaged
   ? path.join(app.getPath('userData'), 'data')
   : path.join(REPO_ROOT, '.lingyu-data'));
+const HARNESS_HOME = resolveDesktopHarnessHome(process.env);
+const DESKTOP_DEVICE_ID = computeDesktopMachineDeviceId(process.env);
 
 const FULL_PET_W = 420;
 const FULL_PET_H = 430;
@@ -57,6 +65,9 @@ let tray = null;
 let webServerProc = null;
 let collectorTimer = null;
 let resumeSyncTimer = null;
+let runtimeLockHandle = null;
+let stopSignalWatcher = null;
+let isQuitting = false;
 let alwaysOnTop = true;
 let lastSyncText = '尚未同步';
 let syncingNow = false;
@@ -320,13 +331,77 @@ async function ensureWebServer() {
   };
 }
 
-/** 内置后台静默采集器：自动扫描本机 Claude Code / Codex 日志（纯数字、零隐私上传）并同步 */
+/**
+ * 若当前桌面端已登录云端账号且本机 Harness 尚未持有设备级 usage:write 凭证，则自动完成一次静默设备授权（无需用户进终端贴命令）
+ */
+async function ensureDesktopDeviceBindingOnce() {
+  const bindingFile = path.join(HARNESS_HOME, 'binding.json');
+  try {
+    if (fs.existsSync(bindingFile)) {
+      const existing = JSON.parse(fs.readFileSync(bindingFile, 'utf8'));
+      if (existing && existing.authMode === 'device' && existing.refreshToken && existing.deviceId === DESKTOP_DEVICE_ID) {
+        return;
+      }
+    }
+  } catch {
+    // ignore corrupt binding file
+  }
+  try {
+    const res = await net.fetch(`${BASE_URL}/api/collector/devices`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'issue',
+        deviceId: DESKTOP_DEVICE_ID,
+        deviceLabel: (os.hostname() || 'Lingyu Desktop').slice(0, 64),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) return;
+    const issued = await res.json().catch(() => null);
+    if (!issued || !issued.accessToken || !issued.refreshToken) return;
+    fs.mkdirSync(HARNESS_HOME, { recursive: true, mode: 0o700 });
+    const tmp = `${bindingFile}.${process.pid}.tmp`;
+    fs.writeFileSync(
+      tmp,
+      JSON.stringify(
+        {
+          version: 2,
+          authMode: 'device',
+          endpoint: BASE_URL,
+          deviceId: issued.deviceId || DESKTOP_DEVICE_ID,
+          deviceLabel: issued.deviceLabel || os.hostname(),
+          syncToken: issued.accessToken,
+          accessToken: issued.accessToken,
+          accessExpiresAt: issued.accessExpiresAt || null,
+          refreshToken: issued.refreshToken,
+          refreshExpiresAt: issued.refreshExpiresAt || null,
+          bindingLogicalDate: issued.bindingLogicalDate || null,
+          accountZone: issued.accountZone || null,
+          scope: 'usage:write',
+          boundAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      ) + '\n',
+      { encoding: 'utf8', mode: 0o600 },
+    );
+    fs.renameSync(tmp, bindingFile);
+  } catch {
+    // 本地离线模式或未登录时静默跳过
+  }
+}
+
+/** 内置后台静默采集器：作为本机单一采集运行时，响应宿主 Hook 信号与定时增量扫描（纯数字、零隐私上传） */
 async function runSilentCollector() {
   if (!serverReady || syncingNow) return { ok: false, skipped: true };
   syncingNow = true;
+  if (runtimeLockHandle && runtimeLockHandle.acquired) runtimeLockHandle.touch();
   const at = new Date().toTimeString().slice(0, 5);
   let payload;
   try {
+    await ensureDesktopDeviceBindingOnce();
     const token = resolveActiveAccountSyncToken(REPO_ROOT, { LINGYU_DATA_DIR: DATA_DIR });
     const response = await net.fetch(`${BASE_URL}/api/sync`, {
       method: 'POST',
@@ -569,6 +644,14 @@ function createStudioWindow(options = {}) {
   } else {
     studioWindow.loadURL(BASE_URL);
   }
+  // macOS 支持关窗退居菜单栏后台常驻，继续承载单一本机采集运行时与宿主 Hook 信号
+  studioWindow.on('close', (event) => {
+    if (shouldHideStudioOnClose({ platform: process.platform, isQuitting })) {
+      event.preventDefault();
+      studioWindow?.hide();
+      rebuildTrayMenu();
+    }
+  });
   studioWindow.on('closed', () => {
     studioWindow = null;
     rebuildTrayMenu();
@@ -702,6 +785,15 @@ async function startDesktopApp() {
   rebuildTrayMenu();
 
   if (collectorTimer) clearInterval(collectorTimer);
+  // 抢占单一本机采集运行时锁并监听宿主 Hook 信号文件（与独立 CLI daemon 互斥）
+  if (!runtimeLockHandle) {
+    runtimeLockHandle = acquireDesktopRuntimeLock(HARNESS_HOME);
+  }
+  if (!stopSignalWatcher) {
+    stopSignalWatcher = watchHarnessSignalFile(HARNESS_HOME, () => {
+      if (serverReady) void runSilentCollector();
+    });
+  }
   // 首次后台静默采集延后至 30 秒，避免与启动画面期间前端 /api/sync 并发撞车
   setTimeout(() => void runSilentCollector(), 30_000);
   collectorTimer = setInterval(() => void runSilentCollector(), 3 * 60 * 1000);
@@ -895,6 +987,13 @@ ipcMain.on('lingyu:set-size', (_ev, { w, h }) => {
 });
 ipcMain.handle('lingyu:sync-now', async () => runSilentCollector());
 ipcMain.handle('lingyu:retry-startup', async () => bootDesktopApp());
+ipcMain.handle('lingyu:runtime-status', async () => ({
+  runtimeActive: Boolean(serverReady),
+  owner: 'electron',
+  deviceId: DESKTOP_DEVICE_ID,
+  trayBackgroundSupported: process.platform === 'darwin',
+  lastSyncText,
+}));
 
 app.on('window-all-closed', () => {
   // 保持菜单栏托盘与悬浮桌宠独立常驻
@@ -904,8 +1003,17 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
   if (collectorTimer) clearInterval(collectorTimer);
   if (resumeSyncTimer) clearTimeout(resumeSyncTimer);
+  if (stopSignalWatcher) {
+    stopSignalWatcher();
+    stopSignalWatcher = null;
+  }
+  if (runtimeLockHandle) {
+    runtimeLockHandle.release();
+    runtimeLockHandle = null;
+  }
   stopManagedWebServer();
 });
 

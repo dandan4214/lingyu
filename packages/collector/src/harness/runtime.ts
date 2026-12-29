@@ -5,22 +5,36 @@ import path from 'node:path';
 import {
   HOURLY_HARD_CAP,
   getLogicalDateForTime,
+  isValidTimeZone,
   splitUsageBucketsByLogicalToday,
   type CollectorToolId,
   type DailyHourlySummary,
   type UsageInsightsSummary,
 } from '../parser.ts';
-import { scanLocalUsage, type ScanOptions, type ScanResult } from '../scanner.ts';
+import { computeStableMachineDeviceId, scanLocalUsage, type ScanOptions, type ScanResult } from '../scanner.ts';
 
 export const DEFAULT_MERGE_WINDOW_MS = 30 * 60 * 1000; // 30 分钟合并窗口
 export const DEFAULT_SIGNAL_DEBOUNCE_MS = 1500;
 export const MAX_RETRY_BACKOFF_MS = 15 * 60 * 1000;
+export const ACCESS_REFRESH_LEAD_MS = 60 * 1000; // 到期前 60s 主动续期
 
 export interface HarnessBindingConfig {
-  version: 1;
+  version: 1 | 2;
+  authMode: 'device' | 'legacy_token';
   endpoint: string;
   deviceId: string;
+  deviceLabel?: string | null;
+  /** 兼容旧字段：在 device 模式下同步等于 accessToken */
   syncToken: string;
+  accessToken?: string;
+  accessExpiresAt?: string | null;
+  refreshToken?: string | null;
+  refreshExpiresAt?: string | null;
+  /** 服务端签发的可信绑定起始逻辑日（YYYY-MM-DD） */
+  bindingLogicalDate?: string | null;
+  /** 账号 IANA 时区（跨时区设备统一按账号 04:00 切日） */
+  accountZone?: string | null;
+  scope?: 'usage:write' | 'legacy';
   boundAt: string;
   accountHint?: string | null;
 }
@@ -30,6 +44,8 @@ export interface HarnessSignalRecord {
   event: string;
   receivedAt: string;
 }
+
+export type HarnessAuthStatus = 'ok' | 'revoked' | 'reauth_required';
 
 export interface HarnessCursorState {
   version: 1;
@@ -45,6 +61,16 @@ export interface HarnessCursorState {
   pendingHistoryBuckets: Record<string, number>;
   /** 待上传的已脱敏统计摘要（与 pending 桶绑定，写入成功后再清空） */
   pendingInsights: UsageInsightsSummary | null;
+  /** 最近一次已成功提交的诊断摘要指纹（用于仅 cache 或诊断变化时触发更新） */
+  committedInsightsFingerprint: string | null;
+  /** 是否存在尚未提交的诊断/缓存增量 */
+  pendingInsightsDirty: boolean;
+  /** 凭证健康状态：严格区分正常、已撤销、需重新授权（绝不把 401/撤销当网络错误死循环重试） */
+  authStatus: HarnessAuthStatus;
+  authErrorCode: string | null;
+  revokedAt: string | null;
+  /** 最近一次被服务端终态拒绝的正式桶键（透明可诊断，绝不误标为已提交） */
+  lastRejectedFormalKeys: string[];
   /** 已消费的 signals.ndjson 字节偏移量 */
   signalOffsetBytes: number;
   /** 30 分钟合并窗口起点（毫秒时间戳） */
@@ -71,16 +97,20 @@ export interface SyncCycleOptions {
   includeInitialHistory?: boolean;
   /** 传给底层 scanLocalUsage 的隔离目录参数 */
   scanOptions?: Omit<ScanOptions, 'days' | 'now'>;
-  /** 可选自定义 fetch（便于单测断网与重试） */
+  /** 可选自定义 fetch（便于单测断网、到期续期与撤销） */
   fetchImpl?: typeof fetch;
 }
 
 export interface SyncCycleResult {
-  status: 'unbound' | 'noop' | 'coalesced' | 'backoff' | 'uploaded' | 'retry_scheduled';
+  status: 'unbound' | 'revoked' | 'auth_required' | 'noop' | 'coalesced' | 'backoff' | 'uploaded' | 'retry_scheduled';
+  authStatus: HarnessAuthStatus;
   todayLogicalDate: string;
   signalsConsumed: number;
   todayBucketsUploaded: number;
   historyBucketsUploaded: number;
+  insightsUploaded: boolean;
+  refreshedToken: boolean;
+  rejectedFormalCount: number;
   pendingTodayCount: number;
   pendingHistoryCount: number;
   totalEffectiveToday: number;
@@ -88,6 +118,24 @@ export interface SyncCycleResult {
   retryCount: number;
   nextRetryAt: string | null;
   error: string | null;
+}
+
+export interface RuntimeLockInfo {
+  alive: boolean;
+  pid: number | null;
+  owner: 'electron' | 'daemon' | 'oneshot' | null;
+  startedAt: string | null;
+  heartbeatAt: string | null;
+}
+
+interface ServerUploadReceipt {
+  accountZone?: string;
+  planetStartDate?: string | null;
+  acceptedFormalKeys?: string[];
+  rejectedFormalKeys?: Array<{ key: string; reason: string }>;
+  acceptedHistoryKeys?: string[];
+  rejectedHistoryKeys?: Array<{ key: string; reason: string }>;
+  insightsUpdated?: boolean;
 }
 
 const VALID_TOOL_IDS = new Set<CollectorToolId>([
@@ -99,6 +147,13 @@ const VALID_TOOL_IDS = new Set<CollectorToolId>([
   'opencode',
   'cline',
 ]);
+
+// 进程内按 harnessHome 串行化的单次续期锁，杜绝并发刷新风暴
+const activeRefreshLocks = new Map<string, Promise<RefreshResult>>();
+
+type RefreshResult =
+  | { ok: true; binding: HarnessBindingConfig }
+  | { ok: false; kind: 'revoked' | 'reauth_required' | 'transient'; code: string; message: string };
 
 export function resolveHarnessHomeDir(customHome?: string): string {
   const chosen = customHome ?? process.env.LINGYU_HARNESS_HOME;
@@ -122,9 +177,11 @@ export function sanitizeErrorMessage(err: unknown, secrets: string[] = []): stri
       msg = msg.split(s).join('***');
     }
   }
-  // 脱敏可能误入报错的 Bearer/JWT/路径
+  // 脱敏可能误入报错的 Bearer/JWT/设备凭证/配对码/路径
   msg = msg.replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer ***');
-  msg = msg.replace(/ly_tok_[a-f0-9]+/gi, 'ly_tok_***');
+  msg = msg.replace(/ly_tok_[A-Za-z0-9_-]+/gi, 'ly_tok_***');
+  msg = msg.replace(/lyd_(?:at|rt)_[A-Za-z0-9_-]+/gi, 'lyd_***');
+  msg = msg.replace(/lyp_pair_[A-Za-z0-9_-]+/gi, 'lyp_pair_***');
   msg = msg.replace(/(\/Users\/|\/home\/|[A-Za-z]:\\)[^\s"']+/g, '<local-path>');
   return msg.slice(0, 240);
 }
@@ -145,6 +202,12 @@ function createEmptyCursorState(): HarnessCursorState {
     committedHistoryBuckets: {},
     pendingHistoryBuckets: {},
     pendingInsights: null,
+    committedInsightsFingerprint: null,
+    pendingInsightsDirty: false,
+    authStatus: 'ok',
+    authErrorCode: null,
+    revokedAt: null,
+    lastRejectedFormalKeys: [],
     signalOffsetBytes: 0,
     mergeWindowStartedAtMs: null,
     lastSignalAt: null,
@@ -159,17 +222,59 @@ function createEmptyCursorState(): HarnessCursorState {
   };
 }
 
+function validateEndpointUrl(rawEndpoint: string): string {
+  const endpoint = rawEndpoint.trim().replace(/\/+$/, '');
+  const url = URL.parse(endpoint);
+  if (
+    !url ||
+    url.username ||
+    url.password ||
+    url.pathname !== '/' ||
+    url.search ||
+    url.hash ||
+    (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))
+  ) {
+    throw new Error('同步地址需要 HTTPS 站点或本机 HTTP 站点');
+  }
+  return endpoint;
+}
+
+function sanitizeDeviceIdInput(raw?: string): string {
+  const cleaned = (raw?.trim() || computeStableMachineDeviceId())
+    .replace(/[^a-zA-Z0-9._:-]/g, '')
+    .slice(0, 48);
+  return cleaned.length >= 4 ? cleaned : computeStableMachineDeviceId();
+}
+
 export function loadBindingConfig(harnessHome?: string): HarnessBindingConfig | null {
   const filePath = path.join(resolveHarnessHomeDir(harnessHome), 'binding.json');
   if (!fs.existsSync(filePath)) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<HarnessBindingConfig>;
-    if (!parsed.endpoint || !parsed.syncToken || !parsed.deviceId) return null;
+    const token = parsed.accessToken || parsed.syncToken;
+    if (!parsed.endpoint || !token || !parsed.deviceId) return null;
+    const isDevice =
+      parsed.authMode === 'device' ||
+      Boolean(parsed.refreshToken) ||
+      token.startsWith('lyd_at_');
     return {
-      version: 1,
+      version: isDevice ? 2 : 1,
+      authMode: isDevice ? 'device' : 'legacy_token',
       endpoint: parsed.endpoint.replace(/\/+$/, ''),
       deviceId: parsed.deviceId,
-      syncToken: parsed.syncToken,
+      deviceLabel: parsed.deviceLabel ?? null,
+      syncToken: token,
+      accessToken: token,
+      accessExpiresAt: parsed.accessExpiresAt ?? null,
+      refreshToken: parsed.refreshToken ?? null,
+      refreshExpiresAt: parsed.refreshExpiresAt ?? null,
+      bindingLogicalDate:
+        typeof parsed.bindingLogicalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.bindingLogicalDate)
+          ? parsed.bindingLogicalDate
+          : null,
+      accountZone: isValidTimeZone(parsed.accountZone) ? parsed.accountZone : null,
+      scope: isDevice ? 'usage:write' : 'legacy',
       boundAt: parsed.boundAt ?? new Date().toISOString(),
       accountHint: parsed.accountHint ?? null,
     };
@@ -178,52 +283,162 @@ export function loadBindingConfig(harnessHome?: string): HarnessBindingConfig | 
   }
 }
 
+export function saveBindingConfig(config: HarnessBindingConfig, harnessHome?: string): void {
+  const filePath = path.join(resolveHarnessHomeDir(harnessHome), 'binding.json');
+  writeJsonAtomic(filePath, config, 0o600);
+}
+
 /**
- * 一次性授权/配对：将 scoped syncToken 与本机设备标识写入隔离目录（0600 权限，凭证绝不打印进日志）
+ * 一次性授权/配对：
+ * - 优先使用设备级 usage:write 凭证（accessToken + refreshToken + 服务端可信 bindingLogicalDate + accountZone）；
+ * - 默认复用本机规范设备身份 `machine:<12hex>`，与桌面端和星球码完全幂等；
+ * - 若原设备已撤销或需重新授权，允许原地重绑并保留待发桶队列不丢数据。
  */
 export function bindHarnessCollector(input: {
   endpoint: string;
-  syncToken: string;
+  syncToken?: string;
+  accessToken?: string;
+  accessExpiresAt?: string | null;
+  refreshToken?: string | null;
+  refreshExpiresAt?: string | null;
+  bindingLogicalDate?: string | null;
+  accountZone?: string | null;
   deviceId?: string;
+  deviceLabel?: string | null;
   accountHint?: string | null;
+  allowRebind?: boolean;
   harnessHome?: string;
   now?: Date;
 }): HarnessBindingConfig {
-  const endpoint = input.endpoint.trim().replace(/\/+$/, '');
-  const syncToken = input.syncToken.trim();
-  const url = URL.parse(endpoint);
-  if (!url || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
-      (url.protocol !== 'https:' && !(url.protocol === 'http:' &&
-        ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
-    throw new Error('同步地址需要 HTTPS 站点或本机 HTTP 站点');
-  }
-  if (!syncToken || syncToken.length < 8 || /\s/.test(syncToken)) {
+  const endpoint = validateEndpointUrl(input.endpoint);
+  const accessToken = (input.accessToken ?? input.syncToken ?? '').trim();
+  const refreshToken = input.refreshToken?.trim() || null;
+  if (!accessToken || accessToken.length < 8 || /\s/.test(accessToken)) {
     throw new Error('无效的同步凭证');
+  }
+  if (refreshToken && (refreshToken.length < 16 || /\s/.test(refreshToken))) {
+    throw new Error('无效的设备续期凭证');
   }
 
   const existing = loadBindingConfig(input.harnessHome);
-  if (existing && (existing.endpoint !== endpoint || existing.syncToken !== syncToken ||
-      (input.deviceId && input.deviceId !== existing.deviceId))) {
-    throw new Error('此采集目录已绑定，请为另一份凭证使用独立的采集目录');
+  const cursor = loadCursorState(input.harnessHome);
+  const canRebindExisting = Boolean(
+    input.allowRebind || cursor.authStatus === 'revoked' || cursor.authStatus === 'reauth_required',
+  );
+
+  const nextDeviceId = sanitizeDeviceIdInput(input.deviceId ?? existing?.deviceId);
+  if (existing && !canRebindExisting) {
+    const sameCredentials =
+      existing.endpoint === endpoint &&
+      existing.syncToken === accessToken &&
+      existing.deviceId === nextDeviceId &&
+      (existing.refreshToken ?? null) === refreshToken;
+    if (!sameCredentials) {
+      throw new Error('此采集目录已绑定，请为另一份凭证使用独立的采集目录');
+    }
+    return existing;
   }
-  if (existing) return existing;
-  const rawDeviceId = (input.deviceId?.trim() || `harness-${crypto.randomBytes(6).toString('hex')}`)
-    .replace(/[^a-zA-Z0-9._:-]/g, '')
-    .slice(0, 48);
-  const deviceId = rawDeviceId.length >= 4 ? rawDeviceId : `harness-${crypto.randomBytes(6).toString('hex')}`;
+
+  const isDevice = Boolean(refreshToken) || accessToken.startsWith('lyd_at_');
+  const accountZone = isValidTimeZone(input.accountZone) ? input.accountZone : existing?.accountZone ?? null;
+  const bindingLogicalDate =
+    typeof input.bindingLogicalDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input.bindingLogicalDate)
+      ? input.bindingLogicalDate
+      : existing?.bindingLogicalDate ?? null;
 
   const config: HarnessBindingConfig = {
-    version: 1,
+    version: isDevice ? 2 : 1,
+    authMode: isDevice ? 'device' : 'legacy_token',
     endpoint,
-    deviceId,
-    syncToken,
-    boundAt: (input.now ?? new Date()).toISOString(),
-    accountHint: input.accountHint ?? null,
+    deviceId: nextDeviceId,
+    deviceLabel: input.deviceLabel?.trim().slice(0, 64) || existing?.deviceLabel || null,
+    syncToken: accessToken,
+    accessToken,
+    accessExpiresAt: input.accessExpiresAt ?? null,
+    refreshToken,
+    refreshExpiresAt: input.refreshExpiresAt ?? null,
+    bindingLogicalDate,
+    accountZone,
+    scope: isDevice ? 'usage:write' : 'legacy',
+    boundAt: existing && canRebindExisting && existing.endpoint === endpoint ? existing.boundAt : (input.now ?? new Date()).toISOString(),
+    accountHint: input.accountHint ?? existing?.accountHint ?? null,
   };
 
-  const filePath = path.join(resolveHarnessHomeDir(input.harnessHome), 'binding.json');
-  writeJsonAtomic(filePath, config, 0o600);
+  saveBindingConfig(config, input.harnessHome);
+
+  // 重新授权成功后清除撤销/认证阻塞标记，同时完整保留 pendingTodayBuckets / pendingHistoryBuckets 队列
+  if (cursor.authStatus !== 'ok' || cursor.lastError) {
+    cursor.authStatus = 'ok';
+    cursor.authErrorCode = null;
+    cursor.revokedAt = null;
+    cursor.retryCount = 0;
+    cursor.nextRetryAtMs = null;
+    cursor.lastError = null;
+    saveCursorState(cursor, input.harnessHome);
+  }
+
   return config;
+}
+
+/**
+ * 一次性配对码兑换：采集器向服务端提交短效一次性 pairCode，换取仅限 usage:write 的设备独立凭证并 0600 落盘
+ */
+export async function pairHarnessCollectorWithCode(input: {
+  endpoint: string;
+  pairCode: string;
+  deviceId?: string;
+  deviceLabel?: string;
+  harnessHome?: string;
+  allowRebind?: boolean;
+  fetchImpl?: typeof fetch;
+  now?: Date;
+}): Promise<HarnessBindingConfig> {
+  const endpoint = validateEndpointUrl(input.endpoint);
+  const pairCode = input.pairCode.trim();
+  if (!pairCode || pairCode.length < 16 || /\s/.test(pairCode)) {
+    throw new Error('无效的一次性配对码');
+  }
+  const deviceId = sanitizeDeviceIdInput(input.deviceId);
+  const deviceLabel = (input.deviceLabel?.trim() || os.hostname() || 'Local Device').slice(0, 64);
+  const fetchFn = input.fetchImpl ?? globalThis.fetch;
+
+  const res = await fetchFn(`${endpoint}/api/collector/exchange`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pairCode, deviceId, deviceLabel }),
+    signal: AbortSignal.timeout(15_000),
+    redirect: 'error',
+  });
+  const body = (await res.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+    deviceId?: string;
+    accessToken?: string;
+    accessExpiresAt?: string;
+    refreshToken?: string;
+    refreshExpiresAt?: string;
+    bindingLogicalDate?: string;
+    accountZone?: string;
+  } | null;
+
+  if (!res.ok || !body?.accessToken || !body?.refreshToken) {
+    throw new Error(sanitizeErrorMessage(body?.error || `配对失败（HTTP ${res.status}）`, [pairCode]));
+  }
+
+  return bindHarnessCollector({
+    endpoint,
+    deviceId: body.deviceId || deviceId,
+    deviceLabel,
+    accessToken: body.accessToken,
+    accessExpiresAt: body.accessExpiresAt ?? null,
+    refreshToken: body.refreshToken,
+    refreshExpiresAt: body.refreshExpiresAt ?? null,
+    bindingLogicalDate: body.bindingLogicalDate ?? null,
+    accountZone: body.accountZone ?? null,
+    allowRebind: input.allowRebind ?? true,
+    harnessHome: input.harnessHome,
+    now: input.now,
+  });
 }
 
 export function loadCursorState(harnessHome?: string): HarnessCursorState {
@@ -231,13 +446,26 @@ export function loadCursorState(harnessHome?: string): HarnessCursorState {
   if (!fs.existsSync(filePath)) return createEmptyCursorState();
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<HarnessCursorState>;
+    const authStatus: HarnessAuthStatus =
+      parsed.authStatus === 'revoked' || parsed.authStatus === 'reauth_required' ? parsed.authStatus : 'ok';
     return {
       ...createEmptyCursorState(),
       ...parsed,
-      committedTodayBuckets: parsed.committedTodayBuckets && typeof parsed.committedTodayBuckets === 'object' ? parsed.committedTodayBuckets : {},
-      pendingTodayBuckets: parsed.pendingTodayBuckets && typeof parsed.pendingTodayBuckets === 'object' ? parsed.pendingTodayBuckets : {},
-      committedHistoryBuckets: parsed.committedHistoryBuckets && typeof parsed.committedHistoryBuckets === 'object' ? parsed.committedHistoryBuckets : {},
-      pendingHistoryBuckets: parsed.pendingHistoryBuckets && typeof parsed.pendingHistoryBuckets === 'object' ? parsed.pendingHistoryBuckets : {},
+      authStatus,
+      authErrorCode: typeof parsed.authErrorCode === 'string' ? parsed.authErrorCode : null,
+      revokedAt: typeof parsed.revokedAt === 'string' ? parsed.revokedAt : null,
+      committedInsightsFingerprint:
+        typeof parsed.committedInsightsFingerprint === 'string' ? parsed.committedInsightsFingerprint : null,
+      pendingInsightsDirty: Boolean(parsed.pendingInsightsDirty),
+      lastRejectedFormalKeys: Array.isArray(parsed.lastRejectedFormalKeys) ? parsed.lastRejectedFormalKeys : [],
+      committedTodayBuckets:
+        parsed.committedTodayBuckets && typeof parsed.committedTodayBuckets === 'object' ? parsed.committedTodayBuckets : {},
+      pendingTodayBuckets:
+        parsed.pendingTodayBuckets && typeof parsed.pendingTodayBuckets === 'object' ? parsed.pendingTodayBuckets : {},
+      committedHistoryBuckets:
+        parsed.committedHistoryBuckets && typeof parsed.committedHistoryBuckets === 'object' ? parsed.committedHistoryBuckets : {},
+      pendingHistoryBuckets:
+        parsed.pendingHistoryBuckets && typeof parsed.pendingHistoryBuckets === 'object' ? parsed.pendingHistoryBuckets : {},
       lastDetectedTools: Array.isArray(parsed.lastDetectedTools) ? parsed.lastDetectedTools : [],
     };
   } catch {
@@ -248,6 +476,91 @@ export function loadCursorState(harnessHome?: string): HarnessCursorState {
 export function saveCursorState(state: HarnessCursorState, harnessHome?: string): void {
   const filePath = path.join(resolveHarnessHomeDir(harnessHome), 'state.json');
   writeJsonAtomic(filePath, state, 0o600);
+}
+
+// ===== 单一本机采集运行时锁（Electron / daemon / one-shot 协同互斥 + 真实存活检测） =====
+
+function isPidAlive(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return (err as NodeJS.ErrnoException)?.code === 'EPERM';
+  }
+}
+
+export function inspectRuntimeLock(harnessHome?: string): RuntimeLockInfo {
+  const lockFile = path.join(resolveHarnessHomeDir(harnessHome), 'runtime.lock');
+  if (!fs.existsSync(lockFile)) {
+    return { alive: false, pid: null, owner: null, startedAt: null, heartbeatAt: null };
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as {
+      pid?: number;
+      owner?: 'electron' | 'daemon' | 'oneshot';
+      startedAt?: string;
+      heartbeatAt?: string;
+    };
+    const pid = typeof parsed.pid === 'number' ? parsed.pid : null;
+    const alive = pid !== null && isPidAlive(pid);
+    return {
+      alive,
+      pid: alive ? pid : null,
+      owner: alive && parsed.owner ? parsed.owner : null,
+      startedAt: alive ? (parsed.startedAt ?? null) : null,
+      heartbeatAt: alive ? (parsed.heartbeatAt ?? null) : null,
+    };
+  } catch {
+    return { alive: false, pid: null, owner: null, startedAt: null, heartbeatAt: null };
+  }
+}
+
+export function acquireRuntimeLock(
+  owner: 'electron' | 'daemon' | 'oneshot',
+  harnessHome?: string,
+): { acquired: boolean; release: () => void; touch: () => void; existing: RuntimeLockInfo } {
+  const home = resolveHarnessHomeDir(harnessHome);
+  const lockFile = path.join(home, 'runtime.lock');
+  fs.mkdirSync(home, { recursive: true, mode: 0o700 });
+
+  const existing = inspectRuntimeLock(home);
+  if (existing.alive && existing.pid !== process.pid) {
+    return {
+      acquired: false,
+      release: () => {},
+      touch: () => {},
+      existing,
+    };
+  }
+
+  const token = crypto.randomBytes(6).toString('hex');
+  const startedAt = new Date().toISOString();
+  const writeLock = () => {
+    writeJsonAtomic(
+      lockFile,
+      { pid: process.pid, owner, token, startedAt, heartbeatAt: new Date().toISOString() },
+      0o600,
+    );
+  };
+  writeLock();
+
+  const release = () => {
+    try {
+      if (!fs.existsSync(lockFile)) return;
+      const cur = JSON.parse(fs.readFileSync(lockFile, 'utf8')) as { token?: string };
+      if (cur.token === token) fs.unlinkSync(lockFile);
+    } catch {
+      // ignore cleanup errors
+    }
+  };
+
+  return {
+    acquired: true,
+    release,
+    touch: writeLock,
+    existing: { alive: true, pid: process.pid, owner, startedAt, heartbeatAt: startedAt },
+  };
 }
 
 /**
@@ -349,7 +662,6 @@ function consumeSignalQueue(harnessHome: string, prevOffset: number): {
     }
   }
 
-  // 防止信号文件无限增长：超过 256KB 且已全部消费时安全截断
   if (stat.size > 256 * 1024) {
     try {
       fs.truncateSync(signalFile, 0);
@@ -435,12 +747,60 @@ export function sanitizeInsightsPayload(insights: UsageInsightsSummary): UsageIn
 }
 
 /**
+ * 计算诊断摘要的内容指纹（排除 updatedAt），使「仅 cacheRead / 请求数 / 模型 / 缺失字段标记」变化也能准确触发同步
+ */
+export function computeInsightsDiagnosticFingerprint(insights: UsageInsightsSummary): string {
+  const payload = {
+    d: insights.todayLogicalDate,
+    te: insights.todayEffectiveTokens,
+    ti: insights.todayInputTokens ?? 0,
+    to: insights.todayOutputTokens ?? 0,
+    tcc: insights.todayCacheCreationTokens ?? 0,
+    tcr: insights.todayCacheReadTokens,
+    tr: insights.todayRequestsCount ?? 0,
+    trr: insights.todayCacheReadReportedEntries ?? 0,
+    trm: insights.todayCacheReadMissingEntries ?? 0,
+    we: insights.totalEffectiveTokens,
+    wi: insights.totalInputTokens ?? 0,
+    wo: insights.totalOutputTokens ?? 0,
+    wcc: insights.totalCacheCreationTokens ?? 0,
+    wcr: insights.totalCacheReadTokens,
+    wr: insights.requestsCount ?? 0,
+    wrr: insights.cacheReadReportedEntries ?? 0,
+    wrm: insights.cacheReadMissingEntries ?? 0,
+    bt: insights.byTool,
+    bm: insights.byModel,
+    dt: [...insights.detectedTools].sort(),
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 24);
+}
+
+function hasMeaningfulDiagnostics(insights: UsageInsightsSummary): boolean {
+  return (
+    insights.todayEffectiveTokens > 0 ||
+    insights.todayCacheReadTokens > 0 ||
+    (insights.todayRequestsCount ?? 0) > 0 ||
+    insights.totalEffectiveTokens > 0 ||
+    insights.totalCacheReadTokens > 0 ||
+    (insights.requestsCount ?? 0) > 0 ||
+    (insights.cacheReadMissingEntries ?? 0) > 0
+  );
+}
+
+function isAccessTokenExpiringSoon(expiresAt: string | null | undefined, nowMs: number): boolean {
+  if (!expiresAt) return false;
+  const expMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expMs)) return false;
+  return expMs - nowMs <= ACCESS_REFRESH_LEAD_MS;
+}
+
+/**
  * 统一本地采集与可靠同步引擎：
- * 1. 复用统一规则引擎 scanLocalUsage + splitUsageBucketsByLogicalToday；
- * 2. 首次同步将前 30 天历史桶与今日桶严格分流（历史桶仅作回忆星预备池，绝不点亮第 1 颗正式新星）；
- * 3. 支持 30 分钟合并窗口（forceFlush 可立即冲刷）；
- * 4. 写入成功前绝不推进 committed 游标；断网/5xx 保留 pending 队列并按指数退避重试；
- * 5. 重放、重复钩子信号、连击事件在本地与服务端均严格幂等不双计。
+ * 1. 复用统一规则引擎 scanLocalUsage + splitUsageBucketsByLogicalToday，统一对齐账号时区 04:00 切日；
+ * 2. 支持设备级 usage:write 凭证自动单飞续期，严格区分网络错误重试、设备撤销与需重新授权，绝不循环刷新；
+ * 3. 首次同步将前 30 天历史桶与绑定日起正式桶严格分流，并按服务端实际回执（receipt）推进游标，断网跨 04:00 绝不丢正式桶；
+ * 4. 仅 cache 或诊断字段变化时也能准确上报更新；
+ * 5. 写入成功前绝不推进 committed 游标，撤销/断网完整保护待发队列。
  */
 export class HarnessSyncEngine {
   readonly harnessHome: string;
@@ -460,26 +820,140 @@ export class HarnessSyncEngine {
   /**
    * 仅本地扫描与规则归一化（不上传，供只读 MCP 与诊断使用）
    */
-  scanOnly(options: { days?: number; now?: Date; scanOptions?: Omit<ScanOptions, 'days' | 'now'> } = {}): {
+  scanOnly(options: {
+    days?: number;
+    now?: Date;
+    timeZone?: string;
+    scanOptions?: Omit<ScanOptions, 'days' | 'now'>;
+  } = {}): {
     scan: ScanResult;
     split: ReturnType<typeof splitUsageBucketsByLogicalToday>;
   } {
     const now = options.now ?? new Date();
     const days = Math.max(1, Math.min(90, options.days ?? 30));
+    const tz = options.timeZone ?? options.scanOptions?.timeZone ?? this.getBinding()?.accountZone ?? undefined;
     const scan = scanLocalUsage({
       ...(options.scanOptions ?? {}),
       days,
       now,
+      ...(tz ? { timeZone: tz } : {}),
     });
-    const split = splitUsageBucketsByLogicalToday(scan.buckets, { now, maxHistoryDays: days });
+    const split = splitUsageBucketsByLogicalToday(scan.buckets, { now, maxHistoryDays: days, timeZone: tz });
     return { scan, split };
+  }
+
+  private async refreshDeviceCredentialSingleFlight(
+    binding: HarnessBindingConfig,
+    fetchFn: typeof fetch,
+  ): Promise<RefreshResult> {
+    if (binding.authMode !== 'device' || !binding.refreshToken) {
+      return {
+        ok: false,
+        kind: 'reauth_required',
+        code: 'NO_REFRESH_TOKEN',
+        message: '当前绑定缺少设备续期凭证，请在灵屿网页重新授权',
+      };
+    }
+
+    const existingPromise = activeRefreshLocks.get(this.harnessHome);
+    if (existingPromise) return existingPromise;
+
+    const task = (async (): Promise<RefreshResult> => {
+      const secrets = [binding.syncToken, binding.accessToken ?? '', binding.refreshToken ?? ''].filter(Boolean);
+      try {
+        const res = await fetchFn(`${binding.endpoint}/api/collector/refresh`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deviceId: binding.deviceId,
+            refreshToken: binding.refreshToken,
+          }),
+          signal: AbortSignal.timeout(15_000),
+          redirect: 'error',
+        });
+
+        const body = (await res.json().catch(() => null)) as {
+          ok?: boolean;
+          error?: string;
+          code?: string;
+          deviceId?: string;
+          accessToken?: string;
+          accessExpiresAt?: string;
+          refreshToken?: string;
+          refreshExpiresAt?: string;
+          bindingLogicalDate?: string;
+          accountZone?: string;
+        } | null;
+
+        if (res.status === 401 || res.status === 403) {
+          const code = body?.code || 'INVALID_TOKEN';
+          if (code === 'DEVICE_REVOKED') {
+            return {
+              ok: false,
+              kind: 'revoked',
+              code,
+              message: sanitizeErrorMessage(body?.error || '该设备授权已被撤销', secrets),
+            };
+          }
+          return {
+            ok: false,
+            kind: 'reauth_required',
+            code,
+            message: sanitizeErrorMessage(body?.error || '设备授权已失效，请在灵屿网页重新授权', secrets),
+          };
+        }
+
+        if (!res.ok || !body?.accessToken || !body?.refreshToken) {
+          return {
+            ok: false,
+            kind: 'transient',
+            code: `HTTP_${res.status}`,
+            message: sanitizeErrorMessage(body?.error || `HTTP ${res.status}`, secrets),
+          };
+        }
+
+        const updated: HarnessBindingConfig = {
+          ...binding,
+          version: 2,
+          authMode: 'device',
+          deviceId: body.deviceId || binding.deviceId,
+          syncToken: body.accessToken,
+          accessToken: body.accessToken,
+          accessExpiresAt: body.accessExpiresAt ?? null,
+          refreshToken: body.refreshToken,
+          refreshExpiresAt: body.refreshExpiresAt ?? binding.refreshExpiresAt ?? null,
+          bindingLogicalDate: body.bindingLogicalDate ?? binding.bindingLogicalDate ?? null,
+          accountZone: isValidTimeZone(body.accountZone) ? body.accountZone : binding.accountZone ?? null,
+          scope: 'usage:write',
+        };
+        saveBindingConfig(updated, this.harnessHome);
+        return { ok: true, binding: updated };
+      } catch (err) {
+        return {
+          ok: false,
+          kind: 'transient',
+          code: 'NETWORK_ERROR',
+          message: sanitizeErrorMessage(err, secrets),
+        };
+      }
+    })();
+
+    activeRefreshLocks.set(this.harnessHome, task);
+    try {
+      return await task;
+    } finally {
+      if (activeRefreshLocks.get(this.harnessHome) === task) {
+        activeRefreshLocks.delete(this.harnessHome);
+      }
+    }
   }
 
   async runSyncCycle(options: SyncCycleOptions = {}): Promise<SyncCycleResult> {
     const now = options.now ?? new Date();
     const nowMs = now.getTime();
-    const todayLogicalDate = getLogicalDateForTime(now);
-    const binding = this.getBinding();
+    let binding = this.getBinding();
+    const accountZone = binding?.accountZone ?? options.scanOptions?.timeZone ?? undefined;
+    const todayLogicalDate = getLogicalDateForTime(now, accountZone);
     const state = this.getState();
 
     // 消费已到达的轻量钩子信号（连击信号一次性折叠）
@@ -493,10 +967,14 @@ export class HarnessSyncEngine {
       saveCursorState(state, this.harnessHome);
       return {
         status: 'unbound',
+        authStatus: state.authStatus,
         todayLogicalDate,
         signalsConsumed: consumed.signals.length,
         todayBucketsUploaded: 0,
         historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
         pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
         pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
         totalEffectiveToday: 0,
@@ -507,19 +985,25 @@ export class HarnessSyncEngine {
       };
     }
 
-    // 扫描 30 天日志并按 04:00 切日严格分离「今日」与「前 30 天历史」
+    // 扫描近 N 天日志并严格按账号时区 04:00 切日分离「今日」与「前 N 天历史」
     const days = Math.max(1, Math.min(90, options.days ?? 30));
-    const { scan, split } = this.scanOnly({ days, now, scanOptions: options.scanOptions });
+    const { scan, split } = this.scanOnly({
+      days,
+      now,
+      timeZone: accountZone,
+      scanOptions: options.scanOptions,
+    });
     state.lastScannedAt = now.toISOString();
     state.lastDetectedTools = scan.insights.detectedTools;
     state.lastTodayLogicalDate = split.todayLogicalDate;
     state.lastTodayEffectiveTokens = split.todayBuckets.reduce((sum, b) => sum + b.tokens, 0);
 
-    // 1. 将新增或增长的今日桶并入待发队列（单调取最大值，避免旧值回退）
+    // 1. 将绑定日起的新增或增长正式桶并入待发队列（单调取最大值，断网跨日也能保留）
     let discoveredDelta = false;
-    const bindingDate = getLogicalDateForTime(new Date(binding.boundAt));
-    const lateBuckets = split.historyBuckets.filter((b) => b.logicalDate >= bindingDate);
-    for (const b of [...lateBuckets, ...split.todayBuckets]) {
+    const bindingDate =
+      binding.bindingLogicalDate ?? getLogicalDateForTime(new Date(binding.boundAt), accountZone);
+    const lateFormalBuckets = split.historyBuckets.filter((b) => b.logicalDate >= bindingDate);
+    for (const b of [...lateFormalBuckets, ...split.todayBuckets]) {
       const k = bucketKey(b);
       const committed = state.committedTodayBuckets[k] ?? 0;
       const pending = state.pendingTodayBuckets[k] ?? 0;
@@ -529,7 +1013,7 @@ export class HarnessSyncEngine {
       }
     }
 
-    // 2. 首次同步时将前 30 天历史桶放进独立 pendingHistoryBuckets（绝不与今日桶混为一谈，绝不点亮第 1 颗正式新星）
+    // 2. 首次同步时将早于绑定日的历史桶放入独立 pendingHistoryBuckets（绝不点亮第 1 颗正式新星）
     const shouldIncludeHistory = options.includeInitialHistory !== false && !state.initialHistorySynced;
     if (shouldIncludeHistory) {
       for (const b of split.historyBuckets) {
@@ -544,39 +1028,78 @@ export class HarnessSyncEngine {
       }
     }
 
-    // 清理跨日遗留（早于今天的 pendingTodayBuckets 自动归入历史队列，防止跨 04:00 切日后旧日未发数据污染或丢失）
+    // 清理已提交且早于今日的残留键，未提交的跨日正式桶完整保留直到收到服务端回执
     for (const [k, tokens] of Object.entries(state.pendingTodayBuckets)) {
       const d = k.slice(0, 10);
-      if (d < split.todayLogicalDate) {
-        if ((state.committedTodayBuckets[k] ?? 0) < tokens) {
-          // 保留在待发今日队列直到服务端确认，服务端会按 planetStartDate / archivedDates 准确落档当日 04:00 定格数据
-          continue;
-        }
+      if (d < split.todayLogicalDate && (state.committedTodayBuckets[k] ?? 0) >= tokens) {
         delete state.pendingTodayBuckets[k];
       }
     }
 
+    // 3. 诊断/仅缓存变化检测：即便有效 Token 未增加，只要 cacheRead / 模型 / 请求数等诊断变化即触发更新
     const sanitizedInsights = sanitizeInsightsPayload(scan.insights);
-    if (discoveredDelta || Object.keys(state.pendingTodayBuckets).length > 0 || Object.keys(state.pendingHistoryBuckets).length > 0) {
+    const insightsFingerprint = computeInsightsDiagnosticFingerprint(sanitizedInsights);
+    if (
+      hasMeaningfulDiagnostics(sanitizedInsights) &&
+      insightsFingerprint !== state.committedInsightsFingerprint
+    ) {
+      state.pendingInsightsDirty = true;
+      state.pendingInsights = sanitizedInsights;
+      discoveredDelta = true;
+    }
+
+    if (
+      discoveredDelta ||
+      Object.keys(state.pendingTodayBuckets).length > 0 ||
+      Object.keys(state.pendingHistoryBuckets).length > 0 ||
+      state.pendingInsightsDirty
+    ) {
       state.pendingInsights = sanitizedInsights;
       if (state.mergeWindowStartedAtMs === null) {
         state.mergeWindowStartedAtMs = nowMs;
       }
     }
 
+    // 若设备已撤销或需重新授权：立刻停止发网重试，同时完整保护所有已排队待发桶！
+    if (state.authStatus === 'revoked' || state.authStatus === 'reauth_required') {
+      saveCursorState(state, this.harnessHome);
+      return {
+        status: state.authStatus === 'revoked' ? 'revoked' : 'auth_required',
+        authStatus: state.authStatus,
+        todayLogicalDate,
+        signalsConsumed: consumed.signals.length,
+        todayBucketsUploaded: 0,
+        historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
+        pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
+        pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
+        totalEffectiveToday: state.lastTodayEffectiveTokens,
+        detectedTools: state.lastDetectedTools,
+        retryCount: state.retryCount,
+        nextRetryAt: null,
+        error: state.lastError,
+      };
+    }
+
     const pendingTodayKeys = Object.keys(state.pendingTodayBuckets);
     const pendingHistoryKeys = Object.keys(state.pendingHistoryBuckets);
-    const hasPending = pendingTodayKeys.length > 0 || pendingHistoryKeys.length > 0;
+    const hasPending = pendingTodayKeys.length > 0 || pendingHistoryKeys.length > 0 || state.pendingInsightsDirty;
 
     if (!hasPending) {
       state.mergeWindowStartedAtMs = null;
       saveCursorState(state, this.harnessHome);
       return {
         status: 'noop',
+        authStatus: state.authStatus,
         todayLogicalDate,
         signalsConsumed: consumed.signals.length,
         todayBucketsUploaded: 0,
         historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
         pendingTodayCount: 0,
         pendingHistoryCount: 0,
         totalEffectiveToday: state.lastTodayEffectiveTokens,
@@ -592,10 +1115,14 @@ export class HarnessSyncEngine {
       saveCursorState(state, this.harnessHome);
       return {
         status: 'backoff',
+        authStatus: state.authStatus,
         todayLogicalDate,
         signalsConsumed: consumed.signals.length,
         todayBucketsUploaded: 0,
         historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
         pendingTodayCount: pendingTodayKeys.length,
         pendingHistoryCount: pendingHistoryKeys.length,
         totalEffectiveToday: state.lastTodayEffectiveTokens,
@@ -616,10 +1143,14 @@ export class HarnessSyncEngine {
       saveCursorState(state, this.harnessHome);
       return {
         status: 'coalesced',
+        authStatus: state.authStatus,
         todayLogicalDate,
         signalsConsumed: consumed.signals.length,
         todayBucketsUploaded: 0,
         historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
         pendingTodayCount: pendingTodayKeys.length,
         pendingHistoryCount: pendingHistoryKeys.length,
         totalEffectiveToday: state.lastTodayEffectiveTokens,
@@ -630,10 +1161,6 @@ export class HarnessSyncEngine {
       };
     }
 
-    // 构造上传批次：
-    // - pendingTodayBuckets 为正式成长桶
-    // - pendingHistoryBuckets 仅在云端首次同步作为回忆星预备池（服务端强制 planetStartDate=today 不会点亮正式新星）；
-    //   若目标为本地单机模式，历史桶不写入 /api/usage/hourly，保持与今日桶严格分离！
     const todayToSend: DailyHourlySummary[] = [];
     for (const [k, tokens] of Object.entries(state.pendingTodayBuckets)) {
       const parsed = parseBucketKey(k, tokens);
@@ -649,55 +1176,250 @@ export class HarnessSyncEngine {
     saveCursorState(state, this.harnessHome);
 
     const fetchFn = options.fetchImpl ?? globalThis.fetch;
-    const url = `${binding.endpoint}/api/usage/hourly`;
+    let refreshedToken = false;
 
-    try {
-      const res = await fetchFn(url, {
+    const markAuthBlocked = (kind: 'revoked' | 'reauth_required', code: string, message: string): SyncCycleResult => {
+      state.authStatus = kind;
+      state.authErrorCode = code;
+      if (kind === 'revoked') state.revokedAt = now.toISOString();
+      state.nextRetryAtMs = null;
+      state.lastError = message;
+      saveCursorState(state, this.harnessHome);
+      return {
+        status: kind === 'revoked' ? 'revoked' : 'auth_required',
+        authStatus: state.authStatus,
+        todayLogicalDate,
+        signalsConsumed: consumed.signals.length,
+        todayBucketsUploaded: 0,
+        historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken,
+        rejectedFormalCount: 0,
+        pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
+        pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
+        totalEffectiveToday: state.lastTodayEffectiveTokens,
+        detectedTools: state.lastDetectedTools,
+        retryCount: state.retryCount,
+        nextRetryAt: null,
+        error: state.lastError,
+      };
+    };
+
+    const scheduleTransientRetry = (errMsg: string): SyncCycleResult => {
+      state.retryCount += 1;
+      const backoffMs = Math.min(MAX_RETRY_BACKOFF_MS, 5_000 * Math.pow(2, Math.min(state.retryCount - 1, 8)));
+      state.nextRetryAtMs = nowMs + backoffMs;
+      state.lastError = errMsg;
+      saveCursorState(state, this.harnessHome);
+      return {
+        status: 'retry_scheduled',
+        authStatus: state.authStatus,
+        todayLogicalDate,
+        signalsConsumed: consumed.signals.length,
+        todayBucketsUploaded: 0,
+        historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken,
+        rejectedFormalCount: 0,
+        pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
+        pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
+        totalEffectiveToday: state.lastTodayEffectiveTokens,
+        detectedTools: state.lastDetectedTools,
+        retryCount: state.retryCount,
+        nextRetryAt: new Date(state.nextRetryAtMs).toISOString(),
+        error: state.lastError,
+      };
+    };
+
+    // 主动续期：若短效 accessToken 将在 60s 内到期或已到期，先单飞续期一次
+    if (
+      binding.authMode === 'device' &&
+      binding.refreshToken &&
+      isAccessTokenExpiringSoon(binding.accessExpiresAt, nowMs)
+    ) {
+      const refRes = await this.refreshDeviceCredentialSingleFlight(binding, fetchFn);
+      if (!refRes.ok) {
+        if (refRes.kind === 'revoked' || refRes.kind === 'reauth_required') {
+          return markAuthBlocked(refRes.kind, refRes.code, refRes.message);
+        }
+        return scheduleTransientRetry(refRes.message);
+      }
+      binding = refRes.binding;
+      refreshedToken = true;
+    }
+
+    const postUploadOnce = async (activeBinding: HarnessBindingConfig) => {
+      const url = `${activeBinding.endpoint}/api/usage/hourly`;
+      const activeToken = activeBinding.accessToken || activeBinding.syncToken;
+      return fetchFn(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-lingyu-token': binding.syncToken,
+          'x-lingyu-token': activeToken,
         },
         body: JSON.stringify({
-          // 严格分流：buckets 仅含今日/正式新星桶；前 30 天历史桶走独立 historyBuckets，绝不点亮第 1 颗正式新星
           buckets: todayToSend,
           ...(historyToSend.length > 0 ? { historyBuckets: historyToSend } : {}),
           mode: 'set',
-          deviceId: binding.deviceId,
+          deviceId: activeBinding.deviceId,
           usageInsights: state.pendingInsights ?? sanitizedInsights,
         }),
         signal: AbortSignal.timeout(15_000),
         redirect: 'error',
       });
+    };
+
+    const allSecrets = () => [binding!.syncToken, binding!.accessToken ?? '', binding!.refreshToken ?? ''].filter(Boolean);
+
+    try {
+      let res = await postUploadOnce(binding);
+
+      // 若服务端返回 401 TOKEN_EXPIRED 且本轮尚未续期过：仅允许自动续期一次并重发，杜绝循环刷新
+      if (res.status === 401) {
+        const errBody = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        const code = errBody?.code || 'INVALID_TOKEN';
+        if (code === 'DEVICE_REVOKED') {
+          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()));
+        }
+        if (
+          code === 'TOKEN_EXPIRED' &&
+          !refreshedToken &&
+          binding.authMode === 'device' &&
+          binding.refreshToken
+        ) {
+          const refRes = await this.refreshDeviceCredentialSingleFlight(binding, fetchFn);
+          if (!refRes.ok) {
+            if (refRes.kind === 'revoked' || refRes.kind === 'reauth_required') {
+              return markAuthBlocked(refRes.kind, refRes.code, refRes.message);
+            }
+            return scheduleTransientRetry(refRes.message);
+          }
+          binding = refRes.binding;
+          refreshedToken = true;
+          res = await postUploadOnce(binding);
+        } else {
+          return markAuthBlocked(
+            'reauth_required',
+            code,
+            sanitizeErrorMessage(errBody?.error || `同步凭证无效或已过期（HTTP 401）`, allSecrets()),
+          );
+        }
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        const errBody = (await res.json().catch(() => null)) as { error?: string; code?: string } | null;
+        const code = errBody?.code || 'INVALID_TOKEN';
+        if (code === 'DEVICE_REVOKED') {
+          return markAuthBlocked('revoked', code, sanitizeErrorMessage(errBody?.error || '该设备授权已被撤销', allSecrets()));
+        }
+        return markAuthBlocked(
+          'reauth_required',
+          code,
+          sanitizeErrorMessage(errBody?.error || `同步凭证无效或已过期（HTTP ${res.status}）`, allSecrets()),
+        );
+      }
 
       if (!res.ok) {
         await res.body?.cancel();
         throw new Error(`HTTP ${res.status}`);
       }
 
-      await res.body?.cancel();
+      const okBody = (await res.json().catch(() => null)) as { receipt?: ServerUploadReceipt } | null;
+      const receipt = okBody?.receipt;
 
-      // 仅在 HTTP 2xx 成功后推进 committed 游标并清空 pending 队列
-      for (const b of todayToSend) {
-        const k = bucketKey(b);
-        state.committedTodayBuckets[k] = Math.max(state.committedTodayBuckets[k] ?? 0, b.tokens);
-        if ((state.pendingTodayBuckets[k] ?? 0) <= b.tokens) {
-          delete state.pendingTodayBuckets[k];
+      // 按服务端实际接收回执（receipt）推进游标；无 receipt 时兼容旧版服务端按 HTTP 2xx 推进
+      let acceptedFormalCount = 0;
+      let acceptedHistoryCount = 0;
+      const rejectedFormalTerminal: string[] = [];
+
+      if (receipt && Array.isArray(receipt.acceptedFormalKeys)) {
+        const acceptedSet = new Set(receipt.acceptedFormalKeys);
+        const rejectedMap = new Map(
+          (receipt.rejectedFormalKeys ?? []).map((item) => [item.key, item.reason]),
+        );
+
+        for (const b of todayToSend) {
+          const k = bucketKey(b);
+          if (acceptedSet.has(k)) {
+            state.committedTodayBuckets[k] = Math.max(state.committedTodayBuckets[k] ?? 0, b.tokens);
+            if ((state.pendingTodayBuckets[k] ?? 0) <= b.tokens) {
+              delete state.pendingTodayBuckets[k];
+            }
+            acceptedFormalCount += 1;
+          } else if (rejectedMap.has(k)) {
+            const reason = rejectedMap.get(k)!;
+            if (reason === 'archived' || reason === 'before_start' || reason === 'invalid') {
+              // 终态拒绝：不再死循环重发，但也绝不错误记入 committedTodayBuckets
+              delete state.pendingTodayBuckets[k];
+              rejectedFormalTerminal.push(`${k}:${reason}`);
+            }
+            // reason === 'future'：保留在 pending 等待时钟追上后再发
+          }
+        }
+
+        const acceptedHistSet = new Set(receipt.acceptedHistoryKeys ?? []);
+        const rejectedHistMap = new Map(
+          (receipt.rejectedHistoryKeys ?? []).map((item) => [item.key, item.reason]),
+        );
+        for (const b of historyToSend) {
+          const k = bucketKey(b);
+          if (acceptedHistSet.has(k)) {
+            state.committedHistoryBuckets[k] = Math.max(state.committedHistoryBuckets[k] ?? 0, b.tokens);
+            if ((state.pendingHistoryBuckets[k] ?? 0) <= b.tokens) {
+              delete state.pendingHistoryBuckets[k];
+            }
+            acceptedHistoryCount += 1;
+          } else if (rejectedHistMap.has(k)) {
+            const reason = rejectedHistMap.get(k)!;
+            if (reason === 'archived' || reason === 'memory_closed' || reason === 'too_old' || reason === 'invalid') {
+              delete state.pendingHistoryBuckets[k];
+            }
+          }
+        }
+
+        if (receipt.accountZone && isValidTimeZone(receipt.accountZone) && receipt.accountZone !== binding.accountZone) {
+          binding = { ...binding, accountZone: receipt.accountZone };
+          saveBindingConfig(binding, this.harnessHome);
+        }
+      } else {
+        // 兼容旧版未返回 receipt 的服务端
+        for (const b of todayToSend) {
+          const k = bucketKey(b);
+          state.committedTodayBuckets[k] = Math.max(state.committedTodayBuckets[k] ?? 0, b.tokens);
+          if ((state.pendingTodayBuckets[k] ?? 0) <= b.tokens) {
+            delete state.pendingTodayBuckets[k];
+          }
+          acceptedFormalCount += 1;
+        }
+        for (const b of historyToSend) {
+          const k = bucketKey(b);
+          state.committedHistoryBuckets[k] = Math.max(state.committedHistoryBuckets[k] ?? 0, b.tokens);
+          if ((state.pendingHistoryBuckets[k] ?? 0) <= b.tokens) {
+            delete state.pendingHistoryBuckets[k];
+          }
+          acceptedHistoryCount += 1;
         }
       }
-      for (const b of historyToSend) {
-        const k = bucketKey(b);
-        state.committedHistoryBuckets[k] = Math.max(state.committedHistoryBuckets[k] ?? 0, b.tokens);
-        if ((state.pendingHistoryBuckets[k] ?? 0) <= b.tokens) {
-          delete state.pendingHistoryBuckets[k];
-        }
-      }
-      if (historyToSend.length > 0 || split.historyBuckets.length === 0) {
+
+      if (
+        (historyToSend.length > 0 && Object.keys(state.pendingHistoryBuckets).length === 0) ||
+        split.historyBuckets.filter((b) => b.logicalDate < bindingDate).length === 0
+      ) {
         state.initialHistorySynced = true;
       }
+
+      const insightsUploaded = Boolean(state.pendingInsightsDirty || receipt?.insightsUpdated);
+      state.committedInsightsFingerprint = insightsFingerprint;
+      state.pendingInsightsDirty = false;
       state.pendingInsights = null;
-      state.mergeWindowStartedAtMs = null;
+      state.lastRejectedFormalKeys = rejectedFormalTerminal;
+      state.mergeWindowStartedAtMs =
+        Object.keys(state.pendingTodayBuckets).length > 0 || Object.keys(state.pendingHistoryBuckets).length > 0
+          ? nowMs
+          : null;
       state.lastUploadedAt = now.toISOString();
+      state.authStatus = 'ok';
+      state.authErrorCode = null;
       state.retryCount = 0;
       state.nextRetryAtMs = null;
       state.lastError = null;
@@ -705,10 +1427,14 @@ export class HarnessSyncEngine {
 
       return {
         status: 'uploaded',
+        authStatus: state.authStatus,
         todayLogicalDate,
         signalsConsumed: consumed.signals.length,
-        todayBucketsUploaded: todayToSend.length,
-        historyBucketsUploaded: historyToSend.length,
+        todayBucketsUploaded: acceptedFormalCount,
+        historyBucketsUploaded: acceptedHistoryCount,
+        insightsUploaded,
+        refreshedToken,
+        rejectedFormalCount: rejectedFormalTerminal.length,
         pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
         pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
         totalEffectiveToday: state.lastTodayEffectiveTokens,
@@ -718,42 +1444,24 @@ export class HarnessSyncEngine {
         error: null,
       };
     } catch (err) {
-      // 写入失败：绝不推进 committed 游标，保留 pending 队列并安排退避重试
-      state.retryCount += 1;
-      const backoffMs = Math.min(MAX_RETRY_BACKOFF_MS, 5_000 * Math.pow(2, Math.min(state.retryCount - 1, 8)));
-      state.nextRetryAtMs = nowMs + backoffMs;
-      state.lastError = sanitizeErrorMessage(err, [binding.syncToken]);
-      saveCursorState(state, this.harnessHome);
-
-      return {
-        status: 'retry_scheduled',
-        todayLogicalDate,
-        signalsConsumed: consumed.signals.length,
-        todayBucketsUploaded: 0,
-        historyBucketsUploaded: 0,
-        pendingTodayCount: Object.keys(state.pendingTodayBuckets).length,
-        pendingHistoryCount: Object.keys(state.pendingHistoryBuckets).length,
-        totalEffectiveToday: state.lastTodayEffectiveTokens,
-        detectedTools: state.lastDetectedTools,
-        retryCount: state.retryCount,
-        nextRetryAt: new Date(state.nextRetryAtMs).toISOString(),
-        error: state.lastError,
-      };
+      return scheduleTransientRetry(sanitizeErrorMessage(err, allSecrets()));
     }
   }
 }
 
 /**
- * 启动统一本地采集常驻循环（仅前台/显式运行，绝不自行注册系统 launchd/cron 任务）
+ * 启动统一本地采集常驻循环（单一运行时互斥锁，仅前台/Electron 托管运行，绝不自行注册系统 launchd/cron 任务）
  */
 export function startHarnessDaemon(options: {
   harnessHome?: string;
+  owner?: 'electron' | 'daemon';
   pollIntervalMs?: number;
   mergeWindowMs?: number;
   scanOptions?: Omit<ScanOptions, 'days' | 'now'>;
   onCycle?: (res: SyncCycleResult) => void;
-}): { stop: () => void; triggerNow: (forceFlush?: boolean) => Promise<SyncCycleResult> } {
+}): { stop: () => void; triggerNow: (forceFlush?: boolean) => Promise<SyncCycleResult>; lockAcquired: boolean } {
   const engine = new HarnessSyncEngine(options.harnessHome);
+  const lock = acquireRuntimeLock(options.owner ?? 'daemon', engine.harnessHome);
   const pollIntervalMs = Math.max(1000, options.pollIntervalMs ?? 15_000);
   const mergeWindowMs = options.mergeWindowMs ?? DEFAULT_MERGE_WINDOW_MS;
   let stopped = false;
@@ -766,10 +1474,14 @@ export function startHarnessDaemon(options: {
       const s = engine.getState();
       return {
         status: 'noop',
-        todayLogicalDate: getLogicalDateForTime(new Date()),
+        authStatus: s.authStatus,
+        todayLogicalDate: getLogicalDateForTime(new Date(), engine.getBinding()?.accountZone ?? undefined),
         signalsConsumed: 0,
         todayBucketsUploaded: 0,
         historyBucketsUploaded: 0,
+        insightsUploaded: false,
+        refreshedToken: false,
+        rejectedFormalCount: 0,
         pendingTodayCount: Object.keys(s.pendingTodayBuckets).length,
         pendingHistoryCount: Object.keys(s.pendingHistoryBuckets).length,
         totalEffectiveToday: s.lastTodayEffectiveTokens,
@@ -781,6 +1493,7 @@ export function startHarnessDaemon(options: {
     }
     running = true;
     try {
+      if (lock.acquired) lock.touch();
       const res = await engine.runSyncCycle({
         forceFlush,
         mergeWindowMs,
@@ -793,7 +1506,16 @@ export function startHarnessDaemon(options: {
     }
   };
 
-  // 监听隔离目录内 signals.ndjson 变化，防抖折叠连击钩子信号
+  if (!lock.acquired) {
+    return {
+      stop: () => {
+        stopped = true;
+      },
+      triggerNow: (forceFlush = true) => run(forceFlush),
+      lockAcquired: false,
+    };
+  }
+
   fs.mkdirSync(engine.harnessHome, { recursive: true, mode: 0o700 });
   try {
     watcher = fs.watch(engine.harnessHome, (_eventType, filename) => {
@@ -821,7 +1543,9 @@ export function startHarnessDaemon(options: {
       clearInterval(timer);
       if (debounceTimer) clearTimeout(debounceTimer);
       watcher?.close();
+      lock.release();
     },
     triggerNow: (forceFlush = true) => run(forceFlush),
+    lockAcquired: true,
   };
 }

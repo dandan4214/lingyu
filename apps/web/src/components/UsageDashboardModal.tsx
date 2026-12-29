@@ -115,6 +115,37 @@ function fmtUsd(v: number, prefix = '~$'): string {
   return `${prefix}${v.toFixed(2)}`;
 }
 
+function computeCacheReadCoverage(params: {
+  cacheReadTokens: number;
+  inputTotalTokens: number;
+  outputTokens: number;
+  reportedEntries?: number;
+  missingEntries?: number;
+}): {
+  status: 'known' | 'partial' | 'unknown' | 'empty';
+  missingEntries: number;
+  hitRatePct: number | null;
+} {
+  const cacheReadTokens = Math.max(0, Math.round(params.cacheReadTokens || 0));
+  const inputTotalTokens = Math.max(0, Math.round(params.inputTotalTokens || 0));
+  const outputTokens = Math.max(0, Math.round(params.outputTokens || 0));
+  const reportedEntries = Math.max(0, Math.round(params.reportedEntries ?? 0));
+  const missingEntries = Math.max(0, Math.round(params.missingEntries ?? 0));
+  const denom = cacheReadTokens + inputTotalTokens + outputTokens;
+
+  if (reportedEntries === 0 && missingEntries > 0 && cacheReadTokens === 0) {
+    return { status: 'unknown', missingEntries, hitRatePct: null };
+  }
+  if (denom <= 0 && reportedEntries === 0 && missingEntries === 0) {
+    return { status: 'empty', missingEntries: 0, hitRatePct: null };
+  }
+  const hitRatePct = denom > 0 ? Math.round((cacheReadTokens / denom) * 100) : 0;
+  if (missingEntries > 0) {
+    return { status: 'partial', missingEntries, hitRatePct };
+  }
+  return { status: 'known', missingEntries: 0, hitRatePct };
+}
+
 function computeStreakDays(items: ReadonlyArray<DashboardHeatmapItem>): number {
   const ordered = [...items].sort((a, b) => a.revealOrder - b.revealOrder);
   const datedLit = ordered
@@ -513,8 +544,28 @@ export function UsageDashboardModal({
   const mixOutput = useWindowMix
     ? effectiveInsights?.totalOutputTokens ?? 0
     : effectiveInsights?.todayOutputTokens ?? 0;
+  const mixReportedEntries = useWindowMix
+    ? effectiveInsights?.cacheReadReportedEntries
+    : effectiveInsights?.todayCacheReadReportedEntries;
+  const mixMissingEntries = useWindowMix
+    ? effectiveInsights?.cacheReadMissingEntries
+    : effectiveInsights?.todayCacheReadMissingEntries;
   const mixTotalAll = mixCacheRead + mixInputTotal + mixOutput;
-  const cachePct = mixTotalAll > 0 ? Math.round((mixCacheRead / mixTotalAll) * 100) : 0;
+  const cacheCoverage = computeCacheReadCoverage({
+    cacheReadTokens: mixCacheRead,
+    inputTotalTokens: mixInputTotal,
+    outputTokens: mixOutput,
+    reportedEntries: mixReportedEntries,
+    missingEntries: mixMissingEntries,
+  });
+  const todayCacheCoverage = computeCacheReadCoverage({
+    cacheReadTokens: todayCacheRead,
+    inputTotalTokens: (effectiveInsights?.todayInputTokens ?? 0) + (effectiveInsights?.todayCacheCreationTokens ?? 0),
+    outputTokens: effectiveInsights?.todayOutputTokens ?? 0,
+    reportedEntries: effectiveInsights?.todayCacheReadReportedEntries,
+    missingEntries: effectiveInsights?.todayCacheReadMissingEntries,
+  });
+  const cachePct = cacheCoverage.hitRatePct ?? 0;
   const inputPct = mixTotalAll > 0 ? Math.round((mixInputTotal / mixTotalAll) * 100) : 0;
   const outputPct = mixTotalAll > 0 ? Math.max(0, 100 - cachePct - inputPct) : 0;
   const mixSavedUsd = useWindowMix ? totalCacheSavedUsd : todayCacheSavedUsd;
@@ -658,11 +709,22 @@ export function UsageDashboardModal({
                   省 {fmtUsd(todayCacheSavedUsd, '$')}
                 </span>
               )}
+              {todayCacheCoverage.status === 'unknown' && (
+                <span className="border border-[#080b12] bg-[#31261a] px-1.5 py-0.5 text-[10px] font-bold text-[#ffcb70]">
+                  未上报
+                </span>
+              )}
             </div>
             <div className="text-xl font-bold tracking-tight text-[#93c5fd] tabular-nums sm:text-2xl">
-              {fmtTokens(todayCacheRead)}
+              {todayCacheCoverage.status === 'unknown' ? '未上报' : fmtTokens(todayCacheRead)}
             </div>
-            <div className="text-[11px] text-[#ebb043]">缓存命中不计入地块成长</div>
+            <div className="text-[11px] text-[#ebb043]">
+              {todayCacheCoverage.status === 'unknown'
+                ? '日志缺少缓存字段（不按 0% 计算）'
+                : todayCacheCoverage.status === 'partial'
+                  ? `含 ${todayCacheCoverage.missingEntries} 条未上报缓存 · 不计入成长`
+                  : '缓存命中不计入地块成长'}
+            </div>
           </div>
         </section>
 
@@ -675,7 +737,11 @@ export function UsageDashboardModal({
                   {useWindowMix ? '近 30 天构成' : '今日构成'}
                 </span>
                 <span className="text-[#7dd3fc] tabular-nums">
-                  来自缓存 {cachePct}%{mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}
+                  {cacheCoverage.status === 'unknown'
+                    ? `缓存命中 未上报（${cacheCoverage.missingEntries} 条缺失）`
+                    : cacheCoverage.status === 'partial'
+                      ? `来自缓存 ${cachePct}%（${cacheCoverage.missingEntries} 条未上报）${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`
+                      : `来自缓存 ${cachePct}%${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`}
                 </span>
               </div>
               <span className="text-[11px] text-[#ebb043]">缓存命中不计入地块成长</span>
@@ -690,7 +756,9 @@ export function UsageDashboardModal({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#60a5fa]" />
-                缓存读取 {fmtTokens(mixCacheRead)} ({cachePct}%)
+                {cacheCoverage.status === 'unknown'
+                  ? `缓存读取 未上报（${cacheCoverage.missingEntries} 条缺失）`
+                  : `缓存读取 ${fmtTokens(mixCacheRead)} (${cachePct}%)`}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#ebb043]" />

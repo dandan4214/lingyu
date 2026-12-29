@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -49,6 +50,43 @@ export interface ScanOptions {
   clineDirs?: string[];
   /** 可选当前时间（用于确定性计算燃烧速率与今日逻辑日） */
   now?: Date;
+  /** 可选账号 IANA 时区（如 Asia/Shanghai；跨时区设备严格按账号时区 04:00 切日） */
+  timeZone?: string;
+}
+
+/**
+ * 与星球码 / sync-script / 桌面端共享的稳定匿名设备指纹（仅对主机特征单向 SHA-256 截断 12 位，不含任何隐私明文）
+ */
+export function computeStableMachineHash(opts?: {
+  hostname?: string;
+  homedir?: string;
+  platform?: string;
+  arch?: string;
+}): string {
+  const raw = [
+    opts?.hostname ?? os.hostname(),
+    opts?.homedir ?? os.homedir(),
+    opts?.platform ?? os.platform(),
+    opts?.arch ?? os.arch(),
+  ].join('|');
+  return crypto.createHash('sha256').update(raw).digest('hex').slice(0, 12);
+}
+
+/**
+ * 同一机器在桌面采集、Harness 运行时与星球码入口共享的规范设备标识（machine:<12hex>）
+ */
+export function computeStableMachineDeviceId(opts?: {
+  hostname?: string;
+  homedir?: string;
+  platform?: string;
+  arch?: string;
+}): string {
+  const explicit = process.env.LINGYU_DEVICE_ID?.trim();
+  if (explicit) {
+    const cleaned = explicit.replace(/[^a-zA-Z0-9._:-]/g, '').slice(0, 48);
+    if (cleaned.length >= 4) return cleaned;
+  }
+  return `machine:${computeStableMachineHash(opts)}`;
 }
 
 export interface ScanResult {
@@ -1313,12 +1351,13 @@ export function scanLocalUsage(options: ScanOptions = {}): ScanResult {
     if (dir) pruneCacheUnderRoot(clineFileCache, dir, activeClinePaths);
   }
 
-  const buckets = aggregateUsageEntries(allEntries);
+  const buckets = aggregateUsageEntries(allEntries, { timeZone: options.timeZone });
   const totalEffectiveTokens = buckets.reduce((acc, b) => acc + b.tokens, 0);
   const insights = summarizeUsageInsights(allEntries, {
     now,
     windowDays: days,
     detectedTools,
+    timeZone: options.timeZone,
   });
 
   return {

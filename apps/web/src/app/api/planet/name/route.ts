@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       try {
         return accountResponse(
           await withCloudState(
-            ({ profile }) => applyPlanetName(profile, name, new Date(), selection),
+            ({ profile, zone }) => applyPlanetName(profile, name, new Date(), { ...selection, timeZone: zone }),
             true,
           ),
         );

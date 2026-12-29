@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('lingyuDesktop', {
   moveMiniDrag: () => ipcRenderer.send('lingyu:mini-drag-move'),
   endMiniDrag: () => ipcRenderer.send('lingyu:mini-drag-end'),
   syncNow: () => ipcRenderer.invoke('lingyu:sync-now'),
+  getRuntimeStatus: () => ipcRenderer.invoke('lingyu:runtime-status'),
   retryStartup: () => ipcRenderer.invoke('lingyu:retry-startup'),
   quitApp: () => ipcRenderer.send('lingyu:quit'),
   setPetSize: (w, h) => ipcRenderer.send('lingyu:set-size', { w, h }),
