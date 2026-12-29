@@ -95,6 +95,19 @@ test('LY-KEY 编解码：正常往返、自动提取包裹文本，并严格拦�
   // 无前缀垃圾文本必须拦截
   const invalid = await decodePlanetReceiptKey('not-a-valid-key', pairId);
   assert.equal(invalid.ok, false);
+
+  // 大体量 60 天 500 条小时桶压缩/解压往返，防 DecompressionStream 背压死锁回归
+  const bigBuckets = Array.from({ length: 500 }, (_, i) => ({
+    logicalDate: `2026-11-${String((i % 28) + 1).padStart(2, '0')}`,
+    hour: i % 24,
+    tokens: 12_345 + i * 100,
+  }));
+  const bigKey = await encodePlanetReceiptKey({ ...payload, buckets: bigBuckets });
+  const bigDecoded = await decodePlanetReceiptKey(bigKey, pairId);
+  assert.equal(bigDecoded.ok, true);
+  if (bigDecoded.ok) {
+    assert.equal(bigDecoded.payload.buckets.length, 500);
+  }
 });
 
 test('pickMemoryPlanetForMachine 按匿名指纹确定性抽取精选零号回忆星，且 sessionStorage 暂存读写正常', () => {

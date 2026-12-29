@@ -132,13 +132,9 @@ function base64UrlToBytes(b64url: string): Uint8Array {
 }
 
 async function gzipCompress(input: Uint8Array): Promise<Uint8Array> {
-  if (typeof CompressionStream !== 'undefined') {
-    const cs = new CompressionStream('gzip');
-    const writer = cs.writable.getWriter();
-    await writer.write(new Uint8Array(input));
-    await writer.close();
-    const buf = await new Response(cs.readable).arrayBuffer();
-    return new Uint8Array(buf);
+  if (typeof CompressionStream !== 'undefined' && typeof Blob !== 'undefined') {
+    const stream = new Blob([new Uint8Array(input)]).stream().pipeThrough(new CompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
   }
   throw new Error('当前环境不支持 gzip 压缩');
 }
@@ -148,13 +144,9 @@ async function gzipDecompress(input: Uint8Array): Promise<Uint8Array> {
   if (input.length > 0 && input[0] === 0x7b) {
     return input;
   }
-  if (typeof DecompressionStream !== 'undefined') {
-    const ds = new DecompressionStream('gzip');
-    const writer = ds.writable.getWriter();
-    await writer.write(new Uint8Array(input));
-    await writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
-    return new Uint8Array(buf);
+  if (typeof DecompressionStream !== 'undefined' && typeof Blob !== 'undefined') {
+    const stream = new Blob([new Uint8Array(input)]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
   }
   throw new Error('当前浏览器不支持解压回执 Key');
 }
