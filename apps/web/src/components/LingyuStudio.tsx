@@ -2091,10 +2091,8 @@ export default function LingyuStudio({
       if (publicDemo) {
         completedInitialGuide = window.localStorage.getItem('lingyu_public_onboarded_v1') === '1';
       } else {
-        completedInitialGuide =
-          Boolean(realSnapshot?.planetNameLocked) ||
-          window.localStorage.getItem(`lingyu_onboarded_v1:${accountStorageScope}`) === '1' ||
-          window.localStorage.getItem(tourStorageKey) === '1';
+        // 真实模式下必须已完成首次领养落户（planetNameLocked），避免在寻星弹窗出现前误触发
+        completedInitialGuide = Boolean(realSnapshot?.planetNameLocked);
       }
     } catch {
       completedInitialGuide = Boolean(!publicDemo && realSnapshot?.planetNameLocked);
