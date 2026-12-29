@@ -214,14 +214,16 @@ export function ProfileView({
                   </button>
                 )}
 
-                <button
-                  type="button"
-                  data-testid="profile-replay-binding-btn"
-                  onClick={onReplayRobotBinding}
-                  className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-                >
-                  {robotBound ? '重新体验绑定' : '立即绑定小机器人'}
-                </button>
+                {(publicDemo || !robotBound) && (
+                  <button
+                    type="button"
+                    data-testid="profile-replay-binding-btn"
+                    onClick={onReplayRobotBinding}
+                    className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+                  >
+                    {robotBound ? '重新体验绑定' : '立即绑定小机器人'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -281,33 +283,38 @@ export function ProfileView({
         <section className="flex flex-col gap-3" aria-label="偏好与关于">
           <SectionTitle index="02" title="偏好与关于" subtitle="声景 · 画面 · 反馈与作者" />
           <div className="px-console-chassis flex flex-col gap-3 p-3.5 sm:p-4">
-            {/* 偏好与重看快捷操作 */}
+            {/* 偏好与重看快捷操作（正式版隐藏一次性体验重放自测入口，仅公开体验版保留） */}
             <div className="flex flex-wrap items-center gap-2">
               <AmbientSoundControl biome={activeBiome} isDark={isDark} />
-              <button
-                type="button"
-                onClick={onOpenOnboarding}
-                className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-              >
-                重看引导
-              </button>
-              {onReplayCoach && (
-                <button
-                  type="button"
-                  onClick={onReplayCoach}
-                  className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-                >
-                  重看机器人讲解
-                </button>
+              {publicDemo && (
+                <>
+                  <button
+                    type="button"
+                    data-testid="profile-replay-onboarding-btn"
+                    onClick={onOpenOnboarding}
+                    className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+                  >
+                    重看引导
+                  </button>
+                  {onReplayCoach && (
+                    <button
+                      type="button"
+                      onClick={onReplayCoach}
+                      className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+                    >
+                      重看机器人讲解
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="profile-open-adoption-btn"
+                    onClick={onOpenAdoption}
+                    className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
+                  >
+                    重新寻星
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                data-testid="profile-open-adoption-btn"
-                onClick={onOpenAdoption}
-                className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-              >
-                重新寻星
-              </button>
             </div>
 
             {/* 问题反馈（可折叠） */}
