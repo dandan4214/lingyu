@@ -753,6 +753,9 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 
+// 允许桌面客户端无需用户手势即可在启动页 0.0s 立即播放背景音乐
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+
 app.whenReady().then(async () => {
   desktopPrefs = loadDesktopPrefs(DATA_DIR);
   if (process.platform === 'darwin' && app.dock) {

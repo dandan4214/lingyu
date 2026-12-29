@@ -319,3 +319,26 @@ test('pet 步骤接续去看看桌宠与桌面端 openPetCoach 桥接完整存�
   assert.match(desktopPreload, /openPetCoach/);
   assert.match(desktopPreload, /onPetCoach/);
 });
+
+test('启动页 0.0s 立即触发启动音频，且 Electron 桌面端在 whenReady 前开启无手势自动播放', () => {
+  const bootSplashSrc = readFileSync(
+    new URL('../src/components/BootSplashScreen.tsx', import.meta.url),
+    'utf8',
+  );
+  const desktopMainSrc = readFileSync(new URL('../../../desktop/main.cjs', import.meta.url), 'utf8');
+
+  // 1. BootSplashScreen 挂载瞬间调用 chimeAtReveal()，不再等待 elapsedSec >= 0.4，且保留去重保护
+  assert.match(bootSplashSrc, /chimeAttempted\.current/);
+  assert.match(bootSplashSrc, /getAmbientEngine\(\)\.startBootAudio\(\)/);
+  assert.equal(bootSplashSrc.includes('elapsedSec >= 0.4'), false);
+  const callIdx = bootSplashSrc.indexOf('chimeAtReveal();');
+  const reducedMotionIdx = bootSplashSrc.indexOf('if (reducedMotion)');
+  assert.ok(callIdx > 0 && reducedMotionIdx > callIdx, 'chimeAtReveal() 应在 reducedMotion 分支前 0.0s 立即触发');
+
+  // 2. desktop/main.cjs 在 app.whenReady() 之前设置 autoplay-policy = no-user-gesture-required
+  const switchStmt = "app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');";
+  const switchIdx = desktopMainSrc.indexOf(switchStmt);
+  const readyIdx = desktopMainSrc.indexOf('app.whenReady()');
+  assert.ok(switchIdx >= 0, 'desktop/main.cjs 必须开启 autoplay-policy: no-user-gesture-required');
+  assert.ok(readyIdx > switchIdx, 'autoplay-policy 必须在 app.whenReady() 之前设置');
+});

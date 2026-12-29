@@ -333,13 +333,15 @@ export function BootSplashScreen({
       getAmbientEngine().startBootAudio();
     };
 
+    // 0.0s 组件挂载瞬间立即触发启动音频（含 prefers-reduced-motion 模式），由 chimeAttempted 保证只触发一次
+    chimeAtReveal();
+
     const reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     if (reducedMotion) {
       renderBrandEmblemFrame(ctx, 1.65, true);
-      chimeAtReveal();
       if (brandRef.current) {
         brandRef.current.style.opacity = '1';
         brandRef.current.style.transform = 'translateY(0px)';
@@ -356,7 +358,6 @@ export function BootSplashScreen({
       if (!startTs) startTs = ts;
       const elapsedSec = Math.max(0, (ts - startTs) / 1000);
       renderBrandEmblemFrame(ctx, elapsedSec, false);
-      if (elapsedSec >= 0.4) chimeAtReveal();
 
       // 1.15s - 1.65s：下方像素字体渐显「灵 屿」与极简副标「LINGYU」
       if (brandRef.current) {
