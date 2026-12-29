@@ -242,4 +242,19 @@ test('CloudAccountGate 错误页退路、RobotBindingStage 无桌面端下载按
   assert.ok(studioSrc.includes('DEMO_SINGLE_PLANET_LIT_DAYS = 12'));
   assert.ok(studioSrc.includes('示范星球 · 仅作示例'));
   assert.ok(studioSrc.includes('localSyncConnected='));
+
+  // 前端彻底移除本地多存档切换 / 新建本地账号入口
+  assert.equal(studioSrc.includes('AccountSwitcherModal'), false);
+  const profileSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ProfileView.tsx'),
+    'utf8',
+  );
+  assert.equal(profileSrc.includes('切换 / 新建本地账号'), false);
+  assert.equal(profileSrc.includes('onOpenAccountSwitcher'), false);
+  const drawerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AccountSettingsDrawer.tsx'),
+    'utf8',
+  );
+  assert.equal(drawerSrc.includes('切换存档'), false);
+  assert.equal(drawerSrc.includes('onOpenAccountSwitcher'), false);
 });

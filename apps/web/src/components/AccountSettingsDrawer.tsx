@@ -42,7 +42,6 @@ export interface AccountSettingsDrawerProps {
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
   onSyncNow: () => void;
-  onOpenAccountSwitcher: () => void;
   onOpenTimeline: () => void;
   onOpenOnboarding: () => void;
   onOpenAdoptionPreview?: () => void;
@@ -69,7 +68,6 @@ export function AccountSettingsDrawer({
   syncBusy,
   syncNotice,
   onSyncNow,
-  onOpenAccountSwitcher,
   onOpenTimeline,
   onOpenOnboarding,
   onOpenAdoptionPreview,
@@ -255,16 +253,6 @@ export function AccountSettingsDrawer({
                       <div className="text-[11px] text-[var(--console-lcd-mute)]">本地独立存档</div>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenAccountSwitcher();
-                    }}
-                    className="px-btn-deck shrink-0 cursor-pointer px-2.5 py-1 text-xs font-bold"
-                  >
-                    切换存档
-                  </button>
                 </div>
               )}
 

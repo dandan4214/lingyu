@@ -73,7 +73,6 @@ import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/Pixe
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
 import { YesterdayRecapModal } from '@/components/YesterdayRecapModal';
-import AccountSwitcherModal from '@/components/AccountSwitcherModal';
 import { AccountSettingsDrawer } from '@/components/AccountSettingsDrawer';
 import type { AccountSummary } from '@/server/accounts';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
@@ -762,8 +761,6 @@ export default function LingyuStudio({
     setRobotBound(true);
     setRobotBindingOpen(false);
   };
-  const [accountModalOpen, setAccountModalOpen] = useState(false);
-  const [accountBusy, setAccountBusy] = useState(false);
   const [planetSeed, setPlanetSeed] = useState('LY-2026-A7');
   const [themeOverride, setThemeOverride] = useState<'auto' | PlanetTheme>('auto');
   const [realSeedDraft, setRealSeedDraft] = useState(
@@ -1172,90 +1169,6 @@ export default function LingyuStudio({
       setSyncNotice({ text: `扫描同步失败（${msg}）`, isError: true });
     } finally {
       setSyncBusy(false);
-    }
-  };
-
-  const handleSwitchAccount = async (targetAccountId: string) => {
-    setAccountBusy(true);
-    setAccountSwitching(true);
-    try {
-      const res = await fetch('/api/accounts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'switch', accountId: targetAccountId }),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as {
-        activeAccountId: string;
-        activeAccount: AccountSummary;
-        accounts: AccountSummary[];
-        snapshot: PlanetSnapshotResponse;
-      };
-      setActiveAccountId(data.activeAccountId);
-      setAccounts(data.accounts);
-      setRealSnapshot(data.snapshot);
-      setRealSeedDraft(data.snapshot.planetSeed);
-      setInitialLoadState('ready');
-      setInitialLoadError(null);
-      setViewingArchive(null);
-      setDataMode('real');
-      setSelectedIdx(data.snapshot.todayTileIndex ?? 0);
-      setAccountModalOpen(false);
-      setSyncNotice({
-        text: `已切换至「${data.activeAccount.displayName}」的专属星球：${data.activeAccount.planetName}（${data.snapshot.litDays}/30 天）`,
-      });
-    } finally {
-      setAccountSwitching(false);
-      setAccountBusy(false);
-    }
-  };
-
-  const handleCreateAccount = async (input: {
-    displayName: string;
-    avatarEmoji: string;
-    themeOverride: PlanetTheme | 'auto';
-  }) => {
-    setAccountBusy(true);
-    setAccountSwitching(true);
-    try {
-      const res = await fetch('/api/accounts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'create', ...input }),
-      });
-      if (!res.ok) {
-        const errBody = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(errBody?.error || `HTTP ${res.status}`);
-      }
-      const data = (await res.json()) as {
-        activeAccountId: string;
-        activeAccount: AccountSummary;
-        accounts: AccountSummary[];
-        snapshot: PlanetSnapshotResponse;
-      };
-      setActiveAccountId(data.activeAccountId);
-      setAccounts(data.accounts);
-      setRealSnapshot(data.snapshot);
-      setRealSeedDraft(data.snapshot.planetSeed);
-      setInitialLoadState('ready');
-      setInitialLoadError(null);
-      setViewingArchive(null);
-      setDataMode('real');
-      setView('planet');
-      setSelectedIdx(0);
-      setAccountModalOpen(false);
-      if (!data.snapshot.planetNameLocked) {
-        setAdoptionOpen(true);
-      }
-      setSyncNotice({
-        text: `已为「${data.activeAccount.displayName}」开启专属星球：${data.activeAccount.planetName}（${PLANET_THEME_LABELS[data.activeAccount.theme]}）`,
-      });
-    } finally {
-      setAccountSwitching(false);
-      setAccountBusy(false);
     }
   };
 
@@ -1966,7 +1879,6 @@ export default function LingyuStudio({
     dashboardOpen ||
     onboardingOpen ||
     robotBindingOpen ||
-    accountModalOpen ||
     recapOpen ||
     adoptionOpen ||
     adoptionIntroOpen ||
@@ -2713,24 +2625,6 @@ export default function LingyuStudio({
             >
               ← 返回用户端
             </Link>
-            {!publicDemo && !cloud && (() => {
-              const curAcc = accounts.find((a) => a.id === activeAccountId);
-              return (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void refreshAccounts();
-                    setAccountModalOpen(true);
-                  }}
-                  title="切换或新建独立星主账号（每个账号独享专属星球）"
-                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 px-3 py-1.5 text-xs font-medium text-[var(--fg)] shadow-sm backdrop-blur transition hover:bg-[var(--card)]"
-                >
-                  <PixelAvatarIcon avatar={curAcc?.avatarEmoji} size={14} />
-                  <span className="max-w-[92px] truncate">{curAcc?.displayName ?? '默认星主'}</span>
-                  <span className="text-[10px] text-[var(--mute)]">▾</span>
-                </button>
-              );
-            })()}
           </div>
 
           <div className="lingyu-no-drag pointer-events-auto inline-flex rounded-full border border-[var(--line)]/70 bg-[var(--card)]/85 p-1 text-xs font-medium shadow-sm backdrop-blur">
@@ -2849,10 +2743,6 @@ export default function LingyuStudio({
             syncBusy={syncBusy}
             syncNotice={syncNotice}
             onSyncNow={() => void syncLocalLogsNow()}
-            onOpenAccountSwitcher={() => {
-              void refreshAccounts();
-              setAccountModalOpen(true);
-            }}
             usageInsights={dataMode === 'real' ? (realSnapshot?.usageInsights ?? null) : null}
             activeBiome={curState.medium}
             onOpenOnboarding={() => setOnboardingOpen(true)}
@@ -4811,16 +4701,6 @@ export default function LingyuStudio({
         onCloseAfterForge={() => setMemoryOfferOpen(false)}
       />
 
-      <AccountSwitcherModal
-        open={accountModalOpen}
-        accounts={accounts}
-        activeAccountId={activeAccountId}
-        busy={accountBusy}
-        onClose={() => setAccountModalOpen(false)}
-        onSwitch={handleSwitchAccount}
-        onCreate={handleCreateAccount}
-      />
-
       {!labMode && (
         <AccountSettingsDrawer
           open={settingsDrawerOpen}
@@ -4840,10 +4720,6 @@ export default function LingyuStudio({
           syncBusy={syncBusy}
           syncNotice={syncNotice}
           onSyncNow={() => void syncLocalLogsNow()}
-          onOpenAccountSwitcher={() => {
-            void refreshAccounts();
-            setAccountModalOpen(true);
-          }}
           onOpenTimeline={() => setTimelineOpen(true)}
           onOpenOnboarding={() => setOnboardingOpen(true)}
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}

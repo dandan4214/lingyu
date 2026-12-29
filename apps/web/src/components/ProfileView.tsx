@@ -49,7 +49,6 @@ export interface ProfileViewProps {
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
   onSyncNow: () => void;
-  onOpenAccountSwitcher: () => void;
   usageInsights: UsageInsightsSummary | null;
   // 偏好与关于
   activeBiome: MediumType;
@@ -73,7 +72,6 @@ export function ProfileView({
   syncBusy,
   syncNotice,
   onSyncNow,
-  onOpenAccountSwitcher,
   usageInsights,
   activeBiome,
   onOpenOnboarding,
@@ -207,15 +205,7 @@ export function ProfileView({
                   >
                     {cloudLogoutBusy ? '正在退出…' : '退出登录'}
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onOpenAccountSwitcher}
-                    className="px-console-btn cursor-pointer px-3 py-1.5 text-xs font-bold"
-                  >
-                    切换 / 新建本地账号
-                  </button>
-                )}
+                ) : null}
 
                 {(publicDemo || !robotBound || (cloud && !isDesktopApp)) && (
                   <button
