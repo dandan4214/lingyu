@@ -15,6 +15,7 @@ import {
   loadPendingPlanetCodeSync,
   pickMemoryPlanetForMachine,
   savePendingPlanetCodeSync,
+  splitPlanetCodeBucketsByToday,
   type PlanetCodeReceiptPayload,
   type SessionStorageLike,
 } from '../src/lib/planetCodeBridge.ts';
@@ -257,4 +258,28 @@ test('CloudAccountGate 错误页退路、RobotBindingStage 无桌面端下载按
   );
   assert.equal(drawerSrc.includes('切换存档'), false);
   assert.equal(drawerSrc.includes('onOpenAccountSwitcher'), false);
+
+  // 星球码落档严格按今日切日拆分：仅 todayBuckets 写 /api/usage/hourly，historyBuckets 仅传 /api/galaxy/memory
+  assert.ok(gateSrc.includes('splitPlanetCodeBucketsByToday'));
+  assert.ok(gateSrc.includes('buckets: todayBuckets'));
+  assert.ok(gateSrc.includes('historyBuckets'));
+  assert.ok(bindingSrc.includes('splitPlanetCodeBucketsByToday'));
+  assert.ok(bindingSrc.includes('buckets: todayBuckets'));
+});
+
+test('splitPlanetCodeBucketsByToday 严格隔离 30 天历史桶与今日桶，绝不混入正式新星', () => {
+  const today = '2026-12-29';
+  const allBuckets = [
+    ...Array.from({ length: 30 }, (_, i) => ({
+      logicalDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      hour: 14,
+      tokens: 20_000 + i * 500,
+    })),
+    { logicalDate: today, hour: 15, tokens: 88_000 },
+  ];
+  const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(allBuckets, today);
+  assert.equal(todayBuckets.length, 1);
+  assert.equal(todayBuckets[0]!.logicalDate, today);
+  assert.equal(historyBuckets.length, 30);
+  assert.ok(historyBuckets.every((b) => b.logicalDate < today));
 });

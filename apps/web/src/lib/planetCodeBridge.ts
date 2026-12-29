@@ -55,6 +55,39 @@ export const CURATED_MEMORY_PLANET_POOL: readonly CuratedMemoryPlanetPreset[] = 
   { seed: 'LY-MEM-MIRE-08', theme: 'toxic_mire', label: '荧光秘沼' },
 ] as const;
 
+export function getClientLogicalDate(now = new Date()): string {
+  const shifted = new Date(now.getTime() - 4 * 3600 * 1000);
+  const yyyy = shifted.getFullYear();
+  const mm = String(shifted.getMonth() + 1).padStart(2, '0');
+  const dd = String(shifted.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+/**
+ * 严格按凌晨 04:00 切日的逻辑日拆分小时桶：
+ * - todayBuckets（logicalDate >= todayLogicalDate）：仅用于点亮第 1 颗正式新星今天的第 1 块地皮；
+ * - historyBuckets（logicalDate < todayLogicalDate）：绝不写入正式新星，仅在用户勾选时用于锻造 0 号回忆星。
+ */
+export function splitPlanetCodeBucketsByToday(
+  buckets: ReadonlyArray<IncomingHourlyBucket>,
+  todayLogicalDate: string = getClientLogicalDate(),
+): {
+  todayBuckets: IncomingHourlyBucket[];
+  historyBuckets: IncomingHourlyBucket[];
+} {
+  const todayBuckets: IncomingHourlyBucket[] = [];
+  const historyBuckets: IncomingHourlyBucket[] = [];
+  for (const b of buckets) {
+    if (!b || !/^\d{4}-\d{2}-\d{2}$/.test(b.logicalDate)) continue;
+    if (b.logicalDate >= todayLogicalDate) {
+      todayBuckets.push(b);
+    } else {
+      historyBuckets.push(b);
+    }
+  }
+  return { todayBuckets, historyBuckets };
+}
+
 export function generatePairId(): string {
   const bytes = new Uint8Array(8);
   if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {

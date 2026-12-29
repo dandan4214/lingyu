@@ -21,8 +21,10 @@ import {
   buildPlanetCodeCommand,
   decodePlanetReceiptKey,
   generatePairId,
+  getClientLogicalDate,
   pickMemoryPlanetForMachine,
   savePendingPlanetCodeSync,
+  splitPlanetCodeBucketsByToday,
   type PlanetCodeReceiptPayload,
 } from '@/lib/planetCodeBridge';
 
@@ -230,17 +232,23 @@ export function RobotBindingStage({
       return;
     }
 
-    // 已登录云端用户从「个人信息」补绑星球码：直接写云端并可选凝结零号回忆星
+    // 已登录云端用户从「个人信息」补绑星球码：严格仅将今日桶写入正式新星，历史桶仅在勾选时锻造零号回忆星
+    const todayLogicalDate =
+      receipt.usageInsights?.todayLogicalDate || getClientLogicalDate(new Date());
+    const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(
+      receipt.buckets,
+      todayLogicalDate,
+    );
     try {
       const hourlyRes = await fetch('/api/usage/hourly', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          buckets: receipt.buckets,
+          buckets: todayBuckets,
           usageInsights: receipt.usageInsights ?? {
             updatedAt: receipt.generatedAt,
             windowDays: 60,
-            todayLogicalDate: new Date().toISOString().slice(0, 10),
+            todayLogicalDate,
             todayEffectiveTokens: receipt.todayTokens,
             todayCacheReadTokens: 0,
             todayEstimatedUsd: 0,
@@ -267,7 +275,7 @@ export function RobotBindingStage({
       let finalSnapshot: PlanetSnapshotResponse | null = hourlyData?.snapshot ?? null;
       let memoryPlanet: ArchivedPlanetRecord | null = null;
 
-      if (wantMemoryPlanet && receipt.pastActiveDays >= 1) {
+      if (wantMemoryPlanet && historyBuckets.length > 0) {
         const memRes = await fetch('/api/galaxy/memory', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -275,6 +283,7 @@ export function RobotBindingStage({
             action: 'forge',
             memorySeed: curatedMemoryPlanet.seed,
             memoryTheme: curatedMemoryPlanet.theme,
+            historyBuckets,
           }),
         });
         const memData = (await memRes.json().catch(() => null)) as {
@@ -285,6 +294,12 @@ export function RobotBindingStage({
           if (memData?.snapshot) finalSnapshot = memData.snapshot;
           if (memData?.memoryPlanet) memoryPlanet = memData.memoryPlanet;
         }
+      } else {
+        await fetch('/api/galaxy/memory', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'skip' }),
+        }).catch(() => undefined);
       }
 
       onComplete({

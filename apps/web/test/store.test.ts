@@ -836,3 +836,46 @@ test('寻星批次固定地貌历史，同一账号另一会话生成回忆星�
   });
   assert.equal(confirmed.planetSeed, seed);
 });
+
+test('回归：LY-KEY 含 30 天历史 + 今天 1 天时，第 1 颗正式新星严格仅点亮今天 1 块（收入/跳过 0 号星双分支）', () => {
+  const now = new Date(2026, 11, 29, 16, 0, 0);
+  const today = getLogicalDate(now);
+  const historyBuckets = Array.from({ length: 30 }, (_, i) => ({
+    logicalDate: getLogicalDate(new Date(now.getTime() - (30 - i) * 86_400_000)),
+    hour: 14,
+    tokens: 25_000,
+  }));
+  const todayBuckets = [{ logicalDate: today, hour: 15, tokens: 120_000 }];
+
+  // 分支 A：选「收入零号回忆星」→ 生成 1 颗 30 块 0 号星 + 第 1 颗正式新星严格仅 litDays === 1
+  const profileWithMemory = createDefaultProfile();
+  profileWithMemory.planetStartDate = today;
+  applyHourlyUsage(profileWithMemory, todayBuckets, { now, deferUntilAdopted: true });
+  const forged = forgeMemoryPlanetForProfile(profileWithMemory, historyBuckets, now, {
+    seedOverride: 'LY-MEM-STAR-01',
+    themeOverride: 'astral_sea',
+  });
+  assert.ok(forged.memoryPlanet);
+  assert.equal(forged.memoryPlanet.isMemoryPlanet, true);
+  assert.equal(forged.memoryPlanet.litDays, 30);
+  assert.equal(forged.memoryPlanet.planetSeed, 'LY-MEM-STAR-01');
+  const adoptedA = applyPlanetName(profileWithMemory, '第一颗正式星', now);
+  assert.equal(adoptedA.litDays, 1);
+  assert.equal(adoptedA.todayTokens, 120_000);
+  assert.equal(adoptedA.archivedPlanets.length, 1);
+
+  // 分支 B：选「暂不需要零号回忆星」→ 无 0 号星 + 第 1 颗正式新星严格仅 litDays === 1（后续回扫历史也不污染）
+  const profileWithoutMemory = createDefaultProfile();
+  applyHourlyUsage(profileWithoutMemory, todayBuckets, { now, deferUntilAdopted: true });
+  dismissMemoryPlanetOfferForProfile(profileWithoutMemory, now);
+  assert.equal(profileWithoutMemory.planetStartDate, today);
+  // 模拟后续意外回扫 30 天历史，水位线必须拦截
+  applyHourlyUsage(profileWithoutMemory, [...historyBuckets, ...todayBuckets], {
+    now,
+    deferUntilAdopted: true,
+  });
+  const adoptedB = applyPlanetName(profileWithoutMemory, '纯净新星', now);
+  assert.equal(adoptedB.archivedPlanets.length, 0);
+  assert.equal(adoptedB.litDays, 1);
+  assert.equal(adoptedB.todayTokens, 120_000);
+});

@@ -386,11 +386,18 @@ export function applyBridgePayloadToCloudState(
   options: { deviceId?: string; now?: Date } = {},
 ) {
   const now = options.now ?? new Date();
+  const today = getLogicalDate(now);
   const sanitizedBuckets = sanitizeIncomingBuckets(buckets);
   const sanitizedInsights = sanitizeUsageInsights(usageInsights, now);
   state.profile.lastSyncAt = now.toISOString();
   if (sanitizedInsights) {
     state.profile.usageInsights = sanitizedInsights;
+  }
+  // 后端水位线兜底：全新未破土的新星强制锁定 planetStartDate 为今日，杜绝任何历史桶混入第 1 颗正式新星
+  if (!state.profile.planetStartDate || Object.keys(state.profile.days).length === 0) {
+    if (!state.profile.planetStartDate || state.profile.planetStartDate < today) {
+      state.profile.planetStartDate = today;
+    }
   }
 
   // 若尚未凝结或跳过「0 号回忆星」，暂存早于今日的历史小时桶，供公网网页端一键凝结零号回忆星

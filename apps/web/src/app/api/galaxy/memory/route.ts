@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { scanLocalUsage } from '@lingyu/collector';
-import { accountResponse, cloudEnabled, cloudFailure, withCloudState } from '@/server/cloud';
+import { accountResponse, cloudEnabled, cloudFailure, sanitizeIncomingBuckets, withCloudState } from '@/server/cloud';
 import { resolveRequestAccount } from '@/server/accounts';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
 import {
@@ -94,10 +94,14 @@ export async function POST(req: Request) {
       action?: 'forge' | 'skip';
       memorySeed?: string;
       memoryTheme?: 'auto' | 'terran' | 'archipelago' | 'desert_oasis' | 'frost_tundra' | 'volcanic' | 'ice_fire' | 'toxic_mire' | 'astral_sea';
+      historyBuckets?: Array<{ logicalDate: string; hour: number; tokens: number }>;
     };
     const action = body.action === 'skip' ? 'skip' : 'forge';
     const seedOverride = typeof body.memorySeed === 'string' && body.memorySeed.trim() ? body.memorySeed.trim().slice(0, 64) : undefined;
     const themeOverride = typeof body.memoryTheme === 'string' ? body.memoryTheme : undefined;
+    const explicitHistoryBuckets = Array.isArray(body.historyBuckets)
+      ? sanitizeIncomingBuckets(body.historyBuckets)
+      : [];
     const forgeOpts = seedOverride || themeOverride ? { seedOverride, themeOverride } : undefined;
     const now = new Date();
 
@@ -128,7 +132,13 @@ export async function POST(req: Request) {
       }
       try {
         const result = await withCloudState(
-          ({ profile }) => forgeMemoryPlanetForProfile(profile, profile.bridgePastBuckets ?? [], now, forgeOpts),
+          ({ profile }) =>
+            forgeMemoryPlanetForProfile(
+              profile,
+              explicitHistoryBuckets.length > 0 ? explicitHistoryBuckets : (profile.bridgePastBuckets ?? []),
+              now,
+              forgeOpts,
+            ),
           true,
         );
         return accountResponse({ ok: true, ...result });
@@ -137,14 +147,18 @@ export async function POST(req: Request) {
       }
     }
 
-    const scan = scanLocalUsage({ days: MEMORY_HISTORY_SCAN_DAYS });
+    const scan = explicitHistoryBuckets.length > 0 ? null : scanLocalUsage({ days: MEMORY_HISTORY_SCAN_DAYS });
     if (cloudEnabled()) {
       try {
         const result = await withCloudState(
           ({ profile }) =>
             forgeMemoryPlanetForProfile(
               profile,
-              scan.buckets.length > 0 ? scan.buckets : (profile.bridgePastBuckets ?? []),
+              explicitHistoryBuckets.length > 0
+                ? explicitHistoryBuckets
+                : scan && scan.buckets.length > 0
+                  ? scan.buckets
+                  : (profile.bridgePastBuckets ?? []),
               now,
               forgeOpts,
             ),
@@ -157,7 +171,11 @@ export async function POST(req: Request) {
     }
     const account = resolveRequestAccount(req);
     const result = await withAccountWriteLock(
-      () => forgeMemoryPlanetLocal(scan.buckets, { accountId: account.id, now }),
+      () =>
+        forgeMemoryPlanetLocal(
+          explicitHistoryBuckets.length > 0 ? explicitHistoryBuckets : (scan?.buckets ?? []),
+          { accountId: account.id, now },
+        ),
       undefined,
       account.id,
     );

@@ -13,7 +13,9 @@ import type { BootAccountStatus } from '@/lib/bootSplash';
 import { fetchCloudAccountWithRetry } from '@/lib/cloudAccountSession';
 import {
   clearPendingPlanetCodeSync,
+  getClientLogicalDate,
   loadPendingPlanetCodeSync,
+  splitPlanetCodeBucketsByToday,
 } from '@/lib/planetCodeBridge';
 import { markRobotBound } from '@/lib/robotBinding';
 
@@ -302,21 +304,27 @@ export function CloudAccountGate({
     switchView(next);
   }
 
-  /** 注册/登录成功后，自动落档 sessionStorage 中暂存的星球码本机数据与精选零号回忆星 */
+  /** 注册/登录成功后，严格按 04:00 切日隔离今日与历史：仅今日桶写正式新星，历史桶仅在勾选时用于锻造 0 号回忆星 */
   async function flushPendingPlanetCodeSync(authenticatedEmail?: string) {
     if (typeof window === 'undefined') return;
     const pending = loadPendingPlanetCodeSync(window.sessionStorage);
     if (!pending) return;
+    const todayLogicalDate =
+      pending.receipt.usageInsights?.todayLogicalDate || getClientLogicalDate(new Date());
+    const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(
+      pending.receipt.buckets,
+      todayLogicalDate,
+    );
     try {
       const hourlyRes = await fetch('/api/usage/hourly', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          buckets: pending.receipt.buckets,
+          buckets: todayBuckets,
           usageInsights: pending.receipt.usageInsights ?? {
             updatedAt: pending.receipt.generatedAt,
             windowDays: 60,
-            todayLogicalDate: new Date().toISOString().slice(0, 10),
+            todayLogicalDate,
             todayEffectiveTokens: pending.receipt.todayTokens,
             todayCacheReadTokens: 0,
             todayEstimatedUsd: 0,
@@ -334,7 +342,7 @@ export function CloudAccountGate({
         signal: AbortSignal.timeout(10_000),
       });
       if (hourlyRes.ok) {
-        if (pending.wantMemoryPlanet && pending.receipt.pastActiveDays >= 1) {
+        if (pending.wantMemoryPlanet && historyBuckets.length > 0) {
           await fetch('/api/galaxy/memory', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -342,7 +350,15 @@ export function CloudAccountGate({
               action: 'forge',
               memorySeed: pending.memoryPlanetSeed,
               memoryTheme: pending.memoryPlanetTheme,
+              historyBuckets,
             }),
+            signal: AbortSignal.timeout(10_000),
+          }).catch(() => undefined);
+        } else {
+          await fetch('/api/galaxy/memory', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'skip' }),
             signal: AbortSignal.timeout(10_000),
           }).catch(() => undefined);
         }

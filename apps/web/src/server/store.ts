@@ -1269,7 +1269,7 @@ export function forgeMemoryPlanetForProfile(
       ...(profile.archivedDates ?? []),
       ...memoryRes.consumedDates,
     ]);
-    if (!profile.planetStartDate) {
+    if (!profile.planetStartDate || (!hasAssignedTiles(profile) && profile.planetStartDate < currentLogicalDate)) {
       profile.planetStartDate = currentLogicalDate;
     }
   }
@@ -1286,6 +1286,16 @@ export function dismissMemoryPlanetOfferForProfile(
   profile: StoredPlanetProfile,
   now: Date = new Date(),
 ): PlanetSnapshotResponse {
+  const currentLogicalDate = getLogicalDate(now);
+  // 跳过 0 号回忆星后，立即将新星起始水位线锁定在今天，防止后续扫描将历史天数混入第 1 颗正式新星
+  if (!profile.planetStartDate || (!hasAssignedTiles(profile) && profile.planetStartDate < currentLogicalDate)) {
+    profile.planetStartDate = currentLogicalDate;
+  }
+  if (!hasAssignedTiles(profile)) {
+    for (const dateKey of Object.keys(profile.days)) {
+      if (dateKey < currentLogicalDate) delete profile.days[dateKey];
+    }
+  }
   profile.memoryPlanetChecked = true;
   profile.memoryPlanetOfferDismissed = true;
   delete profile.bridgePastBuckets;
