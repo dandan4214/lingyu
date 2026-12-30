@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers.js';
 import { HOURLY_HARD_CAP, MIN_ACTIVE_TOKENS } from '@lingyu/engine';
 import { shiftCalendarDate, type CollectorToolId } from '@lingyu/collector';
@@ -15,11 +15,13 @@ import {
 } from '../lib/planetCodeBridge.ts';
 import {
   CloudError,
+  canonicalizeCloudDeviceId,
   cloudEnabled,
   createCloudAnonClient,
   createCloudClient,
   resolveDefaultCloudZone,
   sanitizeUsageInsights,
+  withCloudStateUsingClient,
 } from './cloud.ts';
 import { getLogicalDate, type IncomingHourlyBucket } from './store.ts';
 
@@ -89,7 +91,7 @@ export function hashRedeemSecret(cookieSecret: string, redeemNonce: string): str
   return sha256Hex(`redeem:${cookieSecret}:${redeemNonce}`);
 }
 
-export function hashPlanetCodeClientBucket(req: Request, scope: 'session' | 'upload' | 'redeem'): string {
+export function hashPlanetCodeClientBucket(req: Request, scope: 'session' | 'upload' | 'redeem' | 'enroll'): string {
   const forwarded = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   const realIp = req.headers.get('x-real-ip')?.trim();
   const clientIp = (forwarded || realIp || 'local').slice(0, 64);
@@ -306,6 +308,15 @@ export function sanitizePlanetCodeUploadPayload(
   const todayTokens = computedTodayTokens > 0 ? computedTodayTokens : rawTodayTokens;
   const pastActiveDays = selectedPastDates.length;
 
+  const autoSyncPrepared = rec.autoSyncPrepared === true;
+  const preparedHooks = Array.isArray(rec.preparedHooks)
+    ? [...new Set(rec.preparedHooks.filter((t): t is CollectorToolId => typeof t === 'string' && KNOWN_TOOL_IDS.has(t as CollectorToolId)))]
+    : [];
+  const collectorVersion =
+    typeof rec.collectorVersion === 'string' && /^[0-9a-zA-Z._-]{1,32}$/.test(rec.collectorVersion.trim())
+      ? rec.collectorVersion.trim()
+      : null;
+
   return {
     v: 1,
     pairId,
@@ -316,6 +327,9 @@ export function sanitizePlanetCodeUploadPayload(
     pastActiveDays,
     buckets,
     usageInsights: sanitizedInsights,
+    ...(autoSyncPrepared ? { autoSyncPrepared: true } : {}),
+    ...(preparedHooks.length > 0 ? { preparedHooks } : {}),
+    ...(collectorVersion ? { collectorVersion } : {}),
   };
 }
 
@@ -429,6 +443,8 @@ export async function uploadPlanetCodeReceipt(
 ): Promise<{
   receiptKey: string;
   expiresAt: string;
+  enrollmentRegistered: boolean;
+  enrollExpiresAt: string | null;
 }> {
   if (!cloudEnabled()) {
     throw new CloudError('当前未启用云端服务', 503, 'CLOUD_UNAVAILABLE');
@@ -453,6 +469,27 @@ export async function uploadPlanetCodeReceipt(
   const pairBucketKey = hashPlanetCodePairBucket(pairId, 'upload');
   const client = createCloudAnonClient();
 
+  // 解析可选的一步持续采集入网登记（仅含 claimSecretHash，绝不含明文凭证，也绝不提前写入任何账号或设备表）
+  const rawEnroll = rec.enroll && typeof rec.enroll === 'object' && !Array.isArray(rec.enroll)
+    ? (rec.enroll as Record<string, unknown>)
+    : null;
+  const enrollClaimSecretHash =
+    rawEnroll && typeof rawEnroll.claimSecretHash === 'string' && /^[0-9a-f]{64}$/i.test(rawEnroll.claimSecretHash.trim())
+      ? rawEnroll.claimSecretHash.trim().toLowerCase()
+      : null;
+  const enrollDeviceId = enrollClaimSecretHash
+    ? canonicalizeCloudDeviceId(
+        typeof rawEnroll?.deviceId === 'string' && rawEnroll.deviceId.trim()
+          ? rawEnroll.deviceId.trim()
+          : `machine:${sanitized.machineHash}`,
+      )
+    : null;
+  const enrollDeviceLabel = '灵屿本机采集器';
+  const enrollCollectorVersion =
+    rawEnroll && typeof rawEnroll.collectorVersion === 'string' && /^[0-9a-zA-Z._-]{1,32}$/.test(rawEnroll.collectorVersion.trim())
+      ? rawEnroll.collectorVersion.trim()
+      : (sanitized.collectorVersion ?? '0.2.1');
+
   for (let attempt = 0; attempt < 5; attempt++) {
     const receiptKey = generateShortPlanetReceiptKey();
     const { data, error } = await client.rpc('lingyu_planet_code_upload', {
@@ -468,9 +505,34 @@ export async function uploadPlanetCodeReceipt(
     }
     const res = (data ?? {}) as { status?: string; expires_at?: string };
     if (res.status === 'ok') {
+      const expiresAt = res.expires_at ?? new Date(now.getTime() + 600_000).toISOString();
+      let enrollmentRegistered = false;
+      let enrollExpiresAt: string | null = null;
+      if (enrollClaimSecretHash && enrollDeviceId) {
+        const enrollTtlMs = Math.max(resolvePlanetCodeTtlSeconds() * 1000, 20 * 60 * 1000);
+        const candidateEnrollExpiresAt = new Date(now.getTime() + enrollTtlMs).toISOString();
+        const { data: enData, error: enErr } = await client.rpc('lingyu_planet_code_register_enrollment', {
+          p_pair_id: pairId,
+          p_upload_token_hash: uploadTokenHash,
+          p_claim_secret_hash: enrollClaimSecretHash,
+          p_device_id: enrollDeviceId,
+          p_device_label: enrollDeviceLabel,
+          p_collector_version: enrollCollectorVersion,
+          p_enroll_expires_at: candidateEnrollExpiresAt,
+        });
+        const enRes = (enData ?? {}) as { status?: string; enroll_expires_at?: string };
+        if (!enErr && enRes.status === 'ok') {
+          enrollmentRegistered = true;
+          enrollExpiresAt = enRes.enroll_expires_at ?? candidateEnrollExpiresAt;
+        } else {
+          throw new CloudError('采集组件入网准备失败，请重试原命令', 503, 'ENROLL_REGISTER_FAILED');
+        }
+      }
       return {
         receiptKey,
-        expiresAt: res.expires_at ?? new Date(now.getTime() + 600_000).toISOString(),
+        expiresAt,
+        enrollmentRegistered,
+        enrollExpiresAt,
       };
     }
     if (res.status === 'collision') {
@@ -604,7 +666,11 @@ export async function redeemPlanetCodeShortReceipt(
 export async function claimPlanetCodeSession(input: {
   pairId: string;
   redeemNonce: string;
-}): Promise<{ ok: true }> {
+}): Promise<{
+  ok: true;
+  enrollmentStatus: 'approved' | 'already_exchanged' | 'no_enrollment' | 'expired';
+  deviceId?: string | null;
+}> {
   if (!cloudEnabled()) {
     throw new CloudError('当前未启用云端服务', 503, 'CLOUD_UNAVAILABLE');
   }
@@ -624,16 +690,48 @@ export async function claimPlanetCodeSession(input: {
     throw new CloudError('请先登录灵屿云端账号', 401, 'UNAUTHORIZED');
   }
 
+  const redeemSecretHash = hashRedeemSecret(cookieSecret, redeemNonce);
+  let enrollmentStatus: 'approved' | 'already_exchanged' | 'no_enrollment' | 'expired' = 'no_enrollment';
+  let deviceId: string | null = null;
+
+  // 若本会话登记了本机持续采集入网，凭同一浏览器 HttpOnly Cookie + redeemNonce + auth.uid() 原子批准设备归属
+  try {
+    const accountZone = await withCloudStateUsingClient(client, userData.user, (st) => st.zone, false);
+    const bindingLogicalDate = getLogicalDate(new Date(), accountZone);
+    const { data: appData, error: appErr } = await client.rpc('lingyu_planet_code_approve_enrollment', {
+      p_pair_id: pairId,
+      p_redeem_secret_hash: redeemSecretHash,
+      p_binding_logical_date: bindingLogicalDate,
+      p_account_zone: accountZone,
+    });
+    if (!appErr && appData && typeof appData === 'object') {
+      const aRes = appData as { status?: string; device_id?: string };
+      if (aRes.status === 'account_mismatch') {
+        throw new CloudError('该回执码已归属其他账号', 403, 'ACCOUNT_MISMATCH');
+      }
+      if (aRes.status === 'session_mismatch') {
+        throw new CloudError('浏览器会话不匹配', 403, 'SESSION_MISMATCH');
+      }
+      if (aRes.status === 'approved' || aRes.status === 'already_exchanged' || aRes.status === 'expired') {
+        enrollmentStatus = aRes.status;
+        deviceId = aRes.device_id ?? null;
+      }
+    }
+  } catch (err) {
+    if (err instanceof CloudError) throw err;
+    // 兼容尚未执行 0009 迁移的旧库环境，不阻断原 claim 擦除
+  }
+
   const { data, error } = await client.rpc('lingyu_planet_code_claim', {
     p_pair_id: pairId,
-    p_redeem_secret_hash: hashRedeemSecret(cookieSecret, redeemNonce),
+    p_redeem_secret_hash: redeemSecretHash,
   });
   if (error) {
     throw new CloudError('认领星球码会话失败', 503, 'CLAIM_FAILED');
   }
   const res = (data ?? {}) as { status?: string };
   if (res.status === 'ok' || res.status === 'not_found') {
-    return { ok: true };
+    return { ok: true, enrollmentStatus, deviceId };
   }
   if (res.status === 'account_mismatch') {
     throw new CloudError('该回执码已归属其他账号', 403, 'ACCOUNT_MISMATCH');
@@ -642,6 +740,105 @@ export async function claimPlanetCodeSession(input: {
     throw new CloudError('浏览器会话不匹配', 403, 'SESSION_MISMATCH');
   }
   throw new CloudError('无法认领星球码会话', 400, 'CLAIM_FAILED');
+}
+
+const ENROLL_DEVICE_ACCESS_TTL_SEC = 7 * 24 * 3600;
+const ENROLL_DEVICE_REFRESH_TTL_SEC = 90 * 24 * 3600;
+
+/**
+ * 6. 本机采集组件凭 0600 落盘的 claimSecret 兑换仅限 usage:write 的设备级凭证（单次消费、绝不泄漏登录态）
+ */
+export async function exchangePlanetCodeEnrollment(
+  req: Request,
+  input: {
+    pairId: string;
+    claimSecret: string;
+    deviceId?: string;
+    deviceLabel?: string;
+  },
+  options: { now?: Date } = {},
+): Promise<
+  | { status: 'pending_approval' }
+  | {
+      status: 'ok';
+      deviceId: string;
+      accessToken: string;
+      accessExpiresAt: string;
+      refreshToken: string;
+      refreshExpiresAt: string;
+      bindingLogicalDate: string;
+      accountZone: string;
+      scope: 'usage:write';
+    }
+> {
+  if (!cloudEnabled()) {
+    throw new CloudError('当前未启用云端服务', 503, 'CLOUD_UNAVAILABLE');
+  }
+  const pairId = (input.pairId ?? '').trim().toLowerCase();
+  const claimSecret = (input.claimSecret ?? '').trim();
+  if (!isValidPairId(pairId) || claimSecret.length < 20 || claimSecret.length > 128 || /\s/.test(claimSecret)) {
+    throw new CloudError('入网凭证参数无效', 400, 'INVALID_PAYLOAD');
+  }
+
+  const now = options.now ?? new Date();
+  // The same short-lived claim can recover a lost response without rotating device credentials.
+  const accessToken = `lyd_at_${createHmac('sha256', claimSecret).update(`lingyu:enroll:access:${pairId}`).digest('base64url')}`;
+  const refreshToken = `lyd_rt_${createHmac('sha256', claimSecret).update(`lingyu:enroll:refresh:${pairId}`).digest('base64url')}`;
+  const accessExpiresAt = new Date(now.getTime() + ENROLL_DEVICE_ACCESS_TTL_SEC * 1000).toISOString();
+  const refreshExpiresAt = new Date(now.getTime() + ENROLL_DEVICE_REFRESH_TTL_SEC * 1000).toISOString();
+  const canonicalDeviceId = input.deviceId ? canonicalizeCloudDeviceId(input.deviceId) : '';
+  const deviceLabel = '灵屿本机采集器';
+
+  const client = createCloudAnonClient();
+  const { data, error } = await client.rpc('lingyu_planet_code_exchange_enrollment', {
+    p_pair_id: pairId,
+    p_claim_secret_hash: sha256Hex(claimSecret),
+    p_device_id: canonicalDeviceId || null,
+    p_device_label: deviceLabel,
+    p_access_hash: sha256Hex(accessToken),
+    p_access_expires_at: accessExpiresAt,
+    p_refresh_hash: sha256Hex(refreshToken),
+    p_refresh_expires_at: refreshExpiresAt,
+    p_ip_bucket_key: hashPlanetCodeClientBucket(req, 'enroll'),
+  });
+  if (error) {
+    throw new CloudError('入网换证服务暂不可用，请稍后重试', 503, 'ENROLL_EXCHANGE_FAILED');
+  }
+
+  const res = (data ?? {}) as {
+    status?: string;
+    device_id?: string;
+    binding_logical_date?: string;
+    account_zone?: string;
+    access_expires_at?: string;
+    refresh_expires_at?: string;
+  };
+  if (res.status === 'pending_approval') {
+    return { status: 'pending_approval' };
+  }
+  if (res.status === 'ok' && res.device_id) {
+    return {
+      status: 'ok',
+      deviceId: res.device_id,
+      accessToken,
+      accessExpiresAt: res.access_expires_at ?? accessExpiresAt,
+      refreshToken,
+      refreshExpiresAt: res.refresh_expires_at ?? refreshExpiresAt,
+      bindingLogicalDate: res.binding_logical_date ?? getLogicalDate(now, resolveDefaultCloudZone()),
+      accountZone: res.account_zone ?? resolveDefaultCloudZone(),
+      scope: 'usage:write',
+    };
+  }
+  if (res.status === 'expired') {
+    throw new CloudError('入网授权已过期，请在灵屿网页重新发起绑定', 410, 'CODE_EXPIRED');
+  }
+  if (res.status === 'already_exchanged') {
+    throw new CloudError('该入网会话已完成换证，不可重复兑换', 410, 'ENROLL_ALREADY_EXCHANGED');
+  }
+  if (res.status === 'rate_limited') {
+    throw new CloudError('入网轮询过于频繁，请稍后重试', 429, 'RATE_LIMITED');
+  }
+  throw new CloudError('入网凭证校验未通过', 403, 'ENROLL_SECRET_INVALID');
 }
 
 /**

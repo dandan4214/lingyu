@@ -9,6 +9,7 @@
     "test": "pnpm -r test",
     "test:engine": "pnpm --filter @lingyu/engine test",
     "build": "pnpm --filter @lingyu/web build",
+    "build:collector": "node scripts/build-collector-bundle.mjs",
     "deploy:web": "LINGYU_PUBLIC_DEMO=1 pnpm build && node scripts/stage-public-web.mjs && (cd .vercel-public-dist && CI=1 vercel link --project lingyu --yes && CI=1 vercel deploy --prod --yes)",
     "dev:web": "pnpm --filter @lingyu/web dev",
     "app": "npm --prefix desktop start",

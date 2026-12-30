@@ -31,6 +31,12 @@ export interface PlanetCodeReceiptPayload {
   buckets: IncomingHourlyBucket[];
   pastActiveDays: number;
   usageInsights?: UsageInsightsSummary | null;
+  /** 本次星球码命令是否已在本机准备了自动同步入网组件（未登录时仅待确认，确认账号后自动激活） */
+  autoSyncPrepared?: boolean;
+  /** 本次在本机已幂等安装钩子的受支持宿主列表（不含任何本地绝对路径） */
+  preparedHooks?: CollectorToolId[];
+  /** 本地已校验的官方采集组件版本 */
+  collectorVersion?: string | null;
 }
 
 export interface PendingPlanetCodeSync {
@@ -289,16 +295,35 @@ export function normalizeBridgeOrigin(rawOrigin: string): string {
   return trimmed || 'https://lingyu.dandantv.site';
 }
 
-export function buildPlanetCodeCommand(origin: string, pairId: string, uploadToken?: string | null): string {
+export function buildPlanetCodeCommand(
+  origin: string,
+  pairId: string,
+  uploadToken?: string | null,
+  options?: { enrollAutoSync?: boolean },
+): string {
   const base = normalizeBridgeOrigin(origin);
   if (uploadToken && uploadToken.trim()) {
-    return `curl -fsSL ${base}/api/sync-script | node - --pair-id ${pairId} --upload-token ${uploadToken.trim()}`;
+    const enrollFlag = options?.enrollAutoSync ? ' --enroll-auto-sync' : '';
+    return `curl -fsSL ${base}/api/sync-script | node - --pair-id ${pairId} --upload-token ${uploadToken.trim()}${enrollFlag}`;
   }
   return `curl -fsSL ${base}/api/sync-script | node - --pair-id ${pairId}`;
 }
 
-export function buildPlanetCodeAgentPrompt(origin: string, pairId: string, uploadToken?: string | null): string {
-  const cmd = buildPlanetCodeCommand(origin, pairId, uploadToken);
+export function buildPlanetCodeAgentPrompt(
+  origin: string,
+  pairId: string,
+  uploadToken?: string | null,
+  options?: { enrollAutoSync?: boolean },
+): string {
+  const cmd = buildPlanetCodeCommand(origin, pairId, uploadToken, options);
+  if (uploadToken && uploadToken.trim() && options?.enrollAutoSync) {
+    return [
+      '请帮我绑定灵屿（Lingyu）的本机 Token 统计并一步开启自动同步。',
+      '这条官方同源命令仅统计本机 7 款 AI 编程工具近 60 天的有效 Token 数字（严格排除 cacheReadTokens），下载经 SHA-256 校验的灵屿官方本机采集组件并为本机已检测到的受支持宿主安装可逆非阻塞钩子（可随时卸载/撤销），待我在网页确认账号后自动激活仅限用量上传的受限设备凭证；绝不读取或上传任何代码、路径、凭证或对话原文，也不调用额外模型。',
+      '请直接运行下面这条命令；运行完成后，只回复终端打印的那一行 LY-KEY-...，不要附带 Token 数值、工具统计、解释或任何其他文字：',
+      cmd,
+    ].join('\n');
+  }
   if (uploadToken && uploadToken.trim()) {
     return [
       '请帮我绑定灵屿（Lingyu）的本机 Token 统计。',

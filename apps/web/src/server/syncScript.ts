@@ -1,3 +1,5 @@
+import collectorManifest from '../../public/collector/manifest.json' with { type: 'json' };
+
 /**
  * 生成公开只读、零外部依赖的灵屿本机 Token 匿名采集同步脚本（纯 CommonJS Node.js）。
  * 仅使用 Node.js 内置模块：fs、os、path、http、https。
@@ -8,6 +10,7 @@
  */
 export function buildLocalSyncScriptSource(defaultServerOrigin = 'https://lingyu.dandantv.site'): string {
   const safeDefaultServer = JSON.stringify(defaultServerOrigin.replace(/\/+$/, ''));
+  const pinnedCollector = JSON.stringify({ version: collectorManifest.version, sha256: collectorManifest.sha256 });
   return `#!/usr/bin/env node
 'use strict';
 
@@ -27,6 +30,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const http = require('node:http');
 const https = require('node:https');
+const { execFileSync, spawn } = require('node:child_process');
 
 const DEFAULT_SERVER = ${safeDefaultServer};
 const DEFAULT_DAYS = 60;
@@ -63,6 +67,9 @@ function parseArgs(argv) {
   const opts = {
     pairId: process.env.LINGYU_PAIR_ID || '',
     uploadToken: process.env.LINGYU_UPLOAD_TOKEN || '',
+    enrollAutoSync: false,
+    noHooks: false,
+    collectorHome: process.env.LINGYU_HARNESS_HOME || '',
     token: process.env.LINGYU_SYNC_TOKEN || '',
     server: process.env.LINGYU_SERVER || DEFAULT_SERVER,
     days: DEFAULT_DAYS,
@@ -79,6 +86,14 @@ function parseArgs(argv) {
       opts.uploadToken = String(argv[++i]).trim();
     } else if (arg.startsWith('--upload-token=')) {
       opts.uploadToken = arg.slice(15).trim();
+    } else if (arg === '--enroll-auto-sync') {
+      opts.enrollAutoSync = true;
+    } else if (arg === '--no-hooks') {
+      opts.noHooks = true;
+    } else if (arg === '--collector-home' && argv[i + 1]) {
+      opts.collectorHome = String(argv[++i]).trim();
+    } else if (arg.startsWith('--collector-home=')) {
+      opts.collectorHome = arg.slice(17).trim();
     } else if (arg === '--token' && argv[i + 1]) {
       opts.token = String(argv[++i]).trim();
     } else if (arg.startsWith('--token=')) {
@@ -1254,14 +1269,129 @@ function postShortReceiptUpload(endpointUrl, uploadToken, payload) {
   });
 }
 
+function getTextStrictSameOrigin(endpointUrl, expectedOrigin) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(endpointUrl);
+    if (parsed.origin !== expectedOrigin) {
+      reject(new Error('拒绝从非官方同源地址下载采集组件'));
+      return;
+    }
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const req = transport.request(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
+        path: parsed.pathname + parsed.search,
+        method: 'GET',
+        timeout: 15000,
+      },
+      (res) => {
+        if (res.statusCode < 200 || res.statusCode >= 300) {
+          res.resume();
+          reject(new Error('下载官方采集组件失败 (HTTP ' + res.statusCode + ')'));
+          return;
+        }
+        let chunks = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { chunks += chunk; });
+        res.on('end', () => resolve(chunks));
+      },
+    );
+    req.on('timeout', () => req.destroy(new Error('下载官方采集组件超时')));
+    req.on('error', () => reject(new Error('下载官方采集组件网络失败')));
+    req.end();
+  });
+}
+
+function writeAtomicFile(filePath, content, mode) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
+  const tmp = filePath + '.' + process.pid + '.' + Date.now() + '.tmp';
+  fs.writeFileSync(tmp, content, { encoding: 'utf8', mode });
+  fs.renameSync(tmp, filePath);
+  try { fs.chmodSync(filePath, mode); } catch {}
+}
+
+async function prepareOfficialCollectorEnrollment(serverOrigin, opts) {
+  const expectedOrigin = new URL(serverOrigin).origin;
+  const collectorHome = opts.collectorHome
+    ? path.resolve(opts.collectorHome)
+    : path.join(os.homedir(), '.lingyu-collector');
+
+  const pendingPath = path.join(collectorHome, 'pending-enrollment.json');
+  let previous;
+  try { previous = JSON.parse(fs.readFileSync(pendingPath, 'utf8')); } catch {}
+  const sameEnrollment = previous?.pairId === opts.pairId.toLowerCase() && previous.endpoint === expectedOrigin;
+  if (fs.existsSync(path.join(collectorHome, 'binding.json')) ||
+      (!sameEnrollment && Date.parse(previous?.expiresAt) > Date.now())) {
+    throw new Error('此采集目录已有设备绑定或待确认的授权，请先完成绑定或卸载原连接');
+  }
+
+  // 1. 拉取同源官方清单与单文件采集组件，并强制校验 SHA-256 完整性
+  const manifestRaw = await getTextStrictSameOrigin(expectedOrigin + '/api/collector/bundle?format=manifest', expectedOrigin);
+  const manifest = JSON.parse(manifestRaw);
+  const pinned = ${pinnedCollector};
+  if (!manifest || manifest.version !== pinned.version || manifest.sha256 !== pinned.sha256) {
+    throw new Error('官方采集组件清单校验失败');
+  }
+  const bundleSrc = await getTextStrictSameOrigin(expectedOrigin + '/api/collector/bundle', expectedOrigin);
+  const actualSha = crypto.createHash('sha256').update(bundleSrc, 'utf8').digest('hex');
+  if (actualSha !== String(manifest.sha256).toLowerCase()) {
+    throw new Error('官方采集组件 SHA-256 校验不一致，已中止安装');
+  }
+
+  const binPath = path.join(collectorHome, 'bin', 'lingyu-collector.mjs');
+  const manifestPath = path.join(collectorHome, 'bin', 'manifest.json');
+  writeAtomicFile(binPath, bundleSrc, 0o755);
+  writeAtomicFile(manifestPath, JSON.stringify(manifest, null, 2) + '\\n', 0o644);
+
+  // 2. 幂等安装受支持且本机已检测到的宿主非阻塞钩子（仅在用户明确执行 --enroll-auto-sync 时触发）
+  let preparedHooks = [];
+  if (!opts.noHooks) {
+    const out = execFileSync(
+      process.execPath,
+      [binPath, 'install-hooks', '--home', collectorHome, '--host-home', os.homedir(), '--bin', binPath, '--allow-real-home'],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    try {
+      const parsed = JSON.parse(out);
+      if (Array.isArray(parsed.installedHooks)) {
+        const set = new Set();
+        for (const item of parsed.installedHooks) {
+          if (item && typeof item.harness === 'string') set.add(item.harness);
+        }
+        preparedHooks = Array.from(set);
+      }
+    } catch {}
+  }
+
+  // 3. 在本机进程内存中生成一次性入网密钥（绝不打印到 stdout、绝不进 Agent 对话、绝不传命令参数）
+  const claimSecret = sameEnrollment && /^lye_[A-Za-z0-9_-]{32}$/.test(previous.claimSecret)
+    ? previous.claimSecret
+    : 'lye_' + crypto.randomBytes(24).toString('base64url');
+  const claimSecretHash = crypto.createHash('sha256').update(claimSecret, 'utf8').digest('hex');
+  const deviceLabel = '灵屿本机采集器';
+
+  return {
+    collectorHome,
+    binPath,
+    collectorVersion: manifest.version,
+    preparedHooks,
+    claimSecret,
+    claimSecretHash,
+    deviceLabel,
+  };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log('灵屿（Lingyu）本机匿名 Token 同步脚本');
-    console.log('星球码短回执模式：curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId> --upload-token <uploadToken>');
-    console.log('离线回退模式：    curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId>');
-    console.log('直传模式：        curl -fsSL <origin>/api/sync-script | node - --token <syncToken> --server <origin>');
-    console.log('选项：--pair-id <配对号>  --upload-token <上传挑战>  --token <凭证>  --server <地址>  --days <天数,默认60>  --dry-run');
+    console.log('一步绑定+自动同步：curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId> --upload-token <uploadToken> --enroll-auto-sync');
+    console.log('星球码短回执模式： curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId> --upload-token <uploadToken>');
+    console.log('离线回退模式：     curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId>');
+    console.log('直传模式：         curl -fsSL <origin>/api/sync-script | node - --token <syncToken> --server <origin>');
+    console.log('选项：--pair-id <配对号>  --upload-token <上传挑战>  --enroll-auto-sync  --token <凭证>  --server <地址>  --days <天数,默认60>  --dry-run');
     process.exit(0);
   }
 
@@ -1273,9 +1403,16 @@ async function main() {
 
   if (opts.pairId && opts.uploadToken) {
     const machineHash = buildMachineHash();
+    const canonicalDeviceId = 'machine:' + machineHash;
     const selected = selectBucketsForShortReceipt(scan.buckets, scan.usageInsights.todayLogicalDate);
     const endpoint = opts.server + '/api/planet-code/upload';
-    const result = await postShortReceiptUpload(endpoint, opts.uploadToken, {
+
+    let prepared = null;
+    if (opts.enrollAutoSync) {
+      prepared = await prepareOfficialCollectorEnrollment(opts.server, opts);
+    }
+
+    const uploadBody = {
       v: 1,
       pairId: opts.pairId,
       machineHash,
@@ -1285,8 +1422,59 @@ async function main() {
       pastActiveDays: selected.pastActiveDays,
       buckets: selected.buckets,
       usageInsights: scan.usageInsights,
-    });
-    console.log('[灵屿星球码] 仅临时上传本机匿名 Token 聚合数字（10 分钟有效，未读取或上传代码、路径、凭证或对话原文）');
+      ...(prepared
+        ? {
+            autoSyncPrepared: true,
+            preparedHooks: prepared.preparedHooks,
+            collectorVersion: prepared.collectorVersion,
+            enroll: {
+              claimSecretHash: prepared.claimSecretHash,
+              deviceId: canonicalDeviceId,
+              deviceLabel: prepared.deviceLabel,
+              collectorVersion: prepared.collectorVersion,
+            },
+          }
+        : {}),
+    };
+
+    const pendingPath = prepared && path.join(prepared.collectorHome, 'pending-enrollment.json');
+    const pending = prepared && {
+      version: 1,
+      endpoint: new URL(opts.server).origin,
+      pairId: opts.pairId.toLowerCase(),
+      claimSecret: prepared.claimSecret,
+      deviceId: canonicalDeviceId,
+      deviceLabel: prepared.deviceLabel,
+      collectorVersion: prepared.collectorVersion,
+      expiresAt: new Date(Date.now() + 20 * 60 * 1000).toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    if (pending) {
+      writeAtomicFile(pendingPath, JSON.stringify(pending) + '\\n', 0o600);
+    }
+
+    const result = await postShortReceiptUpload(endpoint, opts.uploadToken, uploadBody);
+    if (prepared && result.enrollmentRegistered) {
+      pending.expiresAt = result.enrollExpiresAt || result.expiresAt;
+      writeAtomicFile(pendingPath, JSON.stringify(pending) + '\\n', 0o600);
+      if (process.env.LINGYU_SKIP_ENROLL_DAEMON !== '1') {
+        try {
+          const finisher = spawn(
+            process.execPath,
+            [prepared.binPath, 'finish-enrollment', '--home', prepared.collectorHome],
+            {
+              detached: true,
+              stdio: 'ignore',
+              env: { ...process.env, LINGYU_HARNESS_HOME: prepared.collectorHome },
+            },
+          );
+          finisher.unref();
+        } catch {}
+      }
+      console.log('[灵屿星球码] 已校验官方采集组件 v' + prepared.collectorVersion + ' 并完成一步入网准备（待网页账号确认后自动激活持续同步；未读取或上传代码、路径、凭证或对话原文）');
+    } else {
+      console.log('[灵屿星球码] 仅临时上传本机匿名 Token 聚合数字（10 分钟有效，未读取或上传代码、路径、凭证或对话原文）');
+    }
     console.log(result.receiptKey);
     process.exit(0);
   }

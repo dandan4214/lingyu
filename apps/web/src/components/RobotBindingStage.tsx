@@ -139,6 +139,7 @@ export function RobotBindingStage({
   const [planetCodeRecovery, setPlanetCodeRecovery] = useState<SyncRecoveryState | null>(null);
   const [lastFinalizeWantMemory, setLastFinalizeWantMemory] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [enrollAutoSync, setEnrollAutoSync] = useState(false);
   const [receipt, setReceipt] = useState<PlanetCodeReceiptPayload | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
   const sessionReqSeqRef = useRef(0);
@@ -156,12 +157,22 @@ export function RobotBindingStage({
   }, []);
 
   const agentPrompt = useMemo(
-    () => (pairId ? buildPlanetCodeAgentPrompt(siteOrigin, pairId, uploadToken) : ''),
-    [siteOrigin, pairId, uploadToken],
+    () =>
+      pairId
+        ? buildPlanetCodeAgentPrompt(siteOrigin, pairId, uploadToken, {
+            enrollAutoSync: sessionMode === 'short_code' && enrollAutoSync,
+          })
+        : '',
+    [siteOrigin, pairId, uploadToken, sessionMode, enrollAutoSync],
   );
   const previewCommand = useMemo(
-    () => (pairId ? buildPlanetCodeCommand(siteOrigin, pairId, uploadToken) : ''),
-    [siteOrigin, pairId, uploadToken],
+    () =>
+      pairId
+        ? buildPlanetCodeCommand(siteOrigin, pairId, uploadToken, {
+            enrollAutoSync: sessionMode === 'short_code' && enrollAutoSync,
+          })
+        : '',
+    [siteOrigin, pairId, uploadToken, sessionMode, enrollAutoSync],
   );
   const curatedMemoryPlanet = useMemo(
     () => (receipt ? pickMemoryPlanetForMachine(receipt.machineHash) : null),
@@ -601,7 +612,7 @@ export function RobotBindingStage({
       }
 
       if (sessionMode === 'short_code' && redeemNonce) {
-        await fetch('/api/planet-code/claim', {
+        const claim = await fetch('/api/planet-code/claim', {
           method: 'POST',
           credentials: 'same-origin',
           headers: { 'Content-Type': 'application/json' },
@@ -610,7 +621,13 @@ export function RobotBindingStage({
             redeemNonce,
           }),
           signal: AbortSignal.timeout(6_000),
-        }).catch(() => undefined);
+        }).catch(() => null);
+        if (receipt.autoSyncPrepared) {
+          const result = claim?.ok ? await claim.json().catch(() => null) : null;
+          if (result?.enrollmentStatus !== 'approved' && result?.enrollmentStatus !== 'already_exchanged') {
+            throw new Error('设备授权暂未确认');
+          }
+        }
       }
 
       if (hadBindingErrorRef.current) {
@@ -1159,8 +1176,30 @@ export function RobotBindingStage({
               <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
                 {sessionMode === 'legacy_offline'
                   ? '仅统计本机有效 Token 数量，绝不读取或上传任何代码、路径、凭证或对话原文。'
-                  : `仅临时上传本机有效 Token 聚合数字换取 19 位短回执码（${sessionTtlMinutes} 分钟后自动过期），绝不读取或上传代码、路径、凭证或对话原文。`}
+                  : enrollAutoSync
+                    ? `一步完成绑定并开启自动同步：下载经 SHA-256 校验的官方本机采集组件，为本机已检测到的受支持宿主安装可逆非阻塞钩子，并换取 19 位短回执码（${sessionTtlMinutes} 分钟有效）；确认后自动下发仅限用量上传的受限设备凭证。`
+                    : `当前为仅本次导入：仅临时上传本机有效 Token 聚合数字换取 19 位短回执码（${sessionTtlMinutes} 分钟后自动过期），不安装采集组件也不开启自动同步。`}
               </p>
+
+              {sessionMode !== 'legacy_offline' && (
+                <label className="mt-3 flex w-full cursor-pointer items-start gap-2.5 border-2 border-[#2f3d5f] bg-[#0e1629] px-3 py-2.5 text-left transition hover:border-[#ffdb92]/70">
+                  <input
+                    type="checkbox"
+                    data-testid="planet-code-auto-sync-checkbox"
+                    checked={enrollAutoSync}
+                    onChange={(e) => setEnrollAutoSync(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#ebb043]"
+                  />
+                  <span className="flex flex-col gap-0.5 text-xs">
+                    <span className="font-bold text-[#ffdb92]">
+                      绑定并开启自动同步（一步完成 · 推荐）
+                    </span>
+                    <span className="text-[11px] leading-relaxed text-[#9eb0cf]">
+                      明确同意后才下载官方采集组件并安装受支持宿主（Claude Code / Codex / Antigravity / Gemini CLI 等）的可逆非阻塞钩子；可随时在网页撤销或本地卸载，绝不上传代码、路径、凭证或对话原文，也不额外调用 AI 模型。
+                    </span>
+                  </span>
+                </label>
+              )}
 
               {/* 专属星球码预览 + 换一个码 */}
               <div className="mt-4 w-full border-2 border-[#2f3d5f] bg-[#0c1222] px-3.5 py-2.5 text-left">
@@ -1347,12 +1386,21 @@ export function RobotBindingStage({
                 >
                   已导入本次用量
                 </span>
-                <span
-                  data-testid="binding-autosync-off-badge"
-                  className="border border-[#ebb043] bg-[#2a2013] px-2 py-0.5 text-[11px] font-bold text-[#ffe094]"
-                >
-                  自动同步未开启
-                </span>
+                {receipt.autoSyncPrepared ? (
+                  <span
+                    data-testid="binding-autosync-pending-badge"
+                    className="border border-[#7ef3ff] bg-[#102436] px-2 py-0.5 text-[11px] font-bold text-[#8ef0ff]"
+                  >
+                    {alreadySignedIn ? '确认保存后自动开启同步' : '账号确认后自动开启同步'}
+                  </span>
+                ) : (
+                  <span
+                    data-testid="binding-autosync-off-badge"
+                    className="border border-[#ebb043] bg-[#2a2013] px-2 py-0.5 text-[11px] font-bold text-[#ffe094]"
+                  >
+                    自动同步未开启
+                  </span>
+                )}
               </div>
               <p className="mt-2.5 text-sm leading-relaxed text-[#d9e2f3]">
                 {receipt.todayTokens > 0
@@ -1364,7 +1412,11 @@ export function RobotBindingStage({
                     : '已完成本次校验，暂未读到今日新增用量记录（不会伪造 0 Token）。'}
               </p>
               <p className="mt-1.5 text-xs leading-relaxed text-[#9eb0cf]">
-                本次星球码仅导入当前用量，不会静默安装后台钩子；后续如需持续自动更新，请在「个人信息 / 设置」连接真实本机采集设备或开启桌面端。
+                {receipt.autoSyncPrepared
+                  ? receipt.preparedHooks && receipt.preparedHooks.length > 0
+                    ? `官方本机采集组件${receipt.collectorVersion ? ` v${receipt.collectorVersion}` : ''} 已就绪，并为 ${receipt.preparedHooks.map(getToolDisplayLabel).join('、')} 安装了可逆非阻塞钩子；确认保存后本机将自动换取仅限用量上传的受限凭证并开启持续同步。`
+                    : `官方本机采集组件${receipt.collectorVersion ? ` v${receipt.collectorVersion}` : ''} 已就绪，确认保存后本机将自动换取受限设备凭证；未检测到支持钩子的 CLI 目录时可配合灵屿桌面端或本机采集器扫描。`
+                  : '本次星球码仅导入当前用量，不会静默安装后台钩子；后续如需持续自动更新，请在「个人信息 / 设置」连接真实本机采集设备或开启桌面端。'}
               </p>
 
               {receipt.pastActiveDays >= 1 ? (

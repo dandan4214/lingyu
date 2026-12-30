@@ -5,6 +5,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startReadOnlyMcpStdioServer } from './mcpServer.ts';
 import {
+  COLLECTOR_BUNDLE_VERSION,
+  installHostHooks,
+  loadInstallManifest,
+  loadPendingEnrollment,
+  tryCompletePendingEnrollment,
+  uninstallCollector,
+} from './installer.ts';
+import {
   HARNESS_ADAPTER_SPECS,
   generateIsolatedHarnessConfigs,
   probeLocalHarnesses,
@@ -62,22 +70,34 @@ async function drainStdinBriefly(timeoutMs = 80): Promise<string> {
   });
 }
 
+function resolveSelfExecutablePath(): string {
+  if (process.argv[1] && fs.existsSync(process.argv[1])) {
+    return path.resolve(process.argv[1]);
+  }
+  return fileURLToPath(import.meta.url);
+}
+
 function maybeSpawnDetachedOneShotSync(harnessHome: string): void {
   if (process.env.LINGYU_SIGNAL_NO_SPAWN === '1') return;
   const lock = inspectRuntimeLock(harnessHome);
   if (lock.alive) return; // Electron 或统一 daemon 正在运行，直接交给它消费 signals.ndjson
   const binding = loadBindingConfig(harnessHome);
-  if (!binding) return;
-  const state = loadCursorState(harnessHome);
-  if (state.authStatus !== 'ok') return; // 已撤销或需重新授权，绝不后台空转唤醒
+  const pendingEnrollment = loadPendingEnrollment(harnessHome);
+  if (!binding && !pendingEnrollment) return;
+  if (binding) {
+    const state = loadCursorState(harnessHome);
+    if (state.authStatus !== 'ok') return; // 已撤销或需重新授权，绝不后台空转唤醒
+  }
 
-  // 10 秒防抖节流，避免连续 Hook 触发拉起多个短命进程
+  // 默认 10 秒防抖节流，避免连续 Hook 触发拉起多个短命进程（测试可通过环境变量调整）
+  const debounceMsRaw = Number(process.env.LINGYU_SIGNAL_DEBOUNCE_MS);
+  const debounceMs = Number.isFinite(debounceMsRaw) && debounceMsRaw >= 0 ? debounceMsRaw : 10_000;
   const wakeFile = path.join(harnessHome, 'signal-wake.ts');
   const nowMs = Date.now();
   try {
-    if (fs.existsSync(wakeFile)) {
+    if (debounceMs > 0 && fs.existsSync(wakeFile)) {
       const prevMs = Number(fs.readFileSync(wakeFile, 'utf8').trim());
-      if (Number.isFinite(prevMs) && nowMs - prevMs < 10_000) return;
+      if (Number.isFinite(prevMs) && nowMs - prevMs < debounceMs) return;
     }
     fs.writeFileSync(wakeFile, String(nowMs), { encoding: 'utf8', mode: 0o600 });
   } catch {
@@ -85,7 +105,7 @@ function maybeSpawnDetachedOneShotSync(harnessHome: string): void {
   }
 
   try {
-    const selfPath = fileURLToPath(import.meta.url);
+    const selfPath = resolveSelfExecutablePath();
     const child = spawn(process.execPath, [selfPath, 'sync', '--from-signal', '--home', harnessHome], {
       detached: true,
       stdio: 'ignore',
@@ -264,17 +284,94 @@ async function main() {
     return;
   }
 
+  if (sub === 'version') {
+    console.log(JSON.stringify({ name: '@lingyu/collector', version: COLLECTOR_BUNDLE_VERSION }));
+    return;
+  }
+
+  if (sub === 'install-hooks') {
+    const hostHome = readFlag(rest, '--host-home') ?? process.env.HOME ?? '';
+    const binPath = readFlag(rest, '--bin') ?? resolveSelfExecutablePath();
+    const allowRealUserHome = hasFlag(rest, '--allow-real-home');
+    const manifest = installHostHooks({
+      hostHomeDir: hostHome,
+      collectorHomeDir: harnessHome,
+      collectorBinPath: binPath,
+      allowRealUserHome,
+    });
+    console.log(
+      JSON.stringify(
+        {
+          ok: true,
+          version: manifest.version,
+          installedHooksCount: manifest.installedHooks.length,
+          installedHooks: manifest.installedHooks.map((h) => ({
+            harness: h.harness,
+            subMode: h.subMode,
+            triggerEvent: h.triggerEvent,
+          })),
+          skippedHosts: manifest.skippedHosts,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (sub === 'uninstall') {
+    const hostHome = readFlag(rest, '--host-home');
+    const keepBin = hasFlag(rest, '--keep-bin');
+    const res = uninstallCollector({
+      collectorHomeDir: harnessHome,
+      hostHomeDir: hostHome,
+      keepBin,
+    });
+    console.log(JSON.stringify({ ok: true, ...res }, null, 2));
+    return;
+  }
+
+  if (sub === 'finish-enrollment') {
+    const pollMs = Math.max(250, Math.min(10_000, Number(readFlag(rest, '--poll-ms')) || 6000));
+    const maxWaitMs = Math.max(1000, Math.min(1_200_000, Number(readFlag(rest, '--max-wait-ms')) || 620_000));
+    const deadline = Date.now() + maxWaitMs;
+    while (Date.now() < deadline) {
+      const outcome = await tryCompletePendingEnrollment({ harnessHome });
+      if (outcome.status === 'bound' || outcome.status === 'already_bound') {
+        const lock = acquireRuntimeLock('oneshot', harnessHome);
+        if (lock.acquired) {
+          try {
+            const engine = new HarnessSyncEngine(harnessHome);
+            await engine.runSyncCycle({ days: 30, forceFlush: true, mergeWindowMs: 0 });
+          } finally {
+            lock.release();
+          }
+        }
+        return;
+      }
+      if (outcome.status === 'none' || outcome.status === 'expired') {
+        return;
+      }
+      await new Promise((r) => setTimeout(r, outcome.status === 'pending' ? Math.max(pollMs, outcome.retryAfterMs) : pollMs));
+    }
+    return;
+  }
+
   if (sub === 'sync') {
     const days = Number(readFlag(rest, '--days')) || 30;
     const fromSignal = hasFlag(rest, '--from-signal');
-    const forceFlush = hasFlag(rest, '--force-flush') || hasFlag(rest, '--once');
-    const mergeWindowMs = Number(readFlag(rest, '--merge-window-ms')) || DEFAULT_MERGE_WINDOW_MS;
+    const forceFlush = hasFlag(rest, '--force-flush') || hasFlag(rest, '--once') || fromSignal;
+    const mergeWindowMs = fromSignal ? 0 : (Number(readFlag(rest, '--merge-window-ms')) || DEFAULT_MERGE_WINDOW_MS);
     const lock = acquireRuntimeLock('oneshot', harnessHome);
     if (fromSignal && !lock.acquired) {
       // 已有单一运行中的桌面端或守护进程负责处理信号，立刻退出避免重复上传
       return;
     }
     try {
+      // 若尚有待认领的一次性星球码入网授权，在同步前自动尝试完成换证
+      if (loadPendingEnrollment(harnessHome)) {
+        await tryCompletePendingEnrollment({ harnessHome });
+      }
       const engine = new HarnessSyncEngine(harnessHome);
       const result = await engine.runSyncCycle({ days, forceFlush, mergeWindowMs });
       if (!fromSignal) {
@@ -327,13 +424,23 @@ async function main() {
 
   if (sub === 'status') {
     const binding = loadBindingConfig(harnessHome);
+    const pendingEnrollment = loadPendingEnrollment(harnessHome);
+    const installManifest = loadInstallManifest(harnessHome);
     const state = loadCursorState(harnessHome);
     const runtime = inspectRuntimeLock(harnessHome);
     const includeProbe = hasFlag(rest, '--probe');
     console.log(
       JSON.stringify(
         {
+          collectorVersion: COLLECTOR_BUNDLE_VERSION,
           bound: Boolean(binding),
+          pendingEnrollment: Boolean(pendingEnrollment),
+          pendingEnrollmentExpiresAt: pendingEnrollment?.expiresAt ?? null,
+          installedHooks: (installManifest?.installedHooks ?? []).map((h) => ({
+            harness: h.harness,
+            subMode: h.subMode,
+            triggerEvent: h.triggerEvent,
+          })),
           authMode: binding?.authMode ?? null,
           scope: binding?.scope ?? null,
           authStatus: state.authStatus,

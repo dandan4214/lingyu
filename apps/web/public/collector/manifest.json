@@ -1,0 +1,26 @@
+{
+  "name": "@lingyu/collector",
+  "version": "0.2.1",
+  "filename": "lingyu-collector.mjs",
+  "sha256": "613d7d34c96a3e673eac35800ccc390144632fcf01d1c9a6e333c067ed042b1e",
+  "bytes": 279802,
+  "minNodeVersion": "20.0.0",
+  "supportedTools": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "workbuddy",
+    "gemini-cli",
+    "opencode",
+    "cline"
+  ],
+  "hookSupportedTools": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "gemini-cli",
+    "workbuddy",
+    "opencode",
+    "cline"
+  ]
+}

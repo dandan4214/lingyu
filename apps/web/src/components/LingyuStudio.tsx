@@ -1560,7 +1560,7 @@ export default function LingyuStudio({
             }).catch(() => undefined);
           }
           if (pending.redeemNonce) {
-            await fetch('/api/planet-code/claim', {
+            const claim = await fetch('/api/planet-code/claim', {
               method: 'POST',
               credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json' },
@@ -1569,7 +1569,13 @@ export default function LingyuStudio({
                 redeemNonce: pending.redeemNonce,
               }),
               signal: AbortSignal.timeout(6_000),
-            }).catch(() => undefined);
+            }).catch(() => null);
+            if (pending.receipt.autoSyncPrepared) {
+              const result = claim?.ok ? await claim.json().catch(() => null) : null;
+              if (result?.enrollmentStatus !== 'approved' && result?.enrollmentStatus !== 'already_exchanged') {
+                throw new Error('设备授权暂未确认');
+              }
+            }
           }
           markRobotBound(window.localStorage, normalizedEmail);
           clearPendingPlanetCodeSync(window.sessionStorage);
@@ -1855,6 +1861,20 @@ export default function LingyuStudio({
       }),
     [cloud, isDesktopApp, realSnapshot?.bindingEvidence, effectiveRobotBound],
   );
+
+  // 一步入网刚批准后，本机 finish-enrollment 通常在 2~5 秒内完成换证并首次上报；做两次有界轻刷新让状态自然跃迁至「自动同步已连接」
+  useEffect(() => {
+    if (!cloud || publicDemo || labMode || isDesktopApp) return;
+    if (autoSyncState.isContinuousSyncConfirmed) return;
+    if (!realSnapshot?.bindingEvidence?.hasBinding) return;
+    const t1 = window.setTimeout(() => { void refreshRealPlanet(false); }, 2600);
+    const t2 = window.setTimeout(() => { void refreshRealPlanet(false); }, 6500);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud, publicDemo, labMode, isDesktopApp, autoSyncState.isContinuousSyncConfirmed, realSnapshot?.bindingEvidence?.hasBinding]);
 
   // 同步服务端权威绑定态到当前账号作用域，避免新浏览器误判未绑定，也绝不跨账号写全局布尔
   useEffect(() => {

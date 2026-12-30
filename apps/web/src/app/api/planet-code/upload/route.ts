@@ -41,6 +41,8 @@ export async function POST(req: Request) {
       ok: true,
       receiptKey: result.receiptKey,
       expiresAt: result.expiresAt,
+      enrollmentRegistered: result.enrollmentRegistered,
+      enrollExpiresAt: result.enrollExpiresAt,
     });
   } catch (error) {
     return cloudFailure(error);
