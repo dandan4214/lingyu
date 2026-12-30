@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { planetCoachMessage, tileCoachMessage } from '../src/lib/coachDialogue.ts';
-import { getCoachFlightTiming } from '../src/lib/coachRobot.ts';
+import { claimFirstPetCoachEntry, getCoachFlightTiming, PET_COACH_KEY } from '../src/lib/coachRobot.ts';
 
 test('星球介绍使用实际名称和外形地貌，用量和阶段留给地块', () => {
   const message = planetCoachMessage('琥珀星', '圆球星', '冰海');
@@ -54,4 +54,37 @@ test('Web 微缩小球态移除底部黑色提示框且顶部切换栏独立 fix
   assert.doesNotMatch(src, /className="px-hud-pill[^"]*"[^>]*>[\s\S]*?\{orbitHelp\}/);
   assert.doesNotMatch(src, />重看桌宠讲解</);
   assert.match(src, /data-testid="mini-top-bar"[\s\S]{0,120}\bfixed\b/);
+  // 完整态保留显式「?」重看按钮，且不再因 ?coach=1 强制自动重播
+  assert.match(src, /aria-label="重看桌宠讲解"[\s\S]{0,140}onClick=\{replayPetCoach\}/);
+  assert.match(src, /claimFirstPetCoachEntry/);
+  assert.equal(src.includes('hasCoachQuery ||'), false);
+});
+
+test('桌宠独立首次讲解只触发一次：开始即写 PET_COACH_KEY，中途退出/刷新/重开不再自动弹', () => {
+  const store = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+  };
+
+  // 1. 首次进入完整态：触发 pet-drag 并立刻写入既有 PET_COACH_KEY
+  assert.equal(claimFirstPetCoachEntry(storage, false), 'pet-drag');
+  assert.equal(store.get(PET_COACH_KEY), '1');
+
+  // 2. 即使中途关闭未点完成/跳过，再次进入或刷新也不再自动弹
+  assert.equal(claimFirstPetCoachEntry(storage, false), null);
+  assert.equal(claimFirstPetCoachEntry(storage, true), null);
+
+  // 3. 首次直接进入微缩态：触发 pet-orbit 并立即锁定
+  store.clear();
+  assert.equal(claimFirstPetCoachEntry(storage, true), 'pet-orbit');
+  assert.equal(store.get(PET_COACH_KEY), '1');
+  assert.equal(claimFirstPetCoachEntry(storage, false), null);
+});
+
+test('主界面小机器人 pet 步骤收尾仅介绍入口并以「完成」原地结束，不跳转桌宠', () => {
+  const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
+  assert.match(coachSrc, /case 'pet':[\s\S]{0,220}点「桌宠」/);
+  assert.equal(coachSrc.includes('去看看桌宠'), false);
+  assert.equal(coachSrc.includes('onOpenPet'), false);
 });

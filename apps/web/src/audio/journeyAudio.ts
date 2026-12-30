@@ -20,7 +20,6 @@ const STAGE_LEVEL: Record<JourneyStage, number> = {
 
 const MUSIC_URL = '/assets/audio/lingyu-onboarding.mp3';
 const CHIME_URL = '/assets/audio/lingyu-boot-chime.mp3';
-export const JOURNEY_AUDIO_POS_KEY = 'lingyu:journey-audio-pos:v1';
 
 function disposeAudio(audio: HTMLAudioElement) {
   audio.pause();
@@ -37,19 +36,9 @@ export class JourneyAudio {
   private requested = false;
   private blocked = false;
   private playAttempt = 0;
-  private pendingStartTime: number | null = null;
 
   isBlocked(): boolean {
     return this.blocked;
-  }
-
-  getCurrentTime(): number {
-    return this.music && Number.isFinite(this.music.currentTime) ? this.music.currentTime : 0;
-  }
-
-  setPendingStartTime(seconds: number | null) {
-    this.pendingStartTime =
-      typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0 ? seconds : null;
   }
 
   update(
@@ -73,23 +62,6 @@ export class JourneyAudio {
       this.music.loop = true;
       this.music.volume = 0;
       this.music.src = MUSIC_URL;
-      if (this.pendingStartTime !== null) {
-        const resumeAt = this.pendingStartTime;
-        this.pendingStartTime = null;
-        try {
-          this.music.currentTime = resumeAt;
-        } catch {
-          const el = this.music;
-          const applySeek = () => {
-            try {
-              el.currentTime = resumeAt;
-            } catch {
-              // ignore seek before metadata
-            }
-          };
-          el.addEventListener?.('loadedmetadata', applySeek, { once: true });
-        }
-      }
     }
     const audio = this.music;
     if (!audio) return;

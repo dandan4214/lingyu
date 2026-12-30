@@ -6,12 +6,6 @@ contextBridge.exposeInMainWorld('lingyuDesktop', {
   openStudio: () => ipcRenderer.send('lingyu:open-studio'),
   showPet: () => ipcRenderer.send('lingyu:show-pet'),
   hidePet: () => ipcRenderer.send('lingyu:hide-pet'),
-  openPetCoach: () => ipcRenderer.send('lingyu:open-pet-coach'),
-  onPetCoach: (cb) => {
-    const handler = () => cb();
-    ipcRenderer.on('lingyu:pet-coach', handler);
-    return () => ipcRenderer.removeListener('lingyu:pet-coach', handler);
-  },
   togglePet: () => ipcRenderer.send('lingyu:toggle-pet'),
   setAlwaysOnTop: (flag) => ipcRenderer.send('lingyu:set-always-on-top', Boolean(flag)),
   setHideDockIcon: (flag) => ipcRenderer.send('lingyu:set-hide-dock-icon', Boolean(flag)),
