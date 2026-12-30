@@ -18,6 +18,7 @@ import {
 import { PixelIcon } from '@/components/PixelIcons';
 
 const GUEST_DEMO_PLANET_SEED = 'LY-2026-A7';
+const GUEST_TOUR_SUNDIAL_REVEAL_ORDER = 13; // 微曜星第 14 块，黄金星日晷。
 
 function formatCompactTokens(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return '0';
@@ -79,7 +80,11 @@ export function GuestDemoPreviewPanel({
       }),
     [planet],
   );
-  const [selectedIdx, setSelectedIdx] = useState<number>(() => demoInit.featuredIdx);
+  const [selectedIdx, setSelectedIdx] = useState(() =>
+    planet.tiles.find((tile) =>
+      tile.revealOrder === GUEST_TOUR_SUNDIAL_REVEAL_ORDER && tile.medium === 'starlight',
+    )?.index ?? demoInit.featuredIdx,
+  );
 
   const resolvedAll = useMemo(
     () =>
