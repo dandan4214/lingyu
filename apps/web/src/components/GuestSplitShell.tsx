@@ -16,7 +16,6 @@ import {
   saveGuestOnboardingState,
   type GuestBindingSessionSnapshot,
   type GuestFlowStep,
-  type GuestPreviewTab,
 } from '@/lib/guestOnboardingFlow';
 import {
   buildPlanetCodeAgentPrompt,
@@ -170,7 +169,6 @@ export function GuestSplitShell({
 }: GuestSplitShellProps) {
   // 预览展开/收起：纯 UI 布局态，绝不重建右栏注册实例
   const [previewExpanded, setPreviewExpanded] = useState(false);
-  const [previewTab, setPreviewTab] = useState<GuestPreviewTab>('planet');
   const historyPushedRef = useRef(false);
   const expandBtnRef = useRef<HTMLButtonElement | null>(null);
   const returnBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -898,8 +896,6 @@ export function GuestSplitShell({
       {/* 左侧（桌面）/ 顶部（390px 窄屏）：独立只读示范星球预览区 */}
       <GuestDemoPreviewPanel
         expanded={previewExpanded}
-        activeTab={previewTab}
-        onChangeTab={setPreviewTab}
         onExpand={openPreview}
         expandButtonRef={expandBtnRef}
       />

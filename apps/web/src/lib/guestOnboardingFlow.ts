@@ -9,8 +9,6 @@ export type GuestFlowStep =
   | 'confirm-email'
   | 'login';
 
-export type GuestPreviewTab = 'planet' | 'tile' | 'usage';
-
 export interface GuestBindingSessionSnapshot {
   mode: 'short_code' | 'legacy_offline';
   pairId: string;

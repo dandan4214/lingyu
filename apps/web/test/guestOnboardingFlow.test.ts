@@ -181,12 +181,13 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestDemoPreviewPanel.tsx'),
     'utf8',
   );
-  // 仅放三项精华：全览 / 查看地块 / Token 用量
-  assert.ok(previewSrc.includes('guest-preview-tab-${tab.id}'));
-  assert.ok(previewSrc.includes("label: '全览'"));
-  assert.ok(previewSrc.includes("label: '查看地块'"));
-  assert.ok(previewSrc.includes("label: 'Token 用量'"));
-  assert.ok(previewSrc.includes('示范数据 · 只读预览'));
+  // 星球和地块同屏，Token 用量对话框保持在导览内。
+  assert.ok(previewSrc.includes('guest-full-planet-canvas'));
+  assert.ok(previewSrc.includes('guest-tile-diorama-canvas'));
+  assert.ok(previewSrc.includes('guest-preview-usage-dialog'));
+  assert.ok(previewSrc.includes('星球导览'));
+  assert.ok(previewSrc.includes('示范数据'));
+  assert.equal(previewSrc.includes('UsageDashboardModal'), false);
   // 严禁混入完整体验站入口
   for (const forbidden of [
     'GalaxyView',

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   generatePlanet,
   hashString,
@@ -15,8 +15,6 @@ import {
   DEMO_SINGLE_PLANET_LIT_DAYS,
   resolveSandboxTileEntries,
 } from '@/lib/demoPlanetState';
-import type { GuestPreviewTab } from '@/lib/guestOnboardingFlow';
-import { UsageDashboardModal, type DashboardHeatmapItem } from '@/components/UsageDashboardModal';
 import { PixelIcon } from '@/components/PixelIcons';
 
 const GUEST_DEMO_PLANET_SEED = 'LY-2026-A7';
@@ -30,8 +28,6 @@ function formatCompactTokens(v: number): string {
 
 export interface GuestDemoPreviewPanelProps {
   expanded: boolean;
-  activeTab: GuestPreviewTab;
-  onChangeTab: (tab: GuestPreviewTab) => void;
   onExpand: () => void;
   expandButtonRef?: React.RefObject<HTMLButtonElement | null>;
 }
@@ -43,13 +39,35 @@ export interface GuestDemoPreviewPanelProps {
  */
 export function GuestDemoPreviewPanel({
   expanded,
-  activeTab,
-  onChangeTab,
   onExpand,
   expandButtonRef,
 }: GuestDemoPreviewPanelProps) {
   const [registryTick, setRegistryTick] = useState(0);
-  const [hoverIdx, setHoverIdx] = useState(-1);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const usageButtonRef = useRef<HTMLButtonElement>(null);
+  const closeUsageRef = useRef<HTMLButtonElement>(null);
+
+  function closeUsage() {
+    setUsageOpen(false);
+    usageButtonRef.current?.focus();
+  }
+
+  useEffect(() => {
+    if (!expanded) {
+      setUsageOpen(false);
+      return;
+    }
+    if (!usageOpen) return;
+    closeUsageRef.current?.focus();
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeUsage();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    return () => window.removeEventListener('keydown', onEscape, true);
+  }, [expanded, usageOpen]);
 
   const planet = useMemo(() => generatePlanet(GUEST_DEMO_PLANET_SEED, {}), []);
   const demoInit = useMemo(
@@ -94,22 +112,6 @@ export function GuestDemoPreviewPanel({
     [resolvedAll, runtimeVisuals],
   );
 
-  const heatmapItems = useMemo<DashboardHeatmapItem[]>(
-    () =>
-      resolvedAll.map((entry, idx) => ({
-        tileIndex: entry.meta.index,
-        revealOrder: entry.meta.revealOrder,
-        logicalDate: null,
-        lit: entry.lit,
-        tokens: entry.lit ? entry.st.tokens : 0,
-        tierCode: entry.st.tier.code,
-        tierName: entry.st.tier.backendName,
-        medium: entry.meta.medium,
-        displayTitle: tileDisplayTitles[idx] || MEDIUM_REGISTRY[entry.meta.medium].name,
-      })),
-    [resolvedAll, tileDisplayTitles],
-  );
-
   useEffect(() => {
     void landmarkStore.ensureRegistry().then(() => setRegistryTick((n) => n + 1));
     let timer: number | null = null;
@@ -146,15 +148,29 @@ export function GuestDemoPreviewPanel({
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const planetRendererRef = useRef<PlanetRenderer | null>(null);
   const rotRef = useRef({ y: 0.45, x: 0.22, dragging: false, lastX: 0, lastY: 0, moved: 0 });
-  const hoverIdxRef = useRef(hoverIdx);
-  hoverIdxRef.current = hoverIdx;
+  const hoverIdxRef = useRef(-1);
+  const drawStaticPlanetRef = useRef<(() => void) | null>(null);
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;
 
-  // 3D 示范星球渲染（半星态 14fps 节能自转；展开全览态支持 360° 拖拽与悬停点击）
-  const shouldRenderPlanet = !expanded || activeTab === 'planet';
+  // 将选中地块的法线转到镜头正前方，与 PlanetRenderer 的 Y → X 旋转顺序一致。
+  const faceTile = useCallback((index: number) => {
+    const { x, y, z } = planet.tiles[index]!.center;
+    rotRef.current.y = -Math.atan2(x, z);
+    rotRef.current.x = Math.atan2(y, Math.hypot(x, z));
+    hoverIdxRef.current = -1;
+  }, [planet]);
+
   useEffect(() => {
-    if (!shouldRenderPlanet) return;
+    if (expanded) faceTile(selectedIdxRef.current);
+  }, [expanded, faceTile]);
+
+  useEffect(() => {
+    drawStaticPlanetRef.current?.();
+  }, [selectedIdx]);
+
+  // 半星低帧率自转，展开后镜头由拖拽和地块阵列控制。
+  useEffect(() => {
     const cv = planetCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -188,7 +204,10 @@ export function GuestDemoPreviewPanel({
     };
 
     draw(0);
-    if (reducedMotion) return;
+    if (reducedMotion) {
+      drawStaticPlanetRef.current = () => draw(0);
+      return () => { drawStaticPlanetRef.current = null; };
+    }
 
     const loop = (now: number) => {
       if (disposed) return;
@@ -197,9 +216,7 @@ export function GuestDemoPreviewPanel({
       if (document.hidden || now - lastDraw < minInterval) return;
       const dt = lastDraw < 0 ? minInterval / 1000 : Math.min(0.12, (now - lastDraw) / 1000);
       lastDraw = now;
-      if (!rotRef.current.dragging) {
-        rotRef.current.y += dt * (expanded ? 0.24 : 0.18);
-      }
+      if (!expanded) rotRef.current.y += dt * 0.18;
       draw(now / 1000);
     };
 
@@ -208,9 +225,9 @@ export function GuestDemoPreviewPanel({
       disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [shouldRenderPlanet, expanded, planet, runtimeTiles]);
+  }, [expanded, planet, runtimeTiles]);
 
-  // 2.5D 单块地块只读渲染（仅在展开态「查看地块」激活时运行）
+  // 展开时持续显示当前选中地块。
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const dioramaRef = useRef<DioramaRenderer | null>(null);
   useEffect(() => {
@@ -220,9 +237,8 @@ export function GuestDemoPreviewPanel({
     };
   }, []);
 
-  const shouldRenderTile = expanded && activeTab === 'tile';
   useEffect(() => {
-    if (!shouldRenderTile) return;
+    if (!expanded) return;
     const cv = tileCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -262,7 +278,7 @@ export function GuestDemoPreviewPanel({
       disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [shouldRenderTile, selectedEntry.st, registryTick]);
+  }, [expanded, selectedEntry.st, registryTick]);
 
   const mapPointerToPlanetPixel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -289,7 +305,8 @@ export function GuestDemoPreviewPanel({
       rotRef.current.lastY = e.clientY;
       rotRef.current.moved += Math.abs(dx) + Math.abs(dy);
       rotRef.current.y += dx * 0.011;
-      rotRef.current.x = Math.max(-0.95, Math.min(0.95, rotRef.current.x - dy * 0.01));
+      rotRef.current.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, rotRef.current.x - dy * 0.01));
+      drawStaticPlanetRef.current?.();
       return;
     }
     const renderer = planetRendererRef.current;
@@ -298,7 +315,8 @@ export function GuestDemoPreviewPanel({
     const ix = Math.max(0, Math.min(PLANET_W - 1, Math.floor(px)));
     const iy = Math.max(0, Math.min(PLANET_H - 1, Math.floor(py)));
     const hit = renderer.hitMap[iy * PLANET_W + ix] ?? -1;
-    if (hit !== hoverIdxRef.current) setHoverIdx(hit);
+    hoverIdxRef.current = hit;
+    drawStaticPlanetRef.current?.();
   };
 
   const handlePlanetPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -318,12 +336,10 @@ export function GuestDemoPreviewPanel({
       const hit = renderer.hitMap[iy * PLANET_W + ix] ?? -1;
       if (hit >= 0 && hit < resolvedAll.length) {
         setSelectedIdx(hit);
-        onChangeTab('tile');
       }
     }
   };
 
-  const hoveredEntry = hoverIdx >= 0 ? resolvedAll[hoverIdx] : null;
   const orderedTiles = useMemo(
     () => [...resolvedAll].sort((a, b) => a.meta.revealOrder - b.meta.revealOrder),
     [resolvedAll],
@@ -403,7 +419,7 @@ export function GuestDemoPreviewPanel({
           </div>
         </div>
 
-        {/* 桌面底部极简三项预告条（不跳转完整站，点击即展开对应精华 Tab） */}
+        {/* 桌面底部三项预告条 */}
         <div className="relative z-10 hidden items-center justify-between gap-2 border-t border-[#1e2944] bg-[#0a101f]/90 px-5 py-3 text-[11px] text-[#9eb0d4] lg:flex">
           <span>{planet.name}</span>
           <span className="font-mono text-[#7ef3ff]">全览 · 地块 · 用量</span>
@@ -412,67 +428,81 @@ export function GuestDemoPreviewPanel({
     );
   }
 
-  // 展开态：整颗示范星球 + 仅放「全览 / 查看地块 / Token 用量」三项精华
+  const tileNumber = selectedEntry.meta.revealOrder + 1;
+  const tileName = tileDisplayTitles[selectedEntry.meta.index];
+  const tileMedium = MEDIUM_REGISTRY[selectedEntry.meta.medium];
+
   return (
     <section
       data-testid="guest-expanded-preview-pane"
-      aria-label="示范星球只读预览"
-      className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#0c1222]"
+      aria-label="示范星球导览"
+      className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[#0c1222]"
     >
-      {/* 极简预览顶栏：仅三项精华切换 + 只读示范标牌（绝不出现选星、星系、分享、桌宠、设置等完整站入口） */}
-      <header className="relative z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-[#253252] bg-[#0f172b] px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-2">
-          <span className="font-pixel text-sm tracking-[0.22em] text-[#ffdb92]">灵屿</span>
-          <span
-            data-testid="guest-preview-readonly-badge"
-            className="border border-[#ebb043]/70 bg-[#2a2112] px-2 py-0.5 text-[10px] font-bold text-[#ffdb92]"
-          >
-            示范数据 · 只读预览
-          </span>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="示范预览内容切换"
-          className="flex items-center gap-1 border-2 border-[#2c3b5e] bg-[#0a101e] p-0.5"
-        >
-          {(
-            [
-              { id: 'planet', label: '全览' },
-              { id: 'tile', label: '查看地块' },
-              { id: 'usage', label: 'Token 用量' },
-            ] as const
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                data-testid={`guest-preview-tab-${tab.id}`}
-                onClick={() => onChangeTab(tab.id)}
-                className={`min-h-8 cursor-pointer px-3 text-xs font-bold transition focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#ffdb92] ${
-                  active
-                    ? 'bg-[#ebb043] text-[#1a140d] shadow-[inset_0_-2px_0_#9b6a16]'
-                    : 'text-[#b4c4e0] hover:bg-[#16213a] hover:text-[#f5efe0]'
-                }`}
+      <div className="mx-auto max-w-[1100px] px-3 py-3 sm:px-6 sm:py-6 lg:pt-9">
+        <header className="relative z-10 mb-3 flex items-end justify-between gap-2 border-b-2 border-[#344564] pb-3 sm:mb-4 sm:gap-4">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-pixel text-xs tracking-[0.16em] text-[#ffdb92]">星球导览</span>
+              <span
+                data-testid="guest-preview-readonly-badge"
+                className="border border-[#916a35] bg-[#282114] px-1.5 py-0.5 text-[10px] font-bold text-[#ffdb92]"
               >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      {/* 主内容区：三选一精华 */}
-      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-        {activeTab === 'planet' && (
-          <div
-            data-testid="guest-preview-view-planet"
-            className="relative flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden px-4 py-4"
+                示范数据
+              </span>
+            </div>
+            <h1 className="flex flex-wrap items-baseline gap-x-2 text-xl font-bold text-[#f5efe0] sm:gap-x-3 sm:text-3xl">
+              {planet.name}
+              <span className="text-xs font-medium text-[#b9cae3] sm:text-sm">{PLANET_THEME_LABELS[planet.theme]}</span>
+              <span className="font-pixel-en text-[11px] text-[#7ef3ff] sm:text-xs">30/30</span>
+            </h1>
+            <p className="mt-1 text-xs text-[#b9cae3] sm:mt-1.5 sm:text-sm">转动星球，点击地块查看细节</p>
+          </div>
+          <button
+            ref={usageButtonRef}
+            type="button"
+            data-testid="guest-preview-usage-button"
+            aria-haspopup="dialog"
+            aria-expanded={usageOpen}
+            aria-controls={usageOpen ? 'guest-preview-usage' : undefined}
+            onClick={() => usageOpen ? closeUsage() : setUsageOpen(true)}
+            className="px-console-btn-amber mb-0.5 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] sm:px-3"
           >
-            <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+            <PixelIcon name="chart" size={14} />
+            Token 用量
+          </button>
+
+          {usageOpen && (
+            <div
+              id="guest-preview-usage"
+              data-testid="guest-preview-usage-dialog"
+              role="dialog"
+              aria-labelledby="guest-preview-usage-title"
+              className="absolute top-full right-0 z-20 mt-2 w-72 max-w-full border-2 border-[#ffdb92] bg-[#172138] p-3 shadow-[4px_4px_0_#070b14]"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-[#3a4b73] pb-2">
+                <h2 id="guest-preview-usage-title" className="font-pixel text-sm text-[#ffdb92]">示范 Token 用量</h2>
+                <button
+                  ref={closeUsageRef}
+                  type="button"
+                  onClick={closeUsage}
+                  className="cursor-pointer border border-[#516588] bg-[#202e4a] px-2 py-1 text-xs text-[#f5efe0] hover:border-[#ffdb92] focus-visible:outline-2 focus-visible:outline-[#ffdb92]"
+                >
+                  关闭
+                </button>
+              </div>
+              <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2 text-xs text-[#b9cae3]">
+                <dt>示范星球累计</dt>
+                <dd className="font-mono font-bold text-[#7ef3ff]">{formatCompactTokens(totalDemoTokens)} Token</dd>
+                <dt>所选地块 #{tileNumber}</dt>
+                <dd className="font-mono font-bold text-[#ffdb92]">{formatCompactTokens(selectedEntry.st.tokens)} Token</dd>
+              </dl>
+            </div>
+          )}
+        </header>
+
+        <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] sm:gap-4">
+          <div data-testid="guest-preview-view-planet" className="px-console-bezel min-w-0">
+            <div className="px-lcd-panel relative flex aspect-[7/4] items-center justify-center overflow-hidden md:aspect-[8/5]">
               <canvas
                 ref={planetCanvasRef}
                 width={PLANET_W}
@@ -481,169 +511,85 @@ export function GuestDemoPreviewPanel({
                 onPointerDown={handlePlanetPointerDown}
                 onPointerMove={handlePlanetPointerMove}
                 onPointerUp={handlePlanetPointerUp}
-                onPointerCancel={handlePlanetPointerUp}
+                onPointerCancel={() => { rotRef.current.dragging = false; }}
+                onLostPointerCapture={() => { rotRef.current.dragging = false; }}
                 onPointerLeave={() => {
-                  rotRef.current.dragging = false;
-                  setHoverIdx(-1);
+                  hoverIdxRef.current = -1;
+                  drawStaticPlanetRef.current?.();
                 }}
-                aria-label={`示范星球 ${planet.name} 3D 全览，可拖拽旋转或点击地块查看详情`}
-                className="max-h-full max-w-full cursor-grab touch-none active:cursor-grabbing [image-rendering:pixelated]"
-                style={{
-                  width: 'min(440px, 86vw, 56vh)',
-                  height: 'auto',
-                  aspectRatio: `${PLANET_W} / ${PLANET_H}`,
-                }}
+                aria-label={`示范星球 ${planet.name}，可拖拽旋转并点击地块`}
+                className="block w-full max-w-[300px] cursor-grab sm:max-w-[580px] touch-none active:cursor-grabbing [image-rendering:pixelated]"
               />
-
-              {hoveredEntry && (
-                <div className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 border-2 border-[#39486d] bg-[#0e1528]/95 px-3 py-1 text-xs text-[#f5efe0] shadow-[2px_2px_0_#070b14]">
-                  <span className="font-bold text-[#ffdb92]">#{hoveredEntry.meta.revealOrder + 1}</span>
-                  <span className="mx-1.5 text-[#7ef3ff]">{MEDIUM_REGISTRY[hoveredEntry.meta.medium].name}</span>
-                  <span>{tileDisplayTitles[hoveredEntry.meta.index] || '微缩生态'}</span>
-                  <span className="ml-2 font-mono text-[#9eb0d4]">
-                    示例 {formatCompactTokens(hoveredEntry.st.tokens)}
-                  </span>
-                </div>
-              )}
             </div>
 
-            {/* 底部紧凑 30 格点亮阵（点击直达查看地块，绝不修改任何状态） */}
-            <div className="w-full max-w-[540px] shrink-0 border-2 border-[#2a385a] bg-[#0e1528]/92 px-3.5 py-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-[#ffdb92]">{planet.name}</span>
-                  <span className="text-[11px] text-[#8fa3c7]">
-                    {PLANET_THEME_LABELS[planet.theme]} · 30/30 满星示范
-                  </span>
-                </div>
-                <span className="font-mono text-[11px] text-[#7ef3ff]">
-                  示范累计 {formatCompactTokens(totalDemoTokens)} Token
-                </span>
+            <div className="border-t border-[#344564] bg-[#111b2e] px-2.5 py-2.5 sm:px-3">
+              <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-[#dbe6f5]">地块阵列</span>
+                <span className="font-mono text-[#ffdb92]">已选 #{tileNumber}</span>
               </div>
-              <div className="mt-2 grid grid-cols-10 gap-1 sm:grid-cols-15">
-                {orderedTiles.map((entry) => {
-                  const isSel = entry.meta.index === selectedIdx;
+              <div className="grid grid-cols-10 gap-1 sm:grid-cols-15" role="group" aria-label="30 块示范地块">
+                {orderedTiles.map(({ meta }) => {
+                  const label = `地块 ${meta.revealOrder + 1} · ${MEDIUM_REGISTRY[meta.medium].name} · ${tileDisplayTitles[meta.index]}`;
+                  const selected = meta.index === selectedIdx;
                   return (
                     <button
-                      key={entry.meta.index}
+                      key={meta.index}
                       type="button"
-                      title={`#${entry.meta.revealOrder + 1} ${MEDIUM_REGISTRY[entry.meta.medium].name} · ${tileDisplayTitles[entry.meta.index] || ''}`}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={selected}
                       onClick={() => {
-                        setSelectedIdx(entry.meta.index);
-                        onChangeTab('tile');
+                        faceTile(meta.index);
+                        setSelectedIdx(meta.index);
+                        drawStaticPlanetRef.current?.();
                       }}
-                      className={`h-4 cursor-pointer border text-[9px] font-mono transition ${
-                        isSel
-                          ? 'border-[#ffdb92] bg-[#ebb043] font-bold text-[#1a140d]'
-                          : 'border-[#314266] bg-[#1a2c48] text-[#9eb0d4] hover:border-[#7ef3ff] hover:text-[#f5efe0]'
-                      }`}
+                      className={`relative h-6 cursor-pointer border text-[10px] font-mono focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#fff0c6] ${selected
+                        ? 'border-[#ffe094] bg-[#ebb043] font-bold text-[#201608] shadow-[inset_0_-2px_0_#a87523]'
+                        : 'border-[#415478] bg-[#1b2b45] text-[#d5e1f4] hover:border-[#7ef3ff] hover:bg-[#2a4264]'}`}
                     >
-                      {entry.meta.revealOrder + 1}
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-x-0.5 bottom-0.5 h-0.5"
+                        style={{ backgroundColor: MEDIUM_REGISTRY[meta.medium].chip }}
+                      />
+                      {meta.revealOrder + 1}
                     </button>
                   );
                 })}
               </div>
-              <p className="mt-1.5 text-[11px] text-[#8fa3c7]">
-                拖拽旋转整颗星球，点击球面或序号格可查看对应地块（示范数据，只读不改档）。
-              </p>
             </div>
           </div>
-        )}
 
-        {activeTab === 'tile' && (
-          <div
+          <section
             data-testid="guest-preview-view-tile"
-            className="flex min-h-0 flex-1 flex-col items-center justify-between overflow-y-auto px-4 py-4"
+            aria-labelledby="guest-preview-tile-heading"
+            className="flex min-w-0 flex-col border-2 border-[#344564] bg-[#111b2e] shadow-[3px_3px_0_#080b12] md:self-center"
           >
-            <div className="flex min-h-0 w-full flex-1 flex-col items-center justify-center">
+            <div className="border-b border-[#344564] px-3 py-2 sm:px-4 sm:py-2.5">
+              <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span className="font-mono font-bold text-[#ffdb92]">地块 #{tileNumber}</span>
+                <span className="border border-[#405476] bg-[#1a2d49] px-1.5 py-0.5 text-[#bce7f2]">{tileMedium.name}</span>
+              </div>
+              <h2 id="guest-preview-tile-heading" className="font-pixel text-sm leading-relaxed text-[#f5efe0] sm:text-lg">
+                {tileName}
+              </h2>
+            </div>
+            <div className="px-lcd-panel m-2 flex h-[128px] min-w-0 items-center justify-center overflow-hidden sm:m-3 sm:h-auto">
               <canvas
                 ref={tileCanvasRef}
                 width={DIORAMA_W}
                 height={DIORAMA_H}
                 data-testid="guest-tile-diorama-canvas"
-                aria-label={`示范地块 #${selectedEntry.meta.revealOrder + 1} 2.5D 像素预览`}
-                className="max-h-full max-w-full [image-rendering:pixelated]"
-                style={{
-                  width: 'min(420px, 88vw, 48vh)',
-                  height: 'auto',
-                  aspectRatio: `${DIORAMA_W} / ${DIORAMA_H}`,
-                }}
+                aria-label={`示范地块 ${tileNumber}，${tileName}`}
+                className="block h-auto w-full max-w-[220px] sm:max-w-[310px] [image-rendering:pixelated]"
               />
             </div>
-
-            <div className="w-full max-w-[540px] shrink-0 border-2 border-[#2a385a] bg-[#0e1528]/92 px-3.5 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-[#f5efe0]">
-                    <span className="text-[#ffdb92]">#{selectedEntry.meta.revealOrder + 1}</span>
-                    <span className="border border-[#384b73] bg-[#142038] px-1.5 py-0.5 text-[10px] text-[#7ef3ff]">
-                      {MEDIUM_REGISTRY[selectedEntry.meta.medium].name}
-                    </span>
-                    <span>{tileDisplayTitles[selectedEntry.meta.index] || '像素微缩地貌'}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-[#9eb0d4]">
-                    成长阶梯 <strong className="text-[#ffdb92]">{selectedEntry.st.tier.code}</strong>（{selectedEntry.st.tier.backendName}）· 示范有效用量{' '}
-                    <span className="font-mono text-[#7ef3ff]">{formatCompactTokens(selectedEntry.st.tokens)}</span> Token（只读示例）
-                  </p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    data-testid="guest-tile-prev-btn"
-                    onClick={() => {
-                      const pos = orderedTiles.findIndex((t) => t.meta.index === selectedIdx);
-                      const next = orderedTiles[(pos - 1 + orderedTiles.length) % orderedTiles.length]!;
-                      setSelectedIdx(next.meta.index);
-                    }}
-                    className="h-8 cursor-pointer border border-[#3a4b73] bg-[#141f36] px-2.5 text-xs font-bold text-[#d9e2f3] hover:border-[#ffdb92] hover:text-[#ffdb92]"
-                  >
-                    上一块
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="guest-tile-next-btn"
-                    onClick={() => {
-                      const pos = orderedTiles.findIndex((t) => t.meta.index === selectedIdx);
-                      const next = orderedTiles[(pos + 1) % orderedTiles.length]!;
-                      setSelectedIdx(next.meta.index);
-                    }}
-                    className="h-8 cursor-pointer border border-[#3a4b73] bg-[#141f36] px-2.5 text-xs font-bold text-[#d9e2f3] hover:border-[#ffdb92] hover:text-[#ffdb92]"
-                  >
-                    下一块
-                  </button>
-                </div>
-              </div>
+            <div className="flex items-center justify-between gap-2 border-t border-[#344564] px-3 py-2.5 text-xs text-[#b9cae3] sm:px-4">
+              <span>成长档位</span>
+              <span><strong className="mr-1.5 font-mono text-[#ffdb92]">{selectedEntry.st.tier.code}</strong>{selectedEntry.st.tier.backendName}</span>
             </div>
-          </div>
-        )}
-
-        {activeTab === 'usage' && (
-          <div
-            data-testid="guest-preview-view-usage"
-            className="min-h-0 flex-1 overflow-y-auto px-3 py-3 sm:px-5 sm:py-4"
-          >
-            <div className="mx-auto max-w-[780px]">
-              <UsageDashboardModal
-                open
-                embedded
-                onClose={() => onChangeTab('planet')}
-                planetName={`${planet.name}（示范数据）`}
-                todayTokens={selectedEntry.st.tokens}
-                todayTierCode={selectedEntry.st.tier.code}
-                todayTierName={selectedEntry.st.tier.backendName}
-                totalTokens={totalDemoTokens}
-                litDays={DEMO_SINGLE_PLANET_LIT_DAYS}
-                heatmapItems={heatmapItems}
-                usageInsights={null}
-                isDemoMode
-                onSelectTile={(tileIndex) => {
-                  setSelectedIdx(tileIndex);
-                  onChangeTab('tile');
-                }}
-              />
-            </div>
-          </div>
-        )}
+          </section>
+        </div>
       </div>
     </section>
   );
