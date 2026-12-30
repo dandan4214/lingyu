@@ -2641,7 +2641,7 @@ export default function LingyuStudio({
       lastDraw = now;
       paintedFirst = true;
       const dt = Math.max(0, Math.min(80, now - last)) / 16.67; last = now; t += dt / 60;
-      dioramaRendererRef.current!.setHideRobot(coachVisible);
+      dioramaRendererRef.current!.setHideRobot(coachVisible || Boolean(desktopPromptVariant));
       dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir);
       formTick += 1;
       if (formTick % 12 === 0) {
@@ -2651,7 +2651,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [stageMode, view, wind, windDir, curState, anyModalOpen, coachVisible]);
+  }, [stageMode, view, wind, windDir, curState, anyModalOpen, coachVisible, desktopPromptVariant]);
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {

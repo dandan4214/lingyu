@@ -514,6 +514,7 @@ export function GuestDemoPreviewPanel({
 
     const diorama = (dioramaRef.current ??= new DioramaRenderer({ enableLandmarks: true }));
     diorama.setShowGrid(true);
+    diorama.setHideRobot(true);
     diorama.setLandmarkConfig(null, null, null);
     diorama.loadState(selectedEntry.st);
     const img = ctx.createImageData(DIORAMA_W, DIORAMA_H);

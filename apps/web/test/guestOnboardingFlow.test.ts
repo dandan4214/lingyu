@@ -238,6 +238,24 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
   );
   assert.equal(coachSrc.includes('跳过讲解'), false, '机器人讲解不应再保留跳过讲解按钮');
 
+  // 小机器人同屏唯一性铁律防回归：
+  // 1. 展开导览抽屉已有右缘扒窗探头小机器人，地皮渲染器必须隐藏地块上的小机器人
+  assert.ok(previewSrc.includes('diorama.setHideRobot(true)'), '展开导览地皮必须隐藏地块上的第二只小机器人');
+  // 2. 主工作台在讲解或桌面端下载轻提示出现时，必须隐藏底层地皮小机器人，杜绝同屏双显
+  const studioSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
+    'utf8',
+  );
+  assert.ok(
+    studioSrc.includes('setHideRobot(coachVisible || Boolean(desktopPromptVariant))'),
+    '主界面在讲解或下载提示弹出时必须隐藏底层地皮小机器人',
+  );
+  // 3. 项目专属技能文件存在且已在 AGENTS.md 挂载
+  const robotSkillPath = path.resolve(process.cwd(), '../../.agents/skills/lingyu-companion-robot/SKILL.md');
+  assert.equal(fs.existsSync(robotSkillPath), true, '应存在 .agents/skills/lingyu-companion-robot/SKILL.md');
+  const agentsSrc = fs.readFileSync(path.resolve(process.cwd(), '../../AGENTS.md'), 'utf8');
+  assert.ok(agentsSrc.includes('.agents/skills/lingyu-companion-robot/SKILL.md'));
+
   const accountRouteSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/app/api/cloud/account/route.ts'),
     'utf8',
