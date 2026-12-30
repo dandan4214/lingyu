@@ -15,6 +15,7 @@ export interface SyncRecoveryBannerProps {
   busy?: boolean;
   compact?: boolean;
   onRetry?: () => void;
+  onReplaceCode?: () => void;
   onReauth?: () => void;
   onOpenFeedback?: (prefill: FeedbackPrefillPayload) => void;
   onBack?: () => void;
@@ -28,6 +29,7 @@ export function SyncRecoveryBanner({
   busy = false,
   compact = false,
   onRetry,
+  onReplaceCode,
   onReauth,
   onOpenFeedback,
   onBack,
@@ -168,6 +170,29 @@ export function SyncRecoveryBanner({
           >
             <PixelIcon name="sync" size={11} />
             <span>{busy ? '处理中…' : state.retryLabel}</span>
+          </button>
+        )}
+
+        {state.showReplaceCode && onReplaceCode && (
+          <button
+            type="button"
+            data-testid="sync-recovery-replace-code-btn"
+            disabled={busy}
+            onClick={() => {
+              trackEvent('sync_recovery_action', {
+                action: 'retry',
+                stage: state.stage,
+                surface,
+              });
+              onReplaceCode();
+            }}
+            className={
+              state.showRetry && onRetry
+                ? 'cursor-pointer border-2 border-[#ffdb92]/75 bg-[#1b2742] px-3 py-1 text-xs font-bold text-[#ffdb92] transition hover:border-[#ffdb92] hover:bg-[#233357] disabled:opacity-50'
+                : 'cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-3 py-1 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16] transition hover:brightness-105 disabled:opacity-50'
+            }
+          >
+            {busy ? '生成中…' : (state.replaceCodeLabel || '换一个码')}
           </button>
         )}
 

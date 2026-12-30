@@ -62,6 +62,7 @@ const MODEL_PRICING_PER_MILLION = {
 function parseArgs(argv) {
   const opts = {
     pairId: process.env.LINGYU_PAIR_ID || '',
+    uploadToken: process.env.LINGYU_UPLOAD_TOKEN || '',
     token: process.env.LINGYU_SYNC_TOKEN || '',
     server: process.env.LINGYU_SERVER || DEFAULT_SERVER,
     days: DEFAULT_DAYS,
@@ -74,6 +75,10 @@ function parseArgs(argv) {
       opts.pairId = String(argv[++i]).trim();
     } else if (arg.startsWith('--pair-id=')) {
       opts.pairId = arg.slice(10).trim();
+    } else if (arg === '--upload-token' && argv[i + 1]) {
+      opts.uploadToken = String(argv[++i]).trim();
+    } else if (arg.startsWith('--upload-token=')) {
+      opts.uploadToken = arg.slice(15).trim();
     } else if (arg === '--token' && argv[i + 1]) {
       opts.token = String(argv[++i]).trim();
     } else if (arg.startsWith('--token=')) {
@@ -1049,6 +1054,41 @@ function countPastActiveDays(buckets, todayLogicalDate) {
   return Math.min(30, count);
 }
 
+function selectBucketsForShortReceipt(buckets, todayLogicalDate) {
+  const todayBuckets = [];
+  const pastByDate = new Map();
+  for (const b of buckets) {
+    if (!b || !b.logicalDate) continue;
+    const tok = Math.min(HOURLY_HARD_CAP, Math.max(0, Math.round(b.tokens || 0)));
+    if (tok <= 0) continue;
+    if (b.logicalDate >= todayLogicalDate) {
+      todayBuckets.push([b.logicalDate, b.hour, tok]);
+    } else {
+      let group = pastByDate.get(b.logicalDate);
+      if (!group) {
+        group = { total: 0, items: [] };
+        pastByDate.set(b.logicalDate, group);
+      }
+      group.total += tok;
+      group.items.push([b.logicalDate, b.hour, tok]);
+    }
+  }
+  const selectedPastDays = Array.from(pastByDate.entries())
+    .filter((entry) => entry[1].total >= MIN_ACTIVE_TOKENS)
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .slice(-30);
+  const pastBuckets = [];
+  for (const entry of selectedPastDays) {
+    for (const item of entry[1].items) {
+      pastBuckets.push(item);
+    }
+  }
+  return {
+    buckets: pastBuckets.concat(todayBuckets),
+    pastActiveDays: selectedPastDays.length,
+  };
+}
+
 function compactBucketsForReceiptKey(buckets, todayLogicalDate) {
   const todayBuckets = [];
   const pastByDate = new Map();
@@ -1162,13 +1202,66 @@ function postJson(endpointUrl, token, payload) {
   });
 }
 
+function postShortReceiptUpload(endpointUrl, uploadToken, payload) {
+  return new Promise((resolve, reject) => {
+    const parsed = new URL(endpointUrl);
+    const body = JSON.stringify(payload);
+    const transport = parsed.protocol === 'http:' ? http : https;
+    const req = transport.request(
+      {
+        protocol: parsed.protocol,
+        hostname: parsed.hostname,
+        port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
+        path: parsed.pathname + parsed.search,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body),
+          'X-Lingyu-Upload-Token': uploadToken,
+        },
+        timeout: 15000,
+      },
+      (res) => {
+        let chunks = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          chunks += chunk;
+        });
+        res.on('end', () => {
+          let parsedBody = null;
+          try {
+            parsedBody = JSON.parse(chunks);
+          } catch {
+            parsedBody = { raw: chunks };
+          }
+          if (res.statusCode >= 200 && res.statusCode < 300 && parsedBody && typeof parsedBody.receiptKey === 'string') {
+            resolve(parsedBody);
+          } else {
+            const msg = (parsedBody && parsedBody.error) || ('HTTP ' + res.statusCode);
+            reject(new Error(msg));
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('连接灵屿服务超时，请检查网络后重试'));
+    });
+    req.on('error', () => {
+      reject(new Error('无法连接到灵屿服务，请检查网络连接后重试'));
+    });
+    req.write(body);
+    req.end();
+  });
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help) {
     console.log('灵屿（Lingyu）本机匿名 Token 同步脚本');
-    console.log('星球码模式：curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId>');
-    console.log('直传模式：  curl -fsSL <origin>/api/sync-script | node - --token <syncToken> --server <origin>');
-    console.log('选项：--pair-id <配对号>  --token <凭证>  --server <地址>  --days <天数,默认60>  --dry-run');
+    console.log('星球码短回执模式：curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId> --upload-token <uploadToken>');
+    console.log('离线回退模式：    curl -fsSL <origin>/api/sync-script | node - --pair-id <pairId>');
+    console.log('直传模式：        curl -fsSL <origin>/api/sync-script | node - --token <syncToken> --server <origin>');
+    console.log('选项：--pair-id <配对号>  --upload-token <上传挑战>  --token <凭证>  --server <地址>  --days <天数,默认60>  --dry-run');
     process.exit(0);
   }
 
@@ -1177,6 +1270,26 @@ async function main() {
   const todayTokens = scan.usageInsights.todayEffectiveTokens;
   const todayStr = formatTokens(todayTokens);
   const pastActiveDays = countPastActiveDays(scan.buckets, scan.usageInsights.todayLogicalDate);
+
+  if (opts.pairId && opts.uploadToken) {
+    const machineHash = buildMachineHash();
+    const selected = selectBucketsForShortReceipt(scan.buckets, scan.usageInsights.todayLogicalDate);
+    const endpoint = opts.server + '/api/planet-code/upload';
+    const result = await postShortReceiptUpload(endpoint, opts.uploadToken, {
+      v: 1,
+      pairId: opts.pairId,
+      machineHash,
+      generatedAt: new Date().toISOString(),
+      detectedTools: scan.detectedTools,
+      todayTokens,
+      pastActiveDays: selected.pastActiveDays,
+      buckets: selected.buckets,
+      usageInsights: scan.usageInsights,
+    });
+    console.log('[灵屿星球码] 仅临时上传本机匿名 Token 聚合数字（10 分钟有效，未读取或上传代码、路径、凭证或对话原文）');
+    console.log(result.receiptKey);
+    process.exit(0);
+  }
 
   if (opts.pairId) {
     const machineHash = buildMachineHash();
@@ -1191,7 +1304,7 @@ async function main() {
       buckets: scan.buckets,
       usageInsights: scan.usageInsights,
     });
-    console.log('[灵屿星球码] 本机匿名 Token 统计完成（未读取或上传任何代码与对话原文）');
+    console.log('[灵屿星球码] 本机匿名 Token 统计完成（离线模式，未读取或上传任何代码与对话原文）');
     console.log('  发现工具：' + (toolNames.length > 0 ? toolNames.length + ' 款（' + toolNames.join('、') + '）' : '0 款'));
     console.log('  今日有效 Token：' + todayStr + '（' + todayTokens + '，已排除 cacheReadTokens）');
     console.log('  过往活跃天数：' + pastActiveDays + ' 天');

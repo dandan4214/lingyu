@@ -19,13 +19,14 @@ import {
   type RobotMemoryOffer,
 } from '@/lib/robotBinding';
 import {
-  createInvalidKeyRecovery,
   createNoToolsRecovery,
   createParseOrServerRecovery,
+  createPlanetCodeRedeemRecovery,
   createToolsNoLogsRecovery,
   deriveRecoveryFromHttpFailure,
   reportWebDiagnosticBestEffort,
   type FeedbackPrefillPayload,
+  type PlanetCodeRedeemFailureReason,
   type SyncRecoveryState,
 } from '@/lib/syncRecovery';
 import {
@@ -34,6 +35,7 @@ import {
   decodePlanetReceiptKey,
   generatePairId,
   getClientLogicalDate,
+  parsePlanetReceiptInput,
   pickMemoryPlanetForMachine,
   savePendingPlanetCodeSync,
   splitPlanetCodeBucketsByToday,
@@ -125,8 +127,13 @@ export function RobotBindingStage({
   const [latestSnapshot, setLatestSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [forgedPlanet, setForgedPlanet] = useState<ArchivedPlanetRecord | null>(null);
 
-  // 公网星球码 4 步绑定状态
-  const [pairId, setPairId] = useState<string>(() => generatePairId());
+  // 公网星球码 4 步绑定状态（默认云端固定 19 位短回执码；无云端 Demo 走离线回退）
+  const [sessionMode, setSessionMode] = useState<'idle' | 'loading' | 'short_code' | 'legacy_offline' | 'error'>('idle');
+  const [pairId, setPairId] = useState<string>('');
+  const [uploadToken, setUploadToken] = useState<string | null>(null);
+  const [redeemNonce, setRedeemNonce] = useState<string | null>(null);
+  const [sessionTtlMinutes, setSessionTtlMinutes] = useState<number>(10);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [keyInput, setKeyInput] = useState('');
   const [keyError, setKeyError] = useState<string | null>(null);
   const [planetCodeRecovery, setPlanetCodeRecovery] = useState<SyncRecoveryState | null>(null);
@@ -134,6 +141,7 @@ export function RobotBindingStage({
   const [copiedCode, setCopiedCode] = useState(false);
   const [receipt, setReceipt] = useState<PlanetCodeReceiptPayload | null>(null);
   const copyFeedbackTimerRef = useRef<number | null>(null);
+  const sessionReqSeqRef = useRef(0);
   const hadBindingErrorRef = useRef(false);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -148,25 +156,90 @@ export function RobotBindingStage({
   }, []);
 
   const agentPrompt = useMemo(
-    () => buildPlanetCodeAgentPrompt(siteOrigin, pairId),
-    [siteOrigin, pairId],
+    () => (pairId ? buildPlanetCodeAgentPrompt(siteOrigin, pairId, uploadToken) : ''),
+    [siteOrigin, pairId, uploadToken],
   );
   const previewCommand = useMemo(
-    () => buildPlanetCodeCommand(siteOrigin, pairId),
-    [siteOrigin, pairId],
+    () => (pairId ? buildPlanetCodeCommand(siteOrigin, pairId, uploadToken) : ''),
+    [siteOrigin, pairId, uploadToken],
   );
   const curatedMemoryPlanet = useMemo(
     () => (receipt ? pickMemoryPlanetForMachine(receipt.machineHash) : null),
     [receipt],
   );
 
+  const initPlanetCodeSession = useCallback(async () => {
+    const seq = ++sessionReqSeqRef.current;
+    setSessionMode('loading');
+    setSessionError(null);
+    setKeyInput('');
+    setKeyError(null);
+    setPlanetCodeRecovery(null);
+    setCopiedCode(false);
+    setReceipt(null);
+    try {
+      const res = await fetch('/api/planet-code/session', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(10_000),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        ok?: boolean;
+        mode?: 'short_code' | 'legacy_offline';
+        pairId?: string;
+        uploadToken?: string;
+        redeemNonce?: string;
+        ttlSeconds?: number;
+        error?: string;
+      } | null;
+      if (seq !== sessionReqSeqRef.current) return;
+      if (!res.ok || !data?.ok) {
+        setSessionMode('error');
+        setPairId('');
+        setUploadToken(null);
+        setRedeemNonce(null);
+        setSessionError(
+          data?.error || '暂时无法获取星球码（网络或服务异常），请检查网络后重试。',
+        );
+        return;
+      }
+      if (data.mode === 'short_code' && data.pairId && data.uploadToken && data.redeemNonce) {
+        setSessionMode('short_code');
+        setPairId(data.pairId);
+        setUploadToken(data.uploadToken);
+        setRedeemNonce(data.redeemNonce);
+        setSessionTtlMinutes(Math.max(1, Math.round((data.ttlSeconds ?? 600) / 60)));
+        return;
+      }
+      // 无云端 Demo 环境安全回退到离线自包含模式
+      setSessionMode('legacy_offline');
+      setPairId(generatePairId());
+      setUploadToken(null);
+      setRedeemNonce(null);
+    } catch {
+      if (seq !== sessionReqSeqRef.current) return;
+      setSessionMode('error');
+      setPairId('');
+      setUploadToken(null);
+      setRedeemNonce(null);
+      setSessionError('网络连接失败，暂时无法获取星球码。请检查网络后点「重新获取星球码」。');
+    }
+  }, []);
+
   useEffect(() => {
     if (open) {
+      sessionReqSeqRef.current += 1;
       setFlow(initialFlow);
       setActionBusy(false);
       setLatestSnapshot(null);
       setForgedPlanet(null);
-      setPairId(generatePairId());
+      setSessionMode('idle');
+      setPairId('');
+      setUploadToken(null);
+      setRedeemNonce(null);
+      setSessionError(null);
       setKeyInput('');
       setKeyError(null);
       setPlanetCodeRecovery(null);
@@ -187,6 +260,7 @@ export function RobotBindingStage({
   }, [open, initialFlow, entrySource, planetCodeMode]);
 
   const handleCopyPlanetCode = useCallback(async () => {
+    if (!agentPrompt) return;
     try {
       await navigator.clipboard.writeText(agentPrompt);
     } catch {
@@ -214,12 +288,147 @@ export function RobotBindingStage({
   }, [agentPrompt]);
 
   const handleVerifyKey = async () => {
-    if (actionBusy) return;
+    if (actionBusy || sessionMode === 'loading') return;
     setActionBusy(true);
     setKeyError(null);
     setPlanetCodeRecovery(null);
     try {
-      const decoded = await decodePlanetReceiptKey(keyInput, pairId);
+      const parsedInput = parsePlanetReceiptInput(keyInput);
+      if (parsedInput.kind === 'error') {
+        hadBindingErrorRef.current = true;
+        setKeyError(parsedInput.error);
+        const reason: PlanetCodeRedeemFailureReason =
+          parsedInput.code === 'WRONG_DEVICE_PAIR_CODE' || parsedInput.code === 'WRONG_PAIR_ID'
+            ? 'wrong_input'
+            : 'invalid_format';
+        let diagId: string | null = null;
+        if (alreadySignedIn) {
+          diagId = await reportWebDiagnosticBestEffort({
+            stage: 'pairing',
+            errorCode: 'PAIR_CODE_INVALID',
+            hostCategory: 'web',
+            serverResponseCategory: 'none',
+          });
+        }
+        setPlanetCodeRecovery(
+          createPlanetCodeRedeemRecovery({
+            reason,
+            detail: parsedInput.error,
+            diagId,
+          }),
+        );
+        return;
+      }
+
+      if (parsedInput.kind === 'short_code') {
+        if (sessionMode !== 'short_code' || !pairId || !redeemNonce) {
+          hadBindingErrorRef.current = true;
+          const detail =
+            sessionMode === 'legacy_offline'
+              ? '当前演示环境未启用云端短回执服务，请点「换一个码」重新获取本地离线命令。'
+              : '当前页面的星球码会话尚未就绪或已失效，请点「换一个码」重新获取。';
+          setKeyError(detail);
+          setPlanetCodeRecovery(
+            createPlanetCodeRedeemRecovery({
+              reason: 'session_mismatch',
+              detail,
+            }),
+          );
+          return;
+        }
+
+        try {
+          const res = await fetch('/api/planet-code/redeem', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pairId,
+              receiptKey: parsedInput.canonicalKey,
+              redeemNonce,
+            }),
+            signal: AbortSignal.timeout(12_000),
+          });
+          const data = (await res.json().catch(() => null)) as {
+            ok?: boolean;
+            payload?: PlanetCodeReceiptPayload;
+            error?: string;
+            code?: string;
+          } | null;
+
+          if (!res.ok || !data?.ok || !data.payload) {
+            hadBindingErrorRef.current = true;
+            const code = data?.code ?? '';
+            let reason: PlanetCodeRedeemFailureReason = 'not_found';
+            if (code === 'CODE_EXPIRED' || res.status === 410) {
+              reason = 'expired';
+            } else if (code === 'ACCOUNT_MISMATCH') {
+              reason = 'account_mismatch';
+            } else if (code === 'SESSION_MISMATCH' || res.status === 403) {
+              reason = 'session_mismatch';
+            } else if (code === 'CODE_ALREADY_USED' || res.status === 409) {
+              reason = 'already_used';
+            } else if (code === 'RATE_LIMITED' || res.status === 429) {
+              reason = 'rate_limited';
+            } else if (res.status >= 500) {
+              reason = 'server_error';
+            } else if (code === 'CODE_NOT_FOUND' || res.status === 404) {
+              reason = 'not_found';
+            } else {
+              reason = 'invalid_format';
+            }
+            let diagId: string | null = null;
+            if (alreadySignedIn) {
+              diagId = await reportWebDiagnosticBestEffort({
+                stage: 'pairing',
+                errorCode:
+                  reason === 'session_mismatch' || reason === 'account_mismatch'
+                    ? 'PAIR_CODE_MISMATCH'
+                    : reason === 'server_error' || reason === 'rate_limited'
+                      ? 'PAIR_HTTP_ERROR'
+                      : 'PAIR_CODE_INVALID',
+                hostCategory: 'web',
+                serverResponseCategory:
+                  res.status >= 500
+                    ? 'http_5xx'
+                    : res.status === 429
+                      ? 'http_429_rate_limit'
+                      : res.status === 403
+                        ? 'http_403'
+                        : 'http_400',
+              });
+            }
+            const detail = data?.error || undefined;
+            setKeyError(detail ?? '回执码校验未通过');
+            setPlanetCodeRecovery(createPlanetCodeRedeemRecovery({ reason, detail, diagId }));
+            return;
+          }
+
+          if (hadBindingErrorRef.current) {
+            trackEvent('sync_recovered', { stage: 'pairing', surface: 'binding' });
+            hadBindingErrorRef.current = false;
+          }
+          setReceipt(data.payload);
+          setFlow((prev) => ({
+            ...prev,
+            step: 'code-preview',
+            detectedTools: data.payload!.detectedTools,
+            selectedTools: data.payload!.detectedTools,
+            bridgeTodayTokens: data.payload!.todayTokens,
+            error: null,
+          }));
+          return;
+        } catch {
+          hadBindingErrorRef.current = true;
+          const recovery = createPlanetCodeRedeemRecovery({ reason: 'network' });
+          setKeyError(recovery.detail);
+          setPlanetCodeRecovery(recovery);
+          return;
+        }
+      }
+
+      // 旧版自包含长 LY-KEY- 兼容路径（含无云端公开 Demo 离线模式）
+      const decoded = await decodePlanetReceiptKey(parsedInput.rawInput, pairId);
       if (!decoded.ok) {
         hadBindingErrorRef.current = true;
         setKeyError(decoded.error);
@@ -237,7 +446,13 @@ export function RobotBindingStage({
             serverResponseCategory: 'none',
           });
         }
-        setPlanetCodeRecovery(createInvalidKeyRecovery(decoded.error, diagId));
+        setPlanetCodeRecovery(
+          createPlanetCodeRedeemRecovery({
+            reason: decoded.error.includes('不匹配') ? 'session_mismatch' : 'invalid_format',
+            detail: decoded.error,
+            diagId,
+          }),
+        );
         return;
       }
       if (hadBindingErrorRef.current) {
@@ -274,6 +489,7 @@ export function RobotBindingStage({
           memoryPlanetSeed: curatedMemoryPlanet.seed,
           memoryPlanetTheme: curatedMemoryPlanet.theme,
           savedAt: new Date().toISOString(),
+          redeemNonce: sessionMode === 'short_code' ? redeemNonce : null,
         },
       );
       trackEvent('binding_success', {
@@ -338,6 +554,7 @@ export function RobotBindingStage({
             memoryPlanetSeed: curatedMemoryPlanet.seed,
             memoryPlanetTheme: curatedMemoryPlanet.theme,
             savedAt: new Date().toISOString(),
+            redeemNonce: sessionMode === 'short_code' ? redeemNonce : null,
           },
         );
         const rec = deriveRecoveryFromHttpFailure({
@@ -383,6 +600,19 @@ export function RobotBindingStage({
         }).catch(() => undefined);
       }
 
+      if (sessionMode === 'short_code' && redeemNonce) {
+        await fetch('/api/planet-code/claim', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pairId: receipt.pairId,
+            redeemNonce,
+          }),
+          signal: AbortSignal.timeout(6_000),
+        }).catch(() => undefined);
+      }
+
       if (hadBindingErrorRef.current) {
         trackEvent('sync_recovered', { stage: 'upload', surface: 'binding' });
         hadBindingErrorRef.current = false;
@@ -409,6 +639,7 @@ export function RobotBindingStage({
           memoryPlanetSeed: curatedMemoryPlanet.seed,
           memoryPlanetTheme: curatedMemoryPlanet.theme,
           savedAt: new Date().toISOString(),
+          redeemNonce: sessionMode === 'short_code' ? redeemNonce : null,
         },
       );
       const rec = deriveRecoveryFromHttpFailure({
@@ -896,10 +1127,8 @@ export function RobotBindingStage({
                   type="button"
                   data-testid="planet-code-start-btn"
                   onClick={() => {
-                    setPairId(generatePairId());
-                    setKeyInput('');
-                    setKeyError(null);
                     setFlow((prev) => ({ ...prev, step: 'code-paste' }));
+                    void initPlanetCodeSession();
                   }}
                   className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
                 >
@@ -920,7 +1149,7 @@ export function RobotBindingStage({
             </div>
           )}
 
-          {/* 公网星球码 Step 2：领取专属星球码 & 粘贴回执 Key */}
+          {/* 公网星球码 Step 2：领取专属星球码 & 粘贴固定 19 位短回执码 */}
           {flow.step === 'code-paste' && (
             <div data-testid="planet-code-step-paste" className="flex w-full flex-col items-center md:items-start">
               <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ef3ff]">STEP 02 · PLANET CODE</p>
@@ -928,29 +1157,71 @@ export function RobotBindingStage({
                 这里是您的星球码，复制发给您的本地 Agent 进行绑定。
               </h1>
               <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
-                该步骤只负责提取您的 Token 消耗量日志，不会看到您的任何隐私部分。
+                {sessionMode === 'legacy_offline'
+                  ? '仅统计本机有效 Token 数量，绝不读取或上传任何代码、路径、凭证或对话原文。'
+                  : `仅临时上传本机有效 Token 聚合数字换取 19 位短回执码（${sessionTtlMinutes} 分钟后自动过期），绝不读取或上传代码、路径、凭证或对话原文。`}
               </p>
 
-              {/* 专属星球码预览 + 唯一主复制按钮 */}
+              {/* 专属星球码预览 + 换一个码 */}
               <div className="mt-4 w-full border-2 border-[#2f3d5f] bg-[#0c1222] px-3.5 py-2.5 text-left">
-                <div className="flex items-center justify-between gap-2 text-[11px] text-[#7ef3ff]">
-                  <span>专属配对号：{pairId}</span>
-                  <span className="text-[#7e91b8]">仅限当前会话有效</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#7ef3ff]">
+                  <span>
+                    {sessionMode === 'loading'
+                      ? '正在生成专属配对号…'
+                      : pairId
+                        ? `专属配对号：${pairId}`
+                        : '配对号暂未生成'}
+                  </span>
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[#7e91b8]">
+                      {sessionMode === 'legacy_offline'
+                        ? '离线演示模式'
+                        : `仅当前浏览器 ${sessionTtlMinutes} 分钟有效`}
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="planet-code-refresh-btn"
+                      disabled={actionBusy || sessionMode === 'loading'}
+                      onClick={() => void initPlanetCodeSession()}
+                      className="cursor-pointer border border-[#39486d] bg-[#141d34] px-2 py-0.5 text-[11px] font-semibold text-[#ffdb92] transition hover:border-[#ffdb92] disabled:opacity-45"
+                    >
+                      换一个码
+                    </button>
+                  </div>
                 </div>
-                <code
-                  data-testid="planet-code-command-preview"
-                  className="mt-1.5 block overflow-x-auto whitespace-nowrap font-mono text-xs text-[#d9e2f3]"
-                >
-                  {previewCommand}
-                </code>
+                {sessionMode === 'error' ? (
+                  <div
+                    role="alert"
+                    data-testid="planet-code-session-error"
+                    className="mt-2 flex flex-wrap items-center justify-between gap-2 border border-[#e05d5d]/70 bg-[#2a151c] px-2.5 py-2 text-xs text-[#ffe1e6]"
+                  >
+                    <span className="flex-1 leading-relaxed">{sessionError}</span>
+                    <button
+                      type="button"
+                      data-testid="planet-code-session-retry-btn"
+                      onClick={() => void initPlanetCodeSession()}
+                      className="shrink-0 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-3 py-1 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16]"
+                    >
+                      重新获取星球码
+                    </button>
+                  </div>
+                ) : (
+                  <code
+                    data-testid="planet-code-command-preview"
+                    className="mt-1.5 block overflow-x-auto whitespace-nowrap font-mono text-xs text-[#d9e2f3]"
+                  >
+                    {sessionMode === 'loading' ? '正在准备星球码命令…' : previewCommand}
+                  </code>
+                )}
               </div>
 
               <div className="mt-4 flex w-full flex-wrap items-center justify-center gap-3 md:justify-start">
                 <button
                   type="button"
                   data-testid="planet-code-copy-btn"
+                  disabled={sessionMode === 'loading' || sessionMode === 'error' || !agentPrompt}
                   onClick={() => void handleCopyPlanetCode()}
-                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
+                  className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px] disabled:cursor-default disabled:opacity-45"
                 >
                   {copiedCode ? '已复制星球码' : '复制星球码'}
                 </button>
@@ -959,7 +1230,7 @@ export function RobotBindingStage({
               {/* 粘贴回执 Key 输入框 + 确认绑定并同步 */}
               <div className="mt-5 flex w-full flex-col gap-2.5 text-left">
                 <label className="text-xs font-medium text-[#b4c4e0]" htmlFor="planet-code-key-input">
-                  粘贴本地 Agent 返回的回执 Key（LY-KEY-...）
+                  粘贴本地 Agent 返回的 19 位短回执码（LY-KEY-...）
                 </label>
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                   <textarea
@@ -970,14 +1241,15 @@ export function RobotBindingStage({
                     onChange={(e) => {
                       setKeyInput(e.target.value);
                       if (keyError) setKeyError(null);
+                      if (planetCodeRecovery) setPlanetCodeRecovery(null);
                     }}
-                    placeholder="LY-KEY-..."
+                    placeholder="LY-KEY-7G9K2M4P6Q8R"
                     className="min-h-11 flex-1 resize-none border-2 border-[#39486d] bg-[#0e1424]/92 px-3 py-2 text-xs font-mono text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92] sm:text-sm"
                   />
                   <button
                     type="button"
                     data-testid="planet-code-submit-btn"
-                    disabled={actionBusy || !keyInput.trim()}
+                    disabled={actionBusy || sessionMode === 'loading' || !keyInput.trim()}
                     onClick={() => void handleVerifyKey()}
                     className="h-11 shrink-0 cursor-pointer border-2 border-[#4a5d87] bg-[#182238] px-4 text-sm font-bold text-[#f5efe0] transition hover:border-[#ffdb92] hover:text-[#ffdb92] disabled:cursor-default disabled:opacity-45"
                   >
@@ -990,8 +1262,9 @@ export function RobotBindingStage({
                       state={planetCodeRecovery}
                       surface="binding"
                       compact
-                      busy={actionBusy}
+                      busy={actionBusy || sessionMode === 'loading'}
                       onRetry={() => void handleVerifyKey()}
+                      onReplaceCode={() => void initPlanetCodeSession()}
                       onOpenFeedback={onOpenFeedback}
                       onBack={() => {
                         setPlanetCodeRecovery(null);
@@ -1222,9 +1495,9 @@ export function RobotBindingStage({
                       type="button"
                       data-testid="robot-guest-planet-code-btn"
                       onClick={() => {
-                        setPairId(generatePairId());
                         setKeyInput('');
                         setKeyError(null);
+                        setPlanetCodeRecovery(null);
                         setFlow((prev) => ({ ...prev, step: 'code-intro' }));
                       }}
                       className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"

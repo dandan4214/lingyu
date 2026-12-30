@@ -46,6 +46,8 @@ export interface SyncRecoveryState {
   retryMode?: SyncRetryMode;
   showRetry: boolean;
   retryLabel: string;
+  showReplaceCode?: boolean;
+  replaceCodeLabel?: string;
   showReauth: boolean;
   showDiagId: boolean;
   showFeedback: boolean;
@@ -329,7 +331,208 @@ export function createInvalidKeyRecovery(detail: string, diagId?: string | null)
     queuedPending: false,
     retryMode: 'planet_code_verify',
     showRetry: true,
-    retryLabel: '重新校验',
+    retryLabel: '重试绑定',
+    showReplaceCode: true,
+    replaceCodeLabel: '换一个码',
+    showReauth: false,
+    showDiagId: Boolean(diagId),
+    showFeedback: true,
+  };
+}
+
+export type PlanetCodeRedeemFailureReason =
+  | 'network'
+  | 'expired'
+  | 'session_mismatch'
+  | 'account_mismatch'
+  | 'already_used'
+  | 'not_found'
+  | 'rate_limited'
+  | 'wrong_input'
+  | 'invalid_format'
+  | 'server_error';
+
+export function createPlanetCodeRedeemRecovery(options: {
+  reason: PlanetCodeRedeemFailureReason;
+  detail?: string;
+  diagId?: string | null;
+}): SyncRecoveryState {
+  const { reason, diagId } = options;
+  if (reason === 'network') {
+    return {
+      kind: 'network_unqueued',
+      stage: 'pairing',
+      category: 'network_unqueued',
+      severity: 'warn',
+      title: '网络连接失败，未能完成绑定',
+      detail:
+        options.detail ||
+        '当前无法连接灵屿服务，你的 19 位短回执码仍可能有效。请检查网络后点「重试绑定」，或点「换一个码」重新生成。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: true,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: true,
+    };
+  }
+  if (reason === 'expired') {
+    return {
+      kind: 'invalid_key',
+      stage: 'pairing',
+      category: 'invalid_key',
+      severity: 'warn',
+      title: '这个回执码已过期',
+      detail:
+        options.detail ||
+        '星球码与短回执码仅在 10 分钟内有效。请点「换一个码」获取新命令并重新运行。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: false,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: false,
+    };
+  }
+  if (reason === 'session_mismatch' || reason === 'account_mismatch') {
+    return {
+      kind: 'invalid_key',
+      stage: 'pairing',
+      category: 'invalid_key',
+      severity: 'error',
+      title:
+        reason === 'account_mismatch'
+          ? '回执码已归属其他账号'
+          : '回执码与当前浏览器页面不匹配',
+      detail:
+        options.detail ||
+        (reason === 'account_mismatch'
+          ? '该短回执码已绑定其他灵屿账号，不能转移到当前账号。请点「换一个码」重新生成。'
+          : '这个回执码不是由当前浏览器页面生成的（可能来自另一个浏览器、已刷新页面或已换过码）。请点「换一个码」重新复制运行。'),
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: false,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: true,
+    };
+  }
+  if (reason === 'already_used') {
+    return {
+      kind: 'invalid_key',
+      stage: 'pairing',
+      category: 'invalid_key',
+      severity: 'warn',
+      title: '这个回执码已经使用过',
+      detail:
+        options.detail ||
+        '该短回执码已完成绑定并归档，不能重复使用。如需再次同步，请点「换一个码」。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: false,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: false,
+    };
+  }
+  if (reason === 'rate_limited') {
+    return {
+      kind: 'server_error',
+      stage: 'pairing',
+      category: 'server_error',
+      severity: 'warn',
+      title: '校验过于频繁，请稍后再试',
+      detail:
+        options.detail ||
+        '短时间内校验次数过多，请稍候片刻后再点「重试绑定」或「换一个码」。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: true,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: false,
+    };
+  }
+  if (reason === 'server_error') {
+    return {
+      kind: 'server_error',
+      stage: 'pairing',
+      category: 'server_error',
+      severity: 'error',
+      title: '灵屿校验服务暂时不可用',
+      detail:
+        options.detail ||
+        '服务端暂时未能完成短回执码校验，你的短回执码仍在有效期内。请稍后点「重试绑定」，或点「换一个码」。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: true,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: true,
+    };
+  }
+  if (reason === 'not_found') {
+    return {
+      kind: 'invalid_key',
+      stage: 'pairing',
+      category: 'invalid_key',
+      severity: 'error',
+      title: '未找到这个回执码',
+      detail:
+        options.detail ||
+        '请核对是否贴错或输错字符（标准短码为 LY-KEY- 加 12 位字符），或确认本地命令已运行成功。修正后可点「重试绑定」，也可「换一个码」。',
+      diagId: diagId ?? null,
+      queuedPending: false,
+      retryMode: 'planet_code_verify',
+      showRetry: true,
+      retryLabel: '重试绑定',
+      showReplaceCode: true,
+      replaceCodeLabel: '换一个码',
+      showReauth: false,
+      showDiagId: Boolean(diagId),
+      showFeedback: true,
+    };
+  }
+  return {
+    kind: 'invalid_key',
+    stage: 'pairing',
+    category: 'invalid_key',
+    severity: 'error',
+    title: reason === 'wrong_input' ? '粘贴的内容不是短回执码' : '回执码内容不完整或有误',
+    detail:
+      options.detail ||
+      '请粘贴本地 Agent 运行命令后输出的 19 位短回执码（LY-KEY- 加 12 位字符），修正后点「重试绑定」，或点「换一个码」。',
+    diagId: diagId ?? null,
+    queuedPending: false,
+    retryMode: 'planet_code_verify',
+    showRetry: true,
+    retryLabel: '重试绑定',
+    showReplaceCode: true,
+    replaceCodeLabel: '换一个码',
     showReauth: false,
     showDiagId: Boolean(diagId),
     showFeedback: true,

@@ -362,6 +362,18 @@ export function CloudAccountGate({
             signal: AbortSignal.timeout(10_000),
           }).catch(() => undefined);
         }
+        if (pending.redeemNonce) {
+          await fetch('/api/planet-code/claim', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              pairId: pending.receipt.pairId,
+              redeemNonce: pending.redeemNonce,
+            }),
+            signal: AbortSignal.timeout(6_000),
+          }).catch(() => undefined);
+        }
         markRobotBound(window.localStorage, authenticatedEmail?.trim().toLowerCase() || 'cloud');
         clearPendingPlanetCodeSync(window.sessionStorage);
       }
