@@ -871,6 +871,14 @@ export function GuestSplitShell({
     }
   }, []);
 
+  // 刷新恢复到 bind-code 且尚未持有有效配对号时（例如上次会话过期后重进），自动补发一次短码会话
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    if (step === 'bind-code' && sessionMode === 'idle' && !pairId) {
+      void initPlanetCodeSession();
+    }
+  }, [step, sessionMode, pairId, initPlanetCodeSession]);
+
   const handleCopyPlanetCode = useCallback(async () => {
     if (!agentPrompt) return;
     try {

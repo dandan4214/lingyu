@@ -19,6 +19,8 @@ import {
   cloudEnabled,
   createCloudAnonClient,
   createCloudClient,
+  hasSupabaseAuthCookie,
+  resolveCloudAccountFromClient,
   resolveDefaultCloudZone,
   sanitizeUsageInsights,
   withCloudStateUsingClient,
@@ -366,6 +368,40 @@ export function buildBrowserRedeemCookieOptions() {
 }
 
 /**
+ * 为匿名/已登录均可调用的星球码 RPC（create_session / redeem）解析最安全的 Supabase 客户端：
+ * - 无 Supabase 会话 Cookie 时直接返回纯 anon 客户端，免除多余 Auth 往返；
+ * - 携带会话 Cookie 时先经 resolveCloudAccountFromClient 核验/续期：
+ *   - 会话有效或无感续期成功：返回已认证客户端，使 Postgres auth.uid() 绑定当前账号；
+ *   - 会话已过期/撤销/无效（401）：已清理死 Cookie，回落到纯 anon 客户端，
+ *     避免向 PostgREST 发送失效 Authorization JWT 触发 PGRST301 导致 503 阻断首次注册。
+ */
+export async function resolvePlanetCodeRpcClient(deps?: {
+  hasAuthCookie?: boolean;
+  createAuthClient?: typeof createCloudClient;
+  createAnonClient?: typeof createCloudAnonClient;
+}) {
+  const hasAuthCookie =
+    typeof deps?.hasAuthCookie === 'boolean'
+      ? deps.hasAuthCookie
+      : hasSupabaseAuthCookie((await cookies()).getAll());
+  const makeAnon = deps?.createAnonClient ?? createCloudAnonClient;
+  if (!hasAuthCookie) {
+    return makeAnon();
+  }
+  const makeAuth = deps?.createAuthClient ?? createCloudClient;
+  const authClient = await makeAuth();
+  try {
+    await resolveCloudAccountFromClient(authClient, { hasAuthCookie: true });
+    return authClient;
+  } catch (error) {
+    if (error instanceof CloudError && error.status === 401) {
+      return makeAnon();
+    }
+    throw error;
+  }
+}
+
+/**
  * 1. 创建短回执星球码会话（浏览器调用；返回 pairId、uploadToken、redeemNonce 与 expiresAt；
  *    cookieSecret 仅写 HttpOnly Cookie，绝不回传给脚本或暴露于前端 JS）
  */
@@ -391,9 +427,7 @@ export async function createPlanetCodeSession(
   const uploadToken = generateUploadChallenge();
   const ipBucketKey = hashPlanetCodeClientBucket(req, 'session');
 
-  const client = await createCloudClient();
-  // 若已登录则确保会话 JWT 就绪，使 Postgres auth.uid() 绑定到当前用户
-  await client.auth.getUser().catch(() => null);
+  const client = await resolvePlanetCodeRpcClient();
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const pairId = generateServerPairId();
@@ -593,8 +627,7 @@ export async function redeemPlanetCodeShortReceipt(
     );
   }
 
-  const client = await createCloudClient();
-  await client.auth.getUser().catch(() => null);
+  const client = await resolvePlanetCodeRpcClient();
 
   const { data, error } = await client.rpc('lingyu_planet_code_redeem', {
     p_pair_id: pairId,

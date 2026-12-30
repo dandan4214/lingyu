@@ -11,6 +11,7 @@ import {
   resolveCloudAccountFromClient,
   type CloudAuthClientLike,
 } from '../src/server/cloud.ts';
+import { resolvePlanetCodeRpcClient } from '../src/server/planetCode.ts';
 import { fetchCloudAccountWithRetry } from '../src/lib/cloudAccountSession.ts';
 import { extractNumericEmailOtp, getEmailOtpConfig } from '../src/lib/emailOtpConfig.ts';
 
@@ -265,4 +266,62 @@ test('OTP 6 位主配置与迁移窗口 8 位兼容（含全角/空格，绝不�
   );
   assert.ok(routeSrc.includes('extractNumericEmailOtp(verification, otpConfig)'));
   assert.ok(routeSrc.includes("verifyOtp({ email: address, token: otp, type: 'signup' })"));
+});
+
+test('resolvePlanetCodeRpcClient：无 Cookie 直走 anon；过期/失效 Cookie 清理后安全回落 anon，绝不携带死 JWT 触发 PostgREST PGRST301', async () => {
+  const anonSentinel = { tag: 'anon' } as unknown as ReturnType<typeof import('../src/server/cloud.ts').createCloudAnonClient>;
+
+  // 1. 无会话 Cookie：直接返回纯 anon 客户端，不调用 createAuthClient
+  let authCreated = 0;
+  const guestClient = await resolvePlanetCodeRpcClient({
+    hasAuthCookie: false,
+    createAuthClient: async () => {
+      authCreated += 1;
+      throw new Error('should not be called');
+    },
+    createAnonClient: () => anonSentinel,
+  });
+  assert.equal(guestClient, anonSentinel);
+  assert.equal(authCreated, 0);
+
+  // 2. 携带过期/失效会话 Cookie（例如 refresh_token_not_found）：清理死 Cookie 并安全回落纯 anon，不阻断首次注册短码会话创建
+  let signOutCalls = 0;
+  const staleAuthClient = {
+    tag: 'stale-auth',
+    auth: {
+      getUser: async () => ({
+        data: { user: null },
+        error: { name: 'AuthApiError', status: 400, code: 'refresh_token_not_found', message: 'Invalid Refresh Token' },
+      }),
+      refreshSession: async () => ({ data: { user: null, session: null }, error: null }),
+      signOut: async () => {
+        signOutCalls += 1;
+        return { error: null };
+      },
+    },
+  };
+  const fallbackClient = await resolvePlanetCodeRpcClient({
+    hasAuthCookie: true,
+    createAuthClient: async () => staleAuthClient as never,
+    createAnonClient: () => anonSentinel,
+  });
+  assert.equal(fallbackClient, anonSentinel);
+  assert.equal(signOutCalls, 1);
+
+  // 3. 携带有效登录态 Cookie：返回已认证客户端，使 Postgres auth.uid() 绑定到当前用户
+  const userA = fakeUser('u-valid', 'valid@lingyu.local');
+  const validAuthClient = {
+    tag: 'valid-auth',
+    auth: {
+      getUser: async () => ({ data: { user: userA }, error: null }),
+      refreshSession: async () => ({ data: { user: userA, session: { access_token: 'ok' } }, error: null }),
+      signOut: async () => ({ error: null }),
+    },
+  };
+  const authedClient = await resolvePlanetCodeRpcClient({
+    hasAuthCookie: true,
+    createAuthClient: async () => validAuthClient as never,
+    createAnonClient: () => anonSentinel,
+  });
+  assert.equal(authedClient, validAuthClient);
 });
