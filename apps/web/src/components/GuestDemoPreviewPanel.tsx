@@ -27,6 +27,10 @@ export interface GuestDemoPreviewPanelProps {
   expanded: boolean;
   onExpand: () => void;
   expandButtonRef?: React.RefObject<HTMLButtonElement | null>;
+  /** 右侧注册/绑定每推进或完成一步递增，触发左半星星冕耀斑与流星联动 */
+  celebratePulseSeq?: number;
+  /** 展开导览抽屉内的右缘扒窗探头小机器人返回控件 */
+  drawerOverlay?: React.ReactNode;
 }
 
 /**
@@ -38,6 +42,8 @@ export function GuestDemoPreviewPanel({
   expanded,
   onExpand,
   expandButtonRef,
+  celebratePulseSeq = 0,
+  drawerOverlay,
 }: GuestDemoPreviewPanelProps) {
   const [registryTick, setRegistryTick] = useState(0);
   const [usageOpen, setUsageOpen] = useState(false);
@@ -144,13 +150,40 @@ export function GuestDemoPreviewPanel({
     });
   }, [resolvedAll, runtimeVisuals]);
 
-  const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const planetRendererRef = useRef<PlanetRenderer | null>(null);
+  const halfPlanetCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullPlanetCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const halfFxCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const halfHoveredRef = useRef(false);
+  const halfPulseRef = useRef<{ startMs: number; kind: 'hover' | 'step' } | null>(null);
+  const halfMeteorRef = useRef<{
+    startMs: number;
+    durationMs: number;
+    x0: number;
+    y0: number;
+    vx: number;
+    vy: number;
+    color: string;
+  } | null>(null);
+  const prevCelebrateSeqRef = useRef(celebratePulseSeq);
+  const halfPlanetRendererRef = useRef<PlanetRenderer | null>(null);
+  const fullPlanetRendererRef = useRef<PlanetRenderer | null>(null);
+  const halfRotYRef = useRef(0.45);
   const rotRef = useRef({ y: 0.45, x: 0.22, dragging: false, lastX: 0, lastY: 0, moved: 0 });
   const hoverIdxRef = useRef(-1);
   const drawStaticPlanetRef = useRef<(() => void) | null>(null);
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;
+  const [drawerActive, setDrawerActive] = useState(expanded);
+
+  useEffect(() => {
+    if (expanded) {
+      setDrawerActive(true);
+      return;
+    }
+    // 抽屉 450ms 平滑收回期间保持渲染帧，收回结束后自动休眠节电
+    const timer = window.setTimeout(() => setDrawerActive(false), 480);
+    return () => window.clearTimeout(timer);
+  }, [expanded]);
 
   // 将选中地块的法线转到镜头正前方，与 PlanetRenderer 的 Y → X 旋转顺序一致。
   const faceTile = useCallback((index: number) => {
@@ -168,14 +201,69 @@ export function GuestDemoPreviewPanel({
     drawStaticPlanetRef.current?.();
   }, [selectedIdx]);
 
-  // 半星低帧率自转，展开后镜头由拖拽和地块阵列控制。
+  // 左侧半星自转（展开抽屉完全覆盖后自动暂停节电，悬停时微微提速）
   useEffect(() => {
-    const cv = planetCanvasRef.current;
+    const cv = halfPlanetCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
-    const renderer = (planetRendererRef.current ??= new PlanetRenderer());
+    const renderer = (halfPlanetRendererRef.current ??= new PlanetRenderer());
+    const img = ctx.createImageData(PLANET_W, PLANET_H);
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let lastDraw = -Infinity;
+    let disposed = false;
+
+    const draw = (tSec: number) => {
+      renderer.renderFrame(
+        ctx,
+        img,
+        planet,
+        runtimeTiles,
+        halfRotYRef.current,
+        0.22,
+        -1,
+        -1,
+        true,
+        tSec,
+        true,
+      );
+      ctx.putImageData(img, 0, 0);
+    };
+
+    draw(0);
+    if (reducedMotion || expanded) return;
+
+    const loop = (now: number) => {
+      if (disposed) return;
+      rafId = window.requestAnimationFrame(loop);
+      const minInterval = halfHoveredRef.current ? 46 : 82;
+      if (document.hidden || now - lastDraw < minInterval) return;
+      const dt = lastDraw < 0 ? minInterval / 1000 : Math.min(0.12, (now - lastDraw) / 1000);
+      lastDraw = now;
+      halfRotYRef.current += dt * (halfHoveredRef.current ? 0.34 : 0.12);
+      draw(now / 1000);
+    };
+
+    rafId = window.requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [expanded, planet, runtimeTiles]);
+
+  // 展开抽屉内的完整 3D 星球渲染（抽屉拉入即已就绪，收回后休眠）
+  useEffect(() => {
+    const cv = fullPlanetCanvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const renderer = (fullPlanetRendererRef.current ??= new PlanetRenderer());
     const img = ctx.createImageData(PLANET_W, PLANET_H);
     const reducedMotion =
       typeof window !== 'undefined' &&
@@ -193,8 +281,8 @@ export function GuestDemoPreviewPanel({
         runtimeTiles,
         rotRef.current.y,
         rotRef.current.x,
-        expanded ? selectedIdxRef.current : -1,
-        expanded ? hoverIdxRef.current : -1,
+        selectedIdxRef.current,
+        hoverIdxRef.current,
         true,
         tSec,
         true,
@@ -203,28 +291,209 @@ export function GuestDemoPreviewPanel({
     };
 
     draw(0);
-    if (reducedMotion) {
-      drawStaticPlanetRef.current = () => draw(0);
+    drawStaticPlanetRef.current = () => draw(0);
+    if (reducedMotion || !drawerActive) {
       return () => { drawStaticPlanetRef.current = null; };
     }
 
     const loop = (now: number) => {
       if (disposed) return;
       rafId = window.requestAnimationFrame(loop);
-      const minInterval = !expanded ? 92 : rotRef.current.dragging ? 32 : 48;
+      const minInterval = rotRef.current.dragging ? 32 : 48;
       if (document.hidden || now - lastDraw < minInterval) return;
-      const dt = lastDraw < 0 ? minInterval / 1000 : Math.min(0.12, (now - lastDraw) / 1000);
       lastDraw = now;
-      if (!expanded) rotRef.current.y += dt * 0.12;
       draw(now / 1000);
     };
 
     rafId = window.requestAnimationFrame(loop);
     return () => {
       disposed = true;
+      drawStaticPlanetRef.current = null;
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [expanded, planet, runtimeTiles]);
+  }, [drawerActive, planet, runtimeTiles]);
+
+  // 右侧注册步骤推进或完成时，联动左侧半星绽放暖金星冕耀斑 + 一颗像素流星
+  useEffect(() => {
+    if (celebratePulseSeq === prevCelebrateSeqRef.current) return;
+    prevCelebrateSeqRef.current = celebratePulseSeq;
+    if (expanded) return;
+    const now = performance.now();
+    halfPulseRef.current = { startMs: now, kind: 'step' };
+    halfMeteorRef.current = {
+      startMs: now,
+      durationMs: 780,
+      x0: 156,
+      y0: 26,
+      vx: -96,
+      vy: 66,
+      color: '#ffdf8a',
+    };
+  }, [celebratePulseSeq, expanded]);
+
+  // 左侧半星透明像素宇宙微交互层（星冕耀斑脉冲 + 定时流星 + 悬停星尘 + 步骤联动）
+  useEffect(() => {
+    if (expanded) return;
+    const cv = halfFxCanvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const W = 180;
+    const H = 280;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const drawStaticGlow = () => {
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      const cx = -4;
+      const cy = H / 2;
+      const baseR = 114;
+      ctx.fillStyle = 'rgba(255, 223, 138, 0.22)';
+      for (let i = -8; i <= 8; i++) {
+        const ang = i * 0.095;
+        ctx.fillRect(Math.round(cx + Math.cos(ang) * baseR), Math.round(cy + Math.sin(ang) * baseR), 2, 2);
+      }
+    };
+
+    if (reducedMotion) {
+      drawStaticGlow();
+      return;
+    }
+
+    let rafId = 0;
+    let lastDraw = -Infinity;
+    let nextMeteorAt = performance.now() + 5200;
+    let meteorIdx = 0;
+    let disposed = false;
+
+    const drawFx = (now: number) => {
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = false;
+      const cx = -4;
+      const cy = H / 2;
+      const baseR = 112;
+      const hovered = halfHoveredRef.current;
+
+      // 1. 每 5.2~6.8 秒自然划过一道轻盈像素流星
+      if (!halfMeteorRef.current && now >= nextMeteorAt) {
+        meteorIdx += 1;
+        const startY = 20 + ((meteorIdx * 37) % 72);
+        halfMeteorRef.current = {
+          startMs: now,
+          durationMs: 760,
+          x0: 158 + (meteorIdx % 3) * 6,
+          y0: startY,
+          vx: -88,
+          vy: 62,
+          color: meteorIdx % 2 === 0 ? '#9beeff' : '#ffdf8a',
+        };
+        nextMeteorAt = now + 5200 + ((meteorIdx * 431) % 1600);
+      }
+
+      // 2. 星冕耀斑波纹（悬停触发柔和波纹，步骤推进触发暖金脉冲）
+      const pulse = halfPulseRef.current;
+      if (pulse) {
+        const duration = pulse.kind === 'step' ? 1150 : 880;
+        const p = (now - pulse.startMs) / duration;
+        if (p >= 1) {
+          halfPulseRef.current = null;
+        } else {
+          const ease = 1 - (1 - p) * (1 - p);
+          const ringR = baseR + ease * (pulse.kind === 'step' ? 38 : 26);
+          const alpha = (1 - p) * (pulse.kind === 'step' ? 0.92 : 0.65);
+          const count = pulse.kind === 'step' ? 28 : 20;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, alpha);
+          for (let i = 0; i < count; i++) {
+            const ang = -1.15 + (i / (count - 1)) * 2.3;
+            const px = Math.round(cx + Math.cos(ang) * ringR);
+            const py = Math.round(cy + Math.sin(ang) * ringR);
+            if (px < 0 || px >= W || py < 0 || py >= H) continue;
+            ctx.fillStyle = i % 3 === 0 ? '#fff6d6' : pulse.kind === 'step' ? '#ffcf6b' : '#8ef0ff';
+            ctx.fillRect(px, py, 2, 2);
+          }
+          // 逸出暖金像素星尘
+          const dustCount = pulse.kind === 'step' ? 12 : 7;
+          for (let d = 0; d < dustCount; d++) {
+            const ang = -0.95 + (d / Math.max(1, dustCount - 1)) * 1.9 + Math.sin(d * 2.1) * 0.08;
+            const dist = baseR + 6 + ease * (24 + (d % 4) * 9);
+            const dx = Math.round(cx + Math.cos(ang) * dist);
+            const dy = Math.round(cy + Math.sin(ang) * dist);
+            if (dx < 0 || dx >= W || dy < 0 || dy >= H) continue;
+            ctx.fillStyle = d % 2 === 0 ? '#ffdf8a' : '#7ef3ff';
+            ctx.fillRect(dx, dy, 2, 2);
+          }
+          ctx.restore();
+        }
+      }
+
+      // 3. 持续悬停微光星尘粒子
+      if (hovered) {
+        const t = now / 1000;
+        for (let i = 0; i < 8; i++) {
+          const cycle = (t * 0.85 + i * 0.125) % 1;
+          const ang = -0.9 + (i / 7) * 1.8;
+          const dist = baseR + 4 + cycle * 24;
+          const dx = Math.round(cx + Math.cos(ang) * dist);
+          const dy = Math.round(cy + Math.sin(ang) * dist);
+          if (dx < 0 || dx >= W || dy < 0 || dy >= H) continue;
+          ctx.save();
+          ctx.globalAlpha = Math.sin(cycle * Math.PI) * 0.85;
+          ctx.fillStyle = i % 2 === 0 ? '#ffdf8a' : '#8ef0ff';
+          ctx.fillRect(dx, dy, 2, 2);
+          ctx.restore();
+        }
+      }
+
+      // 4. 像素流星（亮头 + 6 格阶梯渐隐尾迹）
+      const m = halfMeteorRef.current;
+      if (m) {
+        const p = (now - m.startMs) / m.durationMs;
+        if (p >= 1) {
+          halfMeteorRef.current = null;
+        } else {
+          const headX = m.x0 + m.vx * p;
+          const headY = m.y0 + m.vy * p;
+          const tailSteps = 7;
+          for (let s = 0; s < tailSteps; s++) {
+            const tp = Math.max(0, p - s * 0.032);
+            const sx = Math.round(m.x0 + m.vx * tp);
+            const sy = Math.round(m.y0 + m.vy * tp);
+            if (sx < 0 || sx >= W || sy < 0 || sy >= H) continue;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, (1 - s / tailSteps) * (1 - p * 0.35));
+            ctx.fillStyle = s === 0 ? '#ffffff' : m.color;
+            const sz = s === 0 ? 3 : s < 3 ? 2 : 1;
+            ctx.fillRect(sx, sy, sz, sz);
+            ctx.restore();
+          }
+          // 流星头微十字光点
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, 0.75 * (1 - p * 0.4));
+          ctx.fillStyle = '#fff9e0';
+          ctx.fillRect(Math.round(headX) - 1, Math.round(headY) + 1, 5, 1);
+          ctx.fillRect(Math.round(headX) + 1, Math.round(headY) - 1, 1, 5);
+          ctx.restore();
+        }
+      }
+    };
+
+    const loop = (now: number) => {
+      if (disposed) return;
+      rafId = window.requestAnimationFrame(loop);
+      if (document.hidden || now - lastDraw < 42) return;
+      lastDraw = now;
+      drawFx(now);
+    };
+    rafId = window.requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [expanded]);
 
   // 展开时持续显示当前选中地块。
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -237,7 +506,7 @@ export function GuestDemoPreviewPanel({
   }, []);
 
   useEffect(() => {
-    if (!expanded) return;
+    if (!drawerActive) return;
     const cv = tileCanvasRef.current;
     if (!cv) return;
     const ctx = cv.getContext('2d');
@@ -277,7 +546,7 @@ export function GuestDemoPreviewPanel({
       disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [expanded, selectedEntry.st, registryTick]);
+  }, [drawerActive, selectedEntry.st, registryTick]);
 
   const mapPointerToPlanetPixel = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -308,7 +577,7 @@ export function GuestDemoPreviewPanel({
       drawStaticPlanetRef.current?.();
       return;
     }
-    const renderer = planetRendererRef.current;
+    const renderer = fullPlanetRendererRef.current;
     if (!renderer) return;
     const { px, py } = mapPointerToPlanetPixel(e);
     const ix = Math.max(0, Math.min(PLANET_W - 1, Math.floor(px)));
@@ -327,7 +596,7 @@ export function GuestDemoPreviewPanel({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     if (wasDragging && moved < 6) {
-      const renderer = planetRendererRef.current;
+      const renderer = fullPlanetRendererRef.current;
       if (!renderer) return;
       const { px, py } = mapPointerToPlanetPixel(e);
       const ix = Math.max(0, Math.min(PLANET_W - 1, Math.floor(px)));
@@ -360,27 +629,56 @@ export function GuestDemoPreviewPanel({
     [orderedTiles, tileDisplayTitles],
   );
 
-  if (!expanded) {
-    return (
+  const tileNumber = selectedEntry.meta.revealOrder + 1;
+  const tileName = tileDisplayTitles[selectedEntry.meta.index];
+  const tileMedium = MEDIUM_REGISTRY[selectedEntry.meta.medium];
+
+  return (
+    <>
+      {/* 底层左缘半颗自转示范星（桌面绝对悬浮不挤压整屏居中注册区，展开抽屉时稳稳留在底层） */}
       <div
         data-testid="guest-half-planet-pane"
+        aria-hidden={expanded}
         className="relative h-[min(70vw,300px,35dvh)] w-full shrink-0 [--planet-radius:min(33vw,152px,16.5dvh)] lg:pointer-events-none lg:absolute lg:inset-y-0 lg:left-0 lg:z-20 lg:h-full lg:w-[calc(var(--planet-radius)*1.42)] lg:[--planet-radius:min(21.5vw,33.5dvh)]"
       >
         <button
           ref={expandButtonRef}
           type="button"
+          tabIndex={expanded ? -1 : 0}
           data-testid="guest-preview-expand-btn"
-          aria-expanded={false}
+          aria-expanded={expanded}
           aria-label={GUEST_TOUR_LABEL}
           onClick={onExpand}
+          onMouseEnter={() => {
+            halfHoveredRef.current = true;
+            halfPulseRef.current = { startMs: performance.now(), kind: 'hover' };
+          }}
+          onMouseLeave={() => {
+            halfHoveredRef.current = false;
+          }}
+          onFocus={() => {
+            halfHoveredRef.current = true;
+            halfPulseRef.current = { startMs: performance.now(), kind: 'hover' };
+          }}
+          onBlur={() => {
+            halfHoveredRef.current = false;
+          }}
           className="group pointer-events-auto relative block h-full w-[calc(var(--planet-radius)*1.42)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.16)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
         >
           <canvas
-            ref={planetCanvasRef}
+            ref={halfPlanetCanvasRef}
             width={PLANET_W}
             height={PLANET_H}
             aria-hidden="true"
             className="pointer-events-none absolute top-1/2 left-[var(--planet-center)] block h-auto w-[calc(var(--planet-radius)*10/3)] max-w-none -translate-x-1/2 -translate-y-1/2 [image-rendering:pixelated] group-hover:brightness-105"
+          />
+          <canvas
+            ref={halfFxCanvasRef}
+            width={180}
+            height={280}
+            aria-hidden="true"
+            data-testid="guest-half-planet-fx"
+            className="pointer-events-none absolute inset-0 h-full w-full [image-rendering:pixelated]"
           />
           <span
             aria-hidden="true"
@@ -404,164 +702,175 @@ export function GuestDemoPreviewPanel({
           </span>
         </button>
       </div>
-    );
-  }
 
-  const tileNumber = selectedEntry.meta.revealOrder + 1;
-  const tileName = tileDisplayTitles[selectedEntry.meta.index];
-  const tileMedium = MEDIUM_REGISTRY[selectedEntry.meta.medium];
-
-  return (
-    <section
-      data-testid="guest-expanded-preview-pane"
-      aria-label="示范星球导览"
-      className="relative min-h-0 min-w-0 flex-1 overflow-y-auto"
-    >
-      <div className="mx-auto max-w-[1100px] px-3 py-3 sm:px-6 sm:py-6 lg:pt-9">
-        <header className="relative z-10 mb-3 flex items-end justify-between gap-2 border-b-2 border-[#344564] pb-3 sm:mb-4 sm:gap-4">
-          <div className="min-w-0">
-            <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-pixel text-xs tracking-[0.16em] text-[#ffdb92]">星球导览</span>
-              <span
-                data-testid="guest-preview-readonly-badge"
-                className="border border-[#916a35] bg-[#282114] px-1.5 py-0.5 text-[10px] font-bold text-[#ffdb92]"
-              >
-                示范数据
-              </span>
-            </div>
-            <h1 className="flex flex-wrap items-baseline gap-x-2 text-xl font-bold text-[#f5efe0] sm:gap-x-3 sm:text-3xl">
-              {planet.name}
-              <span className="text-xs font-medium text-[#b9cae3] sm:text-sm">{PLANET_THEME_LABELS[planet.theme]}</span>
-              <span className="font-pixel-en text-[11px] text-[#7ef3ff] sm:text-xs">30/30</span>
-            </h1>
-            <p className="mt-1 text-xs text-[#b9cae3] sm:mt-1.5 sm:text-sm">转动星球，点击地块查看细节</p>
-          </div>
-          <button
-            ref={usageButtonRef}
-            type="button"
-            data-testid="guest-preview-usage-button"
-            aria-haspopup="dialog"
-            aria-expanded={usageOpen}
-            onClick={() => (usageOpen ? closeUsage() : setUsageOpen(true))}
-            className="px-console-btn-amber mb-0.5 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] sm:px-3"
-          >
-            <PixelIcon name="chart" size={14} />
-            Token 用量
-          </button>
-        </header>
-
-        <UsageDashboardModal
-          open={usageOpen}
-          onClose={closeUsage}
-          maskedDemo
-          dialogTestId="guest-preview-usage-dialog"
-          planetName={planet.name}
-          todayTokens={selectedEntry.st.tokens}
-          todayTierCode={selectedEntry.st.tier.code}
-          todayTierName={selectedEntry.st.tier.backendName}
-          totalTokens={totalDemoTokens}
-          litDays={DEMO_SINGLE_PLANET_LIT_DAYS}
-          heatmapItems={heatmapItems}
-          usageInsights={null}
-          isDemoMode
-          onSelectTile={(tileIndex) => {
-            faceTile(tileIndex);
-            setSelectedIdx(tileIndex);
-            drawStaticPlanetRef.current?.();
+      {/* 横向平滑抽屉：点击左半星从左侧 450ms 圆润拉入铺满整页；点击右缘探头小机器人从右向左平滑收回 */}
+      <section
+        data-testid="guest-expanded-preview-pane"
+        data-drawer-open={expanded ? 'true' : 'false'}
+        aria-label="示范星球导览"
+        aria-hidden={!expanded}
+        className={`fixed inset-0 z-30 flex flex-col overflow-hidden bg-[#10162c] transition-transform duration-[450ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform ${
+          expanded ? 'translate-x-0 pointer-events-auto' : '-translate-x-full pointer-events-none'
+        }`}
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center [image-rendering:pixelated]"
+          style={{
+            backgroundImage: 'radial-gradient(ellipse at 50% 48%, rgba(9, 14, 31, .42), rgba(9, 14, 31, .14) 78%), url(/assets/bg-planet-night.png)',
           }}
         />
-
-        <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] sm:gap-6">
-          <div data-testid="guest-preview-view-planet" className="min-w-0 bg-transparent">
-            <div className="relative flex aspect-[7/4] items-center justify-center overflow-visible bg-transparent md:aspect-[8/5]">
-              <canvas
-                ref={planetCanvasRef}
-                width={PLANET_W}
-                height={PLANET_H}
-                data-testid="guest-full-planet-canvas"
-                onPointerDown={handlePlanetPointerDown}
-                onPointerMove={handlePlanetPointerMove}
-                onPointerUp={handlePlanetPointerUp}
-                onPointerCancel={() => { rotRef.current.dragging = false; }}
-                onLostPointerCapture={() => { rotRef.current.dragging = false; }}
-                onPointerLeave={() => {
-                  hoverIdxRef.current = -1;
-                  drawStaticPlanetRef.current?.();
-                }}
-                aria-label={`示范星球 ${planet.name}，可拖拽旋转并点击地块`}
-                className="block w-full max-w-[320px] cursor-grab sm:max-w-[580px] touch-none active:cursor-grabbing [image-rendering:pixelated]"
-              />
-            </div>
-
-            <div className="mt-2 px-1 py-2">
-              <div className="mb-2 flex items-center justify-between gap-2 text-xs">
-                <span className="font-bold text-[#dbe6f5]">地块阵列</span>
-                <span className="font-mono text-[#ffdb92]">已选 #{tileNumber}</span>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-[1160px] px-4 py-4 sm:px-8 sm:py-6 lg:pt-9">
+            <header className="relative z-10 mb-3 flex items-end justify-between gap-2 border-b-2 border-[#344564] pb-3 sm:mb-4 sm:gap-4">
+              <div className="min-w-0">
+                <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-pixel text-xs tracking-[0.16em] text-[#ffdb92]">星球导览</span>
+                  <span
+                    data-testid="guest-preview-readonly-badge"
+                    className="border border-[#916a35] bg-[#282114] px-1.5 py-0.5 text-[10px] font-bold text-[#ffdb92]"
+                  >
+                    示范数据
+                  </span>
+                </div>
+                <h1 className="flex flex-wrap items-baseline gap-x-2 text-xl font-bold text-[#f5efe0] sm:gap-x-3 sm:text-3xl">
+                  {planet.name}
+                  <span className="text-xs font-medium text-[#b9cae3] sm:text-sm">{PLANET_THEME_LABELS[planet.theme]}</span>
+                  <span className="font-pixel-en text-[11px] text-[#7ef3ff] sm:text-xs">30/30</span>
+                </h1>
+                <p className="mt-1 text-xs text-[#b9cae3] sm:mt-1.5 sm:text-sm">转动星球，点击地块查看细节</p>
               </div>
-              <div className="grid grid-cols-10 gap-1 sm:grid-cols-15" role="group" aria-label="30 块示范地块">
-                {orderedTiles.map(({ meta }) => {
-                  const label = `地块 ${meta.revealOrder + 1} · ${MEDIUM_REGISTRY[meta.medium].name} · ${tileDisplayTitles[meta.index]}`;
-                  const selected = meta.index === selectedIdx;
-                  return (
-                    <button
-                      key={meta.index}
-                      type="button"
-                      title={label}
-                      aria-label={label}
-                      aria-pressed={selected}
-                      onClick={() => {
-                        faceTile(meta.index);
-                        setSelectedIdx(meta.index);
-                        drawStaticPlanetRef.current?.();
-                      }}
-                      className={`relative h-6 cursor-pointer border text-[10px] font-mono focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#fff0c6] ${selected
-                        ? 'border-[#ffe094] bg-[#ebb043] font-bold text-[#201608] shadow-[inset_0_-2px_0_#a87523]'
-                        : 'border-[#415478] bg-[#1b2b45]/80 text-[#d5e1f4] hover:border-[#7ef3ff] hover:bg-[#2a4264]'}`}
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-0.5 bottom-0.5 h-0.5"
-                        style={{ backgroundColor: MEDIUM_REGISTRY[meta.medium].chip }}
-                      />
-                      {meta.revealOrder + 1}
-                    </button>
-                  );
-                })}
+              <button
+                ref={usageButtonRef}
+                type="button"
+                tabIndex={expanded ? 0 : -1}
+                data-testid="guest-preview-usage-button"
+                aria-haspopup="dialog"
+                aria-expanded={usageOpen}
+                onClick={() => (usageOpen ? closeUsage() : setUsageOpen(true))}
+                className="px-console-btn-amber mb-0.5 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] sm:px-3"
+              >
+                <PixelIcon name="chart" size={14} />
+                Token 用量
+              </button>
+            </header>
+
+            <UsageDashboardModal
+              open={expanded && usageOpen}
+              onClose={closeUsage}
+              maskedDemo
+              dialogTestId="guest-preview-usage-dialog"
+              planetName={planet.name}
+              todayTokens={selectedEntry.st.tokens}
+              todayTierCode={selectedEntry.st.tier.code}
+              todayTierName={selectedEntry.st.tier.backendName}
+              totalTokens={totalDemoTokens}
+              litDays={DEMO_SINGLE_PLANET_LIT_DAYS}
+              heatmapItems={heatmapItems}
+              usageInsights={null}
+              isDemoMode
+              onSelectTile={(tileIndex) => {
+                faceTile(tileIndex);
+                setSelectedIdx(tileIndex);
+                drawStaticPlanetRef.current?.();
+              }}
+            />
+
+            <div className="grid items-center gap-4 pb-20 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] sm:gap-6 lg:pb-8">
+              <div data-testid="guest-preview-view-planet" className="min-w-0 bg-transparent">
+                <div className="relative flex aspect-[7/4] items-center justify-center overflow-visible bg-transparent md:aspect-[8/5]">
+                  <canvas
+                    ref={fullPlanetCanvasRef}
+                    width={PLANET_W}
+                    height={PLANET_H}
+                    data-testid="guest-full-planet-canvas"
+                    onPointerDown={handlePlanetPointerDown}
+                    onPointerMove={handlePlanetPointerMove}
+                    onPointerUp={handlePlanetPointerUp}
+                    onPointerCancel={() => { rotRef.current.dragging = false; }}
+                    onLostPointerCapture={() => { rotRef.current.dragging = false; }}
+                    onPointerLeave={() => {
+                      hoverIdxRef.current = -1;
+                      drawStaticPlanetRef.current?.();
+                    }}
+                    aria-label={`示范星球 ${planet.name}，可拖拽旋转并点击地块`}
+                    className="block w-full max-w-[320px] cursor-grab sm:max-w-[580px] touch-none active:cursor-grabbing [image-rendering:pixelated]"
+                  />
+                </div>
+
+                <div className="mt-2 px-1 py-2">
+                  <div className="mb-2 flex items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#dbe6f5]">地块阵列</span>
+                    <span className="font-mono text-[#ffdb92]">已选 #{tileNumber}</span>
+                  </div>
+                  <div className="grid grid-cols-10 gap-1 sm:grid-cols-15" role="group" aria-label="30 块示范地块">
+                    {orderedTiles.map(({ meta }) => {
+                      const label = `地块 ${meta.revealOrder + 1} · ${MEDIUM_REGISTRY[meta.medium].name} · ${tileDisplayTitles[meta.index]}`;
+                      const selected = meta.index === selectedIdx;
+                      return (
+                        <button
+                          key={meta.index}
+                          type="button"
+                          tabIndex={expanded ? 0 : -1}
+                          title={label}
+                          aria-label={label}
+                          aria-pressed={selected}
+                          onClick={() => {
+                            faceTile(meta.index);
+                            setSelectedIdx(meta.index);
+                            drawStaticPlanetRef.current?.();
+                          }}
+                          className={`relative h-6 cursor-pointer border text-[10px] font-mono focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#fff0c6] ${selected
+                            ? 'border-[#ffe094] bg-[#ebb043] font-bold text-[#201608] shadow-[inset_0_-2px_0_#a87523]'
+                            : 'border-[#415478] bg-[#1b2b45]/80 text-[#d5e1f4] hover:border-[#7ef3ff] hover:bg-[#2a4264]'}`}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-x-0.5 bottom-0.5 h-0.5"
+                            style={{ backgroundColor: MEDIUM_REGISTRY[meta.medium].chip }}
+                          />
+                          {meta.revealOrder + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
+
+              <section
+                data-testid="guest-preview-view-tile"
+                aria-labelledby="guest-preview-tile-heading"
+                className="flex min-w-0 flex-col items-center bg-transparent text-center md:self-center"
+              >
+                <div className="px-2 py-1">
+                  <div className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
+                    <span className="font-mono font-bold text-[#ffdb92]">地块 #{tileNumber}</span>
+                    <span className="border border-[#405476] bg-[#1a2d49]/80 px-1.5 py-0.5 text-[#bce7f2]">{tileMedium.name}</span>
+                  </div>
+                  <h2 id="guest-preview-tile-heading" className="font-pixel text-base leading-relaxed text-[#f5efe0] [text-shadow:2px_2px_0_#090d1f] sm:text-xl">
+                    {tileName}
+                  </h2>
+                </div>
+                <div className="my-2 flex h-[156px] w-full min-w-0 items-center justify-center overflow-visible bg-transparent sm:my-3 sm:h-auto">
+                  <canvas
+                    ref={tileCanvasRef}
+                    width={DIORAMA_W}
+                    height={DIORAMA_H}
+                    data-testid="guest-tile-diorama-canvas"
+                    aria-label={`示范地块 ${tileNumber}，${tileName}`}
+                    className="block h-auto w-full max-w-[240px] sm:max-w-[340px] [image-rendering:pixelated]"
+                  />
+                </div>
+                <div className="flex items-center justify-center gap-2.5 px-2 py-1 text-xs text-[#b9cae3]">
+                  <span>成长档位</span>
+                  <span><strong className="mr-1.5 font-mono text-[#ffdb92]">{selectedEntry.st.tier.code}</strong>{selectedEntry.st.tier.backendName}</span>
+                </div>
+              </section>
             </div>
           </div>
-
-          <section
-            data-testid="guest-preview-view-tile"
-            aria-labelledby="guest-preview-tile-heading"
-            className="flex min-w-0 flex-col items-center bg-transparent text-center md:self-center"
-          >
-            <div className="px-2 py-1">
-              <div className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
-                <span className="font-mono font-bold text-[#ffdb92]">地块 #{tileNumber}</span>
-                <span className="border border-[#405476] bg-[#1a2d49]/80 px-1.5 py-0.5 text-[#bce7f2]">{tileMedium.name}</span>
-              </div>
-              <h2 id="guest-preview-tile-heading" className="font-pixel text-base leading-relaxed text-[#f5efe0] [text-shadow:2px_2px_0_#090d1f] sm:text-xl">
-                {tileName}
-              </h2>
-            </div>
-            <div className="my-2 flex h-[156px] w-full min-w-0 items-center justify-center overflow-visible bg-transparent sm:my-3 sm:h-auto">
-              <canvas
-                ref={tileCanvasRef}
-                width={DIORAMA_W}
-                height={DIORAMA_H}
-                data-testid="guest-tile-diorama-canvas"
-                aria-label={`示范地块 ${tileNumber}，${tileName}`}
-                className="block h-auto w-full max-w-[240px] sm:max-w-[340px] [image-rendering:pixelated]"
-              />
-            </div>
-            <div className="flex items-center justify-center gap-2.5 px-2 py-1 text-xs text-[#b9cae3]">
-              <span>成长档位</span>
-              <span><strong className="mr-1.5 font-mono text-[#ffdb92]">{selectedEntry.st.tier.code}</strong>{selectedEntry.st.tier.backendName}</span>
-            </div>
-          </section>
         </div>
-      </div>
-    </section>
+        {drawerOverlay}
+      </section>
+    </>
   );
 }

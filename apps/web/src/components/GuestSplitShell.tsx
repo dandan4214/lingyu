@@ -6,6 +6,13 @@ import { GuestDemoPreviewPanel } from '@/components/GuestDemoPreviewPanel';
 import { MemoryPlanetPreviewCanvas } from '@/components/MemoryPlanetPreviewCanvas';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
+import {
+  computeRobotCelebrationMotion,
+  drawPeekingRightEdgeRobot,
+  drawRobotCelebrationParticles,
+  type RobotCelebrationBurst,
+  type RobotCelebrationKind,
+} from '@/renderer/robotPixelFx';
 import { BINDABLE_TOOLS_CATALOG, getToolDisplayLabel, markRobotBound } from '@/lib/robotBinding';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -56,14 +63,25 @@ function GuestRobotSprite({
   size = 96,
   scale = 3,
   mood,
+  celebration,
 }: {
   size?: number;
   scale?: number;
-  mood: 'wave' | 'busy' | 'idle' | 'happy';
+  mood: 'wave' | 'hover' | 'busy' | 'idle' | 'happy';
+  celebration?: RobotCelebrationBurst;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const moodRef = useRef(mood);
   moodRef.current = mood;
+  const burstRef = useRef<{ startSec: number; kind: RobotCelebrationKind } | null>(null);
+  const lastSeqRef = useRef(celebration?.seq ?? 0);
+  const elapsedRef = useRef(0);
+
+  useEffect(() => {
+    if (!celebration || celebration.seq === lastSeqRef.current) return;
+    lastSeqRef.current = celebration.seq;
+    burstRef.current = { startSec: elapsedRef.current, kind: celebration.kind };
+  }, [celebration]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -80,10 +98,11 @@ function GuestRobotSprite({
     let disposed = false;
 
     const drawFrame = (elapsedSec: number) => {
+      elapsedRef.current = elapsedSec;
       ctx.clearRect(0, 0, size, size);
       ctx.imageSmoothingEnabled = false;
       const cx = Math.floor(size / 2);
-      const groundY = size - Math.max(10, Math.round(size * 0.14));
+      const groundY = size - Math.max(8, Math.round(size * 0.12));
       const m = moodRef.current;
 
       let row: RobotAnimRow = 4;
@@ -97,6 +116,10 @@ function GuestRobotSprite({
         row = 2;
         frameIdx = Math.floor(elapsedSec * 7.5) % 4;
         liftY = Math.round(5 + Math.sin(elapsedSec * 4.5) * 3);
+      } else if (m === 'hover') {
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 4.2) % 4;
+        liftY = Math.round(4 + Math.sin(elapsedSec * 2.8) * 2.5);
       } else if (m === 'happy') {
         row = 4;
         frameIdx = Math.floor(elapsedSec * 6.0) % 2;
@@ -111,7 +134,23 @@ function GuestRobotSprite({
         liftY = Math.round(Math.sin(elapsedSec * 2.1) * 1.5);
       }
 
-      const shadowW = Math.max(20, Math.round(size * 0.38) - Math.min(6, Math.floor(liftY * 0.5)) * 2);
+      const burst = !reducedMotion ? burstRef.current : null;
+      let burstAge = -1;
+      if (burst) {
+        burstAge = elapsedSec - burst.startSec;
+        const motion = computeRobotCelebrationMotion(burstAge, burst.kind);
+        if (motion.active) {
+          liftY += motion.extraLiftY;
+          if (motion.overrideRow !== null) {
+            row = motion.overrideRow;
+            frameIdx = motion.overrideFrame;
+          }
+        } else if (burstAge > 1.7) {
+          burstRef.current = null;
+        }
+      }
+
+      const shadowW = Math.max(20, Math.round(size * 0.36) - Math.min(8, Math.floor(liftY * 0.45)) * 2);
       ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
       ctx.fillRect(Math.round(cx - shadowW / 2), groundY, shadowW, 4);
 
@@ -119,6 +158,11 @@ function GuestRobotSprite({
         outlineColor: '#090e1c',
         emissiveGlow: true,
       });
+
+      if (burst && burstAge >= 0) {
+        const headY = groundY - 2 - liftY - scale * 13;
+        drawRobotCelebrationParticles(ctx, cx, Math.max(14, headY), burstAge, burst.kind, 2);
+      }
     };
 
     drawFrame(0);
@@ -149,6 +193,59 @@ function GuestRobotSprite({
   );
 }
 
+/** 展开试玩导览时，扒在屏幕最右边缘探出半身与小脑袋的像素小机器人 */
+function PeekingEdgeRobot({ hovered, active }: { hovered: boolean; active: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hoveredRef = useRef(hovered);
+  hoveredRef.current = hovered;
+
+  useEffect(() => {
+    const cv = canvasRef.current;
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+
+    const W = 88;
+    const H = 96;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let startTs = 0;
+    let disposed = false;
+
+    const render = (elapsedSec: number) => {
+      drawPeekingRightEdgeRobot(ctx, W, H, elapsedSec, hoveredRef.current, reducedMotion);
+    };
+
+    render(0);
+    if (reducedMotion || !active) return;
+
+    const loop = (ts: number) => {
+      if (disposed) return;
+      if (!startTs) startTs = ts;
+      render(Math.max(0, (ts - startTs) / 1000));
+      rafId = window.requestAnimationFrame(loop);
+    };
+    rafId = window.requestAnimationFrame(loop);
+    return () => {
+      disposed = true;
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [active]);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      width={88}
+      height={96}
+      aria-hidden="true"
+      className="block h-[84px] w-[77px] shrink-0 [image-rendering:pixelated] sm:h-[96px] sm:w-[88px]"
+    />
+  );
+}
+
 export interface GuestSplitShellProps {
   /** 登录/注册/邮箱验证成功后回调（由 CloudAccountGate 刷新云端会话并进入正式工作台） */
   onAuthenticated: (authenticatedEmail?: string) => Promise<void> | void;
@@ -169,11 +266,19 @@ export function GuestSplitShell({
 }: GuestSplitShellProps) {
   // 预览展开/收起：纯 UI 布局态，绝不重建右栏注册实例
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [peekingHovered, setPeekingHovered] = useState(false);
+  const [robotCelebration, setRobotCelebration] = useState<RobotCelebrationBurst>({ seq: 0, kind: 'step' });
+  const [planetPulseSeq, setPlanetPulseSeq] = useState(0);
   const historyPushedRef = useRef(false);
   const expandBtnRef = useRef<HTMLButtonElement | null>(null);
   const returnBtnRef = useRef<HTMLButtonElement | null>(null);
   const rightHeadingRef = useRef<HTMLHeadingElement | null>(null);
   const prevExpandedRef = useRef(false);
+
+  const triggerStepCelebration = useCallback((kind: RobotCelebrationKind) => {
+    setRobotCelebration((prev) => ({ seq: prev.seq + 1, kind }));
+    setPlanetPulseSeq((n) => n + 1);
+  }, []);
 
   // 唯一主流程状态机
   const [step, setStep] = useState<GuestFlowStep>(initialStep);
@@ -503,6 +608,7 @@ export function GuestSplitShell({
       }
     }
     setCopiedCode(true);
+    triggerStepCelebration('step');
     if (copyFeedbackTimerRef.current !== null) {
       window.clearTimeout(copyFeedbackTimerRef.current);
     }
@@ -510,7 +616,7 @@ export function GuestSplitShell({
       setCopiedCode(false);
       copyFeedbackTimerRef.current = null;
     }, 2400);
-  }, [agentPrompt]);
+  }, [agentPrompt, triggerStepCelebration]);
 
   const handleVerifyKey = async () => {
     if (bindingBusy || sessionMode === 'loading') return;
@@ -591,6 +697,7 @@ export function GuestSplitShell({
             },
           );
           setStep('bind-preview');
+          triggerStepCelebration('love');
           return;
         } catch {
           const recovery = createPlanetCodeRedeemRecovery({ reason: 'network' });
@@ -629,6 +736,7 @@ export function GuestSplitShell({
         },
       );
       setStep('bind-preview');
+      triggerStepCelebration('love');
     } finally {
       setBindingBusy(false);
     }
@@ -657,6 +765,7 @@ export function GuestSplitShell({
     setAuthError('');
     setAuthNotice('');
     setStep('register');
+    triggerStepCelebration('step');
   };
 
   const flushPendingSyncAfterAuth = useCallback(
@@ -832,6 +941,9 @@ export function GuestSplitShell({
           setRegisteredEmail(normalizedEmail);
         }
         setStep('confirm-email');
+        if (action === 'register') {
+          triggerStepCelebration('step');
+        }
         if (action === 'register' || action === 'resend') {
           setResendCooldown(60);
         }
@@ -850,6 +962,7 @@ export function GuestSplitShell({
       }
 
       // 登录 / 自动确认注册成功：先落档绑定的今日桶与零号回忆星，再清理访客暂存进入正式工作台
+      triggerStepCelebration('love');
       await flushPendingSyncAfterAuth(email.trim(), action);
       if (typeof window !== 'undefined') {
         clearGuestOnboardingState(window.sessionStorage);
@@ -877,14 +990,53 @@ export function GuestSplitShell({
     [receipt],
   );
   const ttlMinutes = Math.max(1, Math.round(sessionTtlSeconds / 60));
-  const robotMood: 'wave' | 'busy' | 'idle' | 'happy' =
+  const robotMood: 'wave' | 'hover' | 'busy' | 'idle' | 'happy' =
     bindingBusy || authBusy || sessionMode === 'loading'
       ? 'busy'
       : step === 'bind-preview'
         ? 'happy'
-        : step === 'confirm-email'
-          ? 'idle'
-          : 'wave';
+        : step === 'bind-code' || step === 'register'
+          ? 'hover'
+          : step === 'confirm-email'
+            ? 'idle'
+            : 'wave';
+
+  const peekingReturnControl = (
+    <div
+      data-testid="guest-collapsed-register-dock"
+      className="pointer-events-none fixed right-0 bottom-5 z-40 flex items-end justify-end lg:top-[64%] lg:bottom-auto lg:-translate-y-1/2"
+    >
+      <button
+        ref={returnBtnRef}
+        type="button"
+        tabIndex={previewExpanded ? 0 : -1}
+        data-testid="guest-return-to-register-btn"
+        aria-expanded={previewExpanded}
+        aria-label="逛满意了？点我回去继续注册"
+        onClick={() => closePreview(false)}
+        onMouseEnter={() => setPeekingHovered(true)}
+        onMouseLeave={() => setPeekingHovered(false)}
+        onFocus={() => setPeekingHovered(true)}
+        onBlur={() => setPeekingHovered(false)}
+        className="group pointer-events-auto relative flex cursor-pointer items-center bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92]"
+      >
+        {/* 极轻盈像素小气泡 */}
+        <span
+          data-testid="guest-return-bubble"
+          role="status"
+          aria-live="polite"
+          className="relative mr-[-10px] border-2 border-[#ffdb92] bg-[#162038]/95 px-2.5 py-1.5 text-left text-xs font-bold leading-snug text-[#ffdb92] shadow-[3px_3px_0_#070b14] transition-transform duration-200 group-hover:-translate-x-1 group-hover:bg-[#1e2c4a] motion-reduce:transition-none"
+        >
+          逛满意了？点我回去继续注册
+          <span
+            aria-hidden="true"
+            className="absolute top-1/2 -right-[6px] h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-t-2 border-r-2 border-[#ffdb92] bg-[#162038] group-hover:bg-[#1e2c4a]"
+          />
+        </span>
+        <PeekingEdgeRobot hovered={peekingHovered} active={previewExpanded} />
+      </button>
+    </div>
+  );
 
   return (
     <div
@@ -902,81 +1054,27 @@ export function GuestSplitShell({
         }}
       />
 
-      {/* 左侧（桌面）/ 顶部（390px 窄屏）：独立只读示范星球预览区 */}
+      {/* 左侧（桌面）/ 顶部（390px 窄屏）半星 + 450ms 横向平滑拉入/收回的示范星球导览抽屉 */}
       <GuestDemoPreviewPanel
         expanded={previewExpanded}
         onExpand={openPreview}
         expandButtonRef={expandBtnRef}
+        celebratePulseSeq={planetPulseSeq}
+        drawerOverlay={peekingReturnControl}
       />
 
-      {/* 注册/绑定状态机主区：收起态桌面端占满整屏宽度使表单相对整个屏幕水平居中；展开态收纳至右侧小机器人停靠栏 */}
+      {/* 注册/绑定状态机主区：始终保持挂载与整屏水平居中，抽屉收回时稳稳显露、不丢输入与状态 */}
       <main
         aria-label="灵屿绑定与注册流程"
-        className={
-          previewExpanded
-            ? 'relative z-20 flex shrink-0 flex-row items-center justify-between gap-3 bg-[#10162c]/70 px-4 py-3 lg:h-full lg:w-[252px] lg:flex-col lg:justify-center lg:bg-transparent lg:px-5 lg:py-8'
-            : 'relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-y-auto'
-        }
+        aria-hidden={previewExpanded}
+        className={`relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-y-auto ${
+          previewExpanded ? 'pointer-events-none' : ''
+        }`}
       >
-        {/* 展开试看态时：右侧（或移动端底部）收纳的小机器人 + 气泡「随时返回这里继续注册」 */}
-        {previewExpanded && (
-          <div
-            data-testid="guest-collapsed-register-dock"
-            className="flex w-full flex-row items-center justify-between gap-3 lg:flex-col lg:items-center lg:text-center"
-          >
-            <div className="flex min-w-0 items-center gap-2.5 lg:flex-col">
-              <div className="relative flex flex-col items-center">
-                {/* 像素对话气泡 */}
-                <div
-                  data-testid="guest-return-bubble"
-                  role="status"
-                  aria-live="polite"
-                  className="mb-1.5 border-2 border-[#ffdb92] bg-[#1b243c] px-2 py-1 text-center text-[11px] font-bold leading-snug text-[#ffdb92] shadow-[3px_3px_0_#070b14] lg:mb-2 lg:px-2.5 lg:py-1.5 lg:text-xs"
-                >
-                  随时返回这里继续注册
-                </div>
-                <div className="hidden lg:block">
-                  <GuestRobotSprite size={104} scale={3} mood={robotMood} />
-                </div>
-                <div className="block lg:hidden">
-                  <GuestRobotSprite size={48} scale={2} mood={robotMood} />
-                </div>
-              </div>
-
-              <div className="min-w-0 text-left lg:mt-2 lg:text-center">
-                <div className="font-pixel-en text-[10px] tracking-[0.12em] text-[#7ef3ff] lg:tracking-[0.16em]">
-                  {stepMeta.shortLabel}
-                </div>
-                <p className="mt-1 hidden text-xs text-[#c5d4ee] sm:block lg:whitespace-normal">
-                  {bindingBusy || authBusy
-                    ? '后台请求处理中，进度已完整保留'
-                    : stepMeta.headline}
-                </p>
-              </div>
-            </div>
-
-            <button
-              ref={returnBtnRef}
-              type="button"
-              data-testid="guest-return-to-register-btn"
-              aria-expanded={true}
-              onClick={() => closePreview(false)}
-              className="shrink-0 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-4 py-2 text-xs font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] lg:mt-4 lg:w-full lg:py-2.5 lg:text-sm"
-            >
-              返回继续注册
-            </button>
-          </div>
-        )}
-
-        {/* 主流程表单容器：展开预览时用 CSS hidden 保留挂载，绝不卸载组件、绝不丢输入与状态！ */}
         <div
           data-testid="guest-right-flow-body"
           aria-hidden={previewExpanded}
-          className={
-            previewExpanded
-              ? 'hidden'
-              : 'mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9 lg:pb-[4.5rem]'
-          }
+          className="mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9 lg:pb-[4.5rem]"
         >
           {/* 顶部栏：声景开关 + 当前步骤标 + 老账号快捷分流 */}
           <header className="flex flex-wrap items-center justify-between gap-2 pb-4">
@@ -1021,7 +1119,7 @@ export function GuestSplitShell({
             {step === 'bind-intro' && (
               <div data-testid="guest-step-bind-intro" className="flex flex-col">
                 <div className="mb-3 flex items-center gap-3">
-                  <GuestRobotSprite size={76} scale={3} mood="wave" />
+                  <GuestRobotSprite size={84} scale={3} mood={robotMood} celebration={robotCelebration} />
                   <div>
                     <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
                       STEP 01 · BIND LOCAL TOOLS
@@ -1057,6 +1155,7 @@ export function GuestSplitShell({
                     data-testid="planet-code-start-btn"
                     onClick={() => {
                       setStep('bind-code');
+                      triggerStepCelebration('step');
                       void initPlanetCodeSession();
                     }}
                     className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
@@ -1070,16 +1169,21 @@ export function GuestSplitShell({
             {/* 步骤 1B：领取专属星球码 & 粘贴固定 19 位短回执码 */}
             {step === 'bind-code' && (
               <div data-testid="planet-code-step-paste" className="flex flex-col">
-                <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                  STEP 01 · PLANET CODE
-                </p>
-                <h1
-                  ref={rightHeadingRef}
-                  tabIndex={-1}
-                  className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                >
-                  复制星球码发给本地 Agent，再粘贴 19 位短回执码。
-                </h1>
+                <div className="mb-2 flex items-center gap-3">
+                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
+                  <div>
+                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                      STEP 01 · PLANET CODE
+                    </p>
+                    <h1
+                      ref={rightHeadingRef}
+                      tabIndex={-1}
+                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                    >
+                      复制星球码发给本地 Agent，再粘贴 19 位短回执码。
+                    </h1>
+                  </div>
+                </div>
                 <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
                   {sessionMode === 'legacy_offline'
                     ? '本命令为一次性导入：仅扫描统计本机有效 Token 数量，不会安装后台钩子或常驻进程，绝不读取代码、路径、凭证或对话原文。'
@@ -1237,16 +1341,21 @@ export function GuestSplitShell({
             {/* 步骤 1C：校验通过 & 零号回忆星确认 */}
             {step === 'bind-preview' && receipt && curatedMemoryPlanet && (
               <div data-testid="planet-code-step-preview" className="flex flex-col">
-                <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ff0a9]">
-                  STEP 01 · IMPORTED
-                </p>
-                <h1
-                  ref={rightHeadingRef}
-                  tabIndex={-1}
-                  className="mt-1 text-xl font-semibold leading-snug text-[#ffdb92] outline-none sm:text-2xl"
-                >
-                  已导入本次用量
-                </h1>
+                <div className="mb-2 flex items-center gap-3">
+                  <GuestRobotSprite size={76} scale={3} mood={robotMood} celebration={robotCelebration} />
+                  <div>
+                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ff0a9]">
+                      STEP 01 · IMPORTED
+                    </p>
+                    <h1
+                      ref={rightHeadingRef}
+                      tabIndex={-1}
+                      className="mt-1 text-xl font-semibold leading-snug text-[#ffdb92] outline-none sm:text-2xl"
+                    >
+                      已导入本次用量
+                    </h1>
+                  </div>
+                </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span
                     data-testid="binding-one-time-badge"
@@ -1359,16 +1468,21 @@ export function GuestSplitShell({
             {/* 步骤 2：邮箱密码创建账号（仅绑定通过后可进入） */}
             {step === 'register' && (
               <div data-testid="guest-step-register" className="flex flex-col">
-                <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                  STEP 02 · CREATE ACCOUNT
-                </p>
-                <h1
-                  ref={rightHeadingRef}
-                  tabIndex={-1}
-                  className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                >
-                  创建你的灵屿云端账号
-                </h1>
+                <div className="mb-2 flex items-center gap-3">
+                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
+                  <div>
+                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                      STEP 02 · CREATE ACCOUNT
+                    </p>
+                    <h1
+                      ref={rightHeadingRef}
+                      tabIndex={-1}
+                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                    >
+                      创建你的灵屿云端账号
+                    </h1>
+                  </div>
+                </div>
 
                 {receipt && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-[#2c5d42] bg-[#10261b] px-3 py-2 text-xs text-[#a9f5bc]">
@@ -1460,16 +1574,21 @@ export function GuestSplitShell({
             {/* 步骤 3：邮箱验证码 / 确认链接 */}
             {step === 'confirm-email' && (
               <div data-testid="guest-step-confirm-email" className="flex flex-col">
-                <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                  STEP 03 · VERIFY EMAIL
-                </p>
-                <h1
-                  ref={rightHeadingRef}
-                  tabIndex={-1}
-                  className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                >
-                  验证邮箱完成开星
-                </h1>
+                <div className="mb-2 flex items-center gap-3">
+                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
+                  <div>
+                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                      STEP 03 · VERIFY EMAIL
+                    </p>
+                    <h1
+                      ref={rightHeadingRef}
+                      tabIndex={-1}
+                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                    >
+                      验证邮箱完成开星
+                    </h1>
+                  </div>
+                </div>
                 <p className="mt-2 break-words text-sm leading-relaxed text-[#b4c4e0]">
                   确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。{otpConfig.sentHint}
                 </p>

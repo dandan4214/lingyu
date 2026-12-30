@@ -168,9 +168,11 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestSplitShell.tsx'),
     'utf8',
   );
-  // 唯一实例收放不销毁（CSS hidden 保留 DOM 与状态）
+  // 唯一实例收放不销毁（底层保持挂载，抽屉 450ms 横向拉入/收回；右缘扒窗探头小机器人返回）
   assert.ok(shellSrc.includes('guest-right-flow-body'));
-  assert.ok(shellSrc.includes('随时返回这里继续注册'));
+  assert.ok(shellSrc.includes('逛满意了？点我回去继续注册'));
+  assert.ok(shellSrc.includes('PeekingEdgeRobot'));
+  assert.ok(shellSrc.includes('triggerStepCelebration'));
   assert.ok(shellSrc.includes('已有账号，登录'));
   assert.ok(shellSrc.includes('resolveAllowedGuestStep'));
   // 严禁出现跳过绑定直接注册的旁路文案
@@ -181,10 +183,14 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestDemoPreviewPanel.tsx'),
     'utf8',
   );
-  // 星球和地块同屏且均无外框底盒；Token 用量复用完整脱敏看板（maskedDemo）
+  // 星球和地块同屏且均无外框底盒；Token 用量复用完整脱敏看板（maskedDemo）；抽屉 450ms 横向缓动 + 半星宇宙微交互
   assert.ok(previewSrc.includes('guest-full-planet-canvas'));
   assert.ok(previewSrc.includes('guest-tile-diorama-canvas'));
   assert.ok(previewSrc.includes('guest-preview-usage-dialog'));
+  assert.ok(previewSrc.includes('guest-half-planet-fx'));
+  assert.ok(previewSrc.includes('duration-[450ms]'));
+  assert.ok(previewSrc.includes('cubic-bezier(0.22,1,0.36,1)'));
+  assert.ok(previewSrc.includes('motion-reduce:transition-none'));
   assert.ok(previewSrc.includes('星球导览'));
   assert.ok(previewSrc.includes('示范数据'));
   assert.ok(previewSrc.includes('UsageDashboardModal'));

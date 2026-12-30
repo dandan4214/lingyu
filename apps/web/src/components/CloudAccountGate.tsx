@@ -8,6 +8,11 @@ import { GuestSplitShell } from './GuestSplitShell';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
 import { RobotBindingStage } from './RobotBindingStage';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
+import {
+  computeRobotCelebrationMotion,
+  drawRobotCelebrationParticles,
+  type RobotCelebrationKind,
+} from '@/renderer/robotPixelFx';
 import type { CollectorToolId } from '@lingyu/collector';
 import type { PlanetSnapshotResponse } from '@/server/store';
 import type { BootAccountStatus } from '@/lib/bootSplash';
@@ -77,13 +82,23 @@ function toGateAccountStatus(
   return { mode: 'loading' };
 }
 
-/** 左侧放大锐利灵屿像素小机器人（与 RobotBindingStage 一脉相承，无外框） */
+/** 左侧放大锐利灵屿像素小机器人（与 RobotBindingStage 一脉相承，无外框，支持步骤推进跳动与像素小爱心） */
 function CloudAuthRobotAvatar({ busy, confirming }: { busy: boolean; confirming: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const busyRef = useRef(busy);
   const confirmRef = useRef(confirming);
+  const prevConfirmRef = useRef(confirming);
+  const burstRef = useRef<{ startSec: number; kind: RobotCelebrationKind } | null>(null);
+  const elapsedRef = useRef(0);
   busyRef.current = busy;
   confirmRef.current = confirming;
+
+  useEffect(() => {
+    if (confirming && !prevConfirmRef.current) {
+      burstRef.current = { startSec: elapsedRef.current, kind: 'step' };
+    }
+    prevConfirmRef.current = confirming;
+  }, [confirming]);
 
   useEffect(() => {
     const cv = canvasRef.current;
@@ -102,6 +117,7 @@ function CloudAuthRobotAvatar({ busy, confirming }: { busy: boolean; confirming:
     let disposed = false;
 
     const drawFrame = (elapsedSec: number) => {
+      elapsedRef.current = elapsedSec;
       ctx.clearRect(0, 0, W, H);
       ctx.imageSmoothingEnabled = false;
       const cx = Math.floor(W / 2);
@@ -128,6 +144,22 @@ function CloudAuthRobotAvatar({ busy, confirming }: { busy: boolean; confirming:
         liftY = Math.round(Math.sin(elapsedSec * 2.2) * 2);
       }
 
+      const burst = !reducedMotion ? burstRef.current : null;
+      let burstAge = -1;
+      if (burst) {
+        burstAge = elapsedSec - burst.startSec;
+        const motion = computeRobotCelebrationMotion(burstAge, burst.kind);
+        if (motion.active) {
+          liftY += motion.extraLiftY;
+          if (motion.overrideRow !== null) {
+            row = motion.overrideRow;
+            frameIdx = motion.overrideFrame;
+          }
+        } else if (burstAge > 1.7) {
+          burstRef.current = null;
+        }
+      }
+
       const shadowShrink = Math.min(8, Math.floor(liftY * 0.7));
       const shadowW = 54 - shadowShrink * 2;
       ctx.fillStyle = 'rgba(5, 8, 18, 0.56)';
@@ -151,6 +183,10 @@ function CloudAuthRobotAvatar({ busy, confirming }: { busy: boolean; confirming:
         outlineColor: '#090e1c',
         emissiveGlow: true,
       });
+
+      if (burst && burstAge >= 0) {
+        drawRobotCelebrationParticles(ctx, cx, Math.max(22, groundY - 4 - liftY - 68), burstAge, burst.kind, 3);
+      }
     };
 
     if (reducedMotion) {

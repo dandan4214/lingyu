@@ -7,6 +7,11 @@ import { MemoryPlanetPreviewCanvas } from './MemoryPlanetPreviewCanvas';
 import { SyncRecoveryBanner } from './SyncRecoveryBanner';
 import type { CollectorToolId, ScanDiagnosticSummary } from '@lingyu/collector';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
+import {
+  computeRobotCelebrationMotion,
+  drawRobotCelebrationParticles,
+  type RobotCelebrationKind,
+} from '@/renderer/robotPixelFx';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
 import { trackEvent } from '@/lib/analytics';
 import {
@@ -148,6 +153,21 @@ export function RobotBindingStage({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stepRef = useRef(flow.step);
   stepRef.current = flow.step;
+  const robotBurstRef = useRef<{ startSec: number; kind: RobotCelebrationKind } | null>(null);
+  const robotElapsedRef = useRef(0);
+  const triggerRobotBurst = useCallback((kind: RobotCelebrationKind) => {
+    robotBurstRef.current = { startSec: robotElapsedRef.current, kind };
+  }, []);
+  const prevFlowStepRef = useRef(flow.step);
+  useEffect(() => {
+    if (flow.step === prevFlowStepRef.current) return;
+    prevFlowStepRef.current = flow.step;
+    if (flow.step === 'code-paste') {
+      triggerRobotBurst('step');
+    } else if (flow.step === 'code-preview' || flow.step === 'ready' || flow.step === 'memory-offer') {
+      triggerRobotBurst('love');
+    }
+  }, [flow.step, triggerRobotBurst]);
 
   const siteOrigin = useMemo(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
@@ -289,6 +309,7 @@ export function RobotBindingStage({
       }
     }
     setCopiedCode(true);
+    triggerRobotBurst('step');
     if (copyFeedbackTimerRef.current) {
       window.clearTimeout(copyFeedbackTimerRef.current);
     }
@@ -296,7 +317,7 @@ export function RobotBindingStage({
       setCopiedCode(false);
       copyFeedbackTimerRef.current = null;
     }, 2400);
-  }, [agentPrompt]);
+  }, [agentPrompt, triggerRobotBurst]);
 
   const handleVerifyKey = async () => {
     if (actionBusy || sessionMode === 'loading') return;
@@ -728,6 +749,7 @@ export function RobotBindingStage({
       const cx = Math.floor(ROBOT_CANVAS_W / 2);
       const groundY = ROBOT_CANVAS_H - 20;
       const step = stepRef.current;
+      robotElapsedRef.current = elapsedSec;
 
       let row: RobotAnimRow = 4;
       let frameIdx = 0;
@@ -756,6 +778,22 @@ export function RobotBindingStage({
         liftY = Math.round(Math.abs(Math.sin(elapsedSec * 5.2)) * 10);
       }
 
+      const burst = !reducedMotion ? robotBurstRef.current : null;
+      let burstAge = -1;
+      if (burst) {
+        burstAge = elapsedSec - burst.startSec;
+        const motion = computeRobotCelebrationMotion(burstAge, burst.kind);
+        if (motion.active) {
+          liftY += motion.extraLiftY;
+          if (motion.overrideRow !== null) {
+            row = motion.overrideRow;
+            frameIdx = motion.overrideFrame;
+          }
+        } else if (burstAge > 1.7) {
+          robotBurstRef.current = null;
+        }
+      }
+
       const shadowShrink = Math.min(8, Math.floor(liftY * 0.7));
       const shadowW = 54 - shadowShrink * 2;
       ctx.fillStyle = 'rgba(5, 8, 18, 0.56)';
@@ -777,6 +815,10 @@ export function RobotBindingStage({
         outlineColor: '#090e1c',
         emissiveGlow: true,
       });
+
+      if (burst && burstAge >= 0) {
+        drawRobotCelebrationParticles(ctx, cx, Math.max(24, groundY - 4 - liftY - 68), burstAge, burst.kind, 3);
+      }
     };
 
     if (reducedMotion) {
