@@ -891,8 +891,17 @@ export function GuestSplitShell({
       data-testid="guest-split-shell"
       data-guest-step={step}
       data-preview-expanded={previewExpanded ? 'true' : 'false'}
-      className="relative flex h-dvh w-screen flex-col overflow-hidden bg-[#13192b] text-[#f5efe0] lg:flex-row"
+      className="relative isolate flex h-dvh w-screen flex-col overflow-hidden bg-[#10162c] text-[#f5efe0] lg:flex-row"
     >
+      <div
+        aria-hidden="true"
+        data-testid="guest-starfield"
+        className="pointer-events-none absolute inset-0 -z-10 bg-cover bg-center [image-rendering:pixelated]"
+        style={{
+          backgroundImage: 'radial-gradient(ellipse at 74% 52%, rgba(9, 14, 31, .58), rgba(9, 14, 31, .16) 78%), url(/assets/bg-planet-night.png)',
+        }}
+      />
+
       {/* 左侧（桌面）/ 顶部（390px 窄屏）：独立只读示范星球预览区 */}
       <GuestDemoPreviewPanel
         expanded={previewExpanded}
@@ -905,8 +914,8 @@ export function GuestSplitShell({
         aria-label="灵屿绑定与注册流程"
         className={
           previewExpanded
-            ? 'relative z-20 flex shrink-0 flex-row items-center justify-between gap-3 border-t-2 border-[#39486d] bg-[#12192c] px-4 py-3 lg:h-full lg:w-[252px] lg:flex-col lg:justify-center lg:border-t-0 lg:border-l-2 lg:px-5 lg:py-8'
-            : 'relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto bg-[#13192b]'
+            ? 'relative z-20 flex shrink-0 flex-row items-center justify-between gap-3 bg-[#10162c]/70 px-4 py-3 lg:h-full lg:w-[252px] lg:flex-col lg:justify-center lg:bg-transparent lg:px-5 lg:py-8'
+            : 'relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto'
         }
       >
         {/* 展开试看态时：右侧（或移动端底部）收纳的小机器人 + 气泡「随时返回这里继续注册」 */}
@@ -966,7 +975,7 @@ export function GuestSplitShell({
           className={
             previewExpanded
               ? 'hidden'
-              : 'mx-auto flex w-full max-w-[600px] flex-1 flex-col justify-between px-5 py-5 sm:px-8 sm:py-7'
+              : 'mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9'
           }
         >
           {/* 顶部栏：声景开关 + 当前步骤标 + 老账号快捷分流 */}
@@ -1007,7 +1016,7 @@ export function GuestSplitShell({
           </header>
 
           {/* 右栏当前步骤主体（严格顺序锁死，不可跳过） */}
-          <section className="my-auto flex w-full flex-col py-2">
+          <section className="mt-3 flex w-full flex-col py-2 lg:my-auto">
             {/* 步骤 1A：绑定引导与支持工具透明告知 */}
             {step === 'bind-intro' && (
               <div data-testid="guest-step-bind-intro" className="flex flex-col">
@@ -1028,7 +1037,7 @@ export function GuestSplitShell({
                 </div>
 
                 <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
-                  目前支持以下 7 款本地 AI 编程工具的有效 Token 统计（严格排除 cacheReadTokens，绝不读取代码、路径、凭证或对话原文）。如果您的工具不在此列，欢迎联系作者（421467016@qq.com），也可以先点左侧半颗星球试看示范效果。
+                  目前支持以下 7 款本地 AI 编程工具的有效 Token 统计（严格排除 cacheReadTokens，绝不读取代码、路径、凭证或对话原文）。如果您的工具不在此列，欢迎联系作者（421467016@qq.com）。
                 </p>
 
                 <div className="mt-4 flex flex-wrap gap-1.5">
@@ -1053,14 +1062,6 @@ export function GuestSplitShell({
                     className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-6 py-2.5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 active:translate-x-[1px] active:translate-y-[1px]"
                   >
                     获取我的星球码
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="guest-intro-preview-btn"
-                    onClick={openPreview}
-                    className="cursor-pointer border-2 border-[#39486d] bg-[#141e35] px-4 py-2.5 text-xs font-bold text-[#d9e2f3] transition hover:border-[#ffdb92] hover:text-[#ffdb92]"
-                  >
-                    先看左侧示范星
                   </button>
                 </div>
               </div>
@@ -1227,7 +1228,7 @@ export function GuestSplitShell({
                   ) : null}
 
                   <p className="mt-1 text-[11px] leading-relaxed text-[#8fa3c7]">
-                    必须完成本机绑定后才能进入下一步创建账号。若暂时无法绑定，可随时点击左侧半颗星球试看示范效果，或联系作者协助（421467016@qq.com）。
+                    必须完成本机绑定后才能进入下一步创建账号。如需协助，请联系作者（421467016@qq.com）。
                   </p>
                 </div>
               </div>
@@ -1618,11 +1619,6 @@ export function GuestSplitShell({
               </div>
             )}
           </section>
-
-          {/* 底部极简提示：不塞额外导航或广告 */}
-          <footer className="pt-4 text-[11px] text-[#7386ab]">
-            点击左侧示范星球可随时展开试看全览、地块与 Token 用量，右侧进度与输入均会完整保留。
-          </footer>
         </div>
       </main>
     </div>

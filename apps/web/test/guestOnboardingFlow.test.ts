@@ -187,6 +187,9 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
   assert.ok(previewSrc.includes('guest-preview-usage-dialog'));
   assert.ok(previewSrc.includes('星球导览'));
   assert.ok(previewSrc.includes('示范数据'));
+  assert.ok(shellSrc.includes('guest-starfield'));
+  assert.equal((previewSrc.match(/onClick=\{onExpand\}/g) ?? []).length, 1);
+  assert.equal(shellSrc.includes('onClick={openPreview}'), false);
   assert.equal(previewSrc.includes('UsageDashboardModal'), false);
   // 严禁混入完整体验站入口
   for (const forbidden of [

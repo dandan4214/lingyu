@@ -19,6 +19,8 @@ import { PixelIcon } from '@/components/PixelIcons';
 
 const GUEST_DEMO_PLANET_SEED = 'LY-2026-A7';
 const GUEST_TOUR_SUNDIAL_REVEAL_ORDER = 13; // 微曜星第 14 块，黄金星日晷。
+const GUEST_TOUR_LABEL = '点击体验 · 灵屿试玩版';
+const GUEST_TOUR_ARC_GLYPHS = Array.from(GUEST_TOUR_LABEL.replaceAll(' ', ''));
 
 function formatCompactTokens(v: number): string {
   if (!Number.isFinite(v) || v <= 0) return '0';
@@ -217,11 +219,11 @@ export function GuestDemoPreviewPanel({
     const loop = (now: number) => {
       if (disposed) return;
       rafId = window.requestAnimationFrame(loop);
-      const minInterval = !expanded ? 70 : rotRef.current.dragging ? 32 : 48;
+      const minInterval = !expanded ? 92 : rotRef.current.dragging ? 32 : 48;
       if (document.hidden || now - lastDraw < minInterval) return;
       const dt = lastDraw < 0 ? minInterval / 1000 : Math.min(0.12, (now - lastDraw) / 1000);
       lastDraw = now;
-      if (!expanded) rotRef.current.y += dt * 0.18;
+      if (!expanded) rotRef.current.y += dt * 0.12;
       draw(now / 1000);
     };
 
@@ -350,86 +352,50 @@ export function GuestDemoPreviewPanel({
     [resolvedAll],
   );
 
-  // 收起态：屏幕裁切半颗示范星（桌面左栏裁切半星 / 390px 顶部紧凑半星预览带）
   if (!expanded) {
     return (
-      <aside
+      <div
         data-testid="guest-half-planet-pane"
-        aria-label="灵屿示范星球只读预览入口"
-        className="relative flex w-full shrink-0 flex-col justify-between overflow-hidden border-b-2 border-[#253252] bg-[#0d1324] lg:h-full lg:w-[36%] lg:max-w-[490px] lg:min-w-[330px] lg:border-r-2 lg:border-b-0"
+        className="relative h-[min(83vw,356px,41dvh)] w-full shrink-0 [--planet-radius:min(39vw,180px,19dvh)] [--arc-step:5.8deg] lg:h-full lg:w-[calc(var(--planet-radius)*1.45)] lg:[--planet-radius:min(34vw,54dvh)] lg:[--arc-step:4.2deg]"
       >
-        {/* 顶标签：极简示范标牌 */}
-        <div className="relative z-10 flex items-center justify-between gap-2 px-4 pt-3.5 lg:px-6 lg:pt-6">
-          <div className="flex items-center gap-2">
-            <span className="font-pixel text-sm tracking-[0.26em] text-[#ffdb92] lg:text-base">灵屿</span>
-            <span
-              data-testid="guest-half-demo-badge"
-              className="border border-[#ebb043]/65 bg-[#2a2112] px-1.5 py-0.5 text-[10px] font-bold text-[#ffdb92]"
-            >
-              示范星 · 30/30
-            </span>
-          </div>
-          <button
-            ref={expandButtonRef}
-            type="button"
-            data-testid="guest-preview-expand-btn"
-            aria-expanded={false}
-            onClick={onExpand}
-            className="cursor-pointer border-2 border-[#3c4f7a] bg-[#151f36] px-2.5 py-1 text-[11px] font-bold text-[#ffdb92] transition hover:border-[#ffdb92] hover:bg-[#1e2c4b] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92]"
-          >
-            展开试看
-          </button>
-        </div>
-
-        {/* 屏幕裁切半星主舞台：不修改 30/30 星球几何与造型，只做容器级裁切 */}
-        <div
-          role="button"
-          tabIndex={0}
-          data-testid="guest-half-planet-trigger"
-          aria-label="点击展开整颗示范星球，试看全览、查看地块与 Token 用量"
+        <button
+          ref={expandButtonRef}
+          type="button"
+          data-testid="guest-preview-expand-btn"
+          aria-expanded={false}
+          aria-label={GUEST_TOUR_LABEL}
           onClick={onExpand}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              onExpand();
-            }
-          }}
-          className="group relative flex h-[126px] w-full cursor-pointer items-center justify-start overflow-hidden focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdb92] lg:h-auto lg:flex-1"
+          className="group relative block h-full w-[calc(var(--planet-radius)*1.45)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.22)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
         >
-          {/* 390px 窄屏左半星裁切 / 桌面左栏半星裁切（向右露出半颗完整 30/30 像素星球） */}
-          <div className="pointer-events-none flex h-full w-full items-center justify-start overflow-hidden">
-            <canvas
-              ref={planetCanvasRef}
-              width={PLANET_W}
-              height={PLANET_H}
-              aria-hidden="true"
-              className="block shrink-0 transition-transform duration-300 [image-rendering:pixelated] group-hover:scale-[1.03] -translate-x-[38%] lg:-translate-x-[48%]"
-              style={{
-                width: 'min(520px, 140%)',
-                height: 'auto',
-                aspectRatio: `${PLANET_W} / ${PLANET_H}`,
-              }}
-            />
-          </div>
-
-          {/* 移动端右侧轻提示 / 桌面底部提示 */}
-          <div className="pointer-events-none absolute right-4 bottom-3 z-10 max-w-[180px] text-right lg:right-6 lg:bottom-8 lg:max-w-[230px]">
-            <div className="inline-flex items-center gap-1.5 border border-[#3a4b73] bg-[#0e1528]/90 px-2.5 py-1 text-[11px] font-bold text-[#ffdb92] shadow-[2px_2px_0_#070b14]">
-              <PixelIcon name="sparkle" size={12} />
-              <span>点击星球展开试看</span>
-            </div>
-            <p className="mt-1.5 hidden text-[11px] leading-relaxed text-[#9eb0d4] lg:block">
-              仅试看全览、地块微缩与 Token 用量，右侧绑定进度完整保留。
-            </p>
-          </div>
-        </div>
-
-        {/* 桌面底部三项预告条 */}
-        <div className="relative z-10 hidden items-center justify-between gap-2 border-t border-[#1e2944] bg-[#0a101f]/90 px-5 py-3 text-[11px] text-[#9eb0d4] lg:flex">
-          <span>{planet.name}</span>
-          <span className="font-mono text-[#7ef3ff]">全览 · 地块 · 用量</span>
-        </div>
-      </aside>
+          <canvas
+            ref={planetCanvasRef}
+            width={PLANET_W}
+            height={PLANET_H}
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-[var(--planet-center)] block h-auto w-[calc(var(--planet-radius)*10/3)] max-w-none -translate-x-1/2 -translate-y-1/2 [image-rendering:pixelated] group-hover:brightness-105"
+          />
+          <span
+            aria-hidden="true"
+            data-testid="guest-preview-arc"
+            className="pointer-events-none absolute inset-0 font-bold text-[clamp(14px,4.25vw,18px)] tracking-normal [text-shadow:2px_2px_0_#090d1f,0_0_8px_#0a1027] group-hover:text-[#fff0cb] lg:text-[clamp(19px,1.55vw,28px)]"
+          >
+            {GUEST_TOUR_ARC_GLYPHS.map((glyph, index) => (
+              <span
+                key={index}
+                className="absolute w-max -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  '--arc-angle': `calc(var(--arc-step) * ${index - (GUEST_TOUR_ARC_GLYPHS.length - 1) / 2})`,
+                  left: 'calc(var(--planet-center) + cos(var(--arc-angle)) * var(--arc-radius))',
+                  top: 'calc(50% + sin(var(--arc-angle)) * var(--arc-radius))',
+                  rotate: 'calc(var(--arc-angle) * 0.45)',
+                } as React.CSSProperties}
+              >
+                {glyph}
+              </span>
+            ))}
+          </span>
+        </button>
+      </div>
     );
   }
 
@@ -441,7 +407,7 @@ export function GuestDemoPreviewPanel({
     <section
       data-testid="guest-expanded-preview-pane"
       aria-label="示范星球导览"
-      className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-[#0c1222]"
+      className="relative min-h-0 min-w-0 flex-1 overflow-y-auto"
     >
       <div className="mx-auto max-w-[1100px] px-3 py-3 sm:px-6 sm:py-6 lg:pt-9">
         <header className="relative z-10 mb-3 flex items-end justify-between gap-2 border-b-2 border-[#344564] pb-3 sm:mb-4 sm:gap-4">
