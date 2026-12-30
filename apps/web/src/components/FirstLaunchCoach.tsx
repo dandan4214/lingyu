@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { CompanionRobot, paintRobotRocket } from '@/renderer/companionRobot';
+import { CompanionRobot, paintRobotRocket, type RobotMotionPreset } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
 import { drawPixelHeart } from '@/renderer/robotPixelFx';
 import { getCoachFlightTiming, type CoachRobotPose } from '@/lib/coachRobot';
@@ -216,13 +216,14 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart,
+  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset,
 }: RobotCoachProps & {
   step: string;
   message: string;
   nextLabel?: string;
   onNext?: () => void;
   celebrateHeart?: boolean;
+  motionPreset?: RobotMotionPreset;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [settledStep, setSettledStep] = useState<string | null>(null);
@@ -360,7 +361,12 @@ export function RobotCoach({
           style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
       )}
       <div ref={carrierRef} className="absolute" style={{ left: layout.x, top: layout.y }}>
-        <div data-testid="coach-rocket" data-flight-phase={flightPhase ?? 'idle'} aria-hidden="true">
+        <div
+          data-testid="coach-rocket"
+          data-flight-phase={flightPhase ?? 'idle'}
+          data-robot-preset={flightPhase ? 'rocket-flight' : (motionPreset ?? (celebrateHeart ? 'happy-hop-heart' : 'hover-present'))}
+          aria-hidden="true"
+        >
           <CoachRobot
             pose={pose}
             flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null}
@@ -388,8 +394,17 @@ export function RobotCoach({
 }
 
 export function FirstLaunchCoach(props: CoachProps) {
+  const isTileGrowthCelebration = props.step === 'tile' && props.lit && (props.tileStage ?? 0) >= 2;
+  const celebrate = props.step === 'farewell' || isTileGrowthCelebration;
+  const motionPreset: RobotMotionPreset = celebrate
+    ? 'happy-hop-heart'
+    : props.step === 'planet'
+      ? 'wave-greet'
+      : 'hover-present';
+
   return <RobotCoach {...props} message={getMessage(props)}
-    celebrateHeart={props.step === 'farewell'}
+    celebrateHeart={celebrate}
+    motionPreset={motionPreset}
     onSkip={props.step === 'planet' ? props.onSkip : undefined}
     nextLabel={
       props.step === 'farewell'

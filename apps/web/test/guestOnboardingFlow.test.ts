@@ -175,11 +175,28 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
   assert.ok(shellSrc.includes('shared-companion-robot'));
   assert.ok(shellSrc.includes('guest-register-robot-anchor'));
   assert.ok(shellSrc.includes('guest-tour-robot-anchor'));
-  assert.ok(shellSrc.includes('drawRobotPeekCling2D'));
-  assert.ok(shellSrc.includes('drawRobotSprite2D'));
+  assert.ok(shellSrc.includes('drawRobotPreset2D'));
   assert.ok(shellSrc.includes('standing-guide'));
   assert.ok(shellSrc.includes('peek-cling-right'));
-  assert.ok(shellSrc.includes('drawRobotRocket2D'));
+  assert.ok(shellSrc.includes('curious-scan'));
+  assert.ok(shellSrc.includes('happy-hop-heart'));
+  assert.ok(shellSrc.includes('rocket-flight'));
+  const robotRendererSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/renderer/companionRobot.ts'),
+    'utf8',
+  );
+  for (const preset of [
+    'idle-blink',
+    'wave-greet',
+    'hover-present',
+    'curious-scan',
+    'happy-hop-heart',
+    'peek-cling',
+    'rocket-flight',
+    'patrol-tend',
+  ]) {
+    assert.ok(robotRendererSrc.includes(`'${preset}'`), `companionRobot 应包含 8 大动作模组 ${preset}`);
+  }
   assert.equal(shellSrc.includes('GuestRobotSprite'), false, '注册步骤不应再各自单独渲染小机器人');
   assert.equal(shellSrc.includes('PeekingEdgeRobot'), false, '试玩抽屉不应再单独渲染第二只小机器人');
   assert.ok(shellSrc.includes('triggerStepCelebration'));

@@ -624,6 +624,292 @@ export function drawRobotRocket2D(
   ctx.restore();
 }
 
+export type RobotMotionPreset =
+  | 'idle-blink'
+  | 'wave-greet'
+  | 'hover-present'
+  | 'curious-scan'
+  | 'happy-hop-heart'
+  | 'peek-cling'
+  | 'rocket-flight'
+  | 'patrol-tend';
+
+export const ROBOT_MOTION_PRESETS: Record<
+  RobotMotionPreset,
+  { label: string; usage: string; viewportEdgeOnly?: boolean }
+> = {
+  'idle-blink': {
+    label: '眨眼微呼吸待机',
+    usage: '等待用户输入、邮箱验证等候',
+  },
+  'wave-greet': {
+    label: '热情招手',
+    usage: '欢迎开场、重逢问候',
+  },
+  'hover-present': {
+    label: '轻浮介绍',
+    usage: '注册/绑定右侧介绍陪伴、讲解按钮与数据',
+  },
+  'curious-scan': {
+    label: '天线青色波纹张望',
+    usage: '扫描工具、验证短码、加载等候',
+  },
+  'happy-hop-heart': {
+    label: '欢快连跳 + 像素爱心星芒',
+    usage: '完成步骤、短码通过、地块成长快放赞叹、终幕守护告别',
+  },
+  'peek-cling': {
+    label: '双手紧扒窗边探头',
+    usage: '试玩导览右缘返回注册（仅限紧贴视口物理边缘 0px）',
+    viewportEdgeOnly: true,
+  },
+  'rocket-flight': {
+    label: '点火喷焰弧线飞行',
+    usage: '跨页面/跨锚点连续飞行衔接',
+  },
+  'patrol-tend': {
+    label: '地块小跑巡逻照看',
+    usage: '日常主界面地块守护',
+  },
+};
+
+const PRESET_HEART_GRID: readonly string[] = [
+  '.11.11.',
+  '1231221',
+  '1222221',
+  '.12221.',
+  '..121..',
+  '...1...',
+];
+
+const PRESET_SPARKLE_GRID: readonly string[] = [
+  '..1..',
+  '..2..',
+  '12321',
+  '..2..',
+  '..1..',
+];
+
+/** 纯 Canvas 整数像素小爱心（0 系统 Emoji） */
+export function drawPixelHeart2D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  px = 2,
+  alpha = 1,
+): void {
+  if (alpha <= 0.02) return;
+  const rows = PRESET_HEART_GRID.length;
+  const cols = PRESET_HEART_GRID[0]!.length;
+  const x0 = Math.round(cx - (cols * px) / 2);
+  const y0 = Math.round(cy - (rows * px) / 2);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  for (let r = 0; r < rows; r++) {
+    const line = PRESET_HEART_GRID[r]!;
+    for (let c = 0; c < cols; c++) {
+      const ch = line[c];
+      if (ch === '.') continue;
+      ctx.fillStyle = ch === '1' ? '#4d1226' : ch === '3' ? '#ffd6e2' : '#ff6b91';
+      ctx.fillRect(x0 + c * px, y0 + r * px, px, px);
+    }
+  }
+  ctx.restore();
+}
+
+/** 纯 Canvas 整数像素四角星芒 */
+export function drawPixelSparkle2D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  px = 2,
+  color = '#ffdf7e',
+  alpha = 1,
+): void {
+  if (alpha <= 0.02) return;
+  const rows = PRESET_SPARKLE_GRID.length;
+  const cols = PRESET_SPARKLE_GRID[0]!.length;
+  const x0 = Math.round(cx - (cols * px) / 2);
+  const y0 = Math.round(cy - (rows * px) / 2);
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  for (let r = 0; r < rows; r++) {
+    const line = PRESET_SPARKLE_GRID[r]!;
+    for (let c = 0; c < cols; c++) {
+      const ch = line[c];
+      if (ch === '.') continue;
+      ctx.fillStyle = ch === '3' ? '#fff9dc' : ch === '2' ? color : '#b8832c';
+      ctx.fillRect(x0 + c * px, y0 + r * px, px, px);
+    }
+  }
+  ctx.restore();
+}
+
+/** 纯 Canvas 天线青色扫描波纹（供 curious-scan 模组使用） */
+function drawAntennaScanRipples2D(
+  ctx: CanvasRenderingContext2D,
+  tipX: number,
+  tipY: number,
+  scale: number,
+  elapsedSec: number,
+  reducedMotion: boolean,
+): void {
+  const px = Math.max(1, Math.round(scale * 0.5));
+  if (reducedMotion) {
+    ctx.fillStyle = 'rgba(126, 243, 255, 0.72)';
+    ctx.fillRect(Math.round(tipX - px * 2), Math.round(tipY - px * 3), px * 5, px);
+    return;
+  }
+  for (let wave = 0; wave < 2; wave++) {
+    const phase = (elapsedSec * 1.15 + wave * 0.5) % 1;
+    const radius = 5 + phase * (scale * 5.5);
+    const alpha = (1 - phase) * 0.9;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+    ctx.fillStyle = wave === 0 ? '#7ef3ff' : '#c6fcff';
+    for (let i = -3; i <= 3; i++) {
+      const ang = -Math.PI / 2 + i * 0.24;
+      const rx = Math.round(tipX + Math.cos(ang) * radius);
+      const ry = Math.round(tipY + Math.sin(ang) * radius * 0.85);
+      ctx.fillRect(rx, ry, px, px);
+    }
+    ctx.restore();
+  }
+}
+
+/**
+ * 统一 8 大像素动作模组渲染入口（严格整数像素、0 系统 Emoji、兼容 prefers-reduced-motion）。
+ */
+export function drawRobotPreset2D(
+  ctx: CanvasRenderingContext2D,
+  preset: RobotMotionPreset,
+  anchorX: number,
+  anchorY: number,
+  scale: number,
+  elapsedSec: number,
+  opts?: {
+    flipX?: boolean;
+    edge?: RobotPeekEdge;
+    hovered?: boolean;
+    angleRad?: number;
+    landing?: boolean;
+    extraLiftY?: number;
+    overrideRow?: RobotAnimRow | null;
+    overrideFrame?: number;
+    reducedMotion?: boolean;
+    outlineColor?: string;
+    emissiveGlow?: boolean;
+    shadow?: boolean;
+  },
+): void {
+  const reduced = Boolean(opts?.reducedMotion);
+  const outlineColor = opts?.outlineColor ?? '#090e1c';
+  const emissiveGlow = opts?.emissiveGlow ?? true;
+
+  if (preset === 'peek-cling') {
+    drawRobotPeekCling2D(ctx, opts?.edge ?? 'right', anchorX, anchorY, scale, elapsedSec, {
+      hovered: opts?.hovered,
+      reducedMotion: reduced,
+      outlineColor,
+      emissiveGlow,
+    });
+    return;
+  }
+
+  if (preset === 'rocket-flight') {
+    drawRobotRocket2D(ctx, anchorX, anchorY, scale, elapsedSec, {
+      angleRad: opts?.angleRad,
+      landing: opts?.landing,
+      outlineColor,
+      emissiveGlow,
+    });
+    return;
+  }
+
+  let row: RobotAnimRow = 0;
+  let frameIdx = 0;
+  let liftY = 0;
+
+  if (reduced) {
+    row = preset === 'wave-greet' || preset === 'happy-hop-heart' ? 4 : preset === 'hover-present' ? 2 : 0;
+    frameIdx = 0;
+  } else if (opts?.hovered) {
+    row = 4;
+    frameIdx = Math.floor(elapsedSec * 5.2) % 2;
+    liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.4)) * 4);
+  } else {
+    switch (preset) {
+      case 'idle-blink':
+        row = 0;
+        frameIdx = Math.floor(elapsedSec * 2.8) % 4;
+        liftY = Math.round(Math.sin(elapsedSec * 2.1) * 1.4);
+        break;
+      case 'wave-greet': {
+        const cycle = elapsedSec % 5.0;
+        if (cycle < 2.0) {
+          row = 4;
+          frameIdx = Math.floor(elapsedSec * 3.8) % 2;
+        } else {
+          row = 0;
+          frameIdx = Math.floor(elapsedSec * 2.6) % 4;
+        }
+        liftY = Math.round(Math.sin(elapsedSec * 2.2) * 1.5);
+        break;
+      }
+      case 'hover-present':
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 4.4) % 4;
+        liftY = Math.round(4 + Math.sin(elapsedSec * 2.8) * 2.6);
+        break;
+      case 'curious-scan':
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 6.5) % 4;
+        liftY = Math.round(5 + Math.sin(elapsedSec * 4.2) * 2.8);
+        break;
+      case 'happy-hop-heart':
+        row = 4;
+        frameIdx = Math.floor(elapsedSec * 6.0) % 2;
+        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.8)) * 6);
+        break;
+      case 'patrol-tend':
+        row = 1;
+        frameIdx = Math.floor(elapsedSec * 6.0) % 4;
+        liftY = 0;
+        break;
+    }
+  }
+
+  if (opts?.overrideRow !== null && opts?.overrideRow !== undefined) {
+    row = opts.overrideRow;
+    frameIdx = opts.overrideFrame ?? 0;
+  }
+  liftY += opts?.extraLiftY ?? 0;
+
+  if (opts?.shadow !== false) {
+    const shadowW = Math.max(24, scale * 10 - Math.min(10, Math.floor(liftY * 0.5)) * 2);
+    ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
+    ctx.fillRect(Math.round(anchorX - shadowW / 2), Math.round(anchorY + 2), shadowW, 4);
+  }
+
+  drawRobotSprite2D(ctx, row, frameIdx, anchorX, anchorY - liftY, scale, {
+    flipX: opts?.flipX,
+    outlineColor,
+    emissiveGlow,
+  });
+
+  const headTopY = Math.max(14, anchorY - liftY - scale * 14);
+  if (preset === 'curious-scan') {
+    drawAntennaScanRipples2D(ctx, anchorX, headTopY + scale, scale, elapsedSec, reduced);
+  } else if (preset === 'happy-hop-heart') {
+    const floatY = reduced ? 0 : Math.round(Math.sin(elapsedSec * 4.6) * 2);
+    drawPixelHeart2D(ctx, anchorX, headTopY - 4 + floatY, Math.max(1, Math.round(scale * 0.5)), 0.96);
+    if (!reduced && Math.floor(elapsedSec * 3.5) % 2 === 0) {
+      drawPixelSparkle2D(ctx, anchorX + scale * 5, headTopY + scale * 2, 1, '#ffdf7e', 0.9);
+      drawPixelSparkle2D(ctx, anchorX - scale * 5, headTopY + scale * 3, 1, '#7ef3ff', 0.82);
+    }
+  }
+}
+
 function tryLoadCustomRobotSheet(): void {
   if (customSheetTried || typeof window === 'undefined') return;
   customSheetTried = true;

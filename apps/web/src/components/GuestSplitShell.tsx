@@ -6,10 +6,9 @@ import { GuestDemoPreviewPanel } from '@/components/GuestDemoPreviewPanel';
 import { MemoryPlanetPreviewCanvas } from '@/components/MemoryPlanetPreviewCanvas';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import {
-  drawRobotPeekCling2D,
-  drawRobotRocket2D,
-  drawRobotSprite2D,
+  drawRobotPreset2D,
   type RobotAnimRow,
+  type RobotMotionPreset,
   type RobotPeekEdge,
 } from '@/renderer/companionRobot';
 import {
@@ -95,7 +94,7 @@ function SharedCompanionRobot({
   layoutKey,
   registerAnchorRef,
   tourAnchorRef,
-  mood,
+  preset,
   celebration,
   hovered,
   onHoverChange,
@@ -106,7 +105,7 @@ function SharedCompanionRobot({
   layoutKey: string;
   registerAnchorRef: React.RefObject<HTMLDivElement | null>;
   tourAnchorRef: React.RefObject<HTMLDivElement | null>;
-  mood: 'wave' | 'hover' | 'busy' | 'idle' | 'happy';
+  preset: RobotMotionPreset;
   celebration: RobotCelebrationBurst;
   hovered: boolean;
   onHoverChange: (hovered: boolean) => void;
@@ -118,8 +117,8 @@ function SharedCompanionRobot({
 
   const modeRef = useRef(mode);
   modeRef.current = mode;
-  const moodRef = useRef(mood);
-  moodRef.current = mood;
+  const presetRef = useRef(preset);
+  presetRef.current = preset;
   const hoveredRef = useRef(hovered);
   hoveredRef.current = hovered;
   const onPhaseChangeRef = useRef(onPhaseChange);
@@ -317,7 +316,7 @@ function SharedCompanionRobot({
           drawPixelSparkle(ctx, px, py, 1, i % 2 === 0 ? '#ffdf7e' : '#7ef3ff', Math.max(0.25, 0.9 - i * 0.2));
         }
 
-        drawRobotRocket2D(ctx, half, half, Math.max(3, scale - 1), elapsedSec, {
+        drawRobotPreset2D(ctx, 'rocket-flight', half, half, Math.max(3, scale - 1), elapsedSec, {
           angleRad,
           landing: rawT > 0.78,
           outlineColor: '#090e1c',
@@ -378,9 +377,9 @@ function SharedCompanionRobot({
         wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
         visualCenterRef.current = { x: anchor.edgeX - 28, y: dockedY };
 
-        drawRobotPeekCling2D(ctx, 'right', localEdgeX, localCenterY, scale, elapsedSec, {
+        drawRobotPreset2D(ctx, 'peek-cling', localEdgeX, localCenterY, scale, elapsedSec, {
+          edge: 'right',
           hovered: hoveredRef.current,
-          happy: celebrating || moodRef.current === 'happy',
           reducedMotion,
           outlineColor: '#090e1c',
           emissiveGlow: true,
@@ -400,7 +399,7 @@ function SharedCompanionRobot({
         return;
       }
 
-      // 注册 / 引导页右侧：端正站立 / 轻柔悬浮招手的正式介绍陪伴形态（不扒框）
+      // 注册 / 引导页右侧：按统一 8 大像素动作模组库（RobotMotionPreset）端正站立 / 悬浮 / 扫描 / 欢跳陪伴（不扒框）
       const cx = half;
       const groundY = SHARED_ROBOT_CANVAS - 26;
       const leftPx = Math.round(anchor.edgeX - cx);
@@ -409,67 +408,23 @@ function SharedCompanionRobot({
       wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
       visualCenterRef.current = { x: anchor.edgeX, y: dockedY };
 
-      const m = moodRef.current;
-      let row: RobotAnimRow = 4;
-      let frameIdx = 0;
-      let liftY = 0;
-
-      if (reducedMotion) {
-        row = 4;
-        frameIdx = 0;
-      } else if (hoveredRef.current) {
-        row = 4;
-        frameIdx = Math.floor(elapsedSec * 5.2) % 2;
-        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.4)) * 4);
-      } else if (m === 'busy') {
-        row = 2;
-        frameIdx = Math.floor(elapsedSec * 7.5) % 4;
-        liftY = Math.round(6 + Math.sin(elapsedSec * 4.5) * 3);
-      } else if (m === 'hover') {
-        row = 2;
-        frameIdx = Math.floor(elapsedSec * 4.2) % 4;
-        liftY = Math.round(4 + Math.sin(elapsedSec * 2.8) * 2.5);
-      } else if (m === 'happy') {
-        row = 4;
-        frameIdx = Math.floor(elapsedSec * 6.0) % 2;
-        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.8)) * 6);
-      } else if (m === 'idle') {
-        row = 0;
-        frameIdx = Math.floor(elapsedSec * 3.0) % 4;
-        liftY = Math.round(Math.sin(elapsedSec * 2.1) * 1.5);
-      } else {
-        // 默认端正站立：待机眨眼与轻柔介绍挥手交替，自然活人感
-        const cycle = elapsedSec % 5.2;
-        if (cycle < 1.8) {
-          row = 4;
-          frameIdx = Math.floor(elapsedSec * 3.6) % 2;
-        } else {
-          row = 0;
-          frameIdx = Math.floor(elapsedSec * 2.6) % 4;
-        }
-        liftY = Math.round(Math.sin(elapsedSec * 2.2) * 1.5);
-      }
-
-      if (overrideRow !== null) {
-        row = overrideRow;
-        frameIdx = overrideFrame;
-      }
-      liftY += extraLiftY;
-
-      const shadowW = Math.max(24, scale * 10 - Math.min(10, Math.floor(liftY * 0.5)) * 2);
-      ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
-      ctx.fillRect(Math.round(cx - shadowW / 2), groundY, shadowW, 4);
-
-      drawRobotSprite2D(ctx, row, frameIdx, cx, groundY - 2 - liftY, scale, {
+      const currentPreset = presetRef.current;
+      drawRobotPreset2D(ctx, currentPreset, cx, groundY - 2, scale, elapsedSec, {
         flipX: true,
+        hovered: hoveredRef.current,
+        extraLiftY,
+        overrideRow,
+        overrideFrame,
+        reducedMotion,
         outlineColor: '#090e1c',
         emissiveGlow: true,
+        shadow: true,
       });
 
-      const headTopY = Math.max(16, groundY - 2 - liftY - scale * 14);
+      const headTopY = Math.max(16, groundY - 2 - extraLiftY - scale * 14);
       if (burst && burstAge >= 0) {
         drawRobotCelebrationParticles(ctx, cx, headTopY, burstAge, burst.kind, 2);
-      } else if (hoveredRef.current) {
+      } else if (hoveredRef.current && currentPreset !== 'happy-hop-heart') {
         const floatY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * 5) * 2);
         drawPixelHeart(ctx, cx, headTopY - 4 + floatY, 2, 0.95);
         if (!reducedMotion && Math.floor(elapsedSec * 4) % 2 === 0) {
@@ -492,6 +447,13 @@ function SharedCompanionRobot({
     };
   }, [measureAnchor]);
 
+  const activePreset: RobotMotionPreset =
+    phase === 'flying'
+      ? 'rocket-flight'
+      : mode === 'tour'
+        ? 'peek-cling'
+        : preset;
+
   const poseLabel =
     phase === 'flying'
       ? 'rocket'
@@ -506,6 +468,7 @@ function SharedCompanionRobot({
       data-robot-phase={phase}
       data-robot-anchor={mode}
       data-robot-pose={poseLabel}
+      data-robot-preset={activePreset}
       className="pointer-events-none fixed top-0 left-0 z-50 will-change-transform"
       style={{ width: `${SHARED_ROBOT_CANVAS}px`, height: `${SHARED_ROBOT_CANVAS}px` }}
     >
@@ -1294,16 +1257,16 @@ export function GuestSplitShell({
     [receipt],
   );
   const ttlMinutes = Math.max(1, Math.round(sessionTtlSeconds / 60));
-  const robotMood: 'wave' | 'hover' | 'busy' | 'idle' | 'happy' =
+  const robotPreset: RobotMotionPreset =
     bindingBusy || authBusy || sessionMode === 'loading'
-      ? 'busy'
+      ? 'curious-scan'
       : step === 'bind-preview'
-        ? 'happy'
+        ? 'happy-hop-heart'
         : step === 'bind-code' || step === 'register'
-          ? 'hover'
+          ? 'hover-present'
           : step === 'confirm-email'
-            ? 'idle'
-            : 'wave';
+            ? 'idle-blink'
+            : 'wave-greet';
 
   const showTourBubble = previewExpanded && robotPhase === 'docked';
 
@@ -1379,13 +1342,13 @@ export function GuestSplitShell({
         drawerOverlay={peekingReturnControl}
       />
 
-      {/* 全屏唯一共享小机器人图层：注册右侧扒边 ↔ 火箭弧线飞往右窗边缘扒边 */}
+      {/* 全屏唯一共享小机器人图层：注册右侧站立介绍 ↔ 火箭弧线飞往右窗边缘扒边 */}
       <SharedCompanionRobot
         mode={previewExpanded ? 'tour' : 'register'}
         layoutKey={step}
         registerAnchorRef={registerRobotAnchorRef}
         tourAnchorRef={tourRobotAnchorRef}
-        mood={robotMood}
+        preset={robotPreset}
         celebration={robotCelebration}
         hovered={peekingHovered}
         onHoverChange={setPeekingHovered}

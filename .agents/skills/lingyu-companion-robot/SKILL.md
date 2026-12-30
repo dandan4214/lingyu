@@ -57,6 +57,23 @@ description: 灵屿（Lingyu）小机器人唯一性铁律、活人感动作情�
 
 ---
 
+## 8 大像素动作模组库（`RobotMotionPreset`）
+
+所有界面统一通过 `apps/web/src/renderer/companionRobot.ts` 导出的 `RobotMotionPreset`、`ROBOT_MOTION_PRESETS` 与 `drawRobotPreset2D` 按场景情绪匹配动作模组（严格整数像素、0 系统 Emoji、完整兼容 `prefers-reduced-motion: reduce`）：
+
+| 模组 ID | 视觉表现 | 适用场景 |
+| --- | --- | --- |
+| `idle-blink` | 眨眼微呼吸待机 | 等待用户输入、邮箱验证码等候 |
+| `wave-greet` | 热情招手 | 欢迎开场、重逢问候、星球首见 |
+| `hover-present` | 轻浮介绍（推进器微浮） | 注册/绑定右侧介绍陪伴、讲解按钮与数据 |
+| `curious-scan` | 天线青色扫描波纹张望 | 扫描工具、验证短码、加载等候 |
+| `happy-hop-heart` | 欢快连跳 + 纯像素红粉小爱心与暖金星芒 | 完成步骤、短码通过、地块成长快放赞叹、终幕守护告别 |
+| `peek-cling` | 双手紧扒窗边探头（**仅限紧贴视口物理边缘 `0px`**） | 试玩导览右缘返回注册 |
+| `rocket-flight` | 点火喷焰弧线飞行 | 跨页面/跨锚点连续飞行衔接 |
+| `patrol-tend` | 地块小跑巡逻照看 | 日常主界面地块守护 |
+
+---
+
 ## 全场景形态 × 动作 × 合理性禁忌矩阵
 
 | 页面 / 场景 | 唯一锚点 | 合法形态 | 允许动作与情绪反馈 | 严禁事项（红线） |

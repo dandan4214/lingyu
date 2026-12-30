@@ -1,4 +1,9 @@
-import { drawRobotPeekCling2D, type RobotAnimRow } from './companionRobot';
+import {
+  drawPixelHeart2D,
+  drawPixelSparkle2D,
+  drawRobotPeekCling2D,
+  type RobotAnimRow,
+} from './companionRobot';
 
 export type RobotCelebrationKind = 'step' | 'love';
 
@@ -7,78 +12,11 @@ export interface RobotCelebrationBurst {
   kind: RobotCelebrationKind;
 }
 
-// 7×6 锐利像素小爱心点阵（0=空，1=深红描边，2=粉红填充，3=高光像素）
-const PIXEL_HEART_GRID: readonly string[] = [
-  '.11.11.',
-  '1231221',
-  '1222221',
-  '.12221.',
-  '..121..',
-  '...1...',
-];
-
-const PIXEL_SPARKLE_GRID: readonly string[] = [
-  '..1..',
-  '..2..',
-  '12321',
-  '..2..',
-  '..1..',
-];
-
 /** 纯 Canvas 整数像素小爱心（0 系统 Emoji） */
-export function drawPixelHeart(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  px = 2,
-  alpha = 1,
-): void {
-  if (alpha <= 0.02) return;
-  const rows = PIXEL_HEART_GRID.length;
-  const cols = PIXEL_HEART_GRID[0]!.length;
-  const x0 = Math.round(cx - (cols * px) / 2);
-  const y0 = Math.round(cy - (rows * px) / 2);
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  for (let r = 0; r < rows; r++) {
-    const line = PIXEL_HEART_GRID[r]!;
-    for (let c = 0; c < cols; c++) {
-      const ch = line[c];
-      if (ch === '.') continue;
-      ctx.fillStyle = ch === '1' ? '#4d1226' : ch === '3' ? '#ffd6e2' : '#ff6b91';
-      ctx.fillRect(x0 + c * px, y0 + r * px, px, px);
-    }
-  }
-  ctx.restore();
-}
+export const drawPixelHeart = drawPixelHeart2D;
 
 /** 纯 Canvas 整数像素四角星芒 */
-export function drawPixelSparkle(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  px = 2,
-  color = '#ffdf7e',
-  alpha = 1,
-): void {
-  if (alpha <= 0.02) return;
-  const rows = PIXEL_SPARKLE_GRID.length;
-  const cols = PIXEL_SPARKLE_GRID[0]!.length;
-  const x0 = Math.round(cx - (cols * px) / 2);
-  const y0 = Math.round(cy - (rows * px) / 2);
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-  for (let r = 0; r < rows; r++) {
-    const line = PIXEL_SPARKLE_GRID[r]!;
-    for (let c = 0; c < cols; c++) {
-      const ch = line[c];
-      if (ch === '.') continue;
-      ctx.fillStyle = ch === '3' ? '#fff9dc' : ch === '2' ? color : '#b8832c';
-      ctx.fillRect(x0 + c * px, y0 + r * px, px, px);
-    }
-  }
-  ctx.restore();
-}
+export const drawPixelSparkle = drawPixelSparkle2D;
 
 /**
  * 计算并绘制小机器人完成一步后的欢快跳动 + 头顶像素爱心/星芒正反馈：
