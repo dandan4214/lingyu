@@ -356,7 +356,7 @@ export function GuestDemoPreviewPanel({
     return (
       <div
         data-testid="guest-half-planet-pane"
-        className="relative h-[min(83vw,356px,41dvh)] w-full shrink-0 [--planet-radius:min(39vw,180px,19dvh)] [--arc-step:5.8deg] lg:h-full lg:w-[calc(var(--planet-radius)*1.45)] lg:[--planet-radius:min(34vw,54dvh)] lg:[--arc-step:4.2deg]"
+        className="relative h-[min(83vw,356px,41dvh)] w-full shrink-0 [--planet-radius:min(39vw,180px,19dvh)] lg:h-full lg:w-[calc(var(--planet-radius)*1.45)] lg:[--planet-radius:min(27vw,42dvh)]"
       >
         <button
           ref={expandButtonRef}
@@ -365,7 +365,7 @@ export function GuestDemoPreviewPanel({
           aria-expanded={false}
           aria-label={GUEST_TOUR_LABEL}
           onClick={onExpand}
-          className="group relative block h-full w-[calc(var(--planet-radius)*1.45)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.22)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
+          className="group relative block h-full w-[calc(var(--planet-radius)*1.45)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.19)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
         >
           <canvas
             ref={planetCanvasRef}
@@ -377,7 +377,7 @@ export function GuestDemoPreviewPanel({
           <span
             aria-hidden="true"
             data-testid="guest-preview-arc"
-            className="pointer-events-none absolute inset-0 font-bold text-[clamp(14px,4.25vw,18px)] tracking-normal [text-shadow:2px_2px_0_#090d1f,0_0_8px_#0a1027] group-hover:text-[#fff0cb] lg:text-[clamp(19px,1.55vw,28px)]"
+            className="pointer-events-none absolute inset-0 font-bold text-[length:var(--arc-font)] leading-none tracking-normal [--arc-font:clamp(14px,4.25vw,18px)] [--arc-step:atan2(calc(var(--arc-font)*1.02),var(--arc-radius))] [text-shadow:2px_2px_0_#090d1f,0_0_8px_#0a1027] group-hover:text-[#fff0cb] lg:[--arc-font:clamp(19px,1.5vw,26px)]"
           >
             {GUEST_TOUR_ARC_GLYPHS.map((glyph, index) => (
               <span

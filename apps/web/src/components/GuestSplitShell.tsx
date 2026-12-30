@@ -975,7 +975,7 @@ export function GuestSplitShell({
           className={
             previewExpanded
               ? 'hidden'
-              : 'mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9'
+              : 'mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9 lg:pb-[4.5rem]'
           }
         >
           {/* 顶部栏：声景开关 + 当前步骤标 + 老账号快捷分流 */}
