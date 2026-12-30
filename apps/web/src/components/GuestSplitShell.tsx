@@ -8,6 +8,8 @@ import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import {
   drawRobotPeekCling2D,
   drawRobotRocket2D,
+  drawRobotSprite2D,
+  type RobotAnimRow,
   type RobotPeekEdge,
 } from '@/renderer/companionRobot';
 import {
@@ -83,9 +85,9 @@ const GUEST_STEP_ORDER: Record<GuestFlowStep, number> = {
 
 /**
  * 全屏唯一共享小机器人图层（严格满足同屏数量 === 1）：
- * - 在注册页停靠于内容区右侧锚点，双手扒边探头陪伴；
- * - 展开试玩导览时，从当前位置点火切换为 `paintRobotRocket` 沿柔和贝塞尔弧线飞向屏幕最右缘，落稳后切为双手扒右窗边缘探头；
- * - 收回试玩导览返回注册时，从右缘点火起飞沿弧线飞回注册区右侧锚点；
+ * - 在注册/引导页停靠于内容区右侧锚点，以端正站立/轻柔悬浮招手的「正式介绍陪伴形态」出场；
+ * - 展开试玩导览时，从当前位置点火切换为 `paintRobotRocket` 沿柔和贝塞尔弧线飞向屏幕最右缘，落稳后切为「双手扒右窗边缘探头」；
+ * - 收回试玩导览返回注册时，松手点火起飞沿弧线飞回注册区右侧锚点，落稳切回端正站立/悬浮介绍态；
  * - 每完成一步在当前停靠位置欢快跳跃并冒出纯像素小爱心与暖金星芒（兼容 prefers-reduced-motion）。
  */
 function SharedCompanionRobot({
@@ -169,16 +171,16 @@ function SharedCompanionRobot({
         }
         return {
           edge: 'left',
-          edgeX: rect.left - shiftX,
+          edgeX: rect.left - shiftX + 26,
           centerY: rect.top + rect.height / 2,
         };
       }
-      // 移动端/窄屏：扒在屏幕右缘靠近步骤标题处，绝不遮挡表单正文
+      // 移动端/窄屏：站立在步骤标题右侧空白处，绝不遮挡表单正文
       const fallbackY = rect && rect.height > 0 ? rect.top + rect.height / 2 : 112;
       return {
-        edge: 'right',
-        edgeX: vw,
-        centerY: Math.max(76, Math.min(vh - 96, fallbackY)),
+        edge: 'left',
+        edgeX: Math.max(vw - 44, 300),
+        centerY: Math.max(82, Math.min(vh - 96, fallbackY)),
       };
     },
     [registerAnchorRef, tourAnchorRef],
@@ -332,7 +334,9 @@ function SharedCompanionRobot({
         return;
       }
 
-      // 停靠态：精准锁定到当前视图的边缘锚点
+      // 停靠态：精准锁定到当前视图锚点
+      // - tour：屏幕最右缘「双手扒窗探头」姿态（peek-cling-right）
+      // - register：注册区右侧「端正站立 / 轻柔悬浮招手」正式介绍陪伴形态（standing-guide）
       const anchor = dockedAnchorRef.current ?? measureAnchor(modeRef.current);
       dockedAnchorRef.current = anchor;
 
@@ -340,19 +344,21 @@ function SharedCompanionRobot({
       let burstAge = -1;
       let extraLiftY = 0;
       let celebrating = false;
+      let overrideRow: RobotAnimRow | null = null;
+      let overrideFrame = 0;
       if (burst) {
         burstAge = elapsedSec - burst.startSec;
         const motion = computeRobotCelebrationMotion(burstAge, burst.kind);
         if (motion.active) {
           extraLiftY = motion.extraLiftY;
+          overrideRow = motion.overrideRow;
+          overrideFrame = motion.overrideFrame;
           celebrating = true;
         } else if (burstAge > 1.7) {
           burstRef.current = null;
         }
       }
 
-      const localCenterY = 88 - extraLiftY;
-      const localEdgeX = anchor.edge === 'right' ? SHARED_ROBOT_CANVAS - scale : scale;
       if (reducedMotion || smoothDockedYRef.current === null) {
         smoothDockedYRef.current = anchor.centerY;
       } else {
@@ -362,41 +368,112 @@ function SharedCompanionRobot({
         }
       }
       const dockedY = smoothDockedYRef.current;
-      const leftPx = Math.round(anchor.edgeX - localEdgeX);
-      const topPx = Math.round(dockedY - 88);
+
+      if (modeRef.current === 'tour') {
+        const localCenterY = 88 - extraLiftY;
+        const localEdgeX = SHARED_ROBOT_CANVAS - scale;
+        const leftPx = Math.round(anchor.edgeX - localEdgeX);
+        const topPx = Math.round(dockedY - 88);
+
+        wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
+        visualCenterRef.current = { x: anchor.edgeX - 28, y: dockedY };
+
+        drawRobotPeekCling2D(ctx, 'right', localEdgeX, localCenterY, scale, elapsedSec, {
+          hovered: hoveredRef.current,
+          happy: celebrating || moodRef.current === 'happy',
+          reducedMotion,
+          outlineColor: '#090e1c',
+          emissiveGlow: true,
+        });
+
+        const headCenterX = localEdgeX - scale * 7;
+        const headTopY = Math.max(16, localCenterY - scale * 12);
+        if (burst && burstAge >= 0) {
+          drawRobotCelebrationParticles(ctx, headCenterX, headTopY, burstAge, burst.kind, 2);
+        } else if (hoveredRef.current) {
+          const floatY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * 5) * 2);
+          drawPixelHeart(ctx, headCenterX, headTopY - 4 + floatY, 2, 0.95);
+          if (!reducedMotion && Math.floor(elapsedSec * 4) % 2 === 0) {
+            drawPixelSparkle(ctx, headCenterX - 18, headTopY + 10, 1, '#ffdf7e', 0.9);
+          }
+        }
+        return;
+      }
+
+      // 注册 / 引导页右侧：端正站立 / 轻柔悬浮招手的正式介绍陪伴形态（不扒框）
+      const cx = half;
+      const groundY = SHARED_ROBOT_CANVAS - 26;
+      const leftPx = Math.round(anchor.edgeX - cx);
+      const topPx = Math.round(dockedY - (groundY - scale * 7));
 
       wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
-      visualCenterRef.current = {
-        x: anchor.edge === 'right' ? anchor.edgeX - 28 : anchor.edgeX + 28,
-        y: dockedY,
-      };
+      visualCenterRef.current = { x: anchor.edgeX, y: dockedY };
 
-      const isHappy = celebrating || moodRef.current === 'happy';
-      drawRobotPeekCling2D(ctx, anchor.edge, localEdgeX, localCenterY, scale, elapsedSec, {
-        hovered: hoveredRef.current,
-        happy: isHappy,
-        reducedMotion,
+      const m = moodRef.current;
+      let row: RobotAnimRow = 4;
+      let frameIdx = 0;
+      let liftY = 0;
+
+      if (reducedMotion) {
+        row = 4;
+        frameIdx = 0;
+      } else if (hoveredRef.current) {
+        row = 4;
+        frameIdx = Math.floor(elapsedSec * 5.2) % 2;
+        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.4)) * 4);
+      } else if (m === 'busy') {
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 7.5) % 4;
+        liftY = Math.round(6 + Math.sin(elapsedSec * 4.5) * 3);
+      } else if (m === 'hover') {
+        row = 2;
+        frameIdx = Math.floor(elapsedSec * 4.2) % 4;
+        liftY = Math.round(4 + Math.sin(elapsedSec * 2.8) * 2.5);
+      } else if (m === 'happy') {
+        row = 4;
+        frameIdx = Math.floor(elapsedSec * 6.0) % 2;
+        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.8)) * 6);
+      } else if (m === 'idle') {
+        row = 0;
+        frameIdx = Math.floor(elapsedSec * 3.0) % 4;
+        liftY = Math.round(Math.sin(elapsedSec * 2.1) * 1.5);
+      } else {
+        // 默认端正站立：待机眨眼与轻柔介绍挥手交替，自然活人感
+        const cycle = elapsedSec % 5.2;
+        if (cycle < 1.8) {
+          row = 4;
+          frameIdx = Math.floor(elapsedSec * 3.6) % 2;
+        } else {
+          row = 0;
+          frameIdx = Math.floor(elapsedSec * 2.6) % 4;
+        }
+        liftY = Math.round(Math.sin(elapsedSec * 2.2) * 1.5);
+      }
+
+      if (overrideRow !== null) {
+        row = overrideRow;
+        frameIdx = overrideFrame;
+      }
+      liftY += extraLiftY;
+
+      const shadowW = Math.max(24, scale * 10 - Math.min(10, Math.floor(liftY * 0.5)) * 2);
+      ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
+      ctx.fillRect(Math.round(cx - shadowW / 2), groundY, shadowW, 4);
+
+      drawRobotSprite2D(ctx, row, frameIdx, cx, groundY - 2 - liftY, scale, {
+        flipX: true,
         outlineColor: '#090e1c',
         emissiveGlow: true,
       });
 
-      const headCenterX = anchor.edge === 'right' ? localEdgeX - scale * 7 : localEdgeX + scale * 7;
-      const headTopY = Math.max(16, localCenterY - scale * 12);
-
+      const headTopY = Math.max(16, groundY - 2 - liftY - scale * 14);
       if (burst && burstAge >= 0) {
-        drawRobotCelebrationParticles(ctx, headCenterX, headTopY, burstAge, burst.kind, 2);
+        drawRobotCelebrationParticles(ctx, cx, headTopY, burstAge, burst.kind, 2);
       } else if (hoveredRef.current) {
         const floatY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * 5) * 2);
-        drawPixelHeart(ctx, headCenterX, headTopY - 4 + floatY, 2, 0.95);
+        drawPixelHeart(ctx, cx, headTopY - 4 + floatY, 2, 0.95);
         if (!reducedMotion && Math.floor(elapsedSec * 4) % 2 === 0) {
-          drawPixelSparkle(
-            ctx,
-            headCenterX + (anchor.edge === 'right' ? -18 : 18),
-            headTopY + 10,
-            1,
-            '#ffdf7e',
-            0.9,
-          );
+          drawPixelSparkle(ctx, cx + 20, headTopY + 10, 1, '#ffdf7e', 0.9);
         }
       }
     };
@@ -418,9 +495,9 @@ function SharedCompanionRobot({
   const poseLabel =
     phase === 'flying'
       ? 'rocket'
-      : activeEdge === 'right'
+      : mode === 'tour'
         ? 'peek-cling-right'
-        : 'peek-cling-left';
+        : 'standing-guide';
 
   return (
     <div
@@ -452,7 +529,7 @@ function SharedCompanionRobot({
           onMouseEnter={() => onHoverChange(true)}
           onMouseLeave={() => onHoverChange(false)}
           className={`pointer-events-auto absolute top-[34px] h-[92px] w-[76px] bg-transparent ${
-            mode === 'tour' ? 'right-0 cursor-pointer' : 'left-0 cursor-default'
+            mode === 'tour' ? 'right-0 cursor-pointer' : 'left-1/2 -translate-x-1/2 cursor-default'
           }`}
         />
       )}
@@ -1370,12 +1447,12 @@ export function GuestSplitShell({
 
           {/* 右栏当前步骤主体（严格顺序锁死，不可跳过；步骤切换轻柔横向移位，小机器人顺滑跟随） */}
           <section className="relative mt-3 flex w-full flex-col py-2 lg:my-auto">
-            {/* 注册区右侧不可见锚点：供全屏唯一共享小机器人双手扒住内容右侧边探出头陪伴 */}
+            {/* 注册区右侧不可见锚点：供全屏唯一共享小机器人端正站立/悬浮陪伴 */}
             <div
               ref={registerRobotAnchorRef}
               data-testid="guest-register-robot-anchor"
               aria-hidden="true"
-              className="pointer-events-none absolute top-4 right-0 h-16 w-0.5 lg:top-8 lg:-right-4 lg:bg-gradient-to-b lg:from-transparent lg:via-[#ffdb92]/45 lg:to-transparent"
+              className="pointer-events-none absolute top-4 right-0 h-16 w-0.5 lg:top-8 lg:-right-6"
             />
             <div
               key={step}

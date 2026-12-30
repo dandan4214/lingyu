@@ -176,6 +176,9 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
   assert.ok(shellSrc.includes('guest-register-robot-anchor'));
   assert.ok(shellSrc.includes('guest-tour-robot-anchor'));
   assert.ok(shellSrc.includes('drawRobotPeekCling2D'));
+  assert.ok(shellSrc.includes('drawRobotSprite2D'));
+  assert.ok(shellSrc.includes('standing-guide'));
+  assert.ok(shellSrc.includes('peek-cling-right'));
   assert.ok(shellSrc.includes('drawRobotRocket2D'));
   assert.equal(shellSrc.includes('GuestRobotSprite'), false, '注册步骤不应再各自单独渲染小机器人');
   assert.equal(shellSrc.includes('PeekingEdgeRobot'), false, '试玩抽屉不应再单独渲染第二只小机器人');
