@@ -456,3 +456,13 @@ html.lingyu-pet-transparent body {
   from { transform: scale(0.84); opacity: 0.5; }
   to { transform: scale(1); opacity: 1; }
 }
+
+@keyframes lyGuestStepInRight {
+  from { transform: translate3d(28px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+@keyframes lyGuestStepInLeft {
+  from { transform: translate3d(-28px, 0, 0); opacity: 0; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}

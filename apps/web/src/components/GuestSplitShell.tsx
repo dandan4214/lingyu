@@ -70,7 +70,16 @@ interface RobotAnchorPoint {
 }
 
 const SHARED_ROBOT_CANVAS = 148;
-const FLIGHT_DURATION_MS = 580;
+const FLIGHT_DURATION_MS = 680;
+
+const GUEST_STEP_ORDER: Record<GuestFlowStep, number> = {
+  'bind-intro': 0,
+  'bind-code': 1,
+  'bind-preview': 2,
+  register: 3,
+  'confirm-email': 4,
+  login: 5,
+};
 
 /**
  * 全屏唯一共享小机器人图层（严格满足同屏数量 === 1）：
@@ -122,6 +131,7 @@ function SharedCompanionRobot({
   const elapsedRef = useRef(0);
 
   const dockedAnchorRef = useRef<RobotAnchorPoint | null>(null);
+  const smoothDockedYRef = useRef<number | null>(null);
   const visualCenterRef = useRef<{ x: number; y: number } | null>(null);
   const flightRef = useRef<{
     startMs: number;
@@ -148,9 +158,18 @@ function SharedCompanionRobot({
       }
       const rect = registerAnchorRef.current?.getBoundingClientRect();
       if (vw >= 1024 && rect && rect.height > 0) {
+        // 若注册内容区正在从右侧收纳位（translateX 44vw）平滑滑回居中，剥离当前水平位移得到精确落点
+        let shiftX = 0;
+        const flowBody = registerAnchorRef.current?.closest('[data-testid="guest-right-flow-body"]');
+        if (flowBody && typeof window !== 'undefined' && typeof DOMMatrix !== 'undefined') {
+          const tf = window.getComputedStyle(flowBody).transform;
+          if (tf && tf !== 'none') {
+            shiftX = new DOMMatrix(tf).m41 || 0;
+          }
+        }
         return {
           edge: 'left',
-          edgeX: rect.left,
+          edgeX: rect.left - shiftX,
           centerY: rect.top + rect.height / 2,
         };
       }
@@ -334,13 +353,22 @@ function SharedCompanionRobot({
 
       const localCenterY = 88 - extraLiftY;
       const localEdgeX = anchor.edge === 'right' ? SHARED_ROBOT_CANVAS - scale : scale;
+      if (reducedMotion || smoothDockedYRef.current === null) {
+        smoothDockedYRef.current = anchor.centerY;
+      } else {
+        smoothDockedYRef.current += (anchor.centerY - smoothDockedYRef.current) * 0.22;
+        if (Math.abs(anchor.centerY - smoothDockedYRef.current) < 0.5) {
+          smoothDockedYRef.current = anchor.centerY;
+        }
+      }
+      const dockedY = smoothDockedYRef.current;
       const leftPx = Math.round(anchor.edgeX - localEdgeX);
-      const topPx = Math.round(anchor.centerY - 88);
+      const topPx = Math.round(dockedY - 88);
 
       wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
       visualCenterRef.current = {
         x: anchor.edge === 'right' ? anchor.edgeX - 28 : anchor.edgeX + 28,
-        y: anchor.centerY,
+        y: dockedY,
       };
 
       const isHappy = celebrating || moodRef.current === 'happy';
@@ -471,7 +499,17 @@ export function GuestSplitShell({
 
   // 唯一主流程状态机
   const [step, setStep] = useState<GuestFlowStep>(initialStep);
+  const prevStepRef = useRef<GuestFlowStep>(initialStep);
+  const [stepSlideDir, setStepSlideDir] = useState<'forward' | 'backward' | 'none'>('none');
   const [bindingVerified, setBindingVerified] = useState(false);
+
+  useEffect(() => {
+    if (prevStepRef.current === step) return;
+    const prevOrder = GUEST_STEP_ORDER[prevStepRef.current] ?? 0;
+    const nextOrder = GUEST_STEP_ORDER[step] ?? 0;
+    setStepSlideDir(nextOrder >= prevOrder ? 'forward' : 'backward');
+    prevStepRef.current = step;
+  }, [step]);
 
   // 短码绑定子状态（全部留在单一实例内，收放预览绝不丢失）
   const [sessionMode, setSessionMode] = useState<'idle' | 'loading' | 'short_code' | 'legacy_offline' | 'error'>('idle');
@@ -1278,18 +1316,20 @@ export function GuestSplitShell({
         onPhaseChange={setRobotPhase}
       />
 
-      {/* 注册/绑定状态机主区：始终保持挂载与整屏水平居中，抽屉收回时稳稳显露、不丢输入与状态 */}
+      {/* 注册/绑定状态机主区：星球飞入时顺势向右推入收纳（translateX 44vw + opacity 0），返回时平滑挪回屏幕正中 */}
       <main
         aria-label="灵屿绑定与注册流程"
         aria-hidden={previewExpanded}
-        className={`relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-y-auto ${
+        className={`relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-x-hidden overflow-y-auto ${
           previewExpanded ? 'pointer-events-none' : ''
         }`}
       >
         <div
           data-testid="guest-right-flow-body"
           aria-hidden={previewExpanded}
-          className="mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 sm:px-8 sm:py-7 lg:pt-9 lg:pb-[4.5rem]"
+          className={`mx-auto flex w-full max-w-[600px] flex-1 flex-col px-5 pt-3 pb-5 transition-[transform,opacity] duration-[700ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none will-change-transform sm:px-8 sm:py-7 lg:pt-9 lg:pb-[4.5rem] ${
+            previewExpanded ? 'translate-x-[44vw] opacity-0' : 'translate-x-0 opacity-100'
+          }`}
         >
           {/* 顶部栏：声景开关 + 当前步骤标 + 老账号快捷分流 */}
           <header className="flex flex-wrap items-center justify-between gap-2 pb-4">
@@ -1328,7 +1368,7 @@ export function GuestSplitShell({
             </div>
           </header>
 
-          {/* 右栏当前步骤主体（严格顺序锁死，不可跳过） */}
+          {/* 右栏当前步骤主体（严格顺序锁死，不可跳过；步骤切换轻柔横向移位，小机器人顺滑跟随） */}
           <section className="relative mt-3 flex w-full flex-col py-2 lg:my-auto">
             {/* 注册区右侧不可见锚点：供全屏唯一共享小机器人双手扒住内容右侧边探出头陪伴 */}
             <div
@@ -1337,6 +1377,16 @@ export function GuestSplitShell({
               aria-hidden="true"
               className="pointer-events-none absolute top-4 right-0 h-16 w-0.5 lg:top-8 lg:-right-4 lg:bg-gradient-to-b lg:from-transparent lg:via-[#ffdb92]/45 lg:to-transparent"
             />
+            <div
+              key={step}
+              className={
+                stepSlideDir === 'forward'
+                  ? 'motion-safe:animate-[lyGuestStepInRight_520ms_cubic-bezier(0.22,1,0.36,1)_both]'
+                  : stepSlideDir === 'backward'
+                    ? 'motion-safe:animate-[lyGuestStepInLeft_520ms_cubic-bezier(0.22,1,0.36,1)_both]'
+                    : ''
+              }
+            >
             {/* 步骤 1A：绑定引导与支持工具透明告知 */}
             {step === 'bind-intro' && (
               <div data-testid="guest-step-bind-intro" className="flex flex-col">
@@ -1941,6 +1991,7 @@ export function GuestSplitShell({
                 )}
               </div>
             )}
+            </div>
           </section>
         </div>
       </main>

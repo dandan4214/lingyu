@@ -190,14 +190,17 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestDemoPreviewPanel.tsx'),
     'utf8',
   );
-  // 星球和地块同屏且均无外框底盒；Token 用量复用完整脱敏看板（maskedDemo）；抽屉 450ms 横向缓动 + 半星宇宙微交互
+  // 星球和地块同屏且均无外框底盒；单一共享 3D 星球本尊 700ms 连续移位；Token 用量复用完整脱敏看板（maskedDemo）
+  assert.ok(previewSrc.includes('guest-shared-planet-layer'));
   assert.ok(previewSrc.includes('guest-full-planet-canvas'));
   assert.ok(previewSrc.includes('guest-tile-diorama-canvas'));
   assert.ok(previewSrc.includes('guest-preview-usage-dialog'));
   assert.ok(previewSrc.includes('guest-half-planet-fx'));
-  assert.ok(previewSrc.includes('duration-[450ms]'));
+  assert.ok(previewSrc.includes('duration-[700ms]'));
   assert.ok(previewSrc.includes('cubic-bezier(0.22,1,0.36,1)'));
   assert.ok(previewSrc.includes('motion-reduce:transition-none'));
+  assert.ok(shellSrc.includes('translate-x-[44vw]'), '展开导览时注册内容区应顺势向右推入收纳');
+  assert.ok(shellSrc.includes('lyGuestStepInRight'), '注册步骤切换应带轻柔横向平滑移位');
   assert.ok(previewSrc.includes('星球导览'));
   assert.ok(previewSrc.includes('示范数据'));
   assert.ok(previewSrc.includes('UsageDashboardModal'));
