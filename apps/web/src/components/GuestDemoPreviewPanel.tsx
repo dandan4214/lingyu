@@ -16,18 +16,12 @@ import {
   resolveSandboxTileEntries,
 } from '@/lib/demoPlanetState';
 import { PixelIcon } from '@/components/PixelIcons';
+import { UsageDashboardModal, type DashboardHeatmapItem } from '@/components/UsageDashboardModal';
 
 const GUEST_DEMO_PLANET_SEED = 'LY-2026-A7';
 const GUEST_TOUR_SUNDIAL_REVEAL_ORDER = 13; // 微曜星第 14 块，黄金星日晷。
 const GUEST_TOUR_LABEL = '点击体验 · 灵屿试玩版';
 const GUEST_TOUR_ARC_GLYPHS = Array.from(GUEST_TOUR_LABEL.replaceAll(' ', ''));
-
-function formatCompactTokens(v: number): string {
-  if (!Number.isFinite(v) || v <= 0) return '0';
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
-  return String(Math.round(v));
-}
 
 export interface GuestDemoPreviewPanelProps {
   expanded: boolean;
@@ -48,7 +42,6 @@ export function GuestDemoPreviewPanel({
   const [registryTick, setRegistryTick] = useState(0);
   const [usageOpen, setUsageOpen] = useState(false);
   const usageButtonRef = useRef<HTMLButtonElement>(null);
-  const closeUsageRef = useRef<HTMLButtonElement>(null);
 
   function closeUsage() {
     setUsageOpen(false);
@@ -61,7 +54,6 @@ export function GuestDemoPreviewPanel({
       return;
     }
     if (!usageOpen) return;
-    closeUsageRef.current?.focus();
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -352,11 +344,27 @@ export function GuestDemoPreviewPanel({
     [resolvedAll],
   );
 
+  const heatmapItems = useMemo<DashboardHeatmapItem[]>(
+    () =>
+      orderedTiles.map((entry) => ({
+        tileIndex: entry.meta.index,
+        revealOrder: entry.meta.revealOrder,
+        logicalDate: entry.logicalDate,
+        lit: entry.lit,
+        tokens: entry.st.tokens,
+        tierCode: entry.st.tier.code,
+        tierName: entry.st.tier.backendName,
+        medium: entry.meta.medium,
+        displayTitle: tileDisplayTitles[entry.meta.index] ?? MEDIUM_REGISTRY[entry.meta.medium].name,
+      })),
+    [orderedTiles, tileDisplayTitles],
+  );
+
   if (!expanded) {
     return (
       <div
         data-testid="guest-half-planet-pane"
-        className="relative h-[min(83vw,356px,41dvh)] w-full shrink-0 [--planet-radius:min(39vw,180px,19dvh)] lg:h-full lg:w-[calc(var(--planet-radius)*1.45)] lg:[--planet-radius:min(27vw,42dvh)]"
+        className="relative h-[min(70vw,300px,35dvh)] w-full shrink-0 [--planet-radius:min(33vw,152px,16.5dvh)] lg:pointer-events-none lg:absolute lg:inset-y-0 lg:left-0 lg:z-20 lg:h-full lg:w-[calc(var(--planet-radius)*1.42)] lg:[--planet-radius:min(21.5vw,33.5dvh)]"
       >
         <button
           ref={expandButtonRef}
@@ -365,7 +373,7 @@ export function GuestDemoPreviewPanel({
           aria-expanded={false}
           aria-label={GUEST_TOUR_LABEL}
           onClick={onExpand}
-          className="group relative block h-full w-[calc(var(--planet-radius)*1.45)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.19)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
+          className="group pointer-events-auto relative block h-full w-[calc(var(--planet-radius)*1.42)] cursor-pointer overflow-hidden text-[#ffdf9b] [--arc-radius:calc(var(--planet-radius)*1.16)] [--planet-center:calc(var(--planet-radius)*-0.035)] focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-[#ffdf9b] lg:w-full"
         >
           <canvas
             ref={planetCanvasRef}
@@ -377,7 +385,7 @@ export function GuestDemoPreviewPanel({
           <span
             aria-hidden="true"
             data-testid="guest-preview-arc"
-            className="pointer-events-none absolute inset-0 font-bold text-[length:var(--arc-font)] leading-none tracking-normal [--arc-font:clamp(14px,4.25vw,18px)] [--arc-step:atan2(calc(var(--arc-font)*1.02),var(--arc-radius))] [text-shadow:2px_2px_0_#090d1f,0_0_8px_#0a1027] group-hover:text-[#fff0cb] lg:[--arc-font:clamp(19px,1.5vw,26px)]"
+            className="pointer-events-none absolute inset-0 font-bold text-[length:var(--arc-font)] leading-none tracking-normal [--arc-font:clamp(13px,3.8vw,16px)] [--arc-step:atan2(calc(var(--arc-font)*0.96),var(--arc-radius))] [text-shadow:2px_2px_0_#090d1f,0_0_8px_#0a1027] group-hover:text-[#fff0cb] lg:[--arc-font:clamp(16px,1.3vw,22px)]"
           >
             {GUEST_TOUR_ARC_GLYPHS.map((glyph, index) => (
               <span
@@ -434,46 +442,38 @@ export function GuestDemoPreviewPanel({
             data-testid="guest-preview-usage-button"
             aria-haspopup="dialog"
             aria-expanded={usageOpen}
-            aria-controls={usageOpen ? 'guest-preview-usage' : undefined}
-            onClick={() => usageOpen ? closeUsage() : setUsageOpen(true)}
+            onClick={() => (usageOpen ? closeUsage() : setUsageOpen(true))}
             className="px-console-btn-amber mb-0.5 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap px-2 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] sm:px-3"
           >
             <PixelIcon name="chart" size={14} />
             Token 用量
           </button>
-
-          {usageOpen && (
-            <div
-              id="guest-preview-usage"
-              data-testid="guest-preview-usage-dialog"
-              role="dialog"
-              aria-labelledby="guest-preview-usage-title"
-              className="absolute top-full right-0 z-20 mt-2 w-72 max-w-full border-2 border-[#ffdb92] bg-[#172138] p-3 shadow-[4px_4px_0_#070b14]"
-            >
-              <div className="flex items-center justify-between gap-2 border-b border-[#3a4b73] pb-2">
-                <h2 id="guest-preview-usage-title" className="font-pixel text-sm text-[#ffdb92]">示范 Token 用量</h2>
-                <button
-                  ref={closeUsageRef}
-                  type="button"
-                  onClick={closeUsage}
-                  className="cursor-pointer border border-[#516588] bg-[#202e4a] px-2 py-1 text-xs text-[#f5efe0] hover:border-[#ffdb92] focus-visible:outline-2 focus-visible:outline-[#ffdb92]"
-                >
-                  关闭
-                </button>
-              </div>
-              <dl className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-2 text-xs text-[#b9cae3]">
-                <dt>示范星球累计</dt>
-                <dd className="font-mono font-bold text-[#7ef3ff]">{formatCompactTokens(totalDemoTokens)} Token</dd>
-                <dt>所选地块 #{tileNumber}</dt>
-                <dd className="font-mono font-bold text-[#ffdb92]">{formatCompactTokens(selectedEntry.st.tokens)} Token</dd>
-              </dl>
-            </div>
-          )}
         </header>
 
-        <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] sm:gap-4">
-          <div data-testid="guest-preview-view-planet" className="px-console-bezel min-w-0">
-            <div className="px-lcd-panel relative flex aspect-[7/4] items-center justify-center overflow-hidden md:aspect-[8/5]">
+        <UsageDashboardModal
+          open={usageOpen}
+          onClose={closeUsage}
+          maskedDemo
+          dialogTestId="guest-preview-usage-dialog"
+          planetName={planet.name}
+          todayTokens={selectedEntry.st.tokens}
+          todayTierCode={selectedEntry.st.tier.code}
+          todayTierName={selectedEntry.st.tier.backendName}
+          totalTokens={totalDemoTokens}
+          litDays={DEMO_SINGLE_PLANET_LIT_DAYS}
+          heatmapItems={heatmapItems}
+          usageInsights={null}
+          isDemoMode
+          onSelectTile={(tileIndex) => {
+            faceTile(tileIndex);
+            setSelectedIdx(tileIndex);
+            drawStaticPlanetRef.current?.();
+          }}
+        />
+
+        <div className="grid items-center gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] sm:gap-6">
+          <div data-testid="guest-preview-view-planet" className="min-w-0 bg-transparent">
+            <div className="relative flex aspect-[7/4] items-center justify-center overflow-visible bg-transparent md:aspect-[8/5]">
               <canvas
                 ref={planetCanvasRef}
                 width={PLANET_W}
@@ -489,11 +489,11 @@ export function GuestDemoPreviewPanel({
                   drawStaticPlanetRef.current?.();
                 }}
                 aria-label={`示范星球 ${planet.name}，可拖拽旋转并点击地块`}
-                className="block w-full max-w-[300px] cursor-grab sm:max-w-[580px] touch-none active:cursor-grabbing [image-rendering:pixelated]"
+                className="block w-full max-w-[320px] cursor-grab sm:max-w-[580px] touch-none active:cursor-grabbing [image-rendering:pixelated]"
               />
             </div>
 
-            <div className="border-t border-[#344564] bg-[#111b2e] px-2.5 py-2.5 sm:px-3">
+            <div className="mt-2 px-1 py-2">
               <div className="mb-2 flex items-center justify-between gap-2 text-xs">
                 <span className="font-bold text-[#dbe6f5]">地块阵列</span>
                 <span className="font-mono text-[#ffdb92]">已选 #{tileNumber}</span>
@@ -516,7 +516,7 @@ export function GuestDemoPreviewPanel({
                       }}
                       className={`relative h-6 cursor-pointer border text-[10px] font-mono focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#fff0c6] ${selected
                         ? 'border-[#ffe094] bg-[#ebb043] font-bold text-[#201608] shadow-[inset_0_-2px_0_#a87523]'
-                        : 'border-[#415478] bg-[#1b2b45] text-[#d5e1f4] hover:border-[#7ef3ff] hover:bg-[#2a4264]'}`}
+                        : 'border-[#415478] bg-[#1b2b45]/80 text-[#d5e1f4] hover:border-[#7ef3ff] hover:bg-[#2a4264]'}`}
                     >
                       <span
                         aria-hidden="true"
@@ -534,28 +534,28 @@ export function GuestDemoPreviewPanel({
           <section
             data-testid="guest-preview-view-tile"
             aria-labelledby="guest-preview-tile-heading"
-            className="flex min-w-0 flex-col border-2 border-[#344564] bg-[#111b2e] shadow-[3px_3px_0_#080b12] md:self-center"
+            className="flex min-w-0 flex-col items-center bg-transparent text-center md:self-center"
           >
-            <div className="border-b border-[#344564] px-3 py-2 sm:px-4 sm:py-2.5">
-              <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+            <div className="px-2 py-1">
+              <div className="mb-1.5 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs">
                 <span className="font-mono font-bold text-[#ffdb92]">地块 #{tileNumber}</span>
-                <span className="border border-[#405476] bg-[#1a2d49] px-1.5 py-0.5 text-[#bce7f2]">{tileMedium.name}</span>
+                <span className="border border-[#405476] bg-[#1a2d49]/80 px-1.5 py-0.5 text-[#bce7f2]">{tileMedium.name}</span>
               </div>
-              <h2 id="guest-preview-tile-heading" className="font-pixel text-sm leading-relaxed text-[#f5efe0] sm:text-lg">
+              <h2 id="guest-preview-tile-heading" className="font-pixel text-base leading-relaxed text-[#f5efe0] [text-shadow:2px_2px_0_#090d1f] sm:text-xl">
                 {tileName}
               </h2>
             </div>
-            <div className="px-lcd-panel m-2 flex h-[128px] min-w-0 items-center justify-center overflow-hidden sm:m-3 sm:h-auto">
+            <div className="my-2 flex h-[156px] w-full min-w-0 items-center justify-center overflow-visible bg-transparent sm:my-3 sm:h-auto">
               <canvas
                 ref={tileCanvasRef}
                 width={DIORAMA_W}
                 height={DIORAMA_H}
                 data-testid="guest-tile-diorama-canvas"
                 aria-label={`示范地块 ${tileNumber}，${tileName}`}
-                className="block h-auto w-full max-w-[220px] sm:max-w-[310px] [image-rendering:pixelated]"
+                className="block h-auto w-full max-w-[240px] sm:max-w-[340px] [image-rendering:pixelated]"
               />
             </div>
-            <div className="flex items-center justify-between gap-2 border-t border-[#344564] px-3 py-2.5 text-xs text-[#b9cae3] sm:px-4">
+            <div className="flex items-center justify-center gap-2.5 px-2 py-1 text-xs text-[#b9cae3]">
               <span>成长档位</span>
               <span><strong className="mr-1.5 font-mono text-[#ffdb92]">{selectedEntry.st.tier.code}</strong>{selectedEntry.st.tier.backendName}</span>
             </div>

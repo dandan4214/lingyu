@@ -181,16 +181,20 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestDemoPreviewPanel.tsx'),
     'utf8',
   );
-  // 星球和地块同屏，Token 用量对话框保持在导览内。
+  // 星球和地块同屏且均无外框底盒；Token 用量复用完整脱敏看板（maskedDemo）
   assert.ok(previewSrc.includes('guest-full-planet-canvas'));
   assert.ok(previewSrc.includes('guest-tile-diorama-canvas'));
   assert.ok(previewSrc.includes('guest-preview-usage-dialog'));
   assert.ok(previewSrc.includes('星球导览'));
   assert.ok(previewSrc.includes('示范数据'));
+  assert.ok(previewSrc.includes('UsageDashboardModal'));
+  assert.ok(previewSrc.includes('maskedDemo'));
+  assert.equal(previewSrc.includes('px-console-bezel'), false, '展开导览星球不应有外边框');
+  assert.equal(previewSrc.includes('px-lcd-panel'), false, '展开导览星球与地皮不应有 LCD 框底');
+  assert.ok(previewSrc.includes('lg:absolute'), '桌面半星应左缘绝对定位悬浮，不挤压整屏居中的注册区');
   assert.ok(shellSrc.includes('guest-starfield'));
   assert.equal((previewSrc.match(/onClick=\{onExpand\}/g) ?? []).length, 1);
   assert.equal(shellSrc.includes('onClick={openPreview}'), false);
-  assert.equal(previewSrc.includes('UsageDashboardModal'), false);
   // 严禁混入完整体验站入口
   for (const forbidden of [
     'GalaxyView',
@@ -203,6 +207,30 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
   ]) {
     assert.equal(previewSrc.includes(forbidden), false, `只读预览不应引入 ${forbidden}`);
   }
+
+  // 完整脱敏看板契约：支持 maskedDemo 并以 *** / XXX 占位
+  const dashSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/UsageDashboardModal.tsx'),
+    'utf8',
+  );
+  assert.ok(dashSrc.includes('maskedDemo'));
+  assert.ok(dashSrc.includes('示范预览 · 绑定本机后解锁你的真实用量'));
+  assert.ok(dashSrc.includes("'***'"));
+  assert.ok(dashSrc.includes("'XXX'"));
+
+  // 3 幕引导与机器人讲解均已彻底去掉跳过按钮（保留「已有账号」登录入口）
+  const storySrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/GrowthStoryStage.tsx'),
+    'utf8',
+  );
+  assert.equal(storySrc.includes('story-skip-btn'), false, '3 幕引导不应再保留跳过按钮');
+  assert.ok(storySrc.includes('已有账号'));
+
+  const coachSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/FirstLaunchCoach.tsx'),
+    'utf8',
+  );
+  assert.equal(coachSrc.includes('跳过讲解'), false, '机器人讲解不应再保留跳过讲解按钮');
 
   const accountRouteSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/app/api/cloud/account/route.ts'),

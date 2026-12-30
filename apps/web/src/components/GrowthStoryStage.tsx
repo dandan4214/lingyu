@@ -358,10 +358,11 @@ export function GrowthStoryStage({
     setStory(next);
   }, [journeySound, reducedMotion, welcomeOpen]);
 
-  // 键盘无障碍：Enter / Space 触发当前幕点击，Escape 跳过
+  // 键盘无障碍：Enter / Space 触发当前幕点击；仅设置内重看弹窗支持 Escape 关闭
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (variant === 'pre-auth') return;
         if (document.querySelector('[aria-label="引导配乐设置"]')) return;
         event.preventDefault();
         onSkip();
@@ -379,7 +380,7 @@ export function GrowthStoryStage({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleStageClick, onSkip]);
+  }, [handleStageClick, variant, onSkip]);
 
   // 统一全 3 幕纯像素渲染主循环：
   // - 4 个透明底离屏 DioramaRenderer 按画家算法（上→左→右→下）合成 2×2 等距拼盘
@@ -877,14 +878,6 @@ export function GrowthStoryStage({
               已有账号
             </button>
           )}
-          <button
-            type="button"
-            data-testid="story-skip-btn"
-            onClick={onSkip}
-            className="min-h-9 cursor-pointer px-1 text-[#8fa3c7] transition-colors hover:text-[#f5efe0] focus-visible:outline-2 focus-visible:outline-[#ffdb92]"
-          >
-            跳过
-          </button>
         </div>
       </header>
 

@@ -909,13 +909,13 @@ export function GuestSplitShell({
         expandButtonRef={expandBtnRef}
       />
 
-      {/* 右侧（桌面）/ 底部（390px 窄屏）：永远为同一个注册/绑定状态机实例（不销毁、不丢节点） */}
+      {/* 注册/绑定状态机主区：收起态桌面端占满整屏宽度使表单相对整个屏幕水平居中；展开态收纳至右侧小机器人停靠栏 */}
       <main
         aria-label="灵屿绑定与注册流程"
         className={
           previewExpanded
             ? 'relative z-20 flex shrink-0 flex-row items-center justify-between gap-3 bg-[#10162c]/70 px-4 py-3 lg:h-full lg:w-[252px] lg:flex-col lg:justify-center lg:bg-transparent lg:px-5 lg:py-8'
-            : 'relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto'
+            : 'relative z-10 flex min-h-0 w-full flex-1 flex-col overflow-y-auto'
         }
       >
         {/* 展开试看态时：右侧（或移动端底部）收纳的小机器人 + 气泡「随时返回这里继续注册」 */}

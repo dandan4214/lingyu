@@ -32,6 +32,9 @@ export interface UsageDashboardModalProps {
   heatmapItems: DashboardHeatmapItem[];
   usageInsights: UsageInsightsSummary | null;
   isDemoMode: boolean;
+  /** 访客试玩脱敏示范模式：保留完整表格与图表结构，将所有具体数值替换为 *** / XXX 占位 */
+  maskedDemo?: boolean;
+  dialogTestId?: string;
   todayHourly?: Record<string, number> | null;
   onSelectTile?: (tileIndex: number) => void;
   onSyncNow?: () => void;
@@ -408,6 +411,8 @@ export function UsageDashboardModal({
   heatmapItems,
   usageInsights,
   isDemoMode,
+  maskedDemo = false,
+  dialogTestId,
   todayHourly,
   onSelectTile,
   onSyncNow,
@@ -583,13 +588,24 @@ export function UsageDashboardModal({
   const baselineBottomPct =
     hourlyBaselineAvg > 0 ? Math.min(92, Math.max(8, Math.round((hourlyBaselineAvg / hourlyPeak) * 100))) : 0;
 
+  // 访客脱敏示范模式（maskedDemo）：保留完整专业表格/图表，所有数值统一替换为 *** / XXX 占位
+  const mTok = (v: number) => (maskedDemo ? '***' : fmtTokens(v));
+  const mUsd = (v: number, prefix = '~$') => (maskedDemo ? '$***' : fmtUsd(v, prefix));
+  const mPct = (v: number) => (maskedDemo ? '**%' : `${v}%`);
+  const mSignedPct = (v: number) => (maskedDemo ? '+**%' : v >= 0 ? `+${v}%` : `${v}%`);
+  const mCount = (v: number) => (maskedDemo ? 'XXX' : String(v));
+  const mSmall = (v: number) => (maskedDemo ? 'XX' : String(v));
+  const mTier = (code: string) => (maskedDemo ? 'L*' : code);
+
   if (!open && !embedded) return null;
 
   const panelContent = (
     <div
       role={embedded ? undefined : 'dialog'}
       aria-modal={embedded ? undefined : 'true'}
-      aria-label="AI 用量看板"
+      aria-label={maskedDemo ? '示范 Token 用量看板' : 'AI 用量看板'}
+      data-testid={dialogTestId}
+      data-masked-demo={maskedDemo ? 'true' : undefined}
       className={
         embedded
           ? 'px-console-chassis relative flex w-full flex-col gap-3 p-3 sm:p-4'
@@ -607,23 +623,26 @@ export function UsageDashboardModal({
               <div className="flex flex-wrap items-center gap-1.5">
                 <h2 className="font-pixel text-sm font-bold">AI 用量看板</h2>
                 <span
+                  data-testid={maskedDemo ? 'usage-dashboard-masked-badge' : undefined}
                   className={`border border-[var(--console-ink)] px-1.5 py-0.5 text-[11px] font-bold ${
-                    isDemoMode
+                    isDemoMode || maskedDemo
                       ? 'bg-[#ebb043] text-[#1e1610]'
                       : 'bg-[#1b2437] text-[#52d18c]'
                   }`}
                 >
-                  {isDemoMode ? '示例数据' : '本地离线统计'}
+                  {maskedDemo ? '示范预览' : isDemoMode ? '示例数据' : '本地离线统计'}
                 </span>
               </div>
               <p className="mt-0.5 truncate text-xs opacity-75">
-                {planetName} · 地块成长仅计有效 Token，严格排除缓存命中
+                {maskedDemo
+                  ? '示范预览 · 绑定本机后解锁你的真实用量'
+                  : `${planetName} · 地块成长仅计有效 Token，严格排除缓存命中`}
               </p>
             </div>
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            {!isDemoMode && onSyncNow && (
+            {!isDemoMode && !maskedDemo && onSyncNow && (
               <button
                 type="button"
                 disabled={syncBusy}
@@ -653,12 +672,12 @@ export function UsageDashboardModal({
             <div className="flex items-center justify-between gap-1">
               <span className="text-[11px] text-[var(--console-lcd-mute)]">今日有效 Token</span>
               <span className="border border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
-                {todayTierCode}
+                {mTier(todayTierCode)}
               </span>
             </div>
             <div className="flex flex-wrap items-baseline gap-1.5">
               <span className="text-xl font-bold tracking-tight text-[#f3ecda] tabular-nums sm:text-2xl">
-                {fmtTokens(displayTodayTokens)}
+                {mTok(displayTodayTokens)}
               </span>
               {vsYesterdayPct !== null && (
                 <span
@@ -669,13 +688,13 @@ export function UsageDashboardModal({
                       : 'bg-[#3d2125] text-[#f87171]'
                   }`}
                 >
-                  {vsYesterdayPct >= 0 ? `+${vsYesterdayPct}%` : `${vsYesterdayPct}%`}
+                  {mSignedPct(vsYesterdayPct)}
                 </span>
               )}
             </div>
             <div className="text-[11px] text-[#52d18c]">
               {todayRequests > 0
-                ? `${todayRequests} 次请求 · 均 ${fmtTokens(todayAvgPerReq)}`
+                ? `${mCount(todayRequests)} 次请求 · 均 ${mTok(todayAvgPerReq)}`
                 : `当前地块 · ${todayTierName}`}
             </div>
           </div>
@@ -683,21 +702,21 @@ export function UsageDashboardModal({
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
             <span className="text-[11px] text-[var(--console-lcd-mute)]">近 1 小时速率</span>
             <div className="text-xl font-bold tracking-tight text-[#ffcb70] tabular-nums sm:text-2xl">
-              {fmtTokens(burnRate)}
+              {mTok(burnRate)}
               <span className="ml-1 text-xs font-normal text-[var(--console-lcd-mute)]">tok/min</span>
             </div>
             <div className="text-[11px] text-[var(--console-lcd-mute)]">
-              今日活跃约 {activeMins} 分钟
+              今日活跃约 {mCount(activeMins)} 分钟
             </div>
           </div>
 
           <div className="px-lcd-panel flex flex-col justify-between gap-1.5 p-3">
             <span className="text-[11px] text-[var(--console-lcd-mute)]">今日约合费用</span>
             <div className="text-xl font-bold tracking-tight text-[#52d18c] tabular-nums sm:text-2xl">
-              {fmtUsd(todayUsd)}
+              {mUsd(todayUsd)}
             </div>
             <div className="text-[11px] text-[var(--console-lcd-mute)]">
-              近 30 天累计 {fmtUsd(totalUsd)}
+              近 30 天累计 {mUsd(totalUsd)}
             </div>
           </div>
 
@@ -706,24 +725,26 @@ export function UsageDashboardModal({
               <span className="text-[11px] text-[var(--console-lcd-mute)]">来自缓存</span>
               {todayCacheSavedUsd > 0 && (
                 <span className="border border-[#080b12] bg-[#163449] px-1.5 py-0.5 text-[10px] font-bold text-[#7dd3fc] tabular-nums">
-                  省 {fmtUsd(todayCacheSavedUsd, '$')}
+                  省 {mUsd(todayCacheSavedUsd, '$')}
                 </span>
               )}
-              {todayCacheCoverage.status === 'unknown' && (
+              {!maskedDemo && todayCacheCoverage.status === 'unknown' && (
                 <span className="border border-[#080b12] bg-[#31261a] px-1.5 py-0.5 text-[10px] font-bold text-[#ffcb70]">
                   未上报
                 </span>
               )}
             </div>
             <div className="text-xl font-bold tracking-tight text-[#93c5fd] tabular-nums sm:text-2xl">
-              {todayCacheCoverage.status === 'unknown' ? '未上报' : fmtTokens(todayCacheRead)}
+              {!maskedDemo && todayCacheCoverage.status === 'unknown' ? '未上报' : mTok(todayCacheRead)}
             </div>
             <div className="text-[11px] text-[#ebb043]">
-              {todayCacheCoverage.status === 'unknown'
-                ? '日志缺少缓存字段（不按 0% 计算）'
-                : todayCacheCoverage.status === 'partial'
-                  ? `含 ${todayCacheCoverage.missingEntries} 条未上报缓存 · 不计入成长`
-                  : '缓存命中不计入地块成长'}
+              {maskedDemo
+                ? '缓存命中不计入地块成长'
+                : todayCacheCoverage.status === 'unknown'
+                  ? '日志缺少缓存字段（不按 0% 计算）'
+                  : todayCacheCoverage.status === 'partial'
+                    ? `含 ${todayCacheCoverage.missingEntries} 条未上报缓存 · 不计入成长`
+                    : '缓存命中不计入地块成长'}
             </div>
           </div>
         </section>
@@ -737,11 +758,13 @@ export function UsageDashboardModal({
                   {useWindowMix ? '近 30 天构成' : '今日构成'}
                 </span>
                 <span className="text-[#7dd3fc] tabular-nums">
-                  {cacheCoverage.status === 'unknown'
-                    ? `缓存命中 未上报（${cacheCoverage.missingEntries} 条缺失）`
-                    : cacheCoverage.status === 'partial'
-                      ? `来自缓存 ${cachePct}%（${cacheCoverage.missingEntries} 条未上报）${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`
-                      : `来自缓存 ${cachePct}%${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`}
+                  {maskedDemo
+                    ? `来自缓存 ${mPct(cachePct)} · 节省 ${mUsd(mixSavedUsd, '$')}`
+                    : cacheCoverage.status === 'unknown'
+                      ? `缓存命中 未上报（${cacheCoverage.missingEntries} 条缺失）`
+                      : cacheCoverage.status === 'partial'
+                        ? `来自缓存 ${cachePct}%（${cacheCoverage.missingEntries} 条未上报）${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`
+                        : `来自缓存 ${cachePct}%${mixSavedUsd > 0 ? ` · 节省 ${fmtUsd(mixSavedUsd, '$')}` : ''}`}
                 </span>
               </div>
               <span className="text-[11px] text-[#ebb043]">缓存命中不计入地块成长</span>
@@ -756,17 +779,17 @@ export function UsageDashboardModal({
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#60a5fa]" />
-                {cacheCoverage.status === 'unknown'
+                {!maskedDemo && cacheCoverage.status === 'unknown'
                   ? `缓存读取 未上报（${cacheCoverage.missingEntries} 条缺失）`
-                  : `缓存读取 ${fmtTokens(mixCacheRead)} (${cachePct}%)`}
+                  : `缓存读取 ${mTok(mixCacheRead)} (${mPct(cachePct)})`}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#ebb043]" />
-                输入 {fmtTokens(mixInputTotal)} ({inputPct}%)
+                输入 {mTok(mixInputTotal)} ({mPct(inputPct)})
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="inline-block h-2.5 w-2.5 border border-[#080b12] bg-[#52d18c]" />
-                输出 {fmtTokens(mixOutput)} ({outputPct}%)
+                输出 {mTok(mixOutput)} ({mPct(outputPct)})
               </span>
             </div>
           </section>
@@ -779,14 +802,14 @@ export function UsageDashboardModal({
               <span className="font-pixel text-xs font-bold text-[#ffcb70]">今日每小时用量</span>
               {hoveredHour !== null && (
                 <span className="border border-[#080b12] bg-[#25324b] px-1.5 py-0.5 text-[11px] font-bold text-[#f3ecda] tabular-nums">
-                  {String(hoveredHour).padStart(2, '0')}:00 · {fmtTokens(hourlySeries[hoveredHour] ?? 0)}
+                  {String(hoveredHour).padStart(2, '0')}:00 · {mTok(hourlySeries[hoveredHour] ?? 0)}
                 </span>
               )}
             </div>
             {hourlyBaselineAvg > 0 && (
               <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
                 <span className="inline-block w-4 border-t-2 border-dashed border-[#ffcb70]" />
-                30 天同时段均线 {fmtTokens(hourlyBaselineAvg)}/h
+                30 天同时段均线 {mTok(hourlyBaselineAvg)}/h
               </span>
             )}
           </div>
@@ -814,8 +837,8 @@ export function UsageDashboardModal({
                     onMouseLeave={() => setHoveredHour(null)}
                     onFocus={() => setHoveredHour(h)}
                     onBlur={() => setHoveredHour(null)}
-                    aria-label={`${h} 时用量 ${fmtTokens(val)}`}
-                    title={`${String(h).padStart(2, '0')}:00 · ${fmtTokens(val)} 有效 Token`}
+                    aria-label={`${h} 时用量 ${mTok(val)}`}
+                    title={`${String(h).padStart(2, '0')}:00 · ${mTok(val)} 有效 Token`}
                     className="group flex h-full flex-1 cursor-pointer flex-col justify-end p-0 focus:outline-none"
                   >
                     <span
@@ -851,12 +874,12 @@ export function UsageDashboardModal({
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#26344f] pt-2 text-xs">
             <span className="font-semibold text-[#f3ecda] tabular-nums">
               {busiestHour !== null
-                ? `最忙 ${busiestHour} 时 · 今日活跃 ${todayActiveHours} 小时`
+                ? `最忙 ${mSmall(busiestHour)} 时 · 今日活跃 ${mSmall(todayActiveHours)} 小时`
                 : '今日暂未产生小时记录'}
             </span>
             {vsYesterdayPct !== null && (
               <span className="text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
-                同比昨日此时 {vsYesterdayPct >= 0 ? `+${vsYesterdayPct}%` : `${vsYesterdayPct}%`}
+                同比昨日此时 {mSignedPct(vsYesterdayPct)}
               </span>
             )}
           </div>
@@ -868,11 +891,11 @@ export function UsageDashboardModal({
             <div className="flex items-center gap-2">
               <span className="font-pixel text-xs font-bold text-[#ffcb70]">近 30 天地块活跃热力图</span>
               <span className="border border-[#080b12] bg-[#25324b] px-2 py-0.5 text-[11px] font-bold text-[#52d18c]">
-                连续活跃 {streakDays} 天
+                连续活跃 {mSmall(streakDays)} 天
               </span>
             </div>
             <span className="text-[11px] text-[var(--console-lcd-mute)] tabular-nums">
-              已点亮 {litDays} / 30 块 · 累计 {fmtTokens(totalTokens)}
+              已点亮 {mSmall(litDays)} / 30 块 · 累计 {mTok(totalTokens)}
             </span>
           </div>
 
@@ -893,14 +916,14 @@ export function UsageDashboardModal({
                       onClose();
                     }
                   }}
-                  title={`第 ${idx + 1} 块 · ${item.logicalDate ?? '待点亮'} · ${item.lit ? `${fmtTokens(item.tokens)} (${item.tierCode})` : '未破土'}`}
+                  title={`第 ${idx + 1} 块 · ${item.logicalDate ?? '待点亮'} · ${item.lit ? `${mTok(item.tokens)} (${mTier(item.tierCode)})` : '未破土'}`}
                   style={{ backgroundColor: bg }}
                   className={`flex h-9 cursor-pointer flex-col items-center justify-center border-2 text-[10px] font-bold tabular-nums transition ${
                     item.lit ? 'border-[#080b12] text-[#111722]' : 'border-[#26344f] text-[#6d7f9f]'
                   } ${isActive ? 'ring-2 ring-[#ffcb70] ring-offset-1 ring-offset-[#0c121e]' : ''}`}
                 >
                   <span>D{idx + 1}</span>
-                  <span className="text-[9px] opacity-85">{item.lit ? item.tierCode : '—'}</span>
+                  <span className="text-[9px] opacity-85">{item.lit ? mTier(item.tierCode) : '—'}</span>
                 </button>
               );
             })}
@@ -923,7 +946,7 @@ export function UsageDashboardModal({
                 </span>
                 <span className="truncate">{activeCell.displayTitle}</span>
                 <span className="font-bold tabular-nums text-[#52d18c]">
-                  {activeCell.lit ? `${fmtTokens(activeCell.tokens)} (${activeCell.tierCode})` : '未破土'}
+                  {activeCell.lit ? `${mTok(activeCell.tokens)} (${mTier(activeCell.tierCode)})` : '未破土'}
                 </span>
               </div>
             ) : (
@@ -956,6 +979,10 @@ export function UsageDashboardModal({
 
             {effectiveInsights && effectiveInsights.byTool.length > 0 ? (
               <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between border-b border-[#26344f] pb-1 text-[10px] text-[var(--console-lcd-mute)]">
+                  <span>工具</span>
+                  <span>有效 Token · 占比 · 约合费用</span>
+                </div>
                 {effectiveInsights.byTool.map((row) => {
                   const pct = Math.round((row.effectiveTokens / totalToolTokens) * 100);
                   const meta = TOOL_META[row.tool] ?? { label: row.tool, color: '#94a3b8' };
@@ -964,7 +991,7 @@ export function UsageDashboardModal({
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-[#f3ecda]">{meta.label}</span>
                         <span className="tabular-nums text-[var(--console-lcd-mute)]">
-                          {fmtTokens(row.effectiveTokens)} · {pct}% · {fmtUsd(row.estimatedUsd)}
+                          {mTok(row.effectiveTokens)} · {mPct(pct)} · {mUsd(row.estimatedUsd)}
                         </span>
                       </div>
                       <PixelSegmentedBar pct={pct} color={meta.color} />
@@ -1014,6 +1041,10 @@ export function UsageDashboardModal({
 
             {effectiveInsights && effectiveInsights.byModel.length > 0 ? (
               <div className="flex flex-col gap-2.5">
+                <div className="flex items-center justify-between border-b border-[#26344f] pb-1 text-[10px] text-[var(--console-lcd-mute)]">
+                  <span>模型族</span>
+                  <span>有效 Token · 占比 · 约合费用</span>
+                </div>
                 {effectiveInsights.byModel.slice(0, 6).map((row) => {
                   const pct = Math.round((row.effectiveTokens / totalModelTokens) * 100);
                   const col = MODEL_COLORS[row.modelFamily] ?? '#94a3b8';
@@ -1024,7 +1055,7 @@ export function UsageDashboardModal({
                           {MODEL_LABELS[row.modelFamily] ?? row.modelFamily}
                         </span>
                         <span className="tabular-nums text-[var(--console-lcd-mute)]">
-                          {fmtTokens(row.effectiveTokens)} · {pct}% · {fmtUsd(row.estimatedUsd)}
+                          {mTok(row.effectiveTokens)} · {mPct(pct)} · {mUsd(row.estimatedUsd)}
                         </span>
                       </div>
                       <PixelSegmentedBar pct={pct} color={col} />

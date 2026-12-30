@@ -358,7 +358,6 @@ export function RobotCoach({
               <span data-testid="coach-typed">{text}</span>
             </p>
             <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
-              {onSkip && <button type="button" className="lingyu-no-drag min-h-7 cursor-pointer text-[#b4c4e0] underline" onClick={onSkip}>跳过讲解</button>}
               {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
             </div>
           </section>
