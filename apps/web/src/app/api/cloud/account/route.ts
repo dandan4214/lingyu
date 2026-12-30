@@ -1,6 +1,7 @@
 import { accountResponse, cloudEnabled, cloudFailure, createCloudClient, requireCloudAccount } from '@/server/cloud';
 import { verifyPlanetCodeBindingForRegistration } from '@/server/planetCode';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
+import { extractNumericEmailOtp, getEmailOtpConfig } from '@/lib/emailOtpConfig';
 
 export const dynamic = 'force-dynamic';
 
@@ -65,13 +66,13 @@ export async function POST(req: Request) {
       return error ? emailDeliveryError(error.code, error.status) : accountResponse({ next: 'confirm-email' });
     }
     if (action === 'verify') {
+      const otpConfig = getEmailOtpConfig();
       const verification = typeof code === 'string' ? code.trim() : '';
-      const normalizedCode = verification.replace(/\s+/g, '');
-      const otp = /^\d{6,8}$/.test(normalizedCode) ? normalizedCode : null;
+      const otp = extractNumericEmailOtp(verification, otpConfig);
       if (!otp) {
         const endpoint = verification.length <= 2048 ? confirmationEndpoint(verification) : null;
         if (!endpoint) {
-          return accountResponse({ error: '请输入 6–8 位数字验证码，或粘贴有效的注册确认链接' }, 400);
+          return accountResponse({ error: otpConfig.invalidInputError }, 400);
         }
         const confirmation = await fetch(endpoint, {
           redirect: 'manual',

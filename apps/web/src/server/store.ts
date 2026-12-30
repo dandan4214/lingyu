@@ -171,6 +171,22 @@ export interface HydratedTileRecord {
   hourly: Record<string, number>;
 }
 
+export type CloudBindingEvidenceSource =
+  | 'active_device'
+  | 'synced_history'
+  | 'adopted_legacy';
+
+export interface CloudBindingEvidence {
+  /** 服务端权威判定：当前账号是否已完成有效本机绑定（绝不凭今日 Token=0 否认已绑） */
+  hasBinding: boolean;
+  /** 当前活跃未撤销的云端采集设备数 */
+  activeDeviceCount: number;
+  /** 是否存在已撤销且无其他活跃设备的授权 */
+  hasRevokedDeviceOnly: boolean;
+  /** 绑定权威证据来源 */
+  sources: CloudBindingEvidenceSource[];
+}
+
 export interface PlanetSnapshotResponse {
   deviceId: string;
   planetNumber: number;
@@ -205,6 +221,8 @@ export interface PlanetSnapshotResponse {
   lastSyncAt?: string | null;
   /** 历史已体验地貌列表（含重复项以保留频次，用于新星领养未探索地貌优先权重） */
   seenMedia?: MediumType[];
+  /** 云端账号的服务端权威绑定证据（用于登录后统一路由判定，避免依赖浏览器 localStorage） */
+  bindingEvidence?: CloudBindingEvidence;
 }
 
 export interface IncomingHourlyBucket {

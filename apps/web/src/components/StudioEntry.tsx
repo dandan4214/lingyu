@@ -207,7 +207,16 @@ export default function StudioEntry({
               cloudEmail={session.email}
               cloudLogoutBusy={session.logoutBusy}
               onCloudLogout={session.onLogout}
-              initialSnapshot={session.bindingResume?.snapshot ?? preloadResult?.snapshot ?? null}
+              initialSnapshot={
+                session.bindingResume?.snapshot ??
+                (session.enabled &&
+                preloadResult?.account.mode === 'signed-in' &&
+                preloadResult.account.email === session.email
+                  ? preloadResult.snapshot
+                  : !session.enabled
+                    ? (preloadResult?.snapshot ?? null)
+                    : null)
+              }
               bindingAccountResume={session.bindingResume}
               initialAccounts={preloadResult?.accounts}
               initialActiveAccountId={preloadResult?.activeAccountId}

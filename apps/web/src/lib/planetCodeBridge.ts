@@ -41,6 +41,8 @@ export interface PendingPlanetCodeSync {
   savedAt: string;
   /** 短码模式认领所需的同会话随机值（仅留浏览器内存/sessionStorage，绝不传给本地脚本） */
   redeemNonce?: string | null;
+  /** 提交注册时绑定的目标邮箱（用于严格多账号隔离，避免其他老账号登录时误导入） */
+  intendedEmail?: string | null;
 }
 
 export interface CuratedMemoryPlanetPreset {

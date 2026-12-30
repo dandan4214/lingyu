@@ -17,6 +17,8 @@ import {
   buildPlanetSnapshot,
   createDefaultProfile,
   getLogicalDate,
+  type CloudBindingEvidence,
+  type CloudBindingEvidenceSource,
   type IncomingHourlyBucket,
   type StoredPlanetProfile,
   type UsageInsightsSummary,
@@ -332,8 +334,77 @@ export async function withCloudState<T>(
   return withCloudStateUsingClient(client, user, operation, write, options);
 }
 
-export function getCloudPlanet() {
-  return withCloudState(({ profile, zone }) => buildPlanetSnapshot(profile, new Date(), zone));
+/**
+ * 基于云端账号存档与已授权设备表计算服务端权威绑定证据：
+ * - 不凭今日 Token = 0 否认已绑；
+ * - 兼容已领养/已有历史/已导入星球码的老档；
+ * - 区分仅有已撤销设备且无历史存档的新空号，绝不误拦已有星球。
+ */
+export function computeCloudBindingEvidence(
+  state: CloudState,
+  devices: ReadonlyArray<{ revoked_at: string | null }>,
+): CloudBindingEvidence {
+  const activeDeviceCount = devices.filter((d) => !d.revoked_at).length;
+  const revokedDeviceCount = devices.filter((d) => Boolean(d.revoked_at)).length;
+  const hasActiveDevice = activeDeviceCount > 0;
+  const hasRevokedDeviceOnly = !hasActiveDevice && revokedDeviceCount > 0;
+
+  const hasSyncedHistory = Boolean(
+    state.profile.lastSyncAt ||
+      state.profile.usageInsights ||
+      Object.keys(state.devices ?? {}).length > 0 ||
+      Object.keys(state.deviceInsights ?? {}).length > 0 ||
+      Object.keys(state.profile.days ?? {}).length > 0 ||
+      (state.profile.archivedPlanets?.length ?? 0) > 0,
+  );
+  const hasAdoptedLegacy = Boolean(state.profile.planetNameLocked);
+
+  const sources: CloudBindingEvidenceSource[] = [];
+  if (hasActiveDevice) sources.push('active_device');
+  if (hasSyncedHistory) sources.push('synced_history');
+  if (hasAdoptedLegacy) sources.push('adopted_legacy');
+
+  // 若仅有被撤销的设备且既未领养又无任何同步/历史记录，视为未完成有效绑定
+  const hasBinding =
+    hasActiveDevice ||
+    hasAdoptedLegacy ||
+    (hasSyncedHistory &&
+      !(
+        hasRevokedDeviceOnly &&
+        !state.profile.lastSyncAt &&
+        Object.keys(state.profile.days ?? {}).length === 0 &&
+        (state.profile.archivedPlanets?.length ?? 0) === 0
+      ));
+
+  return {
+    hasBinding,
+    activeDeviceCount,
+    hasRevokedDeviceOnly,
+    sources,
+  };
+}
+
+export async function getCloudPlanet() {
+  const { client, user } = await requireCloudAccount();
+  const [snapshotWithState, devicesRes] = await Promise.all([
+    withCloudStateUsingClient(client, user, (state) => ({
+      snapshot: buildPlanetSnapshot(state.profile, new Date(), state.zone),
+      state,
+    })),
+    client
+      .from(devicesTable)
+      .select('revoked_at')
+      .eq('user_id', user.id)
+      .then((r) => (r.error ? [] : (r.data ?? []))),
+  ]);
+  const bindingEvidence = computeCloudBindingEvidence(
+    snapshotWithState.state,
+    devicesRes as Array<{ revoked_at: string | null }>,
+  );
+  return {
+    ...snapshotWithState.snapshot,
+    bindingEvidence,
+  };
 }
 
 /**

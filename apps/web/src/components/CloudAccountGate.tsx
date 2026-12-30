@@ -19,6 +19,7 @@ import {
   splitPlanetCodeBucketsByToday,
 } from '@/lib/planetCodeBridge';
 import { markRobotBound } from '@/lib/robotBinding';
+import { getEmailOtpConfig, isPlausibleEmailVerificationInput } from '@/lib/emailOtpConfig';
 
 type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
@@ -215,6 +216,7 @@ export function CloudAccountGate({
   const channelRef = useRef<BroadcastChannel | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = active !== null;
+  const otpConfig = getEmailOtpConfig();
 
   const isElectronDesktop =
     typeof window !== 'undefined' &&
@@ -442,9 +444,9 @@ export function CloudAccountGate({
           setResendCooldown(60);
         }
         if (action === 'resend') {
-          setNotice('已重新发送邮箱验证码，请查收收件箱或垃圾邮件。');
+          setNotice(`已重新发送 ${otpConfig.primaryLength} 位邮箱验证码，请查收收件箱或垃圾邮件。`);
         } else if (action === 'login') {
-          setNotice('该邮箱尚未完成验证，请输入验证码或点击重新发送。');
+          setNotice(`该邮箱尚未完成验证，请输入 ${otpConfig.primaryLength} 位验证码或点击重新发送。`);
         }
         return;
       }
@@ -636,10 +638,10 @@ export function CloudAccountGate({
         (confirming ? (
           <form onSubmit={submitVerifyForm} className="mt-4 flex flex-col gap-4">
             <p className="break-words text-sm leading-relaxed text-[#b4c4e0]">
-              确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。复制邮件里的验证码或确认链接，粘贴在下面即可继续。
+              确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。{otpConfig.sentHint}
             </p>
             <label className="grid gap-2 text-xs font-medium text-[#b4c4e0]">
-              验证码或确认链接
+              {otpConfig.inputLabel}
               <input
                 name="code"
                 type="text"
@@ -647,7 +649,7 @@ export function CloudAccountGate({
                 maxLength={2048}
                 required
                 autoFocus
-                placeholder="输入验证码或粘贴确认链接"
+                placeholder={otpConfig.inputPlaceholder}
                 value={otpCode}
                 onChange={(event) => {
                   setOtpCode(event.target.value);
@@ -658,7 +660,7 @@ export function CloudAccountGate({
             </label>
             <button
               type="submit"
-              disabled={busy || otpCode.trim().length < 6}
+              disabled={busy || !isPlausibleEmailVerificationInput(otpCode, otpConfig)}
               className="h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-55"
             >
               {active === 'verify' ? '正在验证…' : '验证并继续'}

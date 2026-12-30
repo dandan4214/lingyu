@@ -87,6 +87,13 @@ import {
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
+import { resolveAuthenticatedEntryRoute } from '@/lib/authenticatedEntryRoute';
+import {
+  clearPendingPlanetCodeSync,
+  getClientLogicalDate,
+  loadPendingPlanetCodeSync,
+  splitPlanetCodeBucketsByToday,
+} from '@/lib/planetCodeBridge';
 import {
   buildInitialDemoTileRecords,
   DEMO_SINGLE_PLANET_LIT_DAYS,
@@ -516,6 +523,18 @@ export default function LingyuStudio({
   );
   const [initialLoadError, setInitialLoadError] = useState<string | null>(null);
   const [accountSwitching, setAccountSwitching] = useState(false);
+  const [pendingSyncFlushing, setPendingSyncFlushing] = useState<boolean>(() => {
+    if (!cloud || publicDemo || labMode || typeof window === 'undefined') return false;
+    const pending = loadPendingPlanetCodeSync(window.sessionStorage);
+    const curEmail = cloudEmail?.trim().toLowerCase() || '';
+    return Boolean(
+      pending &&
+        pending.intendedEmail &&
+        curEmail &&
+        pending.intendedEmail.trim().toLowerCase() === curEmail,
+    );
+  });
+  const realLoadSeqRef = useRef(0);
   const [demoHydrated, setDemoHydrated] = useState(!publicDemo || labMode);
   const [manualInput, setManualInput] = useState('50000');
   const [syncBusy, setSyncBusy] = useState(false);
@@ -677,10 +696,11 @@ export default function LingyuStudio({
     }
   }, [accountStorageScope, publicDemo, restartGuestTutorial]);
 
-  // 首次访问真实模式（当前账号尚无点亮记录或尚未完成首次领养命名）时，按账号隔离自动弹出新手引导，播完无缝衔接小机器人绑定与全屏寻星
+  // 首次访问本地单机非云端真实模式时按账号隔离自动弹出新手引导；
+  // 已登录云端账号统一由 resolveAuthenticatedEntryRoute 判定直达星球 / 选星 / 缺失绑定，绝不回弹公网访客 4 幕教学
   useEffect(() => {
     if (publicDemo || !realSnapshot || onboardingScopeChecked === accountStorageScope) return;
-    if (!labMode && !bindingAccountResume && !realSnapshot.planetNameLocked) {
+    if (!cloud && !labMode && !bindingAccountResume && !realSnapshot.planetNameLocked) {
       try {
         if (!window.localStorage.getItem(`lingyu_onboarded_v1:${accountStorageScope}`)) {
           setOnboardingOpen(true);
@@ -690,7 +710,7 @@ export default function LingyuStudio({
       }
     }
     setOnboardingScopeChecked(accountStorageScope);
-  }, [publicDemo, bindingAccountResume, realSnapshot, accountStorageScope, labMode, onboardingScopeChecked]);
+  }, [publicDemo, cloud, bindingAccountResume, realSnapshot, accountStorageScope, labMode, onboardingScopeChecked]);
 
   const tourStorageKey = `lingyu:first-launch-coach:${publicDemo ? 'demo' : accountStorageScope}`;
   const getTourStorage = () => publicDemo ? window.sessionStorage : window.localStorage;
@@ -1138,6 +1158,7 @@ export default function LingyuStudio({
 
   // 2.5 真实模式：启动时拉取本地持久化星球档案 + 每秒更新距次日 04:00 定格倒计时
   const refreshRealPlanet = async (showToast = false) => {
+    const reqSeq = ++realLoadSeqRef.current;
     setSyncBusy(true);
     if (!hasRealSnapshotRef.current) {
       setInitialLoadState('loading');
@@ -1145,6 +1166,7 @@ export default function LingyuStudio({
     }
     try {
       const res = await fetch('/api/planet', { cache: 'no-store' });
+      if (reqSeq !== realLoadSeqRef.current) return;
       if (!res.ok) {
         const errBody = (await res.json().catch(() => null)) as { code?: string; diagId?: string } | null;
         if (hasRealSnapshotRef.current) {
@@ -1186,6 +1208,7 @@ export default function LingyuStudio({
         throw new Error(`HTTP ${res.status}`);
       }
       const snap = (await res.json()) as PlanetSnapshotResponse;
+      if (reqSeq !== realLoadSeqRef.current) return;
       if (!hasRealSnapshotRef.current) {
         const config = generatePlanet(snap.planetSeed, snap.themeOverride === 'auto' ? {} : { themeOverride: snap.themeOverride });
         setSelectedIdx(snap.todayTileIndex ?? config.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
@@ -1447,8 +1470,106 @@ export default function LingyuStudio({
     void refreshSyncDiagnosticsQuietly();
   }, [refreshSyncDiagnosticsQuietly]);
 
+  // 若刚完成邮箱确认/登录且 sessionStorage 中仍有归属本账号的未落档绑定回执，先在加载态补刷落档再拉取最新星球快照（严禁跨账号导入）
   useEffect(() => {
-    if (!publicDemo) {
+    if (!cloud || publicDemo || labMode || typeof window === 'undefined') {
+      setPendingSyncFlushing(false);
+      return;
+    }
+    const pending = loadPendingPlanetCodeSync(window.sessionStorage);
+    const normalizedEmail = cloudEmail?.trim().toLowerCase() || '';
+    const intendedEmail = pending?.intendedEmail?.trim().toLowerCase() || '';
+    if (!pending || !normalizedEmail || !intendedEmail || intendedEmail !== normalizedEmail) {
+      setPendingSyncFlushing(false);
+      return;
+    }
+    let cancelled = false;
+    setPendingSyncFlushing(true);
+    const todayLogicalDate =
+      pending.receipt.usageInsights?.todayLogicalDate || getClientLogicalDate(new Date());
+    const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(
+      pending.receipt.buckets,
+      todayLogicalDate,
+    );
+    void (async () => {
+      try {
+        const hourlyRes = await fetch('/api/usage/hourly', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            buckets: todayBuckets,
+            usageInsights: pending.receipt.usageInsights ?? {
+              updatedAt: pending.receipt.generatedAt,
+              windowDays: 60,
+              todayLogicalDate,
+              todayEffectiveTokens: pending.receipt.todayTokens,
+              todayCacheReadTokens: 0,
+              todayEstimatedUsd: 0,
+              totalEffectiveTokens: pending.receipt.todayTokens,
+              totalCacheReadTokens: 0,
+              totalEstimatedUsd: 0,
+              burnRatePerMin: 0,
+              todayActiveMinutes: 0,
+              byTool: [],
+              byModel: [],
+              detectedTools: pending.receipt.detectedTools,
+            },
+            deviceId: `key:${pending.receipt.machineHash}`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (hourlyRes.ok) {
+          if (pending.wantMemoryPlanet && historyBuckets.length > 0) {
+            await fetch('/api/galaxy/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'forge',
+                memorySeed: pending.memoryPlanetSeed,
+                memoryTheme: pending.memoryPlanetTheme,
+                historyBuckets,
+              }),
+              signal: AbortSignal.timeout(10_000),
+            }).catch(() => undefined);
+          } else {
+            await fetch('/api/galaxy/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'skip' }),
+              signal: AbortSignal.timeout(10_000),
+            }).catch(() => undefined);
+          }
+          if (pending.redeemNonce) {
+            await fetch('/api/planet-code/claim', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                pairId: pending.receipt.pairId,
+                redeemNonce: pending.redeemNonce,
+              }),
+              signal: AbortSignal.timeout(6_000),
+            }).catch(() => undefined);
+          }
+          markRobotBound(window.localStorage, normalizedEmail);
+          clearPendingPlanetCodeSync(window.sessionStorage);
+        }
+      } catch {
+        // 失败时不伪造已绑定，保留暂存
+      } finally {
+        if (!cancelled) {
+          setPendingSyncFlushing(false);
+          void refreshRealPlanet(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [cloud, cloudEmail, publicDemo, labMode]);
+
+  useEffect(() => {
+    if (!publicDemo && !pendingSyncFlushing) {
       if (!initialSnapshot) {
         void refreshRealPlanet(false);
       }
@@ -1457,7 +1578,7 @@ export default function LingyuStudio({
       }
       void refreshSyncDiagnosticsQuietly();
     }
-  }, [publicDemo, cloud, initialSnapshot, initialAccounts, refreshSyncDiagnosticsQuietly]);
+  }, [publicDemo, pendingSyncFlushing, cloud, initialSnapshot, initialAccounts, refreshSyncDiagnosticsQuietly]);
 
   // 真实/云端模式：无需重新粘贴星球码，标签页回前台或定时静默拉取 /api/planet 自动感知本机采集器新用量
   useEffect(() => {
@@ -1674,19 +1795,65 @@ export default function LingyuStudio({
     setNoteSavedTip(false);
   }, [selectedIdx, resolvedAll]);
 
-  // 首次领养未锁名的新星球时，在非演示态且无引导/小机器人绑定/设置抽屉遮挡时自动进入全屏寻星
+  const entryRoute = useMemo(
+    () =>
+      resolveAuthenticatedEntryRoute({
+        publicDemo,
+        labMode,
+        cloud,
+        hasSnapshot: Boolean(realSnapshot),
+        initialLoadState,
+        accountSwitching,
+        pendingSyncFlushing,
+        snapshot: realSnapshot,
+        localRobotBound: robotBound,
+        bindingDeferred,
+        hasBindingResume: Boolean(bindingAccountResume),
+      }),
+    [
+      publicDemo,
+      labMode,
+      cloud,
+      realSnapshot,
+      initialLoadState,
+      accountSwitching,
+      pendingSyncFlushing,
+      robotBound,
+      bindingDeferred,
+      bindingAccountResume,
+    ],
+  );
+
+  const effectiveRobotBound = entryRoute.effectiveRobotBound;
+
+  // 同步服务端权威绑定态到当前账号作用域，避免新浏览器误判未绑定，也绝不跨账号写全局布尔
+  useEffect(() => {
+    if (publicDemo || labMode || !realSnapshot) return;
+    if (effectiveRobotBound && !robotBound) {
+      setRobotBound(true);
+      try {
+        markRobotBound(window.localStorage, accountStorageScope);
+      } catch {
+        // ignore storage restrictions
+      }
+    }
+  }, [publicDemo, labMode, realSnapshot, effectiveRobotBound, robotBound, accountStorageScope]);
+
+  // 首次领养未锁名的新星球时，同步更新弹窗态（渲染层同时用 effectiveAdoptionOpen / effectiveRobotBindingOpen 消除首帧闪屏）
   useEffect(() => {
     if (publicDemo || dataMode !== 'real' || view === 'galaxy' || viewingArchive || onboardingOpen || robotBindingOpen ||
-        settingsDrawerOpen || adoptionIntroOpen || onboardingScopeChecked !== accountStorageScope) return;
-    if (!realSnapshot || realSnapshot.planetNameLocked) return;
-    if (!robotBound && !bindingDeferred) {
+        settingsDrawerOpen || adoptionIntroOpen || (!cloud && onboardingScopeChecked !== accountStorageScope)) return;
+    if (entryRoute.destination === 'binding') {
       setBindingEntrySource('onboarding');
       setRobotBindingOpen(true);
       return;
     }
-    setAdoptionOpen(true);
+    if (entryRoute.destination === 'adoption') {
+      setAdoptionOpen(true);
+    }
   }, [
     publicDemo,
+    cloud,
     dataMode,
     view,
     viewingArchive,
@@ -1696,9 +1863,7 @@ export default function LingyuStudio({
     adoptionIntroOpen,
     onboardingScopeChecked,
     accountStorageScope,
-    robotBound,
-    bindingDeferred,
-    realSnapshot,
+    entryRoute.destination,
   ]);
 
   const handleForgeMemoryPlanet = async () => {
@@ -2199,6 +2364,20 @@ export default function LingyuStudio({
     dioramaRendererRef.current?.setShowGrid(showGrid);
   }, [showGrid, view]);
 
+  // 同步帧首判定：若统一路由结果为 adoption 或 binding，在首帧即以对应全屏层接管，彻底杜绝先闪正式星球再跳转
+  const autoBlockStage =
+    !publicDemo &&
+    !labMode &&
+    dataMode === 'real' &&
+    !viewingArchive &&
+    view !== 'galaxy' &&
+    !onboardingOpen &&
+    !settingsDrawerOpen;
+  const effectiveAdoptionOpen =
+    (adoptionOpen || (autoBlockStage && entryRoute.destination === 'adoption')) && !adoptionIntroOpen;
+  const effectiveRobotBindingOpen =
+    robotBindingOpen || (autoBlockStage && entryRoute.destination === 'binding');
+
   // 星球渲染循环
   const anyModalOpen =
     timelineOpen ||
@@ -2206,9 +2385,9 @@ export default function LingyuStudio({
     shareOpen ||
     dashboardOpen ||
     onboardingOpen ||
-    robotBindingOpen ||
+    effectiveRobotBindingOpen ||
     recapOpen ||
-    adoptionOpen ||
+    effectiveAdoptionOpen ||
     adoptionIntroOpen ||
     memoryOfferOpen ||
     settingsDrawerOpen;
@@ -2229,7 +2408,7 @@ export default function LingyuStudio({
     labMode,
     demoHydrated,
     viewingArchive: Boolean(viewingArchive),
-    hasSnapshot: Boolean(realSnapshot),
+    hasSnapshot: Boolean(realSnapshot) && !pendingSyncFlushing,
     initialLoadState,
     accountSwitching,
   });
@@ -3096,7 +3275,7 @@ export default function LingyuStudio({
             onCloudLogin={onCloudLogin}
             onCloudRegister={onCloudRegister}
             currentAccount={accounts.find((a) => a.id === activeAccountId)}
-            robotBound={robotBound}
+            robotBound={effectiveRobotBound}
             onReplayRobotBinding={() => {
               setBindingEntrySource('profile');
               setRobotBindingOpen(true);
@@ -3814,7 +3993,7 @@ export default function LingyuStudio({
                                 ? '定时检查中'
                                 : '同步异常 · 查看'}
                       </button>
-                    ) : !publicDemo && !labMode && !robotBound && bindingDeferred ? (
+                    ) : !publicDemo && !labMode && !effectiveRobotBound && bindingDeferred ? (
                       <button
                         type="button"
                         data-testid="studio-deferred-binding-btn"
@@ -3909,7 +4088,7 @@ export default function LingyuStudio({
                               ? '待补传 · 重试'
                               : '同步异常 · 查看'}
                         </button>
-                      ) : !publicDemo && !labMode && !robotBound && bindingDeferred ? (
+                      ) : !publicDemo && !labMode && !effectiveRobotBound && bindingDeferred ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -5117,7 +5296,7 @@ export default function LingyuStudio({
         </div>
       )}
       <PlanetAdoptionModal
-        open={adoptionOpen && !adoptionIntroOpen}
+        open={effectiveAdoptionOpen && !adoptionIntroOpen}
         journeySound={!labMode && !planetNameLocked}
         planetNumber={realSnapshot?.planetNumber ?? 1}
         planet={planet}
@@ -5193,7 +5372,7 @@ export default function LingyuStudio({
 
       {/* 全屏无框小机器人首次绑定与授权流 */}
       <RobotBindingStage
-        open={robotBindingOpen}
+        open={effectiveRobotBindingOpen}
         journeySound={!labMode}
         publicDemo={publicDemo}
         planetCodeMode={Boolean((publicDemo || cloud) && !isDesktopApp)}

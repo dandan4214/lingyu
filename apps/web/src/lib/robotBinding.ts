@@ -60,10 +60,12 @@ export function getRobotBoundKey(scope?: string): string {
 export function isRobotBound(storage?: StorageLike | null, scope?: string): boolean {
   if (!storage) return false;
   try {
-    return (
-      storage.getItem(getRobotBoundKey(scope)) === '1' ||
-      storage.getItem(ROBOT_BOUND_STORAGE_KEY) === '1'
-    );
+    const trimmed = scope?.trim();
+    if (trimmed && trimmed !== 'default') {
+      // 显式账号作用域（如云端邮箱）严格隔离，绝不回退读取全局布尔，杜绝同浏览器多账号串号
+      return storage.getItem(getRobotBoundKey(trimmed)) === '1';
+    }
+    return storage.getItem(ROBOT_BOUND_STORAGE_KEY) === '1';
   } catch {
     return false;
   }
@@ -72,8 +74,12 @@ export function isRobotBound(storage?: StorageLike | null, scope?: string): bool
 export function markRobotBound(storage?: StorageLike | null, scope?: string): void {
   if (!storage) return;
   try {
-    storage.setItem(getRobotBoundKey(scope), '1');
-    storage.setItem(ROBOT_BOUND_STORAGE_KEY, '1');
+    const trimmed = scope?.trim();
+    if (trimmed && trimmed !== 'default') {
+      storage.setItem(getRobotBoundKey(trimmed), '1');
+    } else {
+      storage.setItem(ROBOT_BOUND_STORAGE_KEY, '1');
+    }
     storage.removeItem?.(ROBOT_DEFERRED_STORAGE_KEY);
   } catch {
     // ignore storage restrictions

@@ -37,6 +37,7 @@ import {
   type PlanetCodeRedeemFailureReason,
   type SyncRecoveryState,
 } from '@/lib/syncRecovery';
+import { getEmailOtpConfig, isPlausibleEmailVerificationInput } from '@/lib/emailOtpConfig';
 
 const PIXEL_INPUT =
   'h-11 w-full border-2 border-[#39486d] bg-[#0e1424]/92 px-3.5 text-sm text-[#f5efe0] outline-none placeholder:text-[#6f81a6] focus-visible:border-[#ffdb92]';
@@ -201,6 +202,7 @@ export function GuestSplitShell({
 
   // 邮箱注册 / 验证码 / 登录子状态（密码与验证码仅留内存，绝不写存储）
   const [email, setEmail] = useState('');
+  const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -210,6 +212,7 @@ export function GuestSplitShell({
   const [bindingExpiredInRegister, setBindingExpiredInRegister] = useState(false);
 
   const authBusy = authAction !== null;
+  const otpConfig = useMemo(() => getEmailOtpConfig(), []);
 
   const siteOrigin = useMemo(() => {
     if (typeof window !== 'undefined' && window.location?.origin) {
@@ -240,6 +243,7 @@ export function GuestSplitShell({
       setStep(initialStep === 'login' ? 'login' : state.step);
       setBindingVerified(state.bindingVerified);
       setEmail(state.email);
+      setRegisteredEmail(state.registeredEmail ?? null);
       setWantMemoryPlanet(state.wantMemoryPlanet);
       if (state.receipt) {
         setReceipt(state.receipt);
@@ -297,6 +301,7 @@ export function GuestSplitShell({
       memoryPlanetSeed: curatedMemoryPlanet?.seed ?? null,
       memoryPlanetTheme: curatedMemoryPlanet?.theme ?? null,
       email,
+      registeredEmail,
     });
   }, [
     step,
@@ -311,6 +316,7 @@ export function GuestSplitShell({
     wantMemoryPlanet,
     curatedMemoryPlanet,
     email,
+    registeredEmail,
   ]);
 
   useEffect(() => {
@@ -393,6 +399,7 @@ export function GuestSplitShell({
         hasReceipt: Boolean(receipt),
         hasActivePairSession: Boolean(pairId && (sessionMode === 'short_code' || sessionMode === 'legacy_offline')),
         hasEmailForConfirm: Boolean(email.trim()),
+        hasRegisteredEmail: Boolean(registeredEmail),
       });
       setStep(allowed);
       setAuthError('');
@@ -561,6 +568,19 @@ export function GuestSplitShell({
           setBindingVerified(true);
           setBindingExpiredInRegister(false);
           if (data.expiresAt) setSessionExpiresAt(data.expiresAt);
+          const preset = pickMemoryPlanetForMachine(data.payload.machineHash);
+          savePendingPlanetCodeSync(
+            typeof window !== 'undefined' ? window.sessionStorage : null,
+            {
+              receipt: data.payload,
+              wantMemoryPlanet: data.payload.pastActiveDays >= 1,
+              memoryPlanetSeed: preset.seed,
+              memoryPlanetTheme: preset.theme,
+              savedAt: new Date().toISOString(),
+              redeemNonce,
+              intendedEmail: null,
+            },
+          );
           setStep('bind-preview');
           return;
         } catch {
@@ -586,6 +606,19 @@ export function GuestSplitShell({
       setReceipt(decoded.payload);
       setBindingVerified(true);
       setBindingExpiredInRegister(false);
+      const legacyPreset = pickMemoryPlanetForMachine(decoded.payload.machineHash);
+      savePendingPlanetCodeSync(
+        typeof window !== 'undefined' ? window.sessionStorage : null,
+        {
+          receipt: decoded.payload,
+          wantMemoryPlanet: decoded.payload.pastActiveDays >= 1,
+          memoryPlanetSeed: legacyPreset.seed,
+          memoryPlanetTheme: legacyPreset.theme,
+          savedAt: new Date().toISOString(),
+          redeemNonce: null,
+          intendedEmail: null,
+        },
+      );
       setStep('bind-preview');
     } finally {
       setBindingBusy(false);
@@ -617,82 +650,99 @@ export function GuestSplitShell({
     setStep('register');
   };
 
-  const flushPendingSyncAfterAuth = useCallback(async (authenticatedEmail?: string) => {
-    if (typeof window === 'undefined') return;
-    const pending = loadPendingPlanetCodeSync(window.sessionStorage);
-    if (!pending) return;
-    const todayLogicalDate =
-      pending.receipt.usageInsights?.todayLogicalDate || getClientLogicalDate(new Date());
-    const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(
-      pending.receipt.buckets,
-      todayLogicalDate,
-    );
-    try {
-      const hourlyRes = await fetch('/api/usage/hourly', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          buckets: todayBuckets,
-          usageInsights: pending.receipt.usageInsights ?? {
-            updatedAt: pending.receipt.generatedAt,
-            windowDays: 60,
-            todayLogicalDate,
-            todayEffectiveTokens: pending.receipt.todayTokens,
-            todayCacheReadTokens: 0,
-            todayEstimatedUsd: 0,
-            totalEffectiveTokens: pending.receipt.todayTokens,
-            totalCacheReadTokens: 0,
-            totalEstimatedUsd: 0,
-            burnRatePerMin: 0,
-            todayActiveMinutes: 0,
-            byTool: [],
-            byModel: [],
-            detectedTools: pending.receipt.detectedTools,
-          },
-          deviceId: `key:${pending.receipt.machineHash}`,
-        }),
-        signal: AbortSignal.timeout(10_000),
-      });
-      if (hourlyRes.ok) {
-        if (pending.wantMemoryPlanet && historyBuckets.length > 0) {
-          await fetch('/api/galaxy/memory', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'forge',
-              memorySeed: pending.memoryPlanetSeed,
-              memoryTheme: pending.memoryPlanetTheme,
-              historyBuckets,
-            }),
-            signal: AbortSignal.timeout(10_000),
-          }).catch(() => undefined);
-        } else {
-          await fetch('/api/galaxy/memory', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'skip' }),
-            signal: AbortSignal.timeout(10_000),
-          }).catch(() => undefined);
+  const flushPendingSyncAfterAuth = useCallback(
+    async (authenticatedEmail: string | undefined, authMode: AuthAction) => {
+      if (typeof window === 'undefined') return;
+      const pending = loadPendingPlanetCodeSync(window.sessionStorage);
+      if (!pending) return;
+      const normalizedAuthEmail = authenticatedEmail?.trim().toLowerCase() || '';
+      const normalizedIntended = pending.intendedEmail?.trim().toLowerCase() || '';
+
+      // 严格多账号隔离：老账号通过「已有账号，登录」直登时，绝不把当前会话未归属或属于其他邮箱的暂存绑定写入该老账号！
+      if (authMode === 'login') {
+        if (!normalizedIntended || normalizedIntended !== normalizedAuthEmail) {
+          clearPendingPlanetCodeSync(window.sessionStorage);
+          return;
         }
-        if (pending.redeemNonce) {
-          await fetch('/api/planet-code/claim', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              pairId: pending.receipt.pairId,
-              redeemNonce: pending.redeemNonce,
-            }),
-            signal: AbortSignal.timeout(6_000),
-          }).catch(() => undefined);
-        }
-        markRobotBound(window.localStorage, authenticatedEmail?.trim().toLowerCase() || 'cloud');
+      } else if (normalizedIntended && normalizedAuthEmail && normalizedIntended !== normalizedAuthEmail) {
         clearPendingPlanetCodeSync(window.sessionStorage);
+        return;
       }
-    } catch {
-      // 网络异常时不清空暂存，后续仍可重试
-    }
-  }, []);
+
+      const todayLogicalDate =
+        pending.receipt.usageInsights?.todayLogicalDate || getClientLogicalDate(new Date());
+      const { todayBuckets, historyBuckets } = splitPlanetCodeBucketsByToday(
+        pending.receipt.buckets,
+        todayLogicalDate,
+      );
+      try {
+        const hourlyRes = await fetch('/api/usage/hourly', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            buckets: todayBuckets,
+            usageInsights: pending.receipt.usageInsights ?? {
+              updatedAt: pending.receipt.generatedAt,
+              windowDays: 60,
+              todayLogicalDate,
+              todayEffectiveTokens: pending.receipt.todayTokens,
+              todayCacheReadTokens: 0,
+              todayEstimatedUsd: 0,
+              totalEffectiveTokens: pending.receipt.todayTokens,
+              totalCacheReadTokens: 0,
+              totalEstimatedUsd: 0,
+              burnRatePerMin: 0,
+              todayActiveMinutes: 0,
+              byTool: [],
+              byModel: [],
+              detectedTools: pending.receipt.detectedTools,
+            },
+            deviceId: `key:${pending.receipt.machineHash}`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (hourlyRes.ok) {
+          if (pending.wantMemoryPlanet && historyBuckets.length > 0) {
+            await fetch('/api/galaxy/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'forge',
+                memorySeed: pending.memoryPlanetSeed,
+                memoryTheme: pending.memoryPlanetTheme,
+                historyBuckets,
+              }),
+              signal: AbortSignal.timeout(10_000),
+            }).catch(() => undefined);
+          } else {
+            await fetch('/api/galaxy/memory', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'skip' }),
+              signal: AbortSignal.timeout(10_000),
+            }).catch(() => undefined);
+          }
+          if (pending.redeemNonce) {
+            await fetch('/api/planet-code/claim', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                pairId: pending.receipt.pairId,
+                redeemNonce: pending.redeemNonce,
+              }),
+              signal: AbortSignal.timeout(6_000),
+            }).catch(() => undefined);
+          }
+          markRobotBound(window.localStorage, normalizedAuthEmail || 'cloud');
+          clearPendingPlanetCodeSync(window.sessionStorage);
+        }
+      } catch {
+        // 网络异常时不清空暂存、也不伪造已绑定，登录后可自动重试
+      }
+    },
+    [],
+  );
 
   const submitAuth = async (action: AuthAction) => {
     if (authBusy) return;
@@ -708,6 +758,19 @@ export function GuestSplitShell({
     setBindingExpiredInRegister(false);
 
     try {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (action === 'register' && receipt && curatedMemoryPlanet && typeof window !== 'undefined') {
+        savePendingPlanetCodeSync(window.sessionStorage, {
+          receipt,
+          wantMemoryPlanet: wantMemoryPlanet && receipt.pastActiveDays >= 1,
+          memoryPlanetSeed: curatedMemoryPlanet.seed,
+          memoryPlanetTheme: curatedMemoryPlanet.theme,
+          savedAt: new Date().toISOString(),
+          redeemNonce: sessionMode === 'short_code' ? redeemNonce : null,
+          intendedEmail: normalizedEmail,
+        });
+      }
+
       const payload: Record<string, unknown> = {
         action,
         email: email.trim(),
@@ -750,14 +813,17 @@ export function GuestSplitShell({
       }
 
       if (result?.next === 'confirm-email') {
+        if (action === 'register') {
+          setRegisteredEmail(normalizedEmail);
+        }
         setStep('confirm-email');
         if (action === 'register' || action === 'resend') {
           setResendCooldown(60);
         }
         if (action === 'resend') {
-          setAuthNotice('已重新发送邮箱验证码，请查收收件箱或垃圾邮件。');
+          setAuthNotice(`已重新发送 ${otpConfig.primaryLength} 位邮箱验证码，请查收收件箱或垃圾邮件。`);
         } else if (action === 'login') {
-          setAuthNotice('该邮箱尚未完成验证，请输入验证码或点击重新发送。');
+          setAuthNotice(`该邮箱尚未完成验证，请输入 ${otpConfig.primaryLength} 位验证码或点击重新发送。`);
         }
         return;
       }
@@ -769,7 +835,7 @@ export function GuestSplitShell({
       }
 
       // 登录 / 自动确认注册成功：先落档绑定的今日桶与零号回忆星，再清理访客暂存进入正式工作台
-      await flushPendingSyncAfterAuth(email.trim());
+      await flushPendingSyncAfterAuth(email.trim(), action);
       if (typeof window !== 'undefined') {
         clearGuestOnboardingState(window.sessionStorage);
       }
@@ -1339,12 +1405,12 @@ export function GuestSplitShell({
                   验证邮箱完成开星
                 </h1>
                 <p className="mt-2 break-words text-sm leading-relaxed text-[#b4c4e0]">
-                  确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。复制邮件里的验证码或确认链接粘贴在下面即可继续。
+                  确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。{otpConfig.sentHint}
                 </p>
 
                 <form onSubmit={handleSubmitVerify} className="mt-4 flex flex-col gap-3.5">
                   <label className="grid gap-1.5 text-xs font-medium text-[#b4c4e0]">
-                    验证码或确认链接
+                    {otpConfig.inputLabel}
                     <input
                       name="code"
                       data-testid="guest-otp-input"
@@ -1352,7 +1418,7 @@ export function GuestSplitShell({
                       autoComplete="one-time-code"
                       maxLength={2048}
                       required
-                      placeholder="输入验证码或粘贴确认链接"
+                      placeholder={otpConfig.inputPlaceholder}
                       value={otpCode}
                       onChange={(e) => {
                         setOtpCode(e.target.value);
@@ -1364,7 +1430,7 @@ export function GuestSplitShell({
                   <button
                     type="submit"
                     data-testid="guest-otp-submit-btn"
-                    disabled={authBusy || otpCode.trim().length < 6}
+                    disabled={authBusy || !isPlausibleEmailVerificationInput(otpCode, otpConfig)}
                     className="h-11 cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-5 text-sm font-bold text-[#1a140d] shadow-[3px_3px_0_#090d16] transition hover:brightness-105 disabled:opacity-55"
                   >
                     {authAction === 'verify' ? '正在验证…' : '验证并进入灵屿'}

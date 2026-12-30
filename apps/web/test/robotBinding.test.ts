@@ -30,13 +30,18 @@ function createMemoryStorage(): StorageLike {
   };
 }
 
-test('robotBinding 持久化：已绑定标志与勾选工具名单 lingyu-enabled-tools 读写正常', () => {
+test('robotBinding 持久化：已绑定标志按账号作用域严格隔离且勾选工具名单 lingyu-enabled-tools 读写正常', () => {
   const storage = createMemoryStorage();
   assert.equal(isRobotBound(storage, 'default'), false);
 
   markRobotBound(storage, 'acc-a');
-  assert.equal(storage.getItem(ROBOT_BOUND_STORAGE_KEY), '1');
+  assert.equal(storage.getItem(ROBOT_BOUND_STORAGE_KEY), null);
   assert.equal(isRobotBound(storage, 'acc-a'), true);
+  assert.equal(isRobotBound(storage, 'acc-b'), false);
+
+  markRobotBound(storage, 'default');
+  assert.equal(storage.getItem(ROBOT_BOUND_STORAGE_KEY), '1');
+  assert.equal(isRobotBound(storage, 'default'), true);
 
   saveEnabledTools(storage, ['claude-code', 'codex', 'claude-code']);
   assert.equal(storage.getItem(ENABLED_TOOLS_STORAGE_KEY), '["claude-code","codex"]');
@@ -188,7 +193,7 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.ok(studioSrc.includes("useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet')"));
   assert.ok(studioSrc.includes('lingyu-planet-frameless'));
   assert.match(studioSrc, /开始选取你的星球吧/);
-  assert.match(studioSrc, /open=\{adoptionOpen && !adoptionIntroOpen\}/);
+  assert.match(studioSrc, /open=\{(?:effectiveAdoptionOpen|adoptionOpen) && !adoptionIntroOpen\}/);
   assert.match(studioSrc, /onDismiss=\{planetNameLocked \|\| labMode \?/);
   const bindingComplete = studioSrc.slice(studioSrc.indexOf('onComplete={({ snapshot, forgedMemoryPlanet })'), studioSrc.indexOf('{/* v5：C 端新手隐私'));
   const [manualProceed, skip] = bindingComplete.split('onSkip=');

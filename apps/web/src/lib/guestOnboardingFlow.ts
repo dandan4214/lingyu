@@ -31,6 +31,8 @@ export interface GuestOnboardingPersistedState {
   memoryPlanetTheme: PlanetTheme | 'auto' | null;
   /** 仅保存用户输入的邮箱（非密码、非验证码、非本地路径） */
   email: string;
+  /** 已通过 register 提交并等待邮箱验证的账号邮箱（刷新时保持在 confirm-email，绝不因前序短码过期强迫重绑） */
+  registeredEmail?: string | null;
   savedAt: string;
 }
 
@@ -68,10 +70,14 @@ export function resolveAllowedGuestStep(
     hasReceipt: boolean;
     hasActivePairSession: boolean;
     hasEmailForConfirm?: boolean;
+    hasRegisteredEmail?: boolean;
   },
 ): GuestFlowStep {
   if (requested === 'login') return 'login';
   if (requested === 'confirm-email') {
+    if (options.hasRegisteredEmail && options.hasEmailForConfirm) {
+      return 'confirm-email';
+    }
     if (!options.bindingVerified) {
       return options.hasActivePairSession ? 'bind-code' : 'bind-intro';
     }
@@ -119,6 +125,10 @@ export function saveGuestOnboardingState(
   if (!storage) return;
   try {
     const safeEmail = typeof state.email === 'string' ? state.email.trim().slice(0, 254) : '';
+    const safeRegisteredEmail =
+      typeof state.registeredEmail === 'string' && state.registeredEmail.trim()
+        ? state.registeredEmail.trim().slice(0, 254)
+        : null;
     const record: GuestOnboardingPersistedState = {
       v: 1,
       step: state.step,
@@ -127,7 +137,8 @@ export function saveGuestOnboardingState(
         ? {
             mode: state.session.mode,
             pairId: state.session.pairId,
-            uploadToken: state.session.uploadToken,
+            // 已兑换验证后不再持久化 uploadToken，降低存储暴露面
+            uploadToken: state.bindingVerified ? null : state.session.uploadToken,
             redeemNonce: state.session.redeemNonce,
             expiresAt: state.session.expiresAt,
             ttlSeconds: state.session.ttlSeconds,
@@ -138,6 +149,7 @@ export function saveGuestOnboardingState(
       memoryPlanetSeed: state.memoryPlanetSeed ?? null,
       memoryPlanetTheme: state.memoryPlanetTheme ?? null,
       email: safeEmail,
+      registeredEmail: safeRegisteredEmail,
       savedAt: new Date().toISOString(),
     };
     storage.setItem(GUEST_ONBOARDING_STORAGE_KEY, JSON.stringify(record));
@@ -164,8 +176,6 @@ export function loadGuestOnboardingState(
 
     const session = parsed.session ?? null;
     const expired = isGuestBindingSessionExpired(session, nowMs);
-    const receipt = expired ? null : (parsed.receipt ?? null);
-    const bindingVerified = Boolean(!expired && parsed.bindingVerified && receipt);
     const validSteps: GuestFlowStep[] = [
       'bind-intro',
       'bind-code',
@@ -179,28 +189,46 @@ export function loadGuestOnboardingState(
       : 'bind-intro';
 
     const email = typeof parsed.email === 'string' ? parsed.email.trim().slice(0, 254) : '';
+    const registeredEmail =
+      typeof parsed.registeredEmail === 'string' && parsed.registeredEmail.trim()
+        ? parsed.registeredEmail.trim().slice(0, 254)
+        : null;
+    const waitingConfirmAfterRegister = rawStep === 'confirm-email' && Boolean(registeredEmail && email);
+
+    // 已完成注册正在等邮箱验证码时，不因前序短码 TTL 过时而清空已校验回执或打回 bind-code
+    const receipt = expired && !waitingConfirmAfterRegister ? null : (parsed.receipt ?? null);
+    const bindingVerified = waitingConfirmAfterRegister
+      ? Boolean(parsed.bindingVerified)
+      : Boolean(!expired && parsed.bindingVerified && receipt);
+
     const resolvedStep = resolveAllowedGuestStep(rawStep, {
       bindingVerified,
       hasReceipt: Boolean(receipt),
       hasActivePairSession: Boolean(session && !expired),
       hasEmailForConfirm: Boolean(email),
+      hasRegisteredEmail: Boolean(registeredEmail),
     });
 
-    const expiredSessionNotice = expired
-      ? '上次获取的星球码或绑定凭证已超过 10 分钟有效期，请点「换一个码」重新生成后继续。'
-      : null;
+    const expiredSessionNotice =
+      expired && !waitingConfirmAfterRegister
+        ? '上次获取的星球码或绑定凭证已超过 10 分钟有效期，请点「换一个码」重新生成后继续。'
+        : null;
 
     return {
       state: {
         v: 1,
-        step: expired && rawStep !== 'login' && rawStep !== 'bind-intro' ? 'bind-code' : resolvedStep,
+        step:
+          expired && !waitingConfirmAfterRegister && rawStep !== 'login' && rawStep !== 'bind-intro'
+            ? 'bind-code'
+            : resolvedStep,
         bindingVerified,
-        session: expired ? null : session,
+        session: expired && !waitingConfirmAfterRegister ? null : session,
         receipt,
         wantMemoryPlanet: Boolean(parsed.wantMemoryPlanet),
         memoryPlanetSeed: parsed.memoryPlanetSeed ?? null,
         memoryPlanetTheme: parsed.memoryPlanetTheme ?? null,
         email,
+        registeredEmail,
         savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : new Date(nowMs).toISOString(),
       },
       expiredSessionNotice,
