@@ -211,3 +211,44 @@ test('runBootPreload：网络或采集慢于软超时时绝不卡死，平滑退
   assert.equal(result.snapshot, null);
   assert.ok(stages.some((s) => s.statusText.includes('后台继续同步')));
 });
+
+test('runBootPreload：云端已有账号硬刷新时，即使同步/字体慢于软超时也保留 signed-in，绝不误判为 error', async () => {
+  const never = new Promise<never>(() => {});
+
+  const result = await runBootPreload({
+    publicDemo: true,
+    cloudAvailable: true,
+    minSplashMs: 10,
+    softTimeoutMs: 40,
+    detectAccount: async () => ({ mode: 'signed-in', email: 'captain@lingyu.local' }),
+    loadRegistry: async () => ({ version: 1, landmarks: [] }),
+    waitFonts: () => never,
+    triggerSync: async () => ({ ok: true, snapshot: null }),
+    fetchPlanet: () => never,
+    fetchAccounts: async () => null,
+  });
+
+  assert.equal(result.timedOut, true);
+  assert.deepEqual(result.account, { mode: 'signed-in', email: 'captain@lingyu.local' });
+  assert.equal(result.snapshot, null);
+});
+
+test('runBootPreload：云端账号核验本身慢于软超时时返回 pending 交由门控继续核验，绝不误弹会话校验失败', async () => {
+  const never = new Promise<never>(() => {});
+
+  const result = await runBootPreload({
+    publicDemo: true,
+    cloudAvailable: true,
+    minSplashMs: 10,
+    softTimeoutMs: 40,
+    detectAccount: () => never,
+    loadRegistry: async () => null,
+    waitFonts: async () => {},
+    triggerSync: () => never,
+    fetchPlanet: () => never,
+    fetchAccounts: () => never,
+  });
+
+  assert.equal(result.timedOut, true);
+  assert.deepEqual(result.account, { mode: 'pending' });
+});

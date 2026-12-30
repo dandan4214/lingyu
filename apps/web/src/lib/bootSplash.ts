@@ -15,9 +15,10 @@ export const SYNC_TIMEOUT_MS = 3200;
 export type BootAccountStatus =
   | { mode: 'local' }
   | { mode: 'signed-in'; email: string }
-  | { mode: 'signed-out' }
+  | { mode: 'signed-out'; reason?: 'expired' | 'missing' }
   | { mode: 'guest-demo' }
-  | { mode: 'error' };
+  | { mode: 'pending' }
+  | { mode: 'error'; status?: number; hasSessionCookie?: boolean };
 
 export type BootStageId =
   | 'checking-account'
@@ -94,13 +95,17 @@ function defaultSleep(ms: number): Promise<void> {
   });
 }
 
-function withSoftTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<{ value: T; timedOut: boolean }> {
+function withSoftTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  getFallback: () => T,
+): Promise<{ value: T; timedOut: boolean }> {
   return new Promise((resolve) => {
     let settled = false;
     const timer = setTimeout(() => {
       if (settled) return;
       settled = true;
-      resolve({ value: fallback, timedOut: true });
+      resolve({ value: getFallback(), timedOut: true });
     }, Math.max(0, timeoutMs));
 
     promise
@@ -114,7 +119,7 @@ function withSoftTimeout<T>(promise: Promise<T>, timeoutMs: number, fallback: T)
         if (settled) return;
         settled = true;
         clearTimeout(timer);
-        resolve({ value: fallback, timedOut: false });
+        resolve({ value: getFallback(), timedOut: false });
       });
   });
 }
@@ -180,6 +185,14 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
 
   emit('checking-account', 0.14, '正在核验登录状态…');
 
+  // 实时记录已解析的账号与快照，防止 3.5s 启动页软超时把已确认的 signed-in 误覆写为 error
+  let settledAccount: BootAccountStatus | null = null;
+  let settledSnapshot: PlanetSnapshotResponse | null = null;
+  let settledAccounts: AccountSummary[] = [];
+  let settledActiveAccountId = 'default';
+  let settledSyncAttempted = false;
+  let settledSyncSucceeded = false;
+
   const work = async (): Promise<Omit<BootPreloadResult, 'timedOut'>> => {
     // 1. 公共基础装载并行启动
     const registryPromise = deps.loadRegistry().catch(() => null);
@@ -191,6 +204,7 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
     } else {
       account = await deps.detectAccount().catch(() => ({ mode: 'error' as const }));
     }
+    settledAccount = account;
 
     emit('loading-atlas', 0.36, '正在点亮星海图鉴…');
 
@@ -210,6 +224,7 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
 
     // 3. 已有账号：并行触发增量同步 + 账号列表 + 奇观图鉴
     emit('syncing-usage', 0.56, '正在分析今日编码用量…');
+    settledSyncAttempted = true;
 
     const syncPromise = deps
       .triggerSync(syncTimeoutMs)
@@ -221,11 +236,19 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
       accountsPromise,
       registryPromise,
     ]);
+    settledSyncSucceeded = Boolean(syncOutcome.ok);
+    if (accountsPayload) {
+      settledAccounts = accountsPayload.accounts ?? [];
+      settledActiveAccountId = accountsPayload.activeAccountId ?? 'default';
+    }
 
     let snapshot: PlanetSnapshotResponse | null = syncOutcome.ok && syncOutcome.snapshot ? syncOutcome.snapshot : null;
-    if (!snapshot) {
+    if (snapshot) {
+      settledSnapshot = snapshot;
+    } else {
       emit('loading-planet', 0.78, '正在装载星球档案…');
       snapshot = await deps.fetchPlanet().catch(() => null);
+      if (snapshot) settledSnapshot = snapshot;
     }
 
     if (snapshot && registry && deps.preloadTodayLandmark) {
@@ -250,22 +273,25 @@ export async function runBootPreload(deps: BootPreloadDeps): Promise<BootPreload
     };
   };
 
-  const fallbackAccount: BootAccountStatus = !deps.cloudAvailable
-    ? deps.publicDemo
-      ? { mode: 'guest-demo' }
-      : { mode: 'local' }
-    : { mode: 'error' };
-
-  const fallbackResult: Omit<BootPreloadResult, 'timedOut'> = {
-    account: fallbackAccount,
-    snapshot: null,
-    accounts: [],
-    activeAccountId: 'default',
-    syncAttempted: false,
-    syncSucceeded: false,
+  const getTimeoutFallback = (): Omit<BootPreloadResult, 'timedOut'> => {
+    const account: BootAccountStatus =
+      settledAccount ??
+      (!deps.cloudAvailable
+        ? deps.publicDemo
+          ? { mode: 'guest-demo' }
+          : { mode: 'local' }
+        : { mode: 'pending' });
+    return {
+      account,
+      snapshot: settledSnapshot,
+      accounts: settledAccounts,
+      activeAccountId: settledActiveAccountId,
+      syncAttempted: settledSyncAttempted,
+      syncSucceeded: settledSyncSucceeded,
+    };
   };
 
-  const { value, timedOut } = await withSoftTimeout(work(), softTimeoutMs, fallbackResult);
+  const { value, timedOut } = await withSoftTimeout(work(), softTimeoutMs, getTimeoutFallback);
 
   if (timedOut) {
     emit('ready', 1, '正在后台继续同步…');

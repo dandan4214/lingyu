@@ -75,13 +75,19 @@ export interface BindingAccountResume {
   toolPreferences: CollectorToolId[];
 }
 
+const SESSION_EXPIRED_NOTICE = '登录状态已过期，请重新登录以恢复你的星球';
+
 function toGateAccountStatus(
   initialAccount: BootAccountStatus | null | undefined,
   cloudAvailable: boolean,
   allowGuestDemo: boolean,
 ): AccountStatus {
   if (initialAccount) {
-    if (initialAccount.mode === 'guest-demo') return { mode: 'signed-out' };
+    if (initialAccount.mode === 'pending') return { mode: 'loading' };
+    if (initialAccount.mode === 'guest-demo' || initialAccount.mode === 'signed-out') {
+      return { mode: 'signed-out' };
+    }
+    if (initialAccount.mode === 'error') return { mode: 'error' };
     return initialAccount;
   }
   if (!cloudAvailable) {
@@ -247,14 +253,22 @@ export function CloudAccountGate({
     toGateAccountStatus(initialAccount, cloudAvailable, allowGuestDemo),
   );
   const [hadCloudSession, setHadCloudSession] = useState(
-    () => initialAccount?.mode === 'signed-in',
+    () =>
+      initialAccount?.mode === 'signed-in' ||
+      (initialAccount?.mode === 'error' && Boolean(initialAccount.hasSessionCookie)),
   );
+  const hadCloudSessionRef = useRef(hadCloudSession);
+  hadCloudSessionRef.current = hadCloudSession;
+  const initialSessionExpired =
+    initialAccount?.mode === 'signed-out' && initialAccount.reason === 'expired';
   const [view, setView] = useState<View>(() =>
-    resolveInitialCloudGateView({
-      allowGuestDemo,
-      isElectronDesktop,
-      introSeen: typeof window !== 'undefined' && hasSeenCloudIntro(window.localStorage),
-    }),
+    initialSessionExpired
+      ? 'login'
+      : resolveInitialCloudGateView({
+          allowGuestDemo,
+          isElectronDesktop,
+          introSeen: typeof window !== 'undefined' && hasSeenCloudIntro(window.localStorage),
+        }),
   );
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [restartGuestTutorial, setRestartGuestTutorial] = useState(0);
@@ -266,7 +280,10 @@ export function CloudAccountGate({
   const [resendCooldown, setResendCooldown] = useState(0);
   const [active, setActive] = useState<Action | null>(null);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(() => (initialSessionExpired ? SESSION_EXPIRED_NOTICE : ''));
+  const [sessionExpiredNotice, setSessionExpiredNotice] = useState(() =>
+    initialSessionExpired ? SESSION_EXPIRED_NOTICE : '',
+  );
   const channelRef = useRef<BroadcastChannel | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = active !== null;
@@ -290,14 +307,30 @@ export function CloudAccountGate({
     if (result.mode === 'local') {
       setAccount({ mode: 'local' });
     } else if (result.mode === 'signed-out') {
-      try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
+      let hadStoredSession = false;
+      try {
+        hadStoredSession = sessionStorage.getItem('lingyu-cloud-authed') === '1';
+        sessionStorage.removeItem('lingyu-cloud-authed');
+      } catch { /* ignore */ }
+      const wasAuthed = hadCloudSessionRef.current || hadStoredSession;
       setHadCloudSession(false);
       setAccount({ mode: 'signed-out' });
+      if (result.reason === 'expired' || wasAuthed) {
+        switchView('login');
+        setNotice(SESSION_EXPIRED_NOTICE);
+        setSessionExpiredNotice(SESSION_EXPIRED_NOTICE);
+      } else {
+        setSessionExpiredNotice('');
+      }
     } else if (result.mode === 'signed-in') {
       try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
       setHadCloudSession(true);
+      setSessionExpiredNotice('');
       setAccount({ mode: 'signed-in', email: result.email });
     } else {
+      if (result.hasSessionCookie) {
+        setHadCloudSession(true);
+      }
       setAccount({ mode: 'error' });
     }
   }
@@ -333,7 +366,7 @@ export function CloudAccountGate({
     } catch {
       // 没有浏览器存储时仍可以进入引导。
     }
-    if (cloudAvailable && !initialAccount) {
+    if (cloudAvailable && (!initialAccount || initialAccount.mode === 'pending')) {
       void loadAccount();
     }
     const channel = new BroadcastChannel('lingyu-cloud-account');
@@ -519,6 +552,7 @@ export function CloudAccountGate({
       if (action === 'logout') {
         try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
         setHadCloudSession(false);
+        setSessionExpiredNotice('');
         setEmail('');
         setBindingResume(undefined);
         switchView('login');
@@ -877,9 +911,11 @@ export function CloudAccountGate({
       <GuestSplitShell
         initialStep={guestStep}
         initialMode={guestStep === 'login' ? 'login' : 'bind'}
+        initialNotice={guestStep === 'login' && sessionExpiredNotice ? sessionExpiredNotice : undefined}
         onAuthenticated={async () => {
           try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
           setHadCloudSession(true);
+          setSessionExpiredNotice('');
           setAuthPromptOpen(false);
           await loadAccount();
           channelRef.current?.postMessage('session-changed');

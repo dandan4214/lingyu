@@ -149,6 +149,14 @@ export function isDeviceAccessToken(token: string | null | undefined): boolean {
   return typeof token === 'string' && token.startsWith(DEVICE_ACCESS_TOKEN_PREFIX) && token.length >= 24;
 }
 
+export function hasSupabaseAuthCookie(
+  allCookies: ReadonlyArray<{ name: string; value: string }>,
+): boolean {
+  return allCookies.some(
+    (c) => /^sb-[a-z0-9_-]+-auth-token(?:\.\d+)?$/i.test(c.name) && Boolean(c.value?.trim()),
+  );
+}
+
 export async function createCloudClient() {
   const url = process.env.LINGYU_SUPABASE_URL;
   const key = process.env.LINGYU_SUPABASE_PUBLISHABLE_KEY;
@@ -164,7 +172,13 @@ export async function createCloudClient() {
     cookies: {
       getAll: () => jar.getAll(),
       setAll: (updates) => {
-        for (const { name, value, options } of updates) jar.set(name, value, options);
+        for (const { name, value, options } of updates) {
+          try {
+            jar.set(name, value, options);
+          } catch {
+            // 只读 Server Component 渲染上下文不允许改写 Cookie，交由 Route Handler 刷新
+          }
+        }
       },
     },
   });
@@ -204,11 +218,13 @@ export function createCloudTokenClient(accessToken: string): SupabaseClient {
 export class CloudError extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly meta?: Record<string, unknown>;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, meta?: Record<string, unknown>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.meta = meta;
   }
 }
 
@@ -222,11 +238,12 @@ export function cloudFailure(error: unknown) {
       {
         error: error.message,
         ...(error.code ? { code: error.code } : {}),
+        ...(error.meta ?? {}),
       },
       error.status,
     );
   }
-  return accountResponse({ error: '云端请求失败，请稍后重试' }, 503);
+  return accountResponse({ error: '云端请求失败，请稍后重试', code: 'AUTH_BACKEND_UNAVAILABLE' }, 503);
 }
 
 export function extractCloudSyncToken(req: Request): string | null {
@@ -240,12 +257,139 @@ export function extractCloudSyncToken(req: Request): string | null {
   return null;
 }
 
+export interface AuthErrorLike {
+  name?: string;
+  status?: number;
+  code?: string;
+  message?: string;
+}
+
+/**
+ * 精准区分「后端/网络瞬时故障」与「会话缺失/已过期」：
+ * - AuthRetryableFetchError（status=0）、AbortError、429、>=500 及底层网络异常统一归为后端暂不可用（503），
+ *   绝不把网络抖动误判为 401 强制踢出用户；
+ * - 真正缺失 Cookie、refresh token 已失效或撤销归为 401（区分 SESSION_EXPIRED 与 UNAUTHENTICATED）。
+ */
+export function isTransientCloudAuthError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as AuthErrorLike;
+  if (err.name === 'AuthRetryableFetchError' || err.name === 'AbortError' || err.name === 'TimeoutError') {
+    return true;
+  }
+  if (typeof err.status === 'number' && (err.status === 0 || err.status === 429 || err.status >= 500)) {
+    return true;
+  }
+  const msg = typeof err.message === 'string' ? err.message.toLowerCase() : '';
+  return (
+    msg.includes('fetch failed') ||
+    msg.includes('network') ||
+    msg.includes('econnrefused') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('enotfound') ||
+    msg.includes('socket hang up')
+  );
+}
+
+export function isTerminalSessionInvalidError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const err = error as AuthErrorLike;
+  if (err.name === 'AuthSessionMissingError') return true;
+  const code = typeof err.code === 'string' ? err.code : '';
+  return (
+    code === 'refresh_token_not_found' ||
+    code === 'invalid_refresh_token' ||
+    code === 'refresh_token_already_used' ||
+    code === 'session_not_found' ||
+    code === 'session_expired' ||
+    code === 'user_not_found' ||
+    code === 'user_banned'
+  );
+}
+
+export interface CloudAuthClientLike {
+  auth: {
+    getUser: (jwt?: string) => Promise<{ data: { user: User | null }; error: AuthErrorLike | null }>;
+    refreshSession: () => Promise<{
+      data: { user: User | null; session: { access_token?: string } | null };
+      error: AuthErrorLike | null;
+    }>;
+    signOut: (options?: { scope?: 'local' | 'global' | 'others' }) => Promise<{ error: AuthErrorLike | null }>;
+  };
+}
+
+/**
+ * 统一云端会话核验与短期 access_token 自动续期：
+ * 1. 先执行 `getUser()`（当 cookie 内 access_token 过期且 refresh_token 有效时，`@supabase/auth-js` 会自动续期并通过 `@supabase/ssr` 写回 Set-Cookie）；
+ * 2. 若因时钟偏移或服务端提前判定 JWT 失效导致 `getUser()` 返回非终态 401/403，且请求携带了 Supabase 会话 Cookie，
+ *    主动调用一次 `refreshSession()` 并对新 access_token 复核 `getUser(access_token)`，实现无感续期；
+ * 3. 明确区分真实后端/网络故障（503 AUTH_BACKEND_UNAVAILABLE）与会话过期/丢失（401 SESSION_EXPIRED / UNAUTHENTICATED），
+ *    永久失效时主动清理死 Cookie 避免循环报错。
+ */
+export async function resolveCloudAccountFromClient<TClient extends CloudAuthClientLike>(
+  client: TClient,
+  options: { hasAuthCookie: boolean },
+): Promise<{ client: TClient; user: User; refreshed: boolean }> {
+  const { hasAuthCookie } = options;
+  const sessionMeta = hasAuthCookie ? { hasSessionCookie: true } : undefined;
+
+  let userData: { user: User | null } = { user: null };
+  let userError: AuthErrorLike | null = null;
+  try {
+    const res = await client.auth.getUser();
+    userData = res.data;
+    userError = res.error;
+  } catch (thrown) {
+    if (isTransientCloudAuthError(thrown)) {
+      throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+    }
+    throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+  }
+
+  if (!userError && userData.user) {
+    return { client, user: userData.user, refreshed: false };
+  }
+
+  if (userError && isTransientCloudAuthError(userError)) {
+    throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+  }
+
+  // 短期 access_token 失效（如时钟偏移 / bad_jwt）但 Cookie 中仍持有有效 refresh_token 时，显式续期并复核
+  if (hasAuthCookie && !isTerminalSessionInvalidError(userError)) {
+    try {
+      const refreshed = await client.auth.refreshSession();
+      if (refreshed.error && isTransientCloudAuthError(refreshed.error)) {
+        throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+      }
+      const nextAccessToken = refreshed.data.session?.access_token;
+      if (!refreshed.error && nextAccessToken) {
+        const verified = await client.auth.getUser(nextAccessToken);
+        if (verified.error && isTransientCloudAuthError(verified.error)) {
+          throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+        }
+        if (!verified.error && verified.data.user) {
+          return { client, user: verified.data.user, refreshed: true };
+        }
+      }
+    } catch (thrown) {
+      if (thrown instanceof CloudError) throw thrown;
+      throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE', sessionMeta);
+    }
+  }
+
+  if (hasAuthCookie) {
+    await client.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    throw new CloudError('登录状态已过期，请重新登录', 401, 'SESSION_EXPIRED');
+  }
+  throw new CloudError('请先登录灵屿云端账号', 401, 'UNAUTHENTICATED');
+}
+
 export async function requireCloudAccount() {
+  const jar = await cookies();
+  const hasAuthCookie = hasSupabaseAuthCookie(jar.getAll());
   const client = await createCloudClient();
-  const { data, error } = await client.auth.getUser();
-  if (error && (error.status ?? 0) >= 500) throw new CloudError('云端登录服务暂不可用', 503);
-  if (error || !data.user) throw new CloudError('请先登录灵屿云端账号', 401);
-  return { client, user: data.user };
+  const resolved = await resolveCloudAccountFromClient(client, { hasAuthCookie });
+  return { client: resolved.client, user: resolved.user };
 }
 
 export async function requireCloudAccountWithToken(accessToken: string) {
@@ -255,7 +399,7 @@ export async function requireCloudAccountWithToken(accessToken: string) {
   }
   const client = createCloudTokenClient(trimmed);
   const { data, error } = await client.auth.getUser(trimmed);
-  if (error && (error.status ?? 0) >= 500) throw new CloudError('云端登录服务暂不可用', 503);
+  if (error && isTransientCloudAuthError(error)) throw new CloudError('云端登录服务暂不可用', 503, 'AUTH_BACKEND_UNAVAILABLE');
   if (error || !data.user) throw new CloudError('同步凭证无效或已过期，请重新授权设备', 401, 'INVALID_TOKEN');
   return { client, user: data.user };
 }

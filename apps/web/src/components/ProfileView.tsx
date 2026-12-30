@@ -8,7 +8,7 @@ import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
-import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
+import { DESKTOP_COMPANION_PROMISE, MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import type { FeedbackPrefillPayload, SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
 import type { CloudBindingEvidence } from '@/server/store';
@@ -821,6 +821,9 @@ export function ProfileView({
                   </div>
                   <p className="mt-0.5 text-[11px] leading-relaxed opacity-75">
                     下载既有 macOS 桌面内测包并登录同一账号即可开启本机自动同步与悬浮桌宠（当前公开包不含本轮网页短码改动）
+                  </p>
+                  <p className="mt-1 text-[11px] font-bold text-[#a86a1f] dark:text-[#ffdb92]">
+                    {DESKTOP_COMPANION_PROMISE}
                   </p>
                 </div>
                 <a

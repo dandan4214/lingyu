@@ -25,12 +25,16 @@ const FADE_OUT_MS = 300;
 async function detectBrowserAccount(): Promise<BootAccountStatus> {
   const result = await fetchCloudAccountWithRetry();
   if (result.mode === 'signed-out') {
+    let hadPreviousSession = false;
     try {
+      hadPreviousSession = window.sessionStorage.getItem('lingyu-cloud-authed') === '1';
       window.sessionStorage.removeItem('lingyu-cloud-authed');
     } catch {
       // ignore
     }
-    return { mode: 'signed-out' };
+    return result.reason === 'expired' || hadPreviousSession
+      ? { mode: 'signed-out', reason: 'expired' }
+      : { mode: 'signed-out' };
   }
   if (result.mode === 'signed-in') {
     try {

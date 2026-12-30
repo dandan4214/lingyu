@@ -24,9 +24,12 @@ export interface StorageLike {
   removeItem?(key: string): void;
 }
 
+export const DESKTOP_COMPANION_PROMISE = '安装后，可以把星球摆到桌面陪伴你。';
+
 export interface DesktopPromptCopy {
   badge: string;
   body: string;
+  companionHint: string;
   downloadLabel: string;
   dismissLabel: string;
 }
@@ -35,12 +38,14 @@ export const DESKTOP_PROMPT_COPY: Record<DesktopPromptVariant, DesktopPromptCopy
   first: {
     badge: '桌面版提示',
     body: '想每天写代码自动长出星球、还能把我放到桌面陪你？可以下载 macOS 桌面端，登录账号就能自动同步进度。',
+    companionHint: DESKTOP_COMPANION_PROMISE,
     downloadLabel: '下载 macOS 桌面端',
     dismissLabel: '先在网页逛逛',
   },
   second: {
     badge: '桌面版提示',
     body: '又见面啦！用着感觉怎么样？如果想体验完整桌面版（后台自动采集 Token + 透明悬浮桌宠），可以下载 macOS 桌面安装包，登录账号即可同步进度。',
+    companionHint: DESKTOP_COMPANION_PROMISE,
     downloadLabel: '下载 macOS 桌面端',
     dismissLabel: '暂不需要',
   },

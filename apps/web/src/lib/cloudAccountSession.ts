@@ -1,8 +1,8 @@
 export type CloudAccountFetchResult =
   | { mode: 'local' }
-  | { mode: 'signed-out' }
+  | { mode: 'signed-out'; reason?: 'expired' | 'missing' }
   | { mode: 'signed-in'; email: string }
-  | { mode: 'error' };
+  | { mode: 'error'; status?: number; hasSessionCookie?: boolean };
 
 export type CloudFetchLike = (
   input: string,
@@ -10,20 +10,31 @@ export type CloudFetchLike = (
 ) => Promise<{
   ok: boolean;
   status: number;
-  json: () => Promise<{ email?: string }>;
+  json: () => Promise<{ email?: string; code?: string; hasSessionCookie?: boolean }>;
 }>;
 
 export const CLOUD_ACCOUNT_RETRY_DELAY_MS = 800;
+export const CLOUD_ACCOUNT_TIMEOUT_MS = 8000;
 
 async function tryFetchCloudAccountOnce(
   fetchImpl: CloudFetchLike,
 ): Promise<{ terminal: boolean; result: CloudAccountFetchResult }> {
   try {
-    const response = await fetchImpl('/api/cloud/account', { cache: 'no-store' });
+    const init: RequestInit = {
+      cache: 'no-store',
+      ...(typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? { signal: AbortSignal.timeout(CLOUD_ACCOUNT_TIMEOUT_MS) }
+        : {}),
+    };
+    const response = await fetchImpl('/api/cloud/account', init);
     if (response.status === 404) {
       return { terminal: true, result: { mode: 'local' } };
     }
     if (response.status === 401) {
+      const payload = await response.json().catch(() => ({} as { code?: string }));
+      if (payload?.code === 'SESSION_EXPIRED') {
+        return { terminal: true, result: { mode: 'signed-out', reason: 'expired' } };
+      }
       return { terminal: true, result: { mode: 'signed-out' } };
     }
     if (response.ok) {
@@ -33,7 +44,15 @@ async function tryFetchCloudAccountOnce(
         result: { mode: 'signed-in', email: typeof payload?.email === 'string' ? payload.email : '' },
       };
     }
-    return { terminal: false, result: { mode: 'error' } };
+    const errPayload = await response.json().catch(() => ({} as { hasSessionCookie?: boolean }));
+    return {
+      terminal: false,
+      result: {
+        mode: 'error',
+        status: response.status,
+        ...(errPayload?.hasSessionCookie ? { hasSessionCookie: true } : {}),
+      },
+    };
   } catch {
     return { terminal: false, result: { mode: 'error' } };
   }

@@ -50,7 +50,10 @@ export function extractNumericEmailOtp(
   rawInput: string,
   config: EmailOtpConfig = getEmailOtpConfig(),
 ): string | null {
-  const normalized = rawInput.replace(/[\s-]+/g, '').trim();
+  const asciiDigits = rawInput.replace(/[０-９]/g, (ch) =>
+    String.fromCharCode(ch.charCodeAt(0) - 0xfee0),
+  );
+  const normalized = asciiDigits.replace(/[\s-]+/g, '').trim();
   if (!/^\d+$/.test(normalized)) return null;
   if (config.acceptedLengths.includes(normalized.length as EmailOtpLength)) {
     return normalized;

@@ -166,7 +166,19 @@ export function DesktopDownloadPrompt({
 
           <p className="mt-2 text-xs leading-relaxed opacity-90">{copy.body}</p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p
+            data-testid="desktop-prompt-companion-hint"
+            className={`mt-2.5 flex items-center gap-1.5 border-2 px-2.5 py-1.5 text-xs font-bold leading-snug ${
+              isDark
+                ? 'border-[#ebb043] bg-[#ebb043]/16 text-[#ffdb92]'
+                : 'border-[#a86a1f] bg-[#f8e4b8] text-[#3a2208]'
+            }`}
+          >
+            <PixelIcon name="planet" size={12} className="shrink-0" />
+            <span>{copy.companionHint}</span>
+          </p>
+
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <a
               href={MAC_DESKTOP_DOWNLOAD_URL}
               target="_blank"

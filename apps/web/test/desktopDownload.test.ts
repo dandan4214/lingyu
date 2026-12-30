@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   DEFAULT_MAC_DESKTOP_DOWNLOAD_URL,
+  DESKTOP_COMPANION_PROMISE,
   DESKTOP_PROMPT_COPY,
   DESKTOP_PROMPT_FIRST_KEY,
   DESKTOP_PROMPT_SECOND_KEY,
@@ -49,12 +50,15 @@ test('resolveMacDesktopDownloadUrl 默认指向 GitHub Releases 最新版，支�
 
 test('DESKTOP_PROMPT_COPY 文案完整且严格 0 系统 Emoji', () => {
   const emojiRe = /\p{Extended_Pictographic}/u;
+  assert.equal(DESKTOP_COMPANION_PROMISE, '安装后，可以把星球摆到桌面陪伴你。');
   for (const variant of ['first', 'second'] as const) {
     const copy = DESKTOP_PROMPT_COPY[variant];
     assert.equal(emojiRe.test(copy.badge), false);
     assert.equal(emojiRe.test(copy.body), false);
+    assert.equal(emojiRe.test(copy.companionHint), false);
     assert.equal(emojiRe.test(copy.downloadLabel), false);
     assert.equal(emojiRe.test(copy.dismissLabel), false);
+    assert.equal(copy.companionHint, DESKTOP_COMPANION_PROMISE);
   }
   assert.equal(DESKTOP_PROMPT_COPY.first.downloadLabel, '下载 macOS 桌面端');
   assert.equal(DESKTOP_PROMPT_COPY.first.dismissLabel, '先在网页逛逛');
@@ -221,15 +225,22 @@ test('ProfileView、AccountSettingsDrawer 与 LingyuStudio 接线检查：Web �
   assert.ok(drawerSrc.includes('{!isDesktopApp && ('));
   assert.ok(drawerSrc.includes('data-testid="settings-mac-download-link"'));
 
-  // DesktopDownloadPrompt 使用同源像素机器人、Escape 关闭、新标签外链与 0 系统 Emoji
+  // DesktopDownloadPrompt 使用同源像素机器人、紧贴按钮的桌宠卖点提示、Escape 关闭、新标签外链与 0 系统 Emoji
   assert.ok(promptSrc.includes('drawRobotSprite2D'));
   assert.ok(promptSrc.includes('MAC_DESKTOP_DOWNLOAD_URL'));
   assert.ok(promptSrc.includes("trackEvent('download_dmg_click')"));
   assert.ok(promptSrc.includes("e.key === 'Escape'"));
+  assert.ok(promptSrc.includes('data-testid="desktop-prompt-companion-hint"'));
+  assert.ok(promptSrc.includes('{copy.companionHint}'));
+  const hintPos = promptSrc.indexOf('data-testid="desktop-prompt-companion-hint"');
+  const linkPos = promptSrc.indexOf('data-testid="desktop-prompt-download-link"');
+  assert.ok(hintPos > 0 && linkPos > hintPos, '桌宠卖点提示必须紧贴在下载按钮上方');
+  assert.equal(/iOS/i.test(promptSrc), false, '不应暗示存在未提供的 iOS 原生桌宠');
   assert.equal(/\p{Extended_Pictographic}/u.test(promptSrc), false);
 
-  // LingyuStudio 透传 isDesktopApp 到 ProfileView，并在桌面端隐藏 DesktopDownloadPrompt
+  // LingyuStudio 透传 isDesktopApp 到 ProfileView，并在桌面端隐藏 DesktopDownloadPrompt，且弹窗显示期间隐藏底层地皮机器人（同屏 <= 1）
   assert.ok(studioSrc.includes('isDesktopApp={isDesktopApp}'));
   assert.ok(studioSrc.includes('{!labMode && !isDesktopApp && ('));
   assert.ok(studioSrc.includes('<DesktopDownloadPrompt'));
+  assert.match(studioSrc, /hideTileRobot\s*=\s*Boolean\([\s\S]*?desktopPromptVariant/);
 });

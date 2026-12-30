@@ -507,6 +507,8 @@ export interface GuestSplitShellProps {
   initialStep?: 'bind-intro' | 'login';
   /** initialStep 的语义别名（'login' 直达登录态，'bind' 默认第一步星球码绑定） */
   initialMode?: 'bind' | 'login';
+  /** 外部注入的温和状态提示（如会话已过期提示，绝不伪装为系统异常） */
+  initialNotice?: string;
 }
 
 /**
@@ -520,6 +522,7 @@ export function GuestSplitShell({
   onAuthenticated,
   initialStep = 'bind-intro',
   initialMode,
+  initialNotice,
 }: GuestSplitShellProps) {
   const resolvedInitialStep: 'bind-intro' | 'login' =
     initialMode === 'login' || initialStep === 'login' ? 'login' : 'bind-intro';
@@ -584,8 +587,14 @@ export function GuestSplitShell({
   const [resendCooldown, setResendCooldown] = useState(0);
   const [authAction, setAuthAction] = useState<AuthAction | null>(null);
   const [authError, setAuthError] = useState('');
-  const [authNotice, setAuthNotice] = useState('');
+  const [authNotice, setAuthNotice] = useState(() => initialNotice ?? '');
   const [bindingExpiredInRegister, setBindingExpiredInRegister] = useState(false);
+
+  useEffect(() => {
+    if (initialNotice) {
+      setAuthNotice(initialNotice);
+    }
+  }, [initialNotice]);
 
   const authBusy = authAction !== null;
   const otpConfig = useMemo(() => getEmailOtpConfig(), []);

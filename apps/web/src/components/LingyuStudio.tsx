@@ -1178,6 +1178,16 @@ export default function LingyuStudio({
       const res = await fetch('/api/planet', { cache: 'no-store' });
       if (reqSeq !== realLoadSeqRef.current) return;
       if (!res.ok) {
+        if (cloud && res.status === 401 && typeof BroadcastChannel !== 'undefined') {
+          try {
+            const ch = new BroadcastChannel('lingyu-cloud-account');
+            ch.postMessage('session-changed');
+            ch.close();
+          } catch {
+            // ignore broadcast channel restrictions
+          }
+          return;
+        }
         const errBody = (await res.json().catch(() => null)) as { code?: string; diagId?: string } | null;
         if (hasRealSnapshotRef.current) {
           const respCat =
