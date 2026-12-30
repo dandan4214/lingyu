@@ -317,16 +317,16 @@ export function ProfileView({
         {/* 模块 01：账号与小机器人绑定 */}
         <section className="flex flex-col gap-3" aria-label="账号与小机器人绑定">
           <SectionTitle index="01" title="账号与小机器人绑定" subtitle="本地采集 · 零代码上传" />
-          <div className="px-console-chassis grid gap-3 p-3.5 sm:grid-cols-2 sm:p-4">
+          <div className="px-console-chassis grid min-w-0 grid-cols-1 gap-3 p-3.5 sm:grid-cols-2 sm:p-4">
             {/* 左：当前账号与小机器人激活态 */}
-            <div className="px-lcd-panel flex flex-col justify-between gap-3 p-3">
+            <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-3 p-3">
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center border-2 border-[#080b12] bg-[#1b2740]">
                   <PixelAvatarIcon avatar={currentAccount?.avatarEmoji || 'planet'} size={26} />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-sm font-bold text-[#f3ecda]">
+                    <span className="min-w-0 max-w-full truncate text-sm font-bold text-[#f3ecda]">
                       {publicDemo
                         ? '示范星球访客'
                         : cloud
@@ -415,7 +415,7 @@ export function ProfileView({
             </div>
 
             {/* 右：本机 AI 工具发现与一键同步（网页端明确区分纯拉云端与本机扫描） */}
-            <div className="px-lcd-panel flex flex-col justify-between gap-3 p-3">
+            <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-3 p-3">
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#f3ecda]">
@@ -521,7 +521,7 @@ export function ProfileView({
             {cloud && !publicDemo && (
               <div
                 data-testid="profile-collector-devices-panel"
-                className="px-lcd-panel flex flex-col gap-2.5 p-3 sm:col-span-2"
+                className="px-lcd-panel flex min-w-0 flex-col gap-2.5 p-3 sm:col-span-2"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#ffcb70]">已授权采集设备与真实运行状态</span>

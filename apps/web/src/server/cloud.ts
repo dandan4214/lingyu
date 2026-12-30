@@ -541,8 +541,11 @@ export function computeCloudBindingEvidence(
   };
 }
 
-export async function getCloudPlanet() {
+export async function getCloudPlanet(expectedEmail?: string | null) {
   const { client, user } = await requireCloudAccount();
+  if (expectedEmail && user.email?.toLowerCase() !== expectedEmail.toLowerCase()) {
+    throw new CloudError('云端账号已切换，请重新核验', 409, 'SESSION_CHANGED');
+  }
   const [snapshotWithState, devicesRes] = await Promise.all([
     withCloudStateUsingClient(client, user, (state) => ({
       snapshot: buildPlanetSnapshot(state.profile, new Date(), state.zone),

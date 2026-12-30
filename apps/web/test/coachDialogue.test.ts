@@ -59,8 +59,7 @@ test('Web 微缩小球态移除底部黑色提示框且顶部切换栏独立 fix
   assert.doesNotMatch(src, /className="px-hud-pill[^"]*"[^>]*>[\s\S]*?\{orbitHelp\}/);
   assert.doesNotMatch(src, />重看桌宠讲解</);
   assert.match(src, /data-testid="mini-top-bar"[\s\S]{0,120}\bfixed\b/);
-  // 完整态保留显式「?」重看按钮，且不再因 ?coach=1 强制自动重播
-  assert.match(src, /aria-label="重看桌宠讲解"[\s\S]{0,140}onClick=\{replayPetCoach\}/);
+  assert.doesNotMatch(src, /replayPetCoach|aria-label="重看桌宠讲解"/);
   assert.match(src, /claimFirstPetCoachEntry/);
   assert.equal(src.includes('hasCoachQuery ||'), false);
 });
@@ -85,13 +84,6 @@ test('桌宠独立首次讲解只触发一次：开始即写 PET_COACH_KEY，中
   assert.equal(claimFirstPetCoachEntry(storage, true), 'pet-orbit');
   assert.equal(store.get(PET_COACH_KEY), '1');
   assert.equal(claimFirstPetCoachEntry(storage, false), null);
-});
-
-test('主界面小机器人 pet 步骤收尾仅介绍入口并以「完成」原地结束，不跳转桌宠', () => {
-  const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
-  assert.match(coachSrc, /case 'pet':[\s\S]{0,220}点「桌宠」/);
-  assert.equal(coachSrc.includes('去看看桌宠'), false);
-  assert.equal(coachSrc.includes('onOpenPet'), false);
 });
 
 test('地块首次讲解路线 B（S2/S3/S4）播报真实 Token 与破土成长跨度，并映射正确阶梯', () => {
@@ -131,35 +123,21 @@ test('地块首次讲解路线 B（S2/S3/S4）播报真实 Token 与破土成长
   );
 });
 
-test('桌宠回主屏「守护告别」终幕双分支台词、按钮与引导音乐交接契约', () => {
-  assert.equal(
-    farewellCoachMessage(2),
-    '好啦，你安心去写代码吧，这里交给我守着！忙完这一阵，过一小时记得回来看看它长高了没有——凌晨 4 点我会帮你把今天的样子好好封存起来。',
-  );
-  assert.equal(
-    farewellCoachMessage(4),
-    '今天这块已经长到满阶啦，你安心继续忙，这里有我守着！明天凌晨 4 点后回来，我陪你一起点亮下一块新地皮，攒满 30 块就拼成一整颗星！',
-  );
+test('进入桌宠前先照看地块，安装邀请复用机器人，返回工作台不播第三段', () => {
+  assert.equal(farewellCoachMessage(2), '我会照看这块地块，忙完这一阵，一小时后回来看看变化。');
+  assert.match(farewellCoachMessage(4), /满阶.*明天凌晨 4 点/);
+  assert.doesNotMatch(farewellCoachMessage(4), /一小时/);
 
   const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
-  assert.ok(coachSrc.includes("'farewell'"), 'FirstLaunchStep 应包含 farewell 终幕');
-  assert.ok(coachSrc.includes("'交给你啦'"), '终幕唯一主按钮应为「交给你啦」');
-  assert.ok(coachSrc.includes('drawPixelHeart'), '终幕小机器人头顶应以纯 Canvas 绘制像素小爱心');
-
+  assert.match(coachSrc, /step=\{props.step === 'install' \? 'care' : props.step\}/);
+  assert.match(coachSrc, /href=\{MAC_DESKTOP_DOWNLOAD_URL\}/);
   const petSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
-  assert.ok(petSrc.includes("'回主屏看看'"), '桌宠讲解末步应引导回到主屏');
-  assert.ok(petSrc.includes('/?coachFinish=1'), 'Web 桌宠结束应跳转 /?coachFinish=1 进入守护告别终幕');
-  assert.ok(petSrc.includes("setJourneyStage('coach')"), '桌宠教学期间应保持引导音乐连贯');
-
+  assert.match(petSrc, /if \(onReturn\) onReturn\(\)/);
+  assert.doesNotMatch(petSrc, /coachFinish|pending-coach-farewell/);
   const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
-  assert.ok(studioSrc.includes('coachGrowthReplayStage'), '地块 S2–S4 应支持原位 2.2s 成长快放');
-  assert.ok(studioSrc.includes("sp.get('coachFinish') === '1'"), '主屏应识别 ?coachFinish=1 进入守护告别终幕');
-  assert.ok(studioSrc.includes("setFirstLaunchStep('farewell')"), '回到主屏后应切入 farewell 终幕');
-  assert.ok(
-    studioSrc.includes("else if (firstLaunchStep) audio.setJourneyStage('coach');") &&
-      studioSrc.includes("else if (stageMode === 'ready') audio.setJourneyStage('home');"),
-    '引导音乐应在 farewell 终幕期间保持连贯，仅在点击「交给你啦」清空 firstLaunchStep 后才切换为 home',
-  );
+  assert.match(studioSrc, /coachSteps.push\('care'/);
+  assert.match(studioSrc, /onOpenWebPet\(true, isDark\)/);
+  assert.doesNotMatch(studioSrc, /coachFinish|pending-coach-farewell/);
 
   const skillSrc = readFileSync(
     new URL('../../../.agents/skills/lingyu-companion-robot/SKILL.md', import.meta.url),

@@ -80,3 +80,16 @@ export async function fetchCloudAccountWithRetry(
   const second = await tryFetchCloudAccountOnce(fetchImpl);
   return second.result;
 }
+
+// The header checks that a new cookie has not silently changed the owner of an open workspace.
+export function workspacePlanetRequest(email?: string, signal?: AbortSignal): RequestInit {
+  return {
+    cache: 'no-store',
+    signal,
+    headers: email ? { 'x-lingyu-workspace-account': encodeURIComponent(email) } : undefined,
+  };
+}
+
+export function isWorkspaceSessionRejected(status: number): boolean {
+  return status === 401 || status === 409;
+}

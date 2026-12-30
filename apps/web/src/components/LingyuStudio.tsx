@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   buildSharedPlanetUrl,
@@ -53,18 +53,13 @@ import {
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
-import { FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
+import { CoachRobot, FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
 import { resolveTileGrowthStage } from '@/lib/coachDialogue';
 import { DesktopDownloadPrompt } from '@/components/DesktopDownloadPrompt';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
-import {
-  markDesktopPromptHandled,
-  recordDesktopPromptVisit,
-  shouldTriggerFirstDesktopPrompt,
-  shouldTriggerSecondDesktopPrompt,
-  type DesktopPromptVariant,
-} from '@/lib/desktopDownload';
+import { isWorkspaceSessionRejected, workspacePlanetRequest } from '@/lib/cloudAccountSession';
+import { resolveDesktopGrowthPrompt } from '@/lib/desktopDownload';
 import type { CollectorToolId, ScanDiagnosticSummary, StoredDiagnosticRecord } from '@lingyu/collector';
 import type { BindingAccountResume } from '@/components/CloudAccountGate';
 import {
@@ -493,6 +488,8 @@ export default function LingyuStudio({
   initialSnapshot = null,
   initialAccounts,
   initialActiveAccountId,
+  suspended = false,
+  onOpenWebPet,
 }: {
   publicDemo?: boolean;
   allowDemoPet?: boolean;
@@ -513,6 +510,8 @@ export default function LingyuStudio({
   initialSnapshot?: PlanetSnapshotResponse | null;
   initialAccounts?: AccountSummary[];
   initialActiveAccountId?: string;
+  suspended?: boolean;
+  onOpenWebPet?: (coach?: boolean, dark?: boolean) => void;
 }) {
   const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
   const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(
@@ -571,31 +570,10 @@ export default function LingyuStudio({
   const previewCoachReplay = useRef(false);
   const autoCoachReplayStarted = useRef(false);
 
-  useEffect(() => {
-    if (!adoptionArrival) return;
-    const timer = window.setTimeout(() => setAdoptionArrival(false), 740);
-    return () => window.clearTimeout(timer);
-  }, [adoptionArrival]);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
-  const [desktopPromptVariant, setDesktopPromptVariant] = useState<DesktopPromptVariant | null>(null);
-  const desktopVisitCountRef = useRef<number | null>(null);
-
-  const openDesktopPrompt = useCallback((variant: DesktopPromptVariant) => {
-    if (typeof window === 'undefined' || isDesktopApp || Boolean(window.lingyuDesktop?.isDesktop)) {
-      return;
-    }
-    markDesktopPromptHandled(window.localStorage, variant);
-    setDesktopPromptVariant(variant);
-  }, [isDesktopApp]);
-
-  const closeDesktopPrompt = useCallback(() => {
-    setDesktopPromptVariant((prev) => {
-      if (prev && typeof window !== 'undefined') {
-        markDesktopPromptHandled(window.localStorage, prev);
-      }
-      return null;
-    });
-  }, []);
+  const [desktopGrowthPrompt, setDesktopGrowthPrompt] = useState<string | null>(null);
+  const promptedGrowthRef = useRef<string | null>(null);
+  const closeDesktopPrompt = useCallback(() => setDesktopGrowthPrompt(null), []);
 
   // 探测原生桌面端桥接 + 监听后台静默采集器同步完成事件，自动无感刷新星球数据与恢复状态
   useEffect(() => {
@@ -630,8 +608,14 @@ export default function LingyuStudio({
             return prev;
           });
         }
-        void fetch('/api/planet', { cache: 'no-store' })
-          .then((r) => (r.ok ? r.json() : null))
+        if (document.hidden) return;
+        void fetch('/api/planet', workspacePlanetRequest(cloudEmail))
+          .then((r) => {
+            if (cloudEmail && isWorkspaceSessionRejected(r.status)) {
+              window.dispatchEvent(new Event('lingyu-session-rejected'));
+            }
+            return r.ok ? r.json() : null;
+          })
           .then((data) => {
             if (data) setRealSnapshot(data as PlanetSnapshotResponse);
           })
@@ -719,51 +703,55 @@ export default function LingyuStudio({
   const tourStorageKey = `lingyu:first-launch-coach:${publicDemo ? 'demo' : accountStorageScope}`;
   const getTourStorage = () => publicDemo ? window.sessionStorage : window.localStorage;
 
-  function arriveAtPlanet(firstPlanet: boolean) {
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAdoptionArrival(true);
+  const arrivalStorageKey = `${tourStorageKey}:adoption-arrival`;
+  const resumedArrival = useRef(false);
+  const adoptionGuideRef = useRef<HTMLDivElement>(null);
+  const arrivalOriginRef = useRef<DOMRect | undefined>(undefined);
+  const finishAdoptionArrival = useCallback(() => {
+    setAdoptionArrival(false);
+    try { sessionStorage.removeItem(arrivalStorageKey); } catch { /* optional storage */ }
+  }, [arrivalStorageKey]);
+
+  function arriveAtPlanet(firstPlanet: boolean, fromAdoption = false) {
     if (!firstPlanet || labMode) return;
     try {
-      if (getTourStorage().getItem(tourStorageKey)) return;
-    } catch {
-      // 存储受限时仍可以进入首次讲解。
-    }
+      if (getTourStorage().getItem(tourStorageKey)) {
+        if (fromAdoption) finishAdoptionArrival();
+        return;
+      }
+    } catch { /* optional storage */ }
+    setAdoptionArrival(fromAdoption);
     setFirstLaunchStep('planet');
   }
-
-  const coachAfterReturnRef = useRef<(() => void) | null>(null);
 
   const finishCoachReturn = useCallback(() => {
     setCoachReturning(false);
     setFirstLaunchStep(null);
-    const afterReturn = coachAfterReturnRef.current;
-    coachAfterReturnRef.current = null;
-    afterReturn?.();
   }, []);
 
-  function finishFirstLaunch(afterReturn?: () => void) {
+  function finishFirstLaunch() {
     if (coachReturning) return;
-    const wasReplay = previewCoachReplay.current;
-    if (!wasReplay) {
-      try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* ignore storage limits */ }
-    }
-    previewCoachReplay.current = false;
-    coachAfterReturnRef.current = () => {
-      afterReturn?.();
-      const runningInDesktop =
-        isDesktopApp || (typeof window !== 'undefined' && Boolean(window.lingyuDesktop?.isDesktop));
-      if (!afterReturn && !wasReplay && !labMode && !runningInDesktop) {
-        if (
-          shouldTriggerFirstDesktopPrompt({
-            isDesktop: false,
-            localStorage: typeof window !== 'undefined' ? window.localStorage : null,
-          })
-        ) {
-          openDesktopPrompt('first');
-        }
-      }
-    };
+    rememberCoachComplete();
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
     else setCoachReturning(true);
+  }
+
+  function rememberCoachComplete() {
+    if (!previewCoachReplay.current) {
+      try { getTourStorage().setItem(tourStorageKey, '1'); } catch { /* optional storage */ }
+    }
+    previewCoachReplay.current = false;
+  }
+
+  function enterPetCoach() {
+    rememberCoachComplete();
+    setFirstLaunchStep(null);
+    if (nativePet) {
+      if (window.lingyuDesktop?.showPet) window.lingyuDesktop.showPet(true);
+      else toggleNativePet();
+    }
+    else if (onOpenWebPet) onOpenWebPet(true, isDark);
+    else window.location.assign('/companion?coach=1');
   }
 
   const showPet = !publicDemo || allowDemoPet;
@@ -771,7 +759,7 @@ export default function LingyuStudio({
   const coachSteps: FirstLaunchStep[] = publicDemo
     ? ['planet', 'tile', 'usage', 'share']
     : ['planet', 'tile', 'note', 'sync', 'usage', 'share'];
-  if (showPet) coachSteps.push('pet');
+  if (showPet) coachSteps.push('care', ...(nativePet ? [] : ['install'] as const));
   const coachStepIdx = firstLaunchStep ? coachSteps.indexOf(firstLaunchStep) : -1;
   const nextCoachStep = coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined;
 
@@ -780,10 +768,13 @@ export default function LingyuStudio({
   }
 
   function advanceFirstLaunch() {
-    if (firstLaunchStep === 'farewell') {
-      trackEvent('coach_farewell_complete');
-      finishFirstLaunch();
+    if (firstLaunchStep === 'install' || (firstLaunchStep === 'care' && !nextCoachStep)) {
+      enterPetCoach();
       return;
+    }
+    if (nextCoachStep === 'care') {
+      setSelectedIdx(coachTodayIdx);
+      setView('tile');
     }
     if (nextCoachStep) setFirstLaunchStep(nextCoachStep);
     else finishFirstLaunch();
@@ -845,8 +836,7 @@ export default function LingyuStudio({
   const [planetDark, setPlanetDark] = useState(false);
   const [planetFrameless, setPlanetFrameless] = useState(true);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
+  useLayoutEffect(() => {
     try {
       setPlanetFrameless(window.localStorage.getItem('lingyu-planet-frameless') !== '0');
     } catch {
@@ -1175,17 +1165,11 @@ export default function LingyuStudio({
       setInitialLoadError(null);
     }
     try {
-      const res = await fetch('/api/planet', { cache: 'no-store' });
+      const res = await fetch('/api/planet', workspacePlanetRequest(cloudEmail));
       if (reqSeq !== realLoadSeqRef.current) return;
       if (!res.ok) {
-        if (cloud && res.status === 401 && typeof BroadcastChannel !== 'undefined') {
-          try {
-            const ch = new BroadcastChannel('lingyu-cloud-account');
-            ch.postMessage('session-changed');
-            ch.close();
-          } catch {
-            // ignore broadcast channel restrictions
-          }
+        if (cloud && isWorkspaceSessionRejected(res.status)) {
+          window.dispatchEvent(new Event('lingyu-session-rejected'));
           return;
         }
         const errBody = (await res.json().catch(() => null)) as { code?: string; diagId?: string } | null;
@@ -1625,9 +1609,15 @@ export default function LingyuStudio({
     }
   }, [publicDemo, pendingSyncFlushing, cloud, initialSnapshot, initialAccounts, refreshSyncDiagnosticsQuietly]);
 
+  const wasSuspendedRef = useRef(false);
+
   // 真实/云端模式：无需重新粘贴星球码，标签页回前台或定时静默拉取 /api/planet 自动感知本机采集器新用量
   useEffect(() => {
     if (!cloud || publicDemo || labMode) return;
+    if (suspended) {
+      wasSuspendedRef.current = true;
+      return;
+    }
     const controller = new AbortController();
     let disposed = false;
     let lastPullAt = 0;
@@ -1637,10 +1627,14 @@ export default function LingyuStudio({
       const nowMs = Date.now();
       if (nowMs - lastPullAt < 4_000) return;
       lastPullAt = nowMs;
-      void fetch('/api/planet', { cache: 'no-store', signal: controller.signal })
-        .then((r) => (r.ok ? r.json() : null))
+      const sequence = realLoadSeqRef.current;
+      void fetch('/api/planet', workspacePlanetRequest(cloudEmail, controller.signal))
+        .then((r) => {
+          if (!disposed && sequence === realLoadSeqRef.current && isWorkspaceSessionRejected(r.status)) window.dispatchEvent(new Event('lingyu-session-rejected'));
+          return r.ok ? r.json() : null;
+        })
         .then((data) => {
-          if (disposed || !data) return;
+          if (disposed || sequence !== realLoadSeqRef.current || !data) return;
           const next = data as PlanetSnapshotResponse;
           setRealSnapshot((prev) => {
             if (
@@ -1660,6 +1654,10 @@ export default function LingyuStudio({
         .catch(() => {});
     };
 
+    if (wasSuspendedRef.current) {
+      wasSuspendedRef.current = false;
+      pullLatestQuietly();
+    }
     const onVisibility = () => {
       if (document.visibilityState === 'visible') pullLatestQuietly();
     };
@@ -1675,7 +1673,7 @@ export default function LingyuStudio({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', onFocus);
     };
-  }, [cloud, publicDemo, labMode]);
+  }, [cloud, cloudEmail, publicDemo, labMode, suspended]);
 
   const submitManualTokens = async (tokens: number) => {
     if (!Number.isFinite(tokens) || tokens <= 0) return;
@@ -1883,7 +1881,7 @@ export default function LingyuStudio({
 
   // 一步入网刚批准后，本机 finish-enrollment 通常在 2~5 秒内完成换证并首次上报；做两次有界轻刷新让状态自然跃迁至「自动同步已连接」
   useEffect(() => {
-    if (!cloud || publicDemo || labMode || isDesktopApp) return;
+    if (!cloud || publicDemo || labMode || isDesktopApp || suspended) return;
     if (autoSyncState.isContinuousSyncConfirmed) return;
     if (!realSnapshot?.bindingEvidence?.hasBinding) return;
     const t1 = window.setTimeout(() => { void refreshRealPlanet(false); }, 2600);
@@ -1893,7 +1891,7 @@ export default function LingyuStudio({
       window.clearTimeout(t2);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloud, publicDemo, labMode, isDesktopApp, autoSyncState.isContinuousSyncConfirmed, realSnapshot?.bindingEvidence?.hasBinding]);
+  }, [cloud, publicDemo, labMode, isDesktopApp, suspended, autoSyncState.isContinuousSyncConfirmed, realSnapshot?.bindingEvidence?.hasBinding]);
 
   // 同步服务端权威绑定态到当前账号作用域，避免新浏览器误判未绑定，也绝不跨账号写全局布尔
   useEffect(() => {
@@ -2022,6 +2020,11 @@ export default function LingyuStudio({
       setSyncNotice({ text: `已落户专属星球「${cleaned}」，可继续模拟成长或生成带名分享链接` });
       return;
     }
+    const startArrival = !labMode && realSnapshot?.planetNumber === 1 && Boolean(selection);
+    if (startArrival && selection) {
+      arrivalOriginRef.current = adoptionGuideRef.current?.getBoundingClientRect();
+      try { sessionStorage.setItem(arrivalStorageKey, selection.candidate.seed); } catch { /* optional storage */ }
+    }
     const res = await fetch('/api/planet/name', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -2043,13 +2046,16 @@ export default function LingyuStudio({
       updated.planetSeed,
       updated.themeOverride === 'auto' ? {} : { themeOverride: updated.themeOverride },
     );
+    realLoadSeqRef.current++;
+    setSyncBusy(false);
     setRealSnapshot(updated);
     setRealSeedDraft(updated.planetSeed);
     setSelectedIdx(updated.todayTileIndex ?? adoptedPlanet.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
     setViewingArchive(null);
     setAdoptionOpen(false);
     setView('planet');
-    arriveAtPlanet(updated.planetNumber === 1);
+    resumedArrival.current = true;
+    arriveAtPlanet(updated.planetNumber === 1, startArrival);
     trackEvent('adoption_complete', { mode: 'real' });
     setSyncNotice({ text: `已正式落户并锁定专属星球「${updated.planetName}」！` });
     void refreshAccounts();
@@ -2379,15 +2385,15 @@ export default function LingyuStudio({
     }
   };
 
-  const isFramelessPlanet = !labMode && view === 'planet' && planetFrameless;
+  const isUniverseTheme = !labMode && planetFrameless;
   const activeAmbience: AmbienceType =
     view === 'tile' ? curState.ambience : planetDark ? 'night' : 'noon';
-  const isDark =
-    view === 'planet' ? planetDark : AMBIENCE_REGISTRY[curState.ambience].isDark;
+  const isDark = AMBIENCE_REGISTRY[activeAmbience].isDark;
   useEffect(() => {
+    if (suspended) return;
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.dataset.ambience = activeAmbience;
-  }, [isDark, activeAmbience]);
+  }, [isDark, activeAmbience, suspended]);
 
   const planetCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const tileCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -2527,6 +2533,7 @@ export default function LingyuStudio({
 
   // 星球渲染循环
   const anyModalOpen =
+    suspended ||
     timelineOpen ||
     sealOpen ||
     shareOpen ||
@@ -2615,68 +2622,40 @@ export default function LingyuStudio({
   }, [stageMode, view, syncedPlanet, runtimeTiles, selectedIdx, planetDark, anyModalOpen]);
 
   useEffect(() => {
-    if (labMode || !demoHydrated || stageMode !== 'ready') return;
-    if (typeof window === 'undefined' || isDesktopApp || Boolean(window.lingyuDesktop?.isDesktop)) {
-      return;
-    }
-    if (desktopVisitCountRef.current === null) {
-      desktopVisitCountRef.current = recordDesktopPromptVisit({
-        isDesktop: false,
-        localStorage: window.localStorage,
-        sessionStorage: window.sessionStorage,
-      });
-    }
-    if (
-      anyModalOpen ||
-      firstLaunchStep ||
-      coachReturning ||
-      adoptionArrival ||
-      desktopPromptVariant
-    ) {
-      return;
-    }
-
-    let completedInitialGuide = false;
+    if (labMode || publicDemo || !demoHydrated || stageMode !== 'ready' ||
+        isDesktopApp || window.lingyuDesktop?.isDesktop || !realSnapshot?.planetNameLocked ||
+        viewingArchive || realSnapshot.planetNumber < 1) return;
+    const secondTile = planet.tiles.find((tile) => tile.revealOrder === 1);
+    const atMilestone = realSnapshot.litDays === 2 &&
+      realSnapshot.tiles.some((tile) => tile.tileIndex === secondTile?.index && tile.lit);
+    const key = `lingyu:desktop-second-tile:${accountStorageScope}:${realSnapshot.planetNumber}:${realSnapshot.planetSeed}`;
+    if (promptedGrowthRef.current === key) return;
+    const blocked = Boolean(anyModalOpen || firstLaunchStep || coachReturning || adoptionArrival || desktopGrowthPrompt);
+    const connected = Boolean(realSnapshot.bindingEvidence?.activeDeviceCount);
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(key); } catch { /* optional storage */ }
+    const decision = resolveDesktopGrowthPrompt(saved, atMilestone, blocked, connected);
+    if (decision === 'wait') return;
     try {
-      if (publicDemo) {
-        completedInitialGuide = window.localStorage.getItem('lingyu_public_onboarded_v1') === '1';
-      } else {
-        // 真实模式下必须已完成首次领养落户（planetNameLocked），避免在寻星弹窗出现前误触发
-        completedInitialGuide = Boolean(realSnapshot?.planetNameLocked);
-      }
-    } catch {
-      completedInitialGuide = Boolean(!publicDemo && realSnapshot?.planetNameLocked);
-    }
+      const next = decision === 'handled' ? '1' : 'pending';
+      if (saved !== next) localStorage.setItem(key, next);
+    } catch { /* deduplicate for this mount below */ }
+    if (decision === 'handled') promptedGrowthRef.current = key;
+    if (decision === 'show') setDesktopGrowthPrompt(key);
+  }, [labMode, publicDemo, demoHydrated, stageMode, isDesktopApp, realSnapshot, planet.tiles,
+    viewingArchive, anyModalOpen, firstLaunchStep, coachReturning, adoptionArrival,
+    desktopGrowthPrompt, accountStorageScope]);
 
-    if (
-      shouldTriggerSecondDesktopPrompt({
-        isDesktop: false,
-        completedInitialGuide,
-        visitCount: desktopVisitCountRef.current,
-        localStorage: window.localStorage,
-      })
-    ) {
-      openDesktopPrompt('second');
-    }
-  }, [
-    labMode,
-    demoHydrated,
-    stageMode,
-    isDesktopApp,
-    anyModalOpen,
-    firstLaunchStep,
-    coachReturning,
-    adoptionArrival,
-    desktopPromptVariant,
-    publicDemo,
-    realSnapshot?.planetNameLocked,
-    accountStorageScope,
-    tourStorageKey,
-    openDesktopPrompt,
-  ]);
+  const showDesktopGrowthPrompt = Boolean(desktopGrowthPrompt && !anyModalOpen && !firstLaunchStep &&
+    !coachReturning && !adoptionArrival && !viewingArchive);
+  useEffect(() => {
+    if (!desktopGrowthPrompt || !showDesktopGrowthPrompt) return;
+    promptedGrowthRef.current = desktopGrowthPrompt;
+    try { localStorage.setItem(desktopGrowthPrompt, '1'); } catch { /* optional storage */ }
+  }, [desktopGrowthPrompt, showDesktopGrowthPrompt]);
 
   useEffect(() => {
-    if (labMode || !demoHydrated) return;
+    if (labMode || !demoHydrated || suspended) return;
     const audio = getAmbientEngine();
     if (onboardingOpen) audio.setJourneyStage('story');
     else if (robotBindingOpen) audio.setJourneyStage('binding');
@@ -2685,9 +2664,25 @@ export default function LingyuStudio({
     else if (firstLaunchStep) audio.setJourneyStage('coach');
     else if (stageMode === 'ready') audio.setJourneyStage('home');
   }, [labMode, demoHydrated, onboardingOpen, robotBindingOpen, adoptionIntroOpen, adoptionOpen,
-    planetNameLocked, firstLaunchStep, adoptionArrival, stageMode]);
+    planetNameLocked, firstLaunchStep, adoptionArrival, stageMode, suspended]);
 
-  const coachVisible = Boolean(firstLaunchStep && !adoptionArrival && !viewingArchive && (view === 'planet' || view === 'tile'));
+  const coachVisible = Boolean(!anyModalOpen && stageMode === 'ready' && firstLaunchStep && !viewingArchive && (view === 'planet' || view === 'tile'));
+  useEffect(() => {
+    if (labMode || publicDemo || resumedArrival.current || stageMode !== 'ready' || !realSnapshot?.planetNameLocked) return;
+    try {
+      if (sessionStorage.getItem(arrivalStorageKey) !== realSnapshot.planetSeed) return;
+      resumedArrival.current = true;
+      if (localStorage.getItem(tourStorageKey)) {
+        finishAdoptionArrival();
+        return;
+      }
+      setViewingArchive(null);
+      setView('planet');
+      setAdoptionArrival(true);
+      setFirstLaunchStep('planet');
+    } catch { /* optional storage */ }
+  }, [labMode, publicDemo, stageMode, realSnapshot, arrivalStorageKey, tourStorageKey, finishAdoptionArrival]);
+
   const coachTodayIdx = dataMode === 'real'
     ? realSnapshot?.todayTileIndex ?? selectedIdx
     : surgeProgress?.tileIndex ?? demoFeaturedTile.current;
@@ -2716,7 +2711,7 @@ export default function LingyuStudio({
   }
 
   const hideTileRobot = Boolean(
-    coachVisible || coachReturning || desktopPromptVariant || effectiveRobotBindingOpen,
+    coachVisible || coachReturning || effectiveRobotBindingOpen,
   );
 
   // 2.5D 深层生态箱渲染循环（24fps 像素黄金节拍；弹窗打开或后台时暂停，彻底释放主线程）
@@ -3015,48 +3010,6 @@ export default function LingyuStudio({
     replayCoach();
   }, [canReplayCoach, replayCoach]);
 
-  // 桌宠教学结束回到主屏（Web /?coachFinish=1 或桌面端 localStorage 标记）：切到「我的地块」并开启守护告别终幕，保持引导音乐连贯
-  useEffect(() => {
-    if (labMode || !demoHydrated || stageMode !== 'ready') return;
-    const checkFarewell = () => {
-      if (typeof window === 'undefined') return;
-      const sp = new URLSearchParams(window.location.search);
-      const fromQuery = sp.get('coachFinish') === '1';
-      let fromStorage = false;
-      try {
-        fromStorage = window.localStorage.getItem('lingyu:pending-coach-farewell') === '1';
-      } catch { /* ignore */ }
-      if (!fromQuery && !fromStorage) return;
-
-      if (fromQuery) {
-        sp.delete('coachFinish');
-        const nextQuery = sp.toString();
-        window.history.replaceState(
-          null,
-          '',
-          window.location.pathname + (nextQuery ? `?${nextQuery}` : '') + window.location.hash,
-        );
-      }
-      try {
-        window.localStorage.removeItem('lingyu:pending-coach-farewell');
-      } catch { /* ignore */ }
-
-      setCoachReturning(false);
-      setViewingArchive(null);
-      setSelectedIdx(coachTodayIdx);
-      setView('tile');
-      setFirstLaunchStep('farewell');
-    };
-
-    checkFarewell();
-    window.addEventListener('focus', checkFarewell);
-    window.addEventListener('storage', checkFarewell);
-    return () => {
-      window.removeEventListener('focus', checkFarewell);
-      window.removeEventListener('storage', checkFarewell);
-    };
-  }, [labMode, demoHydrated, stageMode, coachTodayIdx]);
-
   const crtToggle = (
     <button
       type="button"
@@ -3071,26 +3024,29 @@ export default function LingyuStudio({
 
   return (
     <main
-      data-planet-frameless={isFramelessPlanet ? 'true' : 'false'}
+      data-planet-frameless={isUniverseTheme ? 'true' : 'false'}
+      data-studio-theme={labMode ? undefined : isUniverseTheme ? 'universe' : 'console'}
+      data-theme-night={isDark}
       data-planet-dark={planetDark ? 'true' : 'false'}
       className={
         labMode
           ? `relative flex w-screen overflow-hidden bg-[var(--bg)] text-[var(--fg)] ${publicDemo ? 'h-dvh' : 'h-screen'}`
-          : isFramelessPlanet
-            ? `relative flex h-dvh w-screen overflow-hidden ${planetDark ? 'bg-[#13192b] text-[#f5efe0]' : 'bg-[#f4efe4] text-[#241f1a]'}`
+          : isUniverseTheme
+            ? `relative flex h-dvh w-screen overflow-hidden bg-[var(--universe-bg)] text-[var(--universe-fg)]`
             : `px-console-desk relative flex w-screen items-center justify-center overflow-hidden p-1.5 sm:p-3 ${publicDemo ? 'h-dvh' : 'h-screen'}`
       }
     >
       <div
+        inert={adoptionArrival}
         className={
           labMode
             ? 'relative flex h-full min-w-0 flex-1 overflow-hidden'
-            : isFramelessPlanet
+            : isUniverseTheme
               ? 'relative flex h-full w-full flex-col'
               : 'px-console-chassis relative flex h-full w-full max-w-[1440px] flex-col gap-2 p-2 sm:gap-2.5 sm:p-3'
         }
       >
-        {!labMode && !isFramelessPlanet && (
+        {!labMode && !isUniverseTheme && (
           <>
             <span className="px-console-screw pointer-events-none absolute top-1.5 left-1.5" aria-hidden="true" />
             <span className="px-console-screw pointer-events-none absolute top-1.5 right-1.5" aria-hidden="true" />
@@ -3103,7 +3059,7 @@ export default function LingyuStudio({
         {!labMode && (
           <header
             className={`${
-              isFramelessPlanet
+              isUniverseTheme && view === 'planet'
                 ? 'absolute top-3 right-3 left-3 z-30 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 sm:top-4 sm:right-5 sm:left-5'
                 : 'relative z-30 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-1.5 py-0.5 sm:px-2'
             } ${isDesktopApp ? 'lingyu-drag-region pl-16' : ''}`}
@@ -3224,6 +3180,7 @@ export default function LingyuStudio({
                 ) : (
                   <Link
                     href={COMPANION_PATH}
+                    onNavigate={onOpenWebPet ? (event) => { event.preventDefault(); onOpenWebPet(false, isDark); } : undefined}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
                     title="打开悬浮陪伴桌宠"
@@ -3243,7 +3200,7 @@ export default function LingyuStudio({
           className={
             labMode
               ? 'relative flex h-full min-w-0 flex-1 overflow-hidden'
-              : isFramelessPlanet
+              : isUniverseTheme
                 ? 'relative flex h-full w-full flex-1 flex-col overflow-hidden'
                 : 'px-console-bezel flex min-h-0 flex-1 flex-col p-2'
           }
@@ -3253,13 +3210,13 @@ export default function LingyuStudio({
         className={
           labMode
             ? 'relative flex h-full min-w-0 flex-1 touch-none flex-col items-center justify-center overflow-hidden'
-            : isFramelessPlanet
-              ? `relative flex h-full w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${planetDark ? 'bg-[#13192b]' : 'bg-[#f4efe4]'}`
+            : isUniverseTheme
+              ? `relative flex h-full w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${scanlinesOn ? 'px-console-scanlines' : ''}`
               : `px-console-screen relative flex h-full min-h-0 w-full flex-1 touch-none flex-col items-center justify-center overflow-hidden ${scanlinesOn ? 'px-console-scanlines' : ''} ${adoptionArrival ? 'motion-safe:animate-[lyAdoptionDiveView_740ms_ease-out_both]' : ''}`
         }
       >
         {/* 纯净用户端：电视屏幕四角像素取景准星 + 极简 RPG 状态角标（无框宇宙与个人信息页不显示） */}
-        {!labMode && !isFramelessPlanet && (
+        {!labMode && !isUniverseTheme && (
           <>
             <span className="pointer-events-none absolute top-2.5 left-2.5 z-10 h-3.5 w-3.5 border-t-[3px] border-l-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute top-2.5 right-2.5 z-10 h-3.5 w-3.5 border-t-[3px] border-r-[3px] border-[var(--fg)]/35" aria-hidden="true" />
@@ -3480,7 +3437,7 @@ export default function LingyuStudio({
             scanlinesOn={scanlinesOn}
             onToggleScanlines={toggleScanlines}
             onOpenOnboarding={() => setOnboardingOpen(true)}
-            onReplayCoach={canReplayCoach && (!publicDemo || demoPlanetName) ? replayCoach : undefined}
+            onReplayCoach={canReplayCoach && publicDemo && demoPlanetName ? replayCoach : undefined}
             onOpenAdoption={() => setAdoptionOpen(true)}
           />
         ) : view === 'galaxy' ? (
@@ -3531,8 +3488,8 @@ export default function LingyuStudio({
               width={PLANET_W}
               height={PLANET_H}
               style={{
-                width: isFramelessPlanet ? 'min(84vh, 82vw)' : 'min(78vh, 72vw)',
-                height: isFramelessPlanet ? 'min(84vh, 82vw)' : 'min(78vh, 72vw)',
+                width: isUniverseTheme ? 'min(84vh, 82vw)' : 'min(78vh, 72vw)',
+                height: isUniverseTheme ? 'min(84vh, 82vw)' : 'min(78vh, 72vw)',
                 transform: `scale(${planetZoom})`,
                 transition: 'transform 90ms ease-out',
               }}
@@ -3544,7 +3501,7 @@ export default function LingyuStudio({
             />
 
             {/* 无框纯宇宙沉浸模式：底部极轻盈通透悬浮控制条（自适应白昼/星夜高对比度） */}
-            {isFramelessPlanet && (
+            {isUniverseTheme && (
               <div
                 data-testid="planet-frameless-controls"
                 className="absolute right-4 bottom-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2 sm:right-6 sm:bottom-5 sm:left-6"
@@ -4046,7 +4003,7 @@ export default function LingyuStudio({
         </div>
 
         {/* 纯净用户端：底部复古游戏机实体控制面板（个人信息页与无框纯宇宙模式不显示厚底栏） */}
-        {!labMode && view !== 'profile' && !isFramelessPlanet && (
+        {!labMode && view !== 'profile' && !isUniverseTheme && (
           <footer className="relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3">
             {/* 左区：LCD 点阵信息副屏 */}
             <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-1.5 px-3 py-2">
@@ -5505,6 +5462,12 @@ export default function LingyuStudio({
         isDemoMode={dataMode !== 'real' || publicDemo}
         readOnlyPreview={!labMode && planetNameLocked}
         keepCurrentPlanet={(!labMode && planetNameLocked) || (!publicDemo && dataMode === 'real' && realSettingsLocked)}
+        namingGuide={cloud && !planetNameLocked && realSnapshot?.planetNumber === 1 ? (
+          <div ref={adoptionGuideRef} aria-hidden="true" data-testid="adoption-guide-robot"
+            className="pointer-events-none absolute bottom-full right-2 origin-bottom-right scale-150 sm:scale-[2.2]">
+            <CoachRobot pose={() => null} flight={null} talking={false} />
+          </div>
+        ) : undefined}
         cloudOrLocalDraw={!publicDemo && dataMode === 'real' && !labMode}
         onConfirmName={async (name, selection) => {
           if (!labMode && planetNameLocked) {
@@ -5562,7 +5525,7 @@ export default function LingyuStudio({
           feedbackPrefill={feedbackPrefill}
           onClearFeedbackPrefill={() => setFeedbackPrefill(null)}
           onOpenTimeline={() => setTimelineOpen(true)}
-          onOpenOnboarding={() => setOnboardingOpen(true)}
+          onOpenOnboarding={publicDemo ? () => setOnboardingOpen(true) : undefined}
           onOpenAdoptionPreview={() => setAdoptionOpen(true)}
           canOpenRecap={Boolean(!publicDemo && latestFrozenRecapEntry && !viewingArchive)}
           onOpenRecap={() => setRecapOpen(true)}
@@ -5663,19 +5626,17 @@ export default function LingyuStudio({
         }}
       />
 
-      {adoptionArrival && (
+      {adoptionArrival && coachVisible && (
         <div
           aria-hidden="true"
           data-testid="adoption-arrival"
-          className="pointer-events-none fixed inset-0 z-[114] overflow-hidden bg-[#13192b] motion-safe:animate-[lyAdoptionDiveVeil_740ms_ease-out_both]"
+          className="ly-adoption-veil pointer-events-none fixed inset-0 z-[45] overflow-hidden bg-[#10182c]"
         >
-          <div className="absolute inset-0 motion-safe:animate-[lyAdoptionDiveTrail_740ms_ease-in_both]">
+          <div className="ly-adoption-depth absolute inset-0"><CosmicBackdrop dark paused /></div>
+          <div className="ly-adoption-starlanes absolute inset-0">
             {Array.from({ length: 16 }, (_, index) => (
-              <span
-                key={index}
-                className="absolute left-1/2 top-1/2 origin-left"
-                style={{ transform: `rotate(${index * 22.5}deg)` }}
-              >
+              <span key={index} className="absolute left-1/2 top-1/2 origin-left"
+                style={{ transform: `rotate(${index * 22.5}deg)` }}>
                 <span className="absolute h-px w-5 bg-[#b4d6ff]" style={{ left: `${17 + index % 4 * 6}vmin` }} />
               </span>
             ))}
@@ -5685,6 +5646,9 @@ export default function LingyuStudio({
       {firstLaunchStep && coachVisible && (
           <FirstLaunchCoach
             step={firstLaunchStep}
+            depthArrival={adoptionArrival}
+            arrivalOrigin={arrivalOriginRef.current}
+            onArrivalSettled={finishAdoptionArrival}
             sceneRef={stageRef}
             inTransit={phase !== 'idle'}
             returning={coachReturning}
@@ -5718,13 +5682,14 @@ export default function LingyuStudio({
             }
             onOpenTile={() => openTile(coachTodayIdx)}
             onNext={advanceFirstLaunch}
+            onDownloadStart={enterPetCoach}
             onSkip={() => finishFirstLaunch()}
           />
         )}
 
       {!labMode && !isDesktopApp && (
         <DesktopDownloadPrompt
-          variant={desktopPromptVariant}
+          open={showDesktopGrowthPrompt}
           isDark={isDark}
           onClose={closeDesktopPrompt}
         />

@@ -196,7 +196,8 @@ html.lingyu-pet-transparent body {
 :root,
 [data-ambience="noon"],
 [data-ambience="morning"],
-[data-ambience="dusk"] {
+[data-ambience="dusk"],
+[data-studio-theme="console"][data-theme-night="false"] {
   --console-desk: #222630;
   --console-shell: #ebe4d1;
   --console-shell-hi: #faf6eb;
@@ -215,7 +216,8 @@ html.lingyu-pet-transparent body {
 }
 
 .dark,
-[data-ambience="night"] {
+[data-ambience="night"],
+[data-studio-theme="console"][data-theme-night="true"] {
   --console-desk: #0b0f18;
   --console-shell: #1b2437;
   --console-shell-hi: #2f4061;
@@ -465,4 +467,58 @@ html.lingyu-pet-transparent body {
 @keyframes lyGuestStepInLeft {
   from { transform: translate3d(-28px, 0, 0); opacity: 0; }
   to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+
+[data-studio-theme="universe"] {
+  --universe-bg: #dce7f5;
+  --universe-fg: #192c49;
+  --console-shell: #e7eef9;
+  --console-shell-hi: #f3f8ff;
+  --console-shell-lo: #acbdd6;
+  --console-ink: #52678d;
+  --console-btn-bg: #dce7f7;
+  --console-btn-hi: #f3f8ff;
+  --console-btn-fg: #192c49;
+  --console-slot: #b6c6de;
+}
+
+[data-studio-theme="universe"][data-theme-night="true"] {
+  --universe-bg: #10182c;
+  --universe-fg: #edf3ff;
+  --console-shell: #17223b;
+  --console-shell-hi: #27395a;
+  --console-shell-lo: #0b1122;
+  --console-ink: #52678d;
+  --console-btn-bg: #223454;
+  --console-btn-hi: #394f76;
+  --console-btn-fg: #edf3ff;
+  --console-slot: #0c1428;
+}
+
+[data-studio-theme="universe"] .px-console-chassis {
+  border-width: 1px;
+  box-shadow: 2px 2px 0 var(--console-shell-lo);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ly-coach-package { animation: lyCoachPackage 650ms steps(12, end) both; }
+}
+@keyframes lyCoachPackage {
+  0% { transform: translate(0, 22px) scale(.6); opacity: 0; }
+  25% { opacity: 1; }
+  55% { transform: translate(25px, -18px) rotate(-20deg); }
+  100% { transform: translate(42px, 5px) rotate(0); }
+}
+
+.ly-adoption-veil {
+  animation: lyAdoptionDiveVeil 1650ms ease-in-out both;
+}
+.ly-adoption-depth {
+  animation: lyAdoptionDiveTrail 1650ms ease-out both;
+}
+.ly-adoption-starlanes {
+  animation: lyAdoptionDiveTrail 1150ms ease-in both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ly-adoption-veil { display: none; }
 }

@@ -504,11 +504,12 @@ function createDockIcon() {
   return icon.isEmpty() ? nativeImage.createFromBuffer(createPixelPlanetPngBuffer(128)) : icon;
 }
 
-function createPetWindow(requestedStyle) {
+function createPetWindow(requestedStyle, coach = false) {
   if (!serverReady) return;
   const targetStyle = requestedStyle === 'mini' || requestedStyle === 'full'
     ? requestedStyle
     : desktopPrefs.petStyle;
+  const petUrl = `${PET_URL}&petStyle=${targetStyle}${coach ? '&coach=1' : ''}`;
   if (requestedStyle) {
     desktopPrefs = { ...desktopPrefs, petStyle: targetStyle };
     saveDesktopPrefs(DATA_DIR, desktopPrefs);
@@ -519,6 +520,7 @@ function createPetWindow(requestedStyle) {
   }
   if (petWindow && !petWindow.isDestroyed()) {
     applyPetWindowStyle(targetStyle);
+    if (coach) void petWindow.loadURL(petUrl);
     if (targetStyle === 'mini') {
       petWindow.showInactive();
     } else {
@@ -581,7 +583,7 @@ function createPetWindow(requestedStyle) {
     }
   });
 
-  petWindow.loadURL(`${PET_URL}&petStyle=${targetStyle}`);
+  petWindow.loadURL(petUrl);
 
   petWindow.on('closed', () => {
     petWindow = null;
@@ -964,8 +966,8 @@ ipcMain.on('lingyu:open-studio', () => {
   if (serverReady) createStudioWindow();
   else void bootDesktopApp();
 });
-ipcMain.on('lingyu:show-pet', () => {
-  createPetWindow();
+ipcMain.on('lingyu:show-pet', (_event, coach) => {
+  createPetWindow(undefined, coach === true);
   rebuildTrayMenu();
 });
 ipcMain.on('lingyu:hide-pet', () => {

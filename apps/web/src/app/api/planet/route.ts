@@ -17,7 +17,14 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request) {
   if (cloudEnabled()) {
     try {
-      return accountResponse(await getCloudPlanet());
+      const expectedEmail = req.headers.get('x-lingyu-workspace-account');
+      let email: string | null = null;
+      try {
+        email = expectedEmail ? decodeURIComponent(expectedEmail) : null;
+      } catch {
+        return accountResponse({ error: '工作台账号标识无效' }, 400);
+      }
+      return accountResponse(await getCloudPlanet(email));
     } catch (error) {
       return cloudFailure(error);
     }

@@ -85,7 +85,7 @@ export interface AccountSettingsDrawerProps {
   feedbackPrefill?: FeedbackPrefillPayload | null;
   onClearFeedbackPrefill?: () => void;
   onOpenTimeline: () => void;
-  onOpenOnboarding: () => void;
+  onOpenOnboarding?: () => void;
   onOpenAdoptionPreview?: () => void;
   onOpenRecap?: () => void;
   canOpenRecap: boolean;
@@ -793,20 +793,22 @@ export function AccountSettingsDrawer({
               <span aria-hidden="true">›</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenOnboarding();
-            }}
-            className="px-console-btn flex cursor-pointer items-center justify-between px-3 py-2 text-xs font-bold"
-          >
-            <span className="flex items-center gap-2">
-              <PixelIcon name="sprout" size={13} />
-              <span>重看引导</span>
-            </span>
-            <span aria-hidden="true">›</span>
-          </button>
+          {onOpenOnboarding && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenOnboarding();
+              }}
+              className="px-console-btn flex cursor-pointer items-center justify-between px-3 py-2 text-xs font-bold"
+            >
+              <span className="flex items-center gap-2">
+                <PixelIcon name="sprout" size={13} />
+                <span>重看引导</span>
+              </span>
+              <span aria-hidden="true">›</span>
+            </button>
+          )}
         </section>
 
         {/* 04 画面与反馈 */}

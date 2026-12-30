@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { CompanionWidget } from './CompanionWidget';
 import LingyuStudio from './LingyuStudio';
 import { CloudAccountGate } from './CloudAccountGate';
 import { BootSplashScreen } from './BootSplashScreen';
@@ -16,7 +17,7 @@ import {
   type BootPreloadResult,
 } from '@/lib/bootSplash';
 import type { PlanetSnapshotResponse } from '@/server/store';
-import { fetchCloudAccountWithRetry } from '@/lib/cloudAccountSession';
+import { fetchCloudAccountWithRetry, workspacePlanetRequest } from '@/lib/cloudAccountSession';
 
 type BootPhase = 'booting' | 'fading' | 'done';
 
@@ -69,9 +70,9 @@ async function triggerBrowserSync(
   }
 }
 
-async function fetchBrowserPlanet(): Promise<PlanetSnapshotResponse | null> {
+async function fetchBrowserPlanet(email?: string): Promise<PlanetSnapshotResponse | null> {
   try {
-    const res = await fetch('/api/planet', { cache: 'no-store' });
+    const res = await fetch('/api/planet', workspacePlanetRequest(email));
     if (!res.ok) return null;
     return (await res.json()) as PlanetSnapshotResponse;
   } catch {
@@ -109,6 +110,55 @@ export default function StudioEntry({
   publicDemo: boolean;
   cloudAvailable?: boolean;
 }) {
+  const [petRoute, setPetRoute] = useState(false);
+  const [petCoaching, setPetCoaching] = useState(false);
+  const [petInitialDark, setPetInitialDark] = useState(false);
+
+  useEffect(() => {
+    const syncRoute = () => {
+      setPetRoute(window.location.pathname === '/companion');
+      setPetCoaching(new URLSearchParams(window.location.search).get('coach') === '1');
+    };
+    const resetPetRoute = () => {
+      if (window.location.pathname !== '/companion') return;
+      window.history.replaceState(null, '', '/');
+      syncRoute();
+    };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('lingyu-session-ended', resetPetRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('lingyu-session-ended', resetPetRoute);
+    };
+  }, []);
+
+  const navigation = {
+    suspended: petRoute,
+    onOpenWebPet: (coach = false, dark = false) => {
+      window.history.pushState({ lingyuEmbeddedPet: true }, '', coach ? '/companion?coach=1' : '/companion');
+      setPetCoaching(coach);
+      setPetInitialDark(dark);
+      setPetRoute(true);
+    },
+  };
+
+  const renderWorkspace = (studio: React.ReactNode, demo: boolean, email?: string) => (
+    <>
+      <div hidden={petRoute} inert={petRoute}>{studio}</div>
+      {petRoute && (
+        <CompanionWidget
+          publicDemo={demo}
+          cloudAvailable={cloudAvailable}
+          cloudEmail={email}
+          embedded
+          startCoach={petCoaching}
+          initialDark={petInitialDark}
+          onReturn={() => window.history.back()}
+        />
+      )}
+    </>
+  );
+
   const [bootPhase, setBootPhase] = useState<BootPhase>('booting');
   const [progress, setProgress] = useState(0.08);
   const [statusText, setStatusText] = useState('正在核验登录状态…');
@@ -136,6 +186,7 @@ export default function StudioEntry({
     // 每次刷新/冷启动均展示启动页像素图标，不按同会话屏蔽
     markBootSplashSeen(window.sessionStorage);
 
+    let verifiedEmail: string | undefined;
     void runBootPreload({
       publicDemo,
       cloudAvailable,
@@ -144,11 +195,18 @@ export default function StudioEntry({
         setProgress(update.progress);
         setStatusText(update.statusText);
       },
-      detectAccount: detectBrowserAccount,
+      detectAccount: async () => {
+        const account = await detectBrowserAccount();
+        if (account.mode === 'signed-in') verifiedEmail = account.email;
+        return account;
+      },
       loadRegistry: () => landmarkStore.load(),
       waitFonts: waitBrowserFonts,
-      triggerSync: triggerBrowserSync,
-      fetchPlanet: fetchBrowserPlanet,
+      triggerSync: async (timeout) => {
+        const result = await triggerBrowserSync(timeout);
+        return cloudAvailable ? { ok: result.ok } : result;
+      },
+      fetchPlanet: () => fetchBrowserPlanet(verifiedEmail),
       fetchAccounts: fetchBrowserAccounts,
       preloadTodayLandmark: (snapshot, registry) => {
         const assets = collectTodayLandmarkAssets(snapshot, registry);
@@ -181,7 +239,7 @@ export default function StudioEntry({
 
   const renderApp = () => {
     if (publicDemo && !cloudAvailable) {
-      return <LingyuStudio publicDemo allowDemoPet />;
+      return renderWorkspace(<LingyuStudio {...navigation} publicDemo allowDemoPet />, true);
     }
     return (
       <CloudAccountGate
@@ -190,9 +248,10 @@ export default function StudioEntry({
         initialAccount={preloadResult?.account ?? null}
       >
         {(session) =>
-          session.guestDemo ? (
+          renderWorkspace(session.guestDemo ? (
             <LingyuStudio
               key="guest-demo"
+              {...navigation}
               publicDemo
               allowDemoPet={publicDemo}
               restartGuestTutorial={session.restartGuestTutorial}
@@ -206,6 +265,7 @@ export default function StudioEntry({
             />
           ) : (
             <LingyuStudio
+              {...navigation}
               key={session.enabled ? `cloud-${session.email ?? 'user'}` : 'local'}
               cloud={session.enabled}
               cloudEmail={session.email}
@@ -225,7 +285,7 @@ export default function StudioEntry({
               initialAccounts={preloadResult?.accounts}
               initialActiveAccountId={preloadResult?.activeAccountId}
             />
-          )
+          ), Boolean(session.guestDemo), session.email)
         }
       </CloudAccountGate>
     );

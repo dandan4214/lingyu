@@ -5,10 +5,12 @@ import { createPortal } from 'react-dom';
 import { CompanionRobot, paintRobotRocket, type RobotMotionPreset } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
 import { drawPixelHeart } from '@/renderer/robotPixelFx';
+import { trackEvent } from '@/lib/analytics';
+import { DESKTOP_COMPANION_PROMISE, MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import { getCoachFlightTiming, type CoachRobotPose } from '@/lib/coachRobot';
 import { farewellCoachMessage, planetCoachMessage, tileCoachMessage } from '@/lib/coachDialogue';
 
-export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet' | 'farewell';
+export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'care' | 'install';
 
 interface CoachProps extends RobotCoachProps {
   step: FirstLaunchStep;
@@ -29,6 +31,10 @@ interface CoachProps extends RobotCoachProps {
   cloudWeb?: boolean;
   onNext: () => void;
   onOpenTile: () => void;
+  onDownloadStart: () => void;
+  depthArrival?: boolean;
+  arrivalOrigin?: DOMRect;
+  onArrivalSettled?: () => void;
 }
 
 function getMessage(props: CoachProps): string {
@@ -53,12 +59,10 @@ function getMessage(props: CoachProps): string {
       return '点「用量看板」，就能查看今天用了多少 Token，还能按工具和模型看分布。';
     case 'share':
       return '想给朋友看看你的星球？点「分享」，就能制作一张星球卡片。';
-    case 'pet':
-      return nativePet
-        ? '点「桌宠」，就能让我变成悬浮小窗在桌面陪你。'
-        : '点「桌宠」，就能打开陪伴小窗看今天的地块和星球。';
-    case 'farewell':
+    case 'care':
       return farewellCoachMessage(props.tileStage ?? 0);
+    case 'install':
+      return `要把我带到桌面吗？可以下载 macOS 桌面端。${DESKTOP_COMPANION_PROMISE}`;
   }
 }
 
@@ -216,7 +220,7 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset,
+  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset, download, depthArrival, arrivalOrigin, onArrivalSettled,
 }: RobotCoachProps & {
   step: string;
   message: string;
@@ -224,14 +228,20 @@ export function RobotCoach({
   onNext?: () => void;
   celebrateHeart?: boolean;
   motionPreset?: RobotMotionPreset;
+  download?: () => void;
+  depthArrival?: boolean;
+  arrivalOrigin?: DOMRect;
+  onArrivalSettled?: () => void;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [settledStep, setSettledStep] = useState<string | null>(null);
   const [flightPhase, setFlightPhase] = useState<'ignition' | 'flight' | 'landing' | null>(null);
   const carrierRef = useRef<HTMLDivElement>(null);
   const lastPoint = useRef<{ x: number; y: number } | null>(null);
-  const flightContext = useRef({ pose, layout, onReturned });
-  flightContext.current = { pose, layout, onReturned };
+  const flightContext = useRef({ pose, layout, onReturned, onArrivalSettled });
+  flightContext.current = { pose, layout, onReturned, onArrivalSettled };
+  const depthFlight = useRef(Boolean(depthArrival));
+  const skipFlight = useRef<(() => void) | null>(null);
   const dialogVisible = settledStep === step && !inTransit && !returning;
   const { text, reading } = useCoachTyping(dialogVisible ? message : '');
 
@@ -294,6 +304,10 @@ export function RobotCoach({
       stopTimers();
       setFlightPhase(null);
       setSettledStep(step);
+      if (depthFlight.current) {
+        depthFlight.current = false;
+        flightContext.current.onArrivalSettled?.();
+      }
       if (returning) flightContext.current.onReturned?.();
       else {
         playback?.cancel();
@@ -310,6 +324,26 @@ export function RobotCoach({
       const end = returning ? pointAtRobot() : waypoint;
       if (motion.matches || typeof carrier.animate !== 'function') {
         finish();
+        return;
+      }
+      if (depthFlight.current) {
+        const scale = arrivalOrigin ? arrivalOrigin.width / ROBOT_W : 2.4;
+        const startX = arrivalOrigin
+          ? arrivalOrigin.x + (arrivalOrigin.width - ROBOT_W) / 2
+          : Math.min(innerWidth - 70, innerWidth * .75) - ROBOT_W / 2;
+        const startY = arrivalOrigin
+          ? arrivalOrigin.y + (arrivalOrigin.height - ROBOT_H) / 2
+          : innerHeight * .48;
+        setFlightPhase('flight');
+        carrier.style.visibility = '';
+        playback = carrier.animate([
+          { left: `${startX}px`, top: `${startY}px`, transform: `scale(${scale})`, offset: 0, easing: 'ease-in' },
+          { left: '50vw', top: '33vh', transform: 'scale(.38)', offset: .52, easing: 'ease-out' },
+          { left: `${end.x - 15}px`, top: `${end.y - 16}px`, transform: 'scale(.85)', offset: .84 },
+          { left: `${end.x}px`, top: `${end.y}px`, transform: 'scale(1)', offset: 1 },
+        ], { duration: 1650, fill: 'both' });
+        landingTimer = window.setTimeout(() => setFlightPhase('landing'), 1410);
+        playback.onfinish = finish;
         return;
       }
       const distance = Math.hypot(end.x - startPoint.x, end.y - startPoint.y);
@@ -330,6 +364,7 @@ export function RobotCoach({
       landingTimer = window.setTimeout(() => setFlightPhase('landing'), ignition + travel);
       playback.onfinish = finish;
     };
+    skipFlight.current = finish;
     if (motion.matches) finish();
     else {
       if (!lastPoint.current) carrier.style.visibility = 'hidden';
@@ -342,12 +377,25 @@ export function RobotCoach({
         const rect = carrier.getBoundingClientRect();
         lastPoint.current = { x: rect.left, y: rect.top };
       }
+      skipFlight.current = null;
       cancelAnimationFrame(frame);
       stopTimers();
       playback?.cancel();
       motion.removeEventListener('change', onMotionChange);
     };
   }, [ready, step, returning, inTransit]);
+
+  useEffect(() => {
+    if (!depthArrival && !download) return;
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      if (depthArrival) skipFlight.current?.();
+      else onNext?.();
+    };
+    window.addEventListener('keydown', cancel);
+    return () => window.removeEventListener('keydown', cancel);
+  }, [depthArrival, download, onNext]);
 
   if (!layout) return null;
   const horizontal = layout.tail === 'left' || layout.tail === 'right';
@@ -356,6 +404,12 @@ export function RobotCoach({
     : { left: clamp(20 - layout.bubbleX, 8, layout.width - 14), [layout.tail]: -5 };
   return createPortal(
     <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
+      {depthArrival && !dialogVisible && (
+        <button type="button" onClick={() => skipFlight.current?.()}
+          className="px-console-btn pointer-events-auto absolute right-4 bottom-4 min-h-10 px-3 text-xs font-bold">
+          跳过飞行
+        </button>
+      )}
       {!inTransit && !returning && layout.target && (
         <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
           style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
@@ -374,6 +428,11 @@ export function RobotCoach({
             celebrateHeart={Boolean(celebrateHeart && dialogVisible)}
           />
         </div>
+        {dialogVisible && download && (
+          <span aria-hidden="true" className="ly-coach-package absolute left-10 -top-2 z-10 border-2 border-[#090d16] bg-[#ebb043] p-1 text-[#161f36]">
+            <span className="font-pixel-en text-[9px] font-bold">ZIP</span>
+          </span>
+        )}
         {dialogVisible && (
           <section aria-label="小机器人对话" data-testid="coach-bubble"
             className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-2.5 py-1.5 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
@@ -384,6 +443,14 @@ export function RobotCoach({
               <span data-testid="coach-typed">{text}</span>
             </p>
             <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
+              {!reading && download && (
+                <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
+                  data-testid="coach-mac-download"
+                  className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
+                  onClick={() => { trackEvent('download_dmg_click'); download(); }}>
+                  下载 macOS
+                </a>
+              )}
               {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
             </div>
           </section>
@@ -395,20 +462,23 @@ export function RobotCoach({
 
 export function FirstLaunchCoach(props: CoachProps) {
   const isTileGrowthCelebration = props.step === 'tile' && props.lit && (props.tileStage ?? 0) >= 2;
-  const celebrate = props.step === 'farewell' || isTileGrowthCelebration;
+  const celebrate = props.step === 'care' || isTileGrowthCelebration;
   const motionPreset: RobotMotionPreset = celebrate
     ? 'happy-hop-heart'
     : props.step === 'planet'
       ? 'wave-greet'
       : 'hover-present';
 
-  return <RobotCoach {...props} message={getMessage(props)}
+  return <RobotCoach {...props} step={props.step === 'install' ? 'care' : props.step} message={getMessage(props)}
+    download={props.step === 'install' ? props.onDownloadStart : undefined}
     celebrateHeart={celebrate}
     motionPreset={motionPreset}
     onSkip={props.step === 'planet' ? props.onSkip : undefined}
     nextLabel={
-      props.step === 'farewell'
-        ? '交给你啦'
+      props.step === 'install'
+        ? '稍后，先看网页桌宠'
+        : props.step === 'care'
+          ? props.hasNext ? '看看桌面版' : '打开桌宠'
         : props.step === 'planet'
           ? '进入地块'
           : props.hasNext

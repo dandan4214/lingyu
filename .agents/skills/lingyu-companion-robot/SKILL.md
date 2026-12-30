@@ -16,7 +16,7 @@ description: 灵屿（Lingyu）小机器人唯一性铁律、活人感动作情�
 1. **跨视图唯一共享飞行衔接（`SharedCompanionRobot`）**：在访客壳等包含多视图/抽屉切换的页面中，只允许在最外层挂载**唯一一只 `position: fixed` 共享小机器人图层**，各视图仅放置不可见坐标锚点（`ref` / `getBoundingClientRect()`），**严禁在子视图里各自渲染机器人**。每次视图切换时，小机器人必须从旧位真实坐标点火切为 `paintRobotRocket` 喷焰飞行态，沿柔和贝塞尔弧线（约 `520ms–650ms`）飞向目标锚点并稳稳落位（`prefers-reduced-motion: reduce` 下跳过飞行直接切换位置）。
 2. **展开试玩导览时**：共享小机器人飞抵屏幕最右缘切为「双手扒窗探头」姿态，导览里的 2.5D 微缩地皮（`DioramaRenderer`）必须调用 `diorama.setHideRobot(true)` 同步隐藏地块上的机器人，确保全屏可见小机器人数量严格 `=== 1`。
 3. **主界面 / 桌宠讲解起飞时**：`FirstLaunchCoach` 或 `CompanionWidget` 火箭起飞讲解期间，底层 `DioramaRenderer` 必须同步调用 `setHideRobot(true)`，待讲解结束落地归位后再恢复。
-4. **出现桌面端下载轻提示或全屏加载态时**：只要 `DesktopDownloadPrompt`（含 `PromptRobotAvatar`）或 `PlanetLoadingStage` / `RobotBindingStage` 可见，底层地皮上的小机器人必须同步隐藏（例如 `setHideRobot(coachVisible || Boolean(desktopPromptVariant))`），严禁底层与浮层重叠双显。
+4. **安装邀请与加载态**：首次 macOS 安装邀请复用地块旁讲解机器人和当前气泡，第二块地块首次成长提醒使用无机器人卡片。`PlanetLoadingStage` 或 `RobotBindingStage` 已显示机器人时，底层地皮与讲解机器人必须同时隐藏。
 5. **注册 / 登录 / 绑定单实例流程中**：同一时刻仅有一只共享小机器人在注册内容区右侧以**端正站立 / 轻柔悬浮招手的正式介绍陪伴形态**出场（不扒框），切换步骤时留在原地通过跳跃与像素爱心/星芒给予正反馈，绝不在侧栏、顶部与表单内并排重复摆两只。
 
 ---
@@ -82,10 +82,10 @@ description: 灵屿（Lingyu）小机器人唯一性铁律、活人感动作情�
 | **访客试玩导览展开态**（`GuestDemoPreviewPanel`） | 屏幕物理最右边缘 `0px`（`guest-tour-robot-anchor`） | **双手扒窗探头态**（`drawRobotPeekCling2D`, `edge='right'`, `peek-cling-right`） | 两只像素小手紧扒窗口右缘、周期眨眼、天线微晃；悬停多探出一点举手轻挥；挂轻气泡「逛满意了？点我回去继续注册」 | **「双手扒窗探头态」仅限紧贴真实视口物理边界 `0px` 使用**；导览地皮必须 `setHideRobot(true)` 隐藏第二只机器人 |
 | **访客页 ↔ 试玩导览跨视图转场** | 唯一 `position: fixed` 共享层（`SharedCompanionRobot`） | **点火火箭飞行态**（`drawRobotRocket2D` / `paintRobotRocket`, `rocket`） | 读取旧位屏幕坐标 → 沿柔和贝塞尔弧线（~680ms）带尾焰星尘飞向新位 → 收焰落稳切换目标姿态 | 严禁瞬移闪切、严禁旧位与新位同时出现两只机器人；`prefers-reduced-motion: reduce` 必须即时切位 |
 | **主界面首次讲解 · 我的地块**（`FirstLaunchCoach`） | 当前地块旁（动态避让目标框） | **起飞/落稳讲解态**（`CoachRobot`） | `S0/S1` 清晰播报现状；`S2–S4` 配合当前真实地皮 `~2.2s` 原位成长快放（`S1→...→当前阶`，锁定同一奇观不换芯）惊喜赞叹 | 严禁保留「跳过讲解」按钮；讲解与返航期间底层地皮必须 `setHideRobot(true)` |
-| **桌宠收尾 → 主屏守护告别终幕**（`/?coachFinish=1`, `farewell`） | 主界面「我的地块」旁 | **飞回落稳挥手 + 头顶像素小爱心**（`CoachRobot` + `celebrateHeart`） | `S0–S3` 与 `S4` 分支告别台词，唯一主按钮「交给你啦」；点击后开心跳落回地块并由 `setJourneyStage('home')` 淡出引导音乐 | 到达终幕前严禁提前切断 `lingyu-onboarding.mp3`；仅在点击「交给你啦」后才交接给星球/地块背景音乐 |
+| **主屏讲解收尾 → 桌宠** | 今日地块旁 | 同一只讲解机器人留在原锚点，抛出像素 ZIP | 先说照看台词（满阶单独分流），再邀请安装 macOS；下载与稍后都可继续桌宠讲解 | 取消或返回主屏时不追加返航或独立下载提示 |
 | **日常地块巡游**（`DioramaRenderer`） | 地皮生态箱内部 | **9 种地貌自适应生态形态**（园丁/潜水/熔岩护盾/星环浮游等） | 巡游、避障绕行、滨海钓鱼、水域潜游 | 只要上层出现讲解、返航、桌面端下载提示或全屏绑定浮层，必须立即 `setHideRobot(true)` |
-| **悬浮桌宠**（`/companion`） | 完整小窗地块内 / 微缩球态 | 完整态复用 `DioramaRenderer` 巡游；桌宠教学期间切 `RobotCoach` | 教学末步以「回主屏看看」衔接主屏 `farewell` 终幕 | 桌宠教学期间底层地皮必须 `setHideRobot(true)`；微缩球态严禁叠加多余黑底框 |
-| **桌面端下载轻提示 / 全屏加载态**（`DesktopDownloadPrompt` / `PlanetLoadingStage`） | 浮层专属锚点 | 端正站立 / 推进器微浮（`drawRobotSprite2D`） | 轻柔招手或悬浮等待 | 显示期间底层主工作台地皮必须同步 `setHideRobot(true)`，杜绝同屏双显 |
+| **悬浮桌宠**（`/companion`） | 完整小窗地块内 / 微缩球态 | 完整态复用 `DioramaRenderer` 巡游；桌宠教学期间切 `RobotCoach` | 教学末步以「回主屏看看」恢复原主工作台 | 桌宠教学期间底层地皮必须 `setHideRobot(true)`；微缩球态严禁叠加多余黑底框 |
+| **全屏加载态**（`PlanetLoadingStage`） | 浮层锚点 | 端正站立 / 推进器微浮 | 等待或重试 | 同屏只允许一只，加载完成后才开始讲解 |
 
 ---
 

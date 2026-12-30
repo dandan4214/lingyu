@@ -38,6 +38,7 @@ export interface PlanetAdoptionModalProps {
   readOnlyPreview?: boolean;
   keepCurrentPlanet?: boolean;
   cloudOrLocalDraw?: boolean;
+  namingGuide?: React.ReactNode;
   onConfirmName: (name: string, selection?: PlanetAdoptionSelection) => Promise<void> | void;
   onDismiss?: () => void;
 }
@@ -294,6 +295,7 @@ function PlanetAdoptionStage({
   planet,
   seenMedia,
   journeySound,
+  namingGuide,
   readOnlyPreview = false,
   keepCurrentPlanet = false,
   roundId,
@@ -858,6 +860,7 @@ function PlanetAdoptionStage({
             onSubmit={handleConfirm}
             className="flex w-full flex-col items-center gap-2"
           >
+            {namingGuide}
             <div className="flex w-full flex-col items-stretch gap-2.5 sm:flex-row sm:items-center">
               <input
                 type="text"

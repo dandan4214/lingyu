@@ -282,9 +282,9 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     'utf8',
   );
   assert.ok(
-    studioSrc.includes('coachVisible || coachReturning || desktopPromptVariant || effectiveRobotBindingOpen') &&
+    studioSrc.includes('coachVisible || coachReturning || effectiveRobotBindingOpen') &&
       studioSrc.includes('setHideRobot(hideTileRobot)'),
-    '主界面在讲解、返航、下载提示或绑定浮层弹出时必须隐藏底层地皮小机器人',
+    '主界面在讲解、返航或绑定浮层弹出时必须隐藏底层地皮小机器人',
   );
   // 3. 项目专属技能文件存在、包含标准复用提示词模板，且已在 AGENTS.md 挂载
   const robotSkillPath = path.resolve(process.cwd(), '../../.agents/skills/lingyu-companion-robot/SKILL.md');
@@ -351,7 +351,7 @@ test('公网新访客首屏先播 3 幕水滴引导 → 完成后进 GuestSplitS
     path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
     'utf8',
   );
-  assert.ok(studioSrc.includes("if (firstLaunchStep === 'farewell')"));
-  assert.ok(studioSrc.includes("trackEvent('coach_farewell_complete')"));
+  assert.ok(studioSrc.includes("if (nextCoachStep === 'care')"));
+  assert.ok(studioSrc.includes("onOpenWebPet(true, isDark)"));
   assert.ok(studioSrc.includes('coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined'));
 });

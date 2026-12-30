@@ -298,25 +298,16 @@ test('主界面讲解在 pet 步骤完成后淡出引导配乐回到正式星球
   });
 });
 
-test('主界面讲解与桌宠讲解解耦：无跨页 ?coach=1 / IPC 强制接续与音频 handoff', () => {
-  const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
+test('显式进入桌宠讲解走现有桌宠入口，返主屏没有守护告别交接', () => {
   const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
   const companionSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
   const desktopMain = readFileSync(new URL('../../../desktop/main.cjs', import.meta.url), 'utf8');
   const desktopPreload = readFileSync(new URL('../../../desktop/preload.cjs', import.meta.url), 'utf8');
 
-  assert.equal(coachSrc.includes('去看看桌宠'), false);
-  assert.equal(coachSrc.includes('onOpenPet'), false);
-  assert.equal(studioSrc.includes('openCoachPet'), false);
-  assert.equal(studioSrc.includes(`${'${COMPANION_PATH}'}?coach=1`), false);
-  assert.equal(studioSrc.includes('petCoachHandoff'), false);
-  assert.equal(companionSrc.includes('continueJourneyAtCoach'), false);
-  assert.equal(companionSrc.includes('onPetCoach'), false);
-  assert.equal(desktopMain.includes('lingyu:open-pet-coach'), false);
-  assert.equal(desktopMain.includes('lingyu:pet-coach'), false);
-  assert.equal(desktopMain.includes('&coach=1'), false);
-  assert.equal(desktopPreload.includes('openPetCoach'), false);
-  assert.equal(desktopPreload.includes('onPetCoach'), false);
+  assert.match(studioSrc, /lingyuDesktop.showPet\(true\)/);
+  assert.match(desktopPreload, /ipcRenderer.send\('lingyu:show-pet', coach === true\)/);
+  assert.match(desktopMain, /createPetWindow\(undefined, coach === true\)/);
+  assert.doesNotMatch(companionSrc, /coachFinish|pending-coach-farewell/);
 });
 
 test('启动页 0.0s 立即触发启动音频，且 Electron 桌面端在 whenReady 前开启无手势自动播放', () => {

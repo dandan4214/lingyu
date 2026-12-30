@@ -301,9 +301,13 @@ export function CloudAccountGate({
     getAmbientEngine().setJourneyStage(resolveCloudGateAudioStage(view));
   }, [account.mode, allowGuestDemo, isElectronDesktop, hadCloudSession, authPromptOpen, bindingTools, view]);
 
+  const sessionCheck = useRef(0);
+
   async function loadAccount() {
+    const check = ++sessionCheck.current;
     setBindingResume(undefined);
     const result = await fetchCloudAccountWithRetry();
+    if (check !== sessionCheck.current) return;
     if (result.mode === 'local') {
       setAccount({ mode: 'local' });
     } else if (result.mode === 'signed-out') {
@@ -315,6 +319,7 @@ export function CloudAccountGate({
       const wasAuthed = hadCloudSessionRef.current || hadStoredSession;
       setHadCloudSession(false);
       setAccount({ mode: 'signed-out' });
+      if (wasAuthed) window.dispatchEvent(new Event('lingyu-session-ended'));
       if (result.reason === 'expired' || wasAuthed) {
         switchView('login');
         setNotice(SESSION_EXPIRED_NOTICE);
@@ -371,12 +376,16 @@ export function CloudAccountGate({
     }
     const channel = new BroadcastChannel('lingyu-cloud-account');
     channelRef.current = channel;
-    channel.onmessage = () => {
+    const verifyChangedSession = () => {
       if (!cloudAvailable) return;
       setAccount({ mode: 'loading' });
       void loadAccount();
     };
+    channel.onmessage = verifyChangedSession;
+    window.addEventListener('lingyu-session-rejected', verifyChangedSession);
     return () => {
+      sessionCheck.current++;
+      window.removeEventListener('lingyu-session-rejected', verifyChangedSession);
       channelRef.current = null;
       channel.close();
     };
@@ -550,6 +559,7 @@ export function CloudAccountGate({
         return;
       }
       if (action === 'logout') {
+        sessionCheck.current++;
         try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
         setHadCloudSession(false);
         setSessionExpiredNotice('');
