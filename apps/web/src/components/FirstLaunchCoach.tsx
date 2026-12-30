@@ -23,6 +23,7 @@ interface CoachProps extends RobotCoachProps {
   lit: boolean;
   demo: boolean;
   localSyncConnected?: boolean;
+  cloudWeb?: boolean;
   onNext: () => void;
   onOpenTile: () => void;
 }
@@ -38,7 +39,9 @@ function getMessage(props: CoachProps): string {
       return lit ? '点「记一句」，简单写下今天做了什么。以后回看这块地块，就能想起今天的进展。'
         : '点亮地块后，就可以在「记一句」写下今天做了什么。';
     case 'sync':
-      return '如果今天的用量还没跟上，点「刷新同步」就能重新读取本机的统计。';
+      return props.cloudWeb && !nativePet
+        ? '在网页端，点「刷新同步」只能刷新云端数据；连接真实本机采集设备或开启 macOS 桌面端后，写代码的新增用量才会自动更新上来。'
+        : '如果今天的用量还没跟上，点「刷新同步」就能重新读取本机的统计。';
     case 'usage':
       return '点「用量看板」，就能查看今天用了多少 Token，还能按工具和模型看分布。';
     case 'share':

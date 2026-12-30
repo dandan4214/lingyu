@@ -41,6 +41,7 @@ function makeSnapshot(overrides: Partial<PlanetSnapshotResponse> = {}): PlanetSn
     bindingEvidence: {
       hasBinding: false,
       activeDeviceCount: 0,
+      lastDeviceReportAt: null,
       hasRevokedDeviceOnly: false,
       sources: [],
     },
@@ -108,6 +109,7 @@ test('resolveAuthenticatedEntryRoute：加载期门控、老号直达星球、�
       bindingEvidence: {
         hasBinding: true,
         activeDeviceCount: 0,
+        lastDeviceReportAt: null,
         hasRevokedDeviceOnly: true,
         sources: ['adopted_legacy'],
       },
@@ -135,6 +137,7 @@ test('resolveAuthenticatedEntryRoute：加载期门控、老号直达星球、�
       bindingEvidence: {
         hasBinding: true,
         activeDeviceCount: 0,
+        lastDeviceReportAt: null,
         hasRevokedDeviceOnly: false,
         sources: ['synced_history'],
       },

@@ -1336,18 +1336,35 @@ export function RobotBindingStage({
           {/* 公网星球码 Step 3：同步结果 & 专属「零号回忆星」3D 预览 */}
           {flow.step === 'code-preview' && receipt && curatedMemoryPlanet && (
             <div data-testid="planet-code-step-preview" className="flex w-full flex-col items-center md:items-start">
-              <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ff0a9]">STEP 03 · SYNC READY</p>
+              <p className="font-pixel-en text-[11px] tracking-[0.2em] text-[#7ff0a9]">STEP 03 · IMPORTED</p>
               <h1 className="mt-1.5 text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
-                本机数据已校验通过！
+                已导入本次用量
               </h1>
-              <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span
+                  data-testid="binding-one-time-badge"
+                  className="border border-[#52d18c] bg-[#10261b] px-2 py-0.5 text-[11px] font-bold text-[#8ff5b5]"
+                >
+                  已导入本次用量
+                </span>
+                <span
+                  data-testid="binding-autosync-off-badge"
+                  className="border border-[#ebb043] bg-[#2a2013] px-2 py-0.5 text-[11px] font-bold text-[#ffe094]"
+                >
+                  自动同步未开启
+                </span>
+              </div>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#d9e2f3]">
                 {receipt.todayTokens > 0
                   ? detectedToolLabels.length > 0
-                    ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
-                    : `已完成本机校验，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                    ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），本次读取到今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                    : `已完成本次读取，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
                   : detectedToolLabels.length > 0
-                    ? `已发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日暂未读到新的用量记录，后续写代码会自动计入。`
-                    : '已完成本机校验，今日暂未读到新的用量记录（不会伪造 0 Token）。'}
+                    ? `已发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），本次暂未读到今日新增用量记录（不会伪造 0 Token）。`
+                    : '已完成本次校验，暂未读到今日新增用量记录（不会伪造 0 Token）。'}
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#9eb0cf]">
+                本次星球码仅导入当前用量，不会静默安装后台钩子；后续如需持续自动更新，请在「个人信息 / 设置」连接真实本机采集设备或开启桌面端。
               </p>
 
               {receipt.pastActiveDays >= 1 ? (
@@ -1373,7 +1390,7 @@ export function RobotBindingStage({
                 </div>
               ) : (
                 <p className="mt-2 text-xs leading-relaxed text-[#9eb0cf]">
-                  注册或登录云端账号后，今日用量会自动写入你的专属星球档案。
+                  确认保存后，本次读取的今日用量将写入你的专属星球档案。
                 </p>
               )}
 
@@ -1767,18 +1784,22 @@ export function RobotBindingStage({
               <h1 className="text-xl font-semibold leading-snug tracking-wide text-[#ffdb92] sm:text-2xl">
                 {resumedToolPreferences
                   ? '账号已连接，准备出发'
-                  : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
-                    ? '工具偏好已保存，暂未读到用量记录'
-                    : '小机器人已绑定成功！'}
+                  : planetCodeMode
+                    ? '已导入本次用量'
+                    : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
+                      ? '工具偏好已保存，暂未读到用量记录'
+                      : '本机采集已连接！'}
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-[#b4c4e0]">
                 {resumedToolPreferences
                   ? '你的工具选择已保留。准备好了，就去挑选第一颗星球。'
-                  : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
-                    ? '当前尚未采集到真实用量，绝不会伪造 0 Token。你可以先去挑选星球，后续写代码时会自动同步。'
-                    : selectedToolLabels.length > 0
-                      ? `已为你绑定 ${selectedToolLabels.join('、')}。准备好了，带你去星海挑选你的第一颗星球。`
-                      : '后续写代码时我会自动为你发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
+                  : planetCodeMode
+                    ? '当前仅为星球码一次性导入，自动同步未开启；如需后续写代码自动更新，可在「个人信息 / 设置」连接本机采集设备或下载桌面端。'
+                    : (flow.scanRawEntriesFound ?? 0) === 0 && (flow.scanTotalEffectiveTokens ?? 0) === 0 && flow.scanRawEntriesFound !== null
+                      ? '当前尚未采集到真实用量，绝不会伪造 0 Token。你可以先去挑选星球，后续桌面端或本机服务运行期间会按周期同步。'
+                      : selectedToolLabels.length > 0
+                        ? `已为你连接 ${selectedToolLabels.join('、')} 的本机采集。准备好了，带你去星海挑选你的第一颗星球。`
+                        : '桌面端或本机采集运行期间会自动发现工具并统计有效 Token 数字。准备好了，带你去星海挑选你的第一颗星球。'}
               </p>
               <div className="mt-7">
                 <button

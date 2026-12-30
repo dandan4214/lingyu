@@ -342,12 +342,24 @@ export async function withCloudState<T>(
  */
 export function computeCloudBindingEvidence(
   state: CloudState,
-  devices: ReadonlyArray<{ revoked_at: string | null }>,
+  devices: ReadonlyArray<{ revoked_at: string | null; last_used_at?: string | null }>,
 ): CloudBindingEvidence {
-  const activeDeviceCount = devices.filter((d) => !d.revoked_at).length;
+  const activeDevices = devices.filter((d) => !d.revoked_at);
+  const activeDeviceCount = activeDevices.length;
   const revokedDeviceCount = devices.filter((d) => Boolean(d.revoked_at)).length;
   const hasActiveDevice = activeDeviceCount > 0;
   const hasRevokedDeviceOnly = !hasActiveDevice && revokedDeviceCount > 0;
+
+  let latestReportMs = -Infinity;
+  let lastDeviceReportAt: string | null = null;
+  for (const dev of activeDevices) {
+    if (!dev.last_used_at) continue;
+    const ms = Date.parse(dev.last_used_at);
+    if (Number.isFinite(ms) && ms > latestReportMs) {
+      latestReportMs = ms;
+      lastDeviceReportAt = dev.last_used_at;
+    }
+  }
 
   const hasSyncedHistory = Boolean(
     state.profile.lastSyncAt ||
@@ -379,6 +391,7 @@ export function computeCloudBindingEvidence(
   return {
     hasBinding,
     activeDeviceCount,
+    lastDeviceReportAt,
     hasRevokedDeviceOnly,
     sources,
   };
@@ -393,13 +406,13 @@ export async function getCloudPlanet() {
     })),
     client
       .from(devicesTable)
-      .select('revoked_at')
+      .select('revoked_at,last_used_at')
       .eq('user_id', user.id)
       .then((r) => (r.error ? [] : (r.data ?? []))),
   ]);
   const bindingEvidence = computeCloudBindingEvidence(
     snapshotWithState.state,
-    devicesRes as Array<{ revoked_at: string | null }>,
+    devicesRes as Array<{ revoked_at: string | null; last_used_at?: string | null }>,
   );
   return {
     ...snapshotWithState.snapshot,

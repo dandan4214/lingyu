@@ -4,9 +4,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
+import { resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import type { FeedbackPrefillPayload, SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
+import type { CloudBindingEvidence } from '@/server/store';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
 
@@ -67,6 +69,8 @@ export interface AccountSettingsDrawerProps {
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
   isDesktopApp: boolean;
+  robotBound?: boolean;
+  bindingEvidence?: CloudBindingEvidence | null;
   currentAccount?: AccountSummary;
   currentLogicalDate?: string;
   todayTokens: number;
@@ -98,6 +102,8 @@ export function AccountSettingsDrawer({
   onCloudLogout,
   onCloudLogin,
   isDesktopApp,
+  robotBound = false,
+  bindingEvidence = null,
   currentAccount,
   currentLogicalDate,
   todayTokens,
@@ -129,6 +135,7 @@ export function AccountSettingsDrawer({
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [devices, setDevices] = useState<BoundCollectorDevice[]>([]);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -175,6 +182,7 @@ export function AccountSettingsDrawer({
         const data = (await res.json().catch(() => null)) as { devices?: BoundCollectorDevice[]; error?: string } | null;
         if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
         setDevices(Array.isArray(data?.devices) ? data!.devices : []);
+        setDevicesLoaded(true);
       })
       .catch((err) => {
         if ((err as { name?: string })?.name === 'AbortError') return;
@@ -322,6 +330,14 @@ export function AccountSettingsDrawer({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
 
+  const autoSync = resolveAutoSyncPresentation({
+    cloud,
+    isDesktopApp,
+    bindingEvidence,
+    devices: cloud && devicesLoaded && !devicesError ? devices : null,
+    hasImportedUsage: robotBound || todayTokens > 0 || totalTokens > 0,
+  });
+
   if (!open) return null;
 
   const collectCmd =
@@ -398,9 +414,29 @@ export function AccountSettingsDrawer({
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-xs font-bold">{cloudEmail || '云端星主'}</div>
-                      <div className="flex items-center gap-1 text-[11px] text-[#5be37d]">
-                        <span className="inline-block h-1.5 w-1.5 bg-[#5be37d]" />
-                        <span>云端档案已连接</span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px]">
+                        <span
+                          data-testid="settings-autosync-primary-badge"
+                          className={`border px-1.5 py-0.5 font-bold ${
+                            autoSync.isContinuousSyncConfirmed || autoSync.mode === 'one_time_only'
+                              ? 'border-[#244c36] bg-[#10261b] text-[#7ff0a9]'
+                              : 'border-[#5e4520] bg-[#2a2013] text-[#ffdb92]'
+                          }`}
+                        >
+                          {autoSync.primaryBadge}
+                        </span>
+                        {autoSync.secondaryBadge && (
+                          <span
+                            data-testid="settings-autosync-secondary-badge"
+                            className={`border px-1.5 py-0.5 font-bold ${
+                              autoSync.isContinuousSyncConfirmed
+                                ? 'border-[#244c36] bg-[#10261b] text-[#7ff0a9]'
+                                : 'border-[#5e4520] bg-[#2a2013] text-[#ffdb92]'
+                            }`}
+                          >
+                            {autoSync.secondaryBadge}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -541,32 +577,53 @@ export function AccountSettingsDrawer({
                       </button>
                     </div>
 
-                    {/* 真实本地运行时状态（无可靠钩子且无本地进程时如实告知，绝不伪装已连接） */}
+                    {/* 真实本地运行时状态（严格基于活跃设备凭证与最近真实上报时间，绝不伪装持续在线） */}
                     {(() => {
-                      const activeDevices = devices.filter((d) => d.status === 'active');
-                      if (isDesktopApp) {
+                      if (autoSync.mode === 'desktop_active') {
                         return (
-                          <div className="flex items-start gap-1.5 border border-[#244c36] bg-[#10261b] px-2 py-1.5 text-[11px] text-[#a9f5bc]">
+                          <div
+                            data-testid="settings-autosync-banner"
+                            className="flex items-start gap-1.5 border border-[#244c36] bg-[#10261b] px-2 py-1.5 text-[11px] text-[#a9f5bc]"
+                          >
                             <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
-                            <span>桌面端单一本机采集运行中（macOS 关闭窗口后仍常驻菜单栏托盘）</span>
+                            <span>{autoSync.summary}</span>
                           </div>
                         );
                       }
-                      if (activeDevices.length > 0) {
+                      if (autoSync.mode === 'device_connected') {
                         return (
-                          <div className="flex items-start gap-1.5 border border-[#293856] bg-[#152035] px-2 py-1.5 text-[11px] text-[#cbd5e1]">
+                          <div
+                            data-testid="settings-autosync-banner"
+                            className="flex items-start gap-1.5 border border-[#244c36] bg-[#10261b] px-2 py-1.5 text-[11px] text-[#a9f5bc]"
+                          >
                             <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
                             <span>
-                              已授权 {activeDevices.length} 台仅限用量上报的设备；当前浏览器本身无后台进程，依赖桌面端或宿主钩子触发同步。
+                              <b>{autoSync.primaryBadge}</b>（{autoSync.secondaryBadge}）· {autoSync.summary}
+                            </span>
+                          </div>
+                        );
+                      }
+                      if (autoSync.mode === 'device_authorized_pending') {
+                        return (
+                          <div
+                            data-testid="settings-autosync-banner"
+                            className="flex items-start gap-1.5 border border-[#293856] bg-[#152035] px-2 py-1.5 text-[11px] text-[#cbd5e1]"
+                          >
+                            <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#ebb043]" />
+                            <span>
+                              <b>{autoSync.primaryBadge} · {autoSync.secondaryBadge}</b> · {autoSync.summary}
                             </span>
                           </div>
                         );
                       }
                       return (
-                        <div className="flex items-start gap-1.5 border border-[#5e4520] bg-[#2a2013] px-2 py-1.5 text-[11px] text-[#ffe094]">
+                        <div
+                          data-testid="settings-autosync-banner"
+                          className="flex items-start gap-1.5 border border-[#5e4520] bg-[#2a2013] px-2 py-1.5 text-[11px] text-[#ffe094]"
+                        >
                           <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#ebb043]" />
                           <span>
-                            未检测到本机采集进程与活跃设备：当前环境无可靠钩子或常驻运行时，不会自动后台采集；请开启灵屿桌面端或授权设备。
+                            <b>{autoSync.primaryBadge} · 自动同步未开启</b> · {autoSync.summary}
                           </span>
                         </div>
                       );
@@ -843,7 +900,7 @@ export function AccountSettingsDrawer({
                   <span>macOS 桌面端</span>
                 </div>
                 <p className="mt-0.5 text-[11px] leading-relaxed opacity-75">
-                  后台自动采集本地 Token 与透明悬浮桌宠，登录账号同步进度
+                  下载既有 macOS 桌面内测包并登录同一账号即可开启本机自动同步与悬浮桌宠（当前公开包不含本轮网页短码改动）
                 </p>
               </div>
               <a

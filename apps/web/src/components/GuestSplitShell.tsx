@@ -1068,8 +1068,8 @@ export function GuestSplitShell({
                 </h1>
                 <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
                   {sessionMode === 'legacy_offline'
-                    ? '仅统计本机有效 Token 数量，绝不读取或上传任何代码、路径、凭证或对话原文。'
-                    : `仅临时上传本机有效 Token 聚合数字换取 19 位短回执码（${ttlMinutes} 分钟后自动过期），绝不读取或上传代码、路径、凭证或对话原文。`}
+                    ? '本命令为一次性导入：仅扫描统计本机有效 Token 数量，不会安装后台钩子或常驻进程，绝不读取代码、路径、凭证或对话原文。'
+                    : `本命令为一次性导入：仅临时上传本机有效 Token 聚合数字换取 19 位短回执码（${ttlMinutes} 分钟后自动过期），不会安装后台钩子或常驻进程，绝不读取代码、路径、凭证或对话原文。`}
                 </p>
 
                 <div className="mt-4 w-full border-2 border-[#2f3d5f] bg-[#0c1222] px-3.5 py-2.5">
@@ -1202,23 +1202,40 @@ export function GuestSplitShell({
             {step === 'bind-preview' && receipt && curatedMemoryPlanet && (
               <div data-testid="planet-code-step-preview" className="flex flex-col">
                 <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ff0a9]">
-                  STEP 01 · VERIFIED
+                  STEP 01 · IMPORTED
                 </p>
                 <h1
                   ref={rightHeadingRef}
                   tabIndex={-1}
                   className="mt-1 text-xl font-semibold leading-snug text-[#ffdb92] outline-none sm:text-2xl"
                 >
-                  本机数据已校验通过！
+                  已导入本次用量
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span
+                    data-testid="binding-one-time-badge"
+                    className="border border-[#52d18c] bg-[#10261b] px-2 py-0.5 text-[11px] font-bold text-[#8ff5b5]"
+                  >
+                    已导入本次用量
+                  </span>
+                  <span
+                    data-testid="binding-autosync-off-badge"
+                    className="border border-[#ebb043] bg-[#2a2013] px-2 py-0.5 text-[11px] font-bold text-[#ffe094]"
+                  >
+                    自动同步未开启
+                  </span>
+                </div>
+                <p className="mt-2.5 text-sm leading-relaxed text-[#d9e2f3]">
                   {receipt.todayTokens > 0
                     ? detectedToolLabels.length > 0
-                      ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
-                      : `已完成本机校验，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                      ? `发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），本次读取到今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
+                      : `已完成本次读取，今日有效用量 ${formatCompactTokens(receipt.todayTokens)}。`
                     : detectedToolLabels.length > 0
-                      ? `已发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），今日暂未读到新的用量记录（不会伪造 0 Token），后续写代码会自动计入。`
-                      : '已完成本机校验，今日暂未读到新的用量记录（不会伪造 0 Token），注册后即可正常点亮。'}
+                      ? `已发现 ${detectedToolLabels.length} 款工具（${detectedToolLabels.join('、')}），本次暂未读到今日新增用量记录（不会伪造 0 Token）。`
+                      : '已完成本次校验，暂未读到今日新增用量记录（不会伪造 0 Token）。'}
+                </p>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#9eb0cf]">
+                  星球码为一次性扫描导入，不会静默安装后台钩子；进入星球后，网页端「刷新同步」仅刷新云端数据，如需后续写代码自动更新，可在「个人信息 / 设置」连接本机采集设备或下载 macOS 桌面端。
                 </p>
 
                 {receipt.pastActiveDays >= 1 ? (
@@ -1244,7 +1261,7 @@ export function GuestSplitShell({
                   </div>
                 ) : (
                   <p className="mt-2 text-xs leading-relaxed text-[#9eb0cf]">
-                    下一步创建灵屿云端账号后，今日与后续用量会自动写入你的专属星球档案。
+                    下一步创建灵屿云端账号后，本次导入的今日用量将写入你的专属星球档案。
                   </p>
                 )}
 
@@ -1307,18 +1324,18 @@ export function GuestSplitShell({
                 {receipt && (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border border-[#2c5d42] bg-[#10261b] px-3 py-2 text-xs text-[#a9f5bc]">
                     <span>
-                      已绑定本机用量（今日 {formatCompactTokens(receipt.todayTokens)}
+                      已导入本次用量（今日 {formatCompactTokens(receipt.todayTokens)}
                       {wantMemoryPlanet && receipt.pastActiveDays >= 1
                         ? ` · 含 ${receipt.pastActiveDays} 天零号回忆星`
                         : ''}
-                      ）
+                      ）· 自动同步未开启
                     </span>
                     <button
                       type="button"
                       onClick={() => setStep('bind-preview')}
                       className="cursor-pointer text-[11px] font-bold text-[#ffdb92] underline underline-offset-2"
                     >
-                      查看绑定摘要
+                      查看导入摘要
                     </button>
                   </div>
                 )}

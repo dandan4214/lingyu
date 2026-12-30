@@ -88,6 +88,7 @@ import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/Pixe
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
 import { resolveAuthenticatedEntryRoute } from '@/lib/authenticatedEntryRoute';
+import { formatAutoSyncReportTime, resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
 import {
   clearPendingPlanetCodeSync,
   getClientLogicalDate,
@@ -1223,7 +1224,26 @@ export default function LingyuStudio({
           trackEvent('sync_recovered', { stage: prevRec.stage, surface: 'settings' });
           setSyncRecovery(null);
         }
-        if (snap.todayTokens > 0 || snap.totalTokens > 0) {
+        if (cloud && !isDesktopApp) {
+          const activeDevices = snap.bindingEvidence?.activeDeviceCount ?? 0;
+          const lastRep = snap.bindingEvidence?.lastDeviceReportAt ?? null;
+          if (activeDevices === 0) {
+            setSyncNotice({
+              text:
+                snap.todayTokens > 0 || snap.totalTokens > 0
+                  ? `已刷新云端数据（已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}）；网页端仅刷新云端，自动同步未开启，连接真实本机采集后才会获取新增用量`
+                  : '已刷新云端数据；网页端仅刷新云端，自动同步未开启，连接真实本机采集后才会获取新增用量',
+            });
+          } else if (lastRep) {
+            setSyncNotice({
+              text: `已刷新云端数据：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}（上次设备上报 ${formatAutoSyncReportTime(lastRep)}）`,
+            });
+          } else {
+            setSyncNotice({
+              text: `已刷新云端数据：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}（采集设备已授权，等待首次上报）`,
+            });
+          }
+        } else if (snap.todayTokens > 0 || snap.totalTokens > 0) {
           trackEvent('first_valid_sync', { mode: 'cloud_pull' });
           setSyncNotice({ text: `已刷新云端进度：已亮 ${snap.litDays}/30 天 · 今日 ${fmtTokens(snap.todayTokens)}` });
         } else {
@@ -1825,6 +1845,16 @@ export default function LingyuStudio({
   );
 
   const effectiveRobotBound = entryRoute.effectiveRobotBound;
+  const autoSyncState = useMemo(
+    () =>
+      resolveAutoSyncPresentation({
+        cloud,
+        isDesktopApp,
+        bindingEvidence: realSnapshot?.bindingEvidence ?? null,
+        hasImportedUsage: effectiveRobotBound,
+      }),
+    [cloud, isDesktopApp, realSnapshot?.bindingEvidence, effectiveRobotBound],
+  );
 
   // 同步服务端权威绑定态到当前账号作用域，避免新浏览器误判未绑定，也绝不跨账号写全局布尔
   useEffect(() => {
@@ -2917,15 +2947,7 @@ export default function LingyuStudio({
             <div className="lingyu-no-drag order-1 flex items-center gap-1.5 sm:gap-2">
               <span
                 className="px-console-led shrink-0"
-                title={
-                  publicDemo
-                    ? '体验模式在线'
-                    : isDesktopApp
-                      ? '桌面本机采集运行中'
-                      : cloud
-                        ? '云端账号已连接（需桌面端或已授权设备上报）'
-                        : '本地服务在线'
-                }
+                title={publicDemo ? '体验模式在线' : autoSyncState.ledTitle}
               />
               <button
                 type="button"
@@ -3276,6 +3298,7 @@ export default function LingyuStudio({
             onCloudRegister={onCloudRegister}
             currentAccount={accounts.find((a) => a.id === activeAccountId)}
             robotBound={effectiveRobotBound}
+            bindingEvidence={dataMode === 'real' ? (realSnapshot?.bindingEvidence ?? null) : null}
             onReplayRobotBinding={() => {
               setBindingEntrySource('profile');
               setRobotBindingOpen(true);
@@ -4313,13 +4336,25 @@ export default function LingyuStudio({
                   {!viewingArchive && (
                     <button
                       type="button"
+                      data-testid="tile-sync-btn"
                       data-tour-anchor="sync"
                       disabled={syncBusy}
-                      onClick={() => void syncLocalLogsNow()}
+                      title={
+                        cloud && !isDesktopApp
+                          ? '网页端仅刷新云端数据；连接真实本机采集设备或桌面端后才会获取新增用量'
+                          : '立即扫描本机 AI 工具日志并同步'
+                      }
+                      onClick={() => void handlePrimarySyncAction()}
                       className="px-console-btn flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold disabled:opacity-50"
                     >
                       <PixelIcon name="sync" size={13} />
-                      <span>{syncBusy ? '同步中…' : '刷新同步'}</span>
+                      <span>
+                        {syncBusy
+                          ? cloud && !isDesktopApp
+                            ? '拉取中…'
+                            : '同步中…'
+                          : '刷新同步'}
+                      </span>
                     </button>
                   )}
                   <button
@@ -5342,6 +5377,8 @@ export default function LingyuStudio({
           onCloudLogout={onCloudLogout}
           onCloudLogin={onCloudLogin}
           isDesktopApp={isDesktopApp}
+          robotBound={effectiveRobotBound}
+          bindingEvidence={dataMode === 'real' ? (realSnapshot?.bindingEvidence ?? null) : null}
           currentAccount={accounts.find((a) => a.id === activeAccountId)}
           currentLogicalDate={realSnapshot?.currentLogicalDate}
           todayTokens={realSnapshot?.todayTokens ?? 0}
@@ -5498,6 +5535,7 @@ export default function LingyuStudio({
             growth={curEntry.st.tier.backendName}
             lit={curEntry.lit}
             demo={dataMode !== 'real'}
+            cloudWeb={Boolean(cloud && !isDesktopApp && dataMode === 'real')}
             localSyncConnected={
               dataMode !== 'real'
                 ? true

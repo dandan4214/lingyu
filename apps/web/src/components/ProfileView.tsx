@@ -7,9 +7,11 @@ import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
+import { resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
 import { MAC_DESKTOP_DOWNLOAD_URL } from '@/lib/desktopDownload';
 import type { FeedbackPrefillPayload, SyncRecoveryState } from '@/lib/syncRecovery';
 import type { AccountSummary } from '@/server/accounts';
+import type { CloudBindingEvidence } from '@/server/store';
 
 const AUTHOR_EMAIL = '421467016@qq.com';
 
@@ -80,6 +82,7 @@ export interface ProfileViewProps {
   onCloudRegister?: () => void;
   currentAccount?: AccountSummary;
   robotBound: boolean;
+  bindingEvidence?: CloudBindingEvidence | null;
   onReplayRobotBinding: () => void;
   syncBusy: boolean;
   syncNotice: { text: string; isError?: boolean } | null;
@@ -106,6 +109,7 @@ export function ProfileView({
   onCloudRegister,
   currentAccount,
   robotBound,
+  bindingEvidence = null,
   onReplayRobotBinding,
   syncBusy,
   syncNotice,
@@ -128,6 +132,7 @@ export function ProfileView({
   const [sponsorExpanded, setSponsorExpanded] = useState(false);
   const [emailCopied, setEmailCopied] = useState(false);
   const [devicesLoading, setDevicesLoading] = useState(false);
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
   const [devices, setDevices] = useState<BoundCollectorDevice[]>([]);
   const [devicesError, setDevicesError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
@@ -147,6 +152,7 @@ export function ProfileView({
         const data = (await res.json().catch(() => null)) as { devices?: BoundCollectorDevice[]; error?: string } | null;
         if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
         setDevices(Array.isArray(data?.devices) ? data!.devices : []);
+        setDevicesLoaded(true);
       })
       .catch((err) => {
         if ((err as { name?: string })?.name === 'AbortError') return;
@@ -286,6 +292,14 @@ export function ProfileView({
     }
   };
 
+  const autoSync = resolveAutoSyncPresentation({
+    cloud,
+    isDesktopApp,
+    bindingEvidence,
+    devices: cloud && devicesLoaded && !devicesError ? devices : null,
+    hasImportedUsage: robotBound || Boolean(usageInsights?.updatedAt),
+  });
+
   return (
     <div
       data-testid="profile-view"
@@ -314,20 +328,32 @@ export function ProfileView({
                     <span
                       data-testid="profile-robot-bound-badge"
                       className={`border px-1.5 py-0.5 text-[10px] font-bold ${
-                        robotBound
-                          ? 'border-[#52d18c] bg-[#10261b] text-[#7ff0a9]'
-                          : 'border-[#ebb043] bg-[#2a2112] text-[#ffdb92]'
+                        publicDemo
+                          ? 'border-[#ebb043] bg-[#2a2112] text-[#ffdb92]'
+                          : autoSync.isContinuousSyncConfirmed || autoSync.mode === 'one_time_only'
+                            ? 'border-[#52d18c] bg-[#10261b] text-[#7ff0a9]'
+                            : 'border-[#ebb043] bg-[#2a2112] text-[#ffdb92]'
                       }`}
                     >
-                      {robotBound ? '小机器人已绑定' : '未绑定小机器人'}
+                      {publicDemo ? '示范体验' : autoSync.primaryBadge}
                     </span>
+                    {!publicDemo && autoSync.secondaryBadge && (
+                      <span
+                        data-testid="profile-autosync-status-badge"
+                        className={`border px-1.5 py-0.5 text-[10px] font-bold ${
+                          autoSync.isContinuousSyncConfirmed
+                            ? 'border-[#52d18c] bg-[#10261b] text-[#7ff0a9]'
+                            : 'border-[#ebb043] bg-[#2a2112] text-[#ffdb92]'
+                        }`}
+                      >
+                        {autoSync.secondaryBadge}
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-xs text-[var(--console-lcd-mute)]">
                     {publicDemo
                       ? '当前仅展示示范星球，绑定星球码并注册即可开启你的真实星球'
-                      : cloud
-                        ? '云端账号已连接 · 多端进度实时同步'
-                        : '本地独立档案 · 数据保存在本机'}
+                      : autoSync.summary}
                   </p>
                 </div>
               </div>
@@ -503,30 +529,51 @@ export function ProfileView({
                 </div>
 
                 {(() => {
-                  const activeDevices = devices.filter((d) => d.status === 'active');
-                  if (isDesktopApp) {
+                  if (autoSync.mode === 'desktop_active') {
                     return (
-                      <div className="flex items-start gap-2 border border-[#244c36] bg-[#10261b] px-2.5 py-1.5 text-[11px] text-[#a9f5bc]">
+                      <div
+                        data-testid="profile-autosync-banner"
+                        className="flex items-start gap-2 border border-[#244c36] bg-[#10261b] px-2.5 py-1.5 text-[11px] text-[#a9f5bc]"
+                      >
                         <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
-                        <span>桌面端单一本机采集运行中（macOS 关闭主窗口后仍常驻菜单栏托盘，无需在终端贴命令）。</span>
+                        <span>{autoSync.summary}</span>
                       </div>
                     );
                   }
-                  if (activeDevices.length > 0) {
+                  if (autoSync.mode === 'device_connected') {
                     return (
-                      <div className="flex items-start gap-2 border border-[#293856] bg-[#152035] px-2.5 py-1.5 text-[11px] text-[#cbd5e1]">
+                      <div
+                        data-testid="profile-autosync-banner"
+                        className="flex items-start gap-2 border border-[#244c36] bg-[#10261b] px-2.5 py-1.5 text-[11px] text-[#a9f5bc]"
+                      >
                         <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#5be37d]" />
                         <span>
-                          已授权 {activeDevices.length} 台仅限用量上报的设备（网页退出登录不影响）；纯网页端本身无本地后台进程，无钩子的工具需开启灵屿桌面端。
+                          <b>{autoSync.primaryBadge}</b>（{autoSync.secondaryBadge}）· {autoSync.summary}
+                        </span>
+                      </div>
+                    );
+                  }
+                  if (autoSync.mode === 'device_authorized_pending') {
+                    return (
+                      <div
+                        data-testid="profile-autosync-banner"
+                        className="flex items-start gap-2 border border-[#293856] bg-[#152035] px-2.5 py-1.5 text-[11px] text-[#cbd5e1]"
+                      >
+                        <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#ebb043]" />
+                        <span>
+                          <b>{autoSync.primaryBadge} · {autoSync.secondaryBadge}</b> · {autoSync.summary}
                         </span>
                       </div>
                     );
                   }
                   return (
-                    <div className="flex items-start gap-2 border border-[#5e4520] bg-[#2a2013] px-2.5 py-1.5 text-[11px] text-[#ffe094]">
+                    <div
+                      data-testid="profile-autosync-banner"
+                      className="flex items-start gap-2 border border-[#5e4520] bg-[#2a2013] px-2.5 py-1.5 text-[11px] text-[#ffe094]"
+                    >
                       <span className="mt-1 inline-block h-1.5 w-1.5 shrink-0 bg-[#ebb043]" />
                       <span>
-                        未检测到本机后台采集进程与活跃设备：当前环境无可靠钩子或本地运行时，不会自动上报；请使用灵屿桌面端或授权设备。
+                        <b>{autoSync.primaryBadge} · 自动同步未开启</b> · {autoSync.summary}
                       </span>
                     </div>
                   );
@@ -736,7 +783,7 @@ export function ProfileView({
                     <span>macOS 桌面端</span>
                   </div>
                   <p className="mt-0.5 text-[11px] leading-relaxed opacity-75">
-                    后台自动采集本地 Token 与透明悬浮桌宠，登录账号同步进度
+                    下载既有 macOS 桌面内测包并登录同一账号即可开启本机自动同步与悬浮桌宠（当前公开包不含本轮网页短码改动）
                   </p>
                 </div>
                 <a

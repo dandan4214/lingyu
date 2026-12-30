@@ -177,10 +177,12 @@ export type CloudBindingEvidenceSource =
   | 'adopted_legacy';
 
 export interface CloudBindingEvidence {
-  /** 服务端权威判定：当前账号是否已完成有效本机绑定（绝不凭今日 Token=0 否认已绑） */
+  /** 服务端权威判定：当前账号是否已完成有效本机绑定（含一次性导入或活跃设备，绝不凭今日 Token=0 否认已绑） */
   hasBinding: boolean;
-  /** 当前活跃未撤销的云端采集设备数 */
+  /** 当前活跃未撤销的云端采集设备数（仅真实设备级凭证，不含一次性星球码） */
   activeDeviceCount: number;
+  /** 活跃采集设备最近一次真实上报时间（ISO 字符串；无活跃设备或未曾上报时为 null） */
+  lastDeviceReportAt: string | null;
   /** 是否存在已撤销且无其他活跃设备的授权 */
   hasRevokedDeviceOnly: boolean;
   /** 绑定权威证据来源 */
