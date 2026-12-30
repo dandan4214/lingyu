@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  CLOUD_INTRO_SEEN_STORAGE_KEY,
   clearGuestOnboardingState,
   getGuestStepMeta,
+  hasSeenCloudIntro,
   isGuestBindingSessionExpired,
   loadGuestOnboardingState,
   resolveAllowedGuestStep,
+  resolveCloudGateAudioStage,
+  resolveGuestSplitInitialStep,
+  resolveInitialCloudGateView,
   saveGuestOnboardingState,
 } from '../src/lib/guestOnboardingFlow.ts';
 import type { SessionStorageLike } from '../src/lib/planetCodeBridge.ts';
@@ -297,4 +302,56 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     'utf8',
   );
   assert.ok(accountRouteSrc.includes('verifyPlanetCodeBindingForRegistration'));
+});
+
+test('公网新访客首屏先播 3 幕水滴引导 → 完成后进 GuestSplitShell，已有账号直达登录，回访直进半星页', () => {
+  const storage = createMemoryStorage();
+  assert.equal(hasSeenCloudIntro(storage), false);
+  assert.equal(
+    resolveInitialCloudGateView({ allowGuestDemo: true, isElectronDesktop: false, introSeen: false }),
+    'intro',
+  );
+  assert.equal(resolveCloudGateAudioStage('intro'), 'story');
+  assert.equal(resolveCloudGateAudioStage('planet-code'), 'binding');
+  assert.equal(resolveCloudGateAudioStage('login'), 'binding');
+
+  // 走完 3 幕引导 → 写入 lingyu-cloud-intro-seen='1'，默认落点 bind-intro
+  storage.setItem(CLOUD_INTRO_SEEN_STORAGE_KEY, '1');
+  assert.equal(hasSeenCloudIntro(storage), true);
+  assert.equal(
+    resolveInitialCloudGateView({ allowGuestDemo: true, isElectronDesktop: false, introSeen: true }),
+    'planet-code',
+  );
+  assert.equal(resolveGuestSplitInitialStep('planet-code'), 'bind-intro');
+
+  // 3 幕引导右上角点击「已有账号」→ 直接进入 GuestSplitShell 登录态
+  assert.equal(resolveGuestSplitInitialStep('login'), 'login');
+
+  // 源码顺序与埋点接入防回归：CloudGrowthIntro 必须排在 GuestSplitShell 之前
+  const gateSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/CloudAccountGate.tsx'),
+    'utf8',
+  );
+  const introIdx = gateSrc.indexOf('<CloudGrowthIntro');
+  const splitIdx = gateSrc.indexOf('<GuestSplitShell');
+  assert.ok(introIdx > 0 && splitIdx > introIdx, 'CloudGrowthIntro 必须在 GuestSplitShell 之前渲染');
+  assert.ok(gateSrc.includes('resolveInitialCloudGateView'));
+  assert.ok(gateSrc.includes('resolveCloudGateAudioStage(view)'));
+  assert.ok(gateSrc.includes("trackEvent('onboarding_story_complete')"));
+  assert.ok(gateSrc.includes("initialMode={guestStep === 'login' ? 'login' : 'bind'}"));
+
+  const shellSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/GuestSplitShell.tsx'),
+    'utf8',
+  );
+  assert.ok(shellSrc.includes("trackEvent('guest_tour_open')"));
+  assert.ok(shellSrc.includes('initialMode?:'));
+
+  const studioSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
+    'utf8',
+  );
+  assert.ok(studioSrc.includes("if (firstLaunchStep === 'farewell')"));
+  assert.ok(studioSrc.includes("trackEvent('coach_farewell_complete')"));
+  assert.ok(studioSrc.includes('coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined'));
 });

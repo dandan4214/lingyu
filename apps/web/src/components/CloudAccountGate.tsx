@@ -25,6 +25,14 @@ import {
 } from '@/lib/planetCodeBridge';
 import { markRobotBound } from '@/lib/robotBinding';
 import { getEmailOtpConfig, isPlausibleEmailVerificationInput } from '@/lib/emailOtpConfig';
+import { trackEvent } from '@/lib/analytics';
+import {
+  CLOUD_INTRO_SEEN_STORAGE_KEY,
+  hasSeenCloudIntro,
+  resolveCloudGateAudioStage,
+  resolveGuestSplitInitialStep,
+  resolveInitialCloudGateView,
+} from '@/lib/guestOnboardingFlow';
 
 type AccountStatus =
   | { mode: 'loading' | 'local' | 'signed-out' | 'error' }
@@ -231,13 +239,23 @@ export function CloudAccountGate({
   initialAccount?: BootAccountStatus | null;
   children: (cloud: CloudSessionInfo) => ReactNode;
 }) {
+  const isElectronDesktop =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { lingyuDesktop?: { isDesktop?: boolean } }).lingyuDesktop?.isDesktop);
+
   const [account, setAccount] = useState<AccountStatus>(() =>
     toGateAccountStatus(initialAccount, cloudAvailable, allowGuestDemo),
   );
   const [hadCloudSession, setHadCloudSession] = useState(
     () => initialAccount?.mode === 'signed-in',
   );
-  const [view, setView] = useState<View>(allowGuestDemo ? 'login' : 'intro');
+  const [view, setView] = useState<View>(() =>
+    resolveInitialCloudGateView({
+      allowGuestDemo,
+      isElectronDesktop,
+      introSeen: typeof window !== 'undefined' && hasSeenCloudIntro(window.localStorage),
+    }),
+  );
   const [authPromptOpen, setAuthPromptOpen] = useState(false);
   const [restartGuestTutorial, setRestartGuestTutorial] = useState(0);
   const [bindingTools, setBindingTools] = useState<CollectorToolId[] | null>(null);
@@ -254,19 +272,17 @@ export function CloudAccountGate({
   const busy = active !== null;
   const otpConfig = getEmailOtpConfig();
 
-  const isElectronDesktop =
-    typeof window !== 'undefined' &&
-    Boolean((window as unknown as { lingyuDesktop?: { isDesktop?: boolean } }).lingyuDesktop?.isDesktop);
-
   useEffect(() => {
-    if (account.mode !== 'signed-out' || bindingTools) return;
+    const inPublicGuestError =
+      allowGuestDemo && !isElectronDesktop && account.mode === 'error' && !hadCloudSession;
+    if ((account.mode !== 'signed-out' && !inPublicGuestError) || bindingTools) return;
     if (allowGuestDemo && !isElectronDesktop) {
-      getAmbientEngine().setJourneyStage('binding');
+      getAmbientEngine().setJourneyStage(resolveCloudGateAudioStage(view));
       return;
     }
     if (allowGuestDemo && !authPromptOpen) return;
-    getAmbientEngine().setJourneyStage(view === 'intro' ? 'story' : 'binding');
-  }, [account.mode, allowGuestDemo, isElectronDesktop, authPromptOpen, bindingTools, view]);
+    getAmbientEngine().setJourneyStage(resolveCloudGateAudioStage(view));
+  }, [account.mode, allowGuestDemo, isElectronDesktop, hadCloudSession, authPromptOpen, bindingTools, view]);
 
   async function loadAccount() {
     setBindingResume(undefined);
@@ -298,13 +314,22 @@ export function CloudAccountGate({
     try { sessionStorage.removeItem('lingyu-cloud-authed'); } catch { /* ignore */ }
     setHadCloudSession(false);
     setAuthPromptOpen(false);
+    if (view === 'intro') {
+      leaveIntro(allowGuestDemo && !isElectronDesktop ? 'planet-code' : 'login');
+    }
     setAccount({ mode: 'signed-out' });
   }
 
   useEffect(() => {
     try {
       if (sessionStorage.getItem('lingyu-cloud-authed') === '1') setHadCloudSession(true);
-      if (localStorage.getItem('lingyu-cloud-intro-seen')) setView('login');
+      if (hasSeenCloudIntro(localStorage)) {
+        setView((current) =>
+          current === 'intro'
+            ? resolveInitialCloudGateView({ allowGuestDemo, isElectronDesktop, introSeen: true })
+            : current,
+        );
+      }
     } catch {
       // 没有浏览器存储时仍可以进入引导。
     }
@@ -345,7 +370,7 @@ export function CloudAccountGate({
 
   function leaveIntro(next: 'login' | 'register' | 'planet-code') {
     try {
-      localStorage.setItem('lingyu-cloud-intro-seen', '1');
+      localStorage.setItem(CLOUD_INTRO_SEEN_STORAGE_KEY, '1');
     } catch {
       // 浏览器禁用存储时仍可继续注册或登录。
     }
@@ -825,10 +850,33 @@ export function CloudAccountGate({
     </section>
   );
 
-  if (allowGuestDemo && !isElectronDesktop && (account.mode === 'signed-out' || (account.mode === 'error' && !hadCloudSession))) {
+  const showPublicWebGuestFlow =
+    allowGuestDemo &&
+    !isElectronDesktop &&
+    (account.mode === 'signed-out' || (account.mode === 'error' && !hadCloudSession));
+
+  if ((account.mode === 'signed-out' || showPublicWebGuestFlow) && view === 'intro') {
+    return (
+      <CloudGrowthIntro
+        onRegister={() => {
+          trackEvent('onboarding_story_complete');
+          if (isElectronDesktop) {
+            leaveIntro('register');
+          } else {
+            leaveIntro('planet-code');
+          }
+        }}
+        onLogin={() => leaveIntro('login')}
+      />
+    );
+  }
+
+  if (showPublicWebGuestFlow) {
+    const guestStep = resolveGuestSplitInitialStep(view);
     return (
       <GuestSplitShell
-        initialStep={authPromptOpen && view === 'login' ? 'login' : 'bind-intro'}
+        initialStep={guestStep}
+        initialMode={guestStep === 'login' ? 'login' : 'bind'}
         onAuthenticated={async () => {
           try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
           setHadCloudSession(true);
@@ -864,23 +912,6 @@ export function CloudAccountGate({
           },
         })}
       </>
-    );
-  }
-
-  if (account.mode === 'signed-out' && view === 'intro') {
-    const isElectronDesktop =
-      typeof window !== 'undefined' && Boolean((window as unknown as { lingyuDesktop?: { isDesktop?: boolean } }).lingyuDesktop?.isDesktop);
-    return (
-      <CloudGrowthIntro
-        onRegister={() => {
-          if (isElectronDesktop) {
-            leaveIntro('register');
-          } else {
-            leaveIntro('planet-code');
-          }
-        }}
-        onLogin={() => leaveIntro('login')}
-      />
     );
   }
 

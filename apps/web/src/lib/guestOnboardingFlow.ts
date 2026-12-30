@@ -35,6 +35,48 @@ export interface GuestOnboardingPersistedState {
 }
 
 export const GUEST_ONBOARDING_STORAGE_KEY = 'lingyu-guest-onboarding-flow-v1';
+export const CLOUD_INTRO_SEEN_STORAGE_KEY = 'lingyu-cloud-intro-seen';
+
+export function hasSeenCloudIntro(storage?: Pick<Storage, 'getItem'> | null): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(CLOUD_INTRO_SEEN_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 决定 CloudAccountGate 初始视图：
+ * - 公网未看过 3 幕水滴引导（lingyu-cloud-intro-seen !== '1'）的新访客必须先进入 'intro'；
+ * - 公网已看过引导的回访用户直接进入 'planet-code'（对应 GuestSplitShell 默认第一步星球码绑定 + 左半星试玩）；
+ * - 桌面端或非访客模式保持既有策略（未看过且非 guestDemo 时进 'intro'，否则进 'login'）。
+ */
+export function resolveInitialCloudGateView(options: {
+  allowGuestDemo: boolean;
+  isElectronDesktop: boolean;
+  introSeen: boolean;
+}): 'intro' | 'planet-code' | 'login' {
+  if (options.allowGuestDemo && !options.isElectronDesktop) {
+    return options.introSeen ? 'planet-code' : 'intro';
+  }
+  if (!options.introSeen && !options.allowGuestDemo) {
+    return 'intro';
+  }
+  return 'login';
+}
+
+export function resolveGuestSplitInitialStep(
+  view: 'intro' | 'planet-code' | 'login' | 'register' | 'confirm-email',
+): 'bind-intro' | 'login' {
+  return view === 'login' ? 'login' : 'bind-intro';
+}
+
+export function resolveCloudGateAudioStage(
+  view: 'intro' | 'planet-code' | 'login' | 'register' | 'confirm-email',
+): 'story' | 'binding' {
+  return view === 'intro' ? 'story' : 'binding';
+}
 
 export interface GuestStepMeta {
   index: number;

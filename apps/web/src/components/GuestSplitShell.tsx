@@ -505,6 +505,8 @@ export interface GuestSplitShellProps {
   onAuthenticated: (authenticatedEmail?: string) => Promise<void> | void;
   /** 外部请求初始落点（仅允许 login 或 bind-intro；绝不允许未绑定直进 register） */
   initialStep?: 'bind-intro' | 'login';
+  /** initialStep 的语义别名（'login' 直达登录态，'bind' 默认第一步星球码绑定） */
+  initialMode?: 'bind' | 'login';
 }
 
 /**
@@ -517,7 +519,10 @@ export interface GuestSplitShellProps {
 export function GuestSplitShell({
   onAuthenticated,
   initialStep = 'bind-intro',
+  initialMode,
 }: GuestSplitShellProps) {
+  const resolvedInitialStep: 'bind-intro' | 'login' =
+    initialMode === 'login' || initialStep === 'login' ? 'login' : 'bind-intro';
   // 预览展开/收起：纯 UI 布局态，绝不重建右栏注册实例
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [peekingHovered, setPeekingHovered] = useState(false);
@@ -538,8 +543,8 @@ export function GuestSplitShell({
   }, []);
 
   // 唯一主流程状态机
-  const [step, setStep] = useState<GuestFlowStep>(initialStep);
-  const prevStepRef = useRef<GuestFlowStep>(initialStep);
+  const [step, setStep] = useState<GuestFlowStep>(resolvedInitialStep);
+  const prevStepRef = useRef<GuestFlowStep>(resolvedInitialStep);
   const [stepSlideDir, setStepSlideDir] = useState<'forward' | 'backward' | 'none'>('none');
   const [bindingVerified, setBindingVerified] = useState(false);
 
@@ -621,7 +626,7 @@ export function GuestSplitShell({
     if (typeof window === 'undefined') return;
     const { state, expiredSessionNotice } = loadGuestOnboardingState(window.sessionStorage);
     if (state) {
-      setStep(initialStep === 'login' ? 'login' : state.step);
+      setStep(resolvedInitialStep === 'login' ? 'login' : state.step);
       setBindingVerified(state.bindingVerified);
       setEmail(state.email);
       setRegisteredEmail(state.registeredEmail ?? null);
@@ -647,7 +652,7 @@ export function GuestSplitShell({
         );
       }
     } else {
-      setStep(initialStep);
+      setStep(resolvedInitialStep);
     }
     hydratedRef.current = true;
     trackEvent('binding_start', { entry: 'onboarding', mode: 'planet_code' });
@@ -657,7 +662,7 @@ export function GuestSplitShell({
         copyFeedbackTimerRef.current = null;
       }
     };
-  }, [initialStep]);
+  }, [resolvedInitialStep]);
 
   // 非敏感节点持久化（绝不写密码、验证码或本地绝对路径）
   useEffect(() => {
@@ -767,6 +772,7 @@ export function GuestSplitShell({
     if (prevExpandedRef.current === previewExpanded) return;
     prevExpandedRef.current = previewExpanded;
     if (previewExpanded) {
+      trackEvent('guest_tour_open');
       returnBtnRef.current?.focus();
     } else {
       rightHeadingRef.current?.focus();

@@ -46,6 +46,9 @@ export interface AnalyticsEventMap {
   sound_toggle: { enabled: boolean };
   download_dmg_click: undefined;
   sponsor_expand: undefined;
+  onboarding_story_complete: undefined;
+  guest_tour_open: undefined;
+  coach_farewell_complete: undefined;
   // 绑定与同步漏斗节点（固定白名单枚举，严禁含诊断编号、原始报错、路径、邮箱、凭证或用量）
   binding_start: {
     entry: 'onboarding' | 'planet_code' | 'profile' | 'settings' | 'status_bar' | 'reauth';
@@ -149,7 +152,10 @@ export function sanitizeAnalyticsPayload(
   if (
     event === 'demo_grow_click' ||
     event === 'download_dmg_click' ||
-    event === 'sponsor_expand'
+    event === 'sponsor_expand' ||
+    event === 'onboarding_story_complete' ||
+    event === 'guest_tour_open' ||
+    event === 'coach_farewell_complete'
   ) {
     return undefined;
   }

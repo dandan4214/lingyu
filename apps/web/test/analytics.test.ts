@@ -114,6 +114,9 @@ test('trackEvent 在 SSR、本地、桌面端安全静默，仅在公网双域�
     trackEvent('sound_toggle', { enabled: false });
     trackEvent('download_dmg_click');
     trackEvent('sponsor_expand');
+    trackEvent('onboarding_story_complete');
+    trackEvent('guest_tour_open');
+    trackEvent('coach_farewell_complete');
 
     assert.deepEqual(calls, [
       { event: 'demo_grow_click', data: undefined },
@@ -122,6 +125,9 @@ test('trackEvent 在 SSR、本地、桌面端安全静默，仅在公网双域�
       { event: 'sound_toggle', data: { enabled: false } },
       { event: 'download_dmg_click', data: undefined },
       { event: 'sponsor_expand', data: undefined },
+      { event: 'onboarding_story_complete', data: undefined },
+      { event: 'guest_tour_open', data: undefined },
+      { event: 'coach_farewell_complete', data: undefined },
     ]);
 
     // 5. umami.track 抛错时被静默吞掉
@@ -155,6 +161,11 @@ test('公网产品漏斗埋点：固定白名单拦截敏感字段，防刷节�
   const prevEnv = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
 
   try {
+    // 3 个新增无 payload 细颗粒度事件白名单过滤均返回 undefined（严禁透传多余字段）
+    assert.equal(sanitizeAnalyticsPayload('onboarding_story_complete', { email: 'leak@test.com' }), undefined);
+    assert.equal(sanitizeAnalyticsPayload('guest_tour_open', { path: '/secret' }), undefined);
+    assert.equal(sanitizeAnalyticsPayload('coach_farewell_complete', { tokens: 12345 }), undefined);
+
     // 1. 白名单过滤器严格剥离所有非白名单敏感字段（含 diagId、路径、原始报错、邮箱、用量）
     const cleaned = sanitizeAnalyticsPayload('sync_error_enter', {
       stage: 'upload',

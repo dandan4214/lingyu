@@ -772,13 +772,19 @@ export default function LingyuStudio({
     ? ['planet', 'tile', 'usage', 'share']
     : ['planet', 'tile', 'note', 'sync', 'usage', 'share'];
   if (showPet) coachSteps.push('pet');
-  const nextCoachStep = firstLaunchStep ? coachSteps[coachSteps.indexOf(firstLaunchStep) + 1] : undefined;
+  const coachStepIdx = firstLaunchStep ? coachSteps.indexOf(firstLaunchStep) : -1;
+  const nextCoachStep = coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined;
 
   function toggleNativePet() {
     window.lingyuDesktop?.togglePet?.();
   }
 
   function advanceFirstLaunch() {
+    if (firstLaunchStep === 'farewell') {
+      trackEvent('coach_farewell_complete');
+      finishFirstLaunch();
+      return;
+    }
     if (nextCoachStep) setFirstLaunchStep(nextCoachStep);
     else finishFirstLaunch();
   }
