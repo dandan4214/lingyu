@@ -345,7 +345,7 @@ export function buildBrowserRedeemCookieOptions() {
     name: PLANET_CODE_BROWSER_COOKIE,
     httpOnly: true,
     sameSite: 'lax' as const,
-    path: '/api/planet-code',
+    path: '/api',
     maxAge: 24 * 3600,
     ...(process.env.VERCEL === '1' ? { secure: true } : {}),
   };
@@ -642,4 +642,60 @@ export async function claimPlanetCodeSession(input: {
     throw new CloudError('浏览器会话不匹配', 403, 'SESSION_MISMATCH');
   }
   throw new CloudError('无法认领星球码会话', 400, 'CLAIM_FAILED');
+}
+
+/**
+ * 5. 首次注册服务端门控核验：确认当前浏览器已完成有效的短码兑换（status = 'redeemed'、未过期、未认领、匹配 HttpOnly Cookie）
+ */
+export async function verifyPlanetCodeBindingForRegistration(input: {
+  pairId?: unknown;
+  redeemNonce?: unknown;
+} | null | undefined): Promise<{ ok: true; pairId: string }> {
+  if (!cloudEnabled()) {
+    throw new CloudError('当前未启用云端服务', 503, 'CLOUD_UNAVAILABLE');
+  }
+  const pairId = typeof input?.pairId === 'string' ? input.pairId.trim().toLowerCase() : '';
+  const redeemNonce = typeof input?.redeemNonce === 'string' ? input.redeemNonce.trim() : '';
+  if (!isValidPairId(pairId) || !/^[A-Za-z0-9_-]{16,128}$/.test(redeemNonce)) {
+    throw new CloudError('请先完成本机星球码绑定，再创建灵屿账号。', 403, 'BINDING_REQUIRED');
+  }
+  const cookieSecret = await readExistingBrowserRedeemCookieSecret();
+  if (!cookieSecret) {
+    throw new CloudError(
+      '当前浏览器缺少有效的本机绑定凭证，请先完成星球码绑定后再注册。',
+      403,
+      'BINDING_REQUIRED',
+    );
+  }
+  const client = createCloudAnonClient();
+  const { data, error } = await client.rpc('lingyu_planet_code_verify_binding', {
+    p_pair_id: pairId,
+    p_redeem_secret_hash: hashRedeemSecret(cookieSecret, redeemNonce),
+  });
+  if (error) {
+    throw new CloudError('核验本机绑定状态失败，请稍后重试', 503, 'BINDING_VERIFY_FAILED');
+  }
+  const res = (data ?? {}) as { status?: string; pair_id?: string };
+  if (res.status === 'ok') {
+    return { ok: true, pairId: res.pair_id ?? pairId };
+  }
+  if (res.status === 'expired') {
+    throw new CloudError(
+      '上次本机绑定凭证已超过 10 分钟有效期，请返回绑定步骤点「换一个码」重新验证后再注册。',
+      410,
+      'BINDING_EXPIRED',
+    );
+  }
+  if (res.status === 'already_claimed') {
+    throw new CloudError(
+      '该本机绑定凭证已被其他账号使用，请返回绑定步骤点「换一个码」重新生成。',
+      409,
+      'BINDING_ALREADY_USED',
+    );
+  }
+  throw new CloudError(
+    '请先在当前浏览器完成本机星球码绑定（校验 19 位短回执码），再创建灵屿账号。',
+    403,
+    'BINDING_REQUIRED',
+  );
 }

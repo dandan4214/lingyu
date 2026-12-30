@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { getAmbientEngine } from '@/audio/ambientEngine';
 import { AmbientSoundControl } from './AmbientSoundControl';
 import { CloudGrowthIntro } from './CloudGrowthIntro';
+import { GuestSplitShell } from './GuestSplitShell';
 import { PlanetLoadingStage } from './PlanetLoadingStage';
 import { RobotBindingStage } from './RobotBindingStage';
 import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
@@ -215,10 +216,19 @@ export function CloudAccountGate({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const busy = active !== null;
 
+  const isElectronDesktop =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { lingyuDesktop?: { isDesktop?: boolean } }).lingyuDesktop?.isDesktop);
+
   useEffect(() => {
-    if (account.mode !== 'signed-out' || (allowGuestDemo && !authPromptOpen) || bindingTools) return;
+    if (account.mode !== 'signed-out' || bindingTools) return;
+    if (allowGuestDemo && !isElectronDesktop) {
+      getAmbientEngine().setJourneyStage('binding');
+      return;
+    }
+    if (allowGuestDemo && !authPromptOpen) return;
     getAmbientEngine().setJourneyStage(view === 'intro' ? 'story' : 'binding');
-  }, [account.mode, allowGuestDemo, authPromptOpen, bindingTools, view]);
+  }, [account.mode, allowGuestDemo, isElectronDesktop, authPromptOpen, bindingTools, view]);
 
   async function loadAccount() {
     setBindingResume(undefined);
@@ -406,6 +416,10 @@ export function CloudAccountGate({
     setError('');
     setNotice('');
     try {
+      const pendingSync =
+        action === 'register' && typeof window !== 'undefined'
+          ? loadPendingPlanetCodeSync(window.sessionStorage)
+          : null;
       const response = await fetch('/api/cloud/account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -414,6 +428,10 @@ export function CloudAccountGate({
           email: email.trim(),
           password: payload?.password,
           code: payload?.code,
+          ...(action === 'register' && isElectronDesktop ? { bindingSource: 'desktop_local' } : {}),
+          ...(action === 'register' && pendingSync?.redeemNonce
+            ? { bindingProof: { pairId: pendingSync.receipt.pairId, redeemNonce: pendingSync.redeemNonce } }
+            : {}),
         }),
       });
       const result = await response.json();
@@ -768,6 +786,21 @@ export function CloudAccountGate({
       )}
     </section>
   );
+
+  if (allowGuestDemo && !isElectronDesktop && (account.mode === 'signed-out' || (account.mode === 'error' && !hadCloudSession))) {
+    return (
+      <GuestSplitShell
+        initialStep={authPromptOpen && view === 'login' ? 'login' : 'bind-intro'}
+        onAuthenticated={async () => {
+          try { sessionStorage.setItem('lingyu-cloud-authed', '1'); } catch { /* ignore */ }
+          setHadCloudSession(true);
+          setAuthPromptOpen(false);
+          await loadAccount();
+          channelRef.current?.postMessage('session-changed');
+        }}
+      />
+    );
+  }
 
   if (allowGuestDemo && !authPromptOpen && (account.mode === 'signed-out' || account.mode === 'error')) {
     return (

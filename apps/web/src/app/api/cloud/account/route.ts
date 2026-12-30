@@ -1,4 +1,5 @@
 import { accountResponse, cloudEnabled, cloudFailure, createCloudClient, requireCloudAccount } from '@/server/cloud';
+import { verifyPlanetCodeBindingForRegistration } from '@/server/planetCode';
 import { verifyLocalWriteRequest } from '@/server/requestGuard';
 
 export const dynamic = 'force-dynamic';
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
   if (!guard.ok) return accountResponse({ error: guard.error }, guard.status);
 
   try {
-    const { action, email, password, code } = (await req.json().catch(() => null)) ?? {};
+    const { action, email, password, code, bindingProof, bindingSource } = (await req.json().catch(() => null)) ?? {};
     const client = await createCloudClient();
     if (action === 'logout') {
       const { error } = await client.auth.signOut({ scope: 'local' });
@@ -113,6 +114,15 @@ export async function POST(req: Request) {
     if (action === 'register') {
       if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
         return accountResponse({ error: '密码至少 8 个字符，长度不超过 72 字节' }, 400);
+      }
+      // 服务端注册前置门控：Web 首次注册必须先完成同浏览器本机星球码绑定（桌面端本地直扫保留独立分流）
+      const allowDesktopLocal = bindingSource === 'desktop_local' && process.env.VERCEL !== '1';
+      if (!allowDesktopLocal) {
+        await verifyPlanetCodeBindingForRegistration(
+          bindingProof && typeof bindingProof === 'object'
+            ? (bindingProof as { pairId?: unknown; redeemNonce?: unknown })
+            : null,
+        );
       }
       // 发送 6 位邮箱验证码，用户在客户端内直接输码验证并建立本机会话（无需跳浏览器）
       const { data, error } = await client.auth.signUp({ email: address, password });
