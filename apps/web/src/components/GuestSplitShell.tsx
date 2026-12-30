@@ -5,10 +5,15 @@ import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { GuestDemoPreviewPanel } from '@/components/GuestDemoPreviewPanel';
 import { MemoryPlanetPreviewCanvas } from '@/components/MemoryPlanetPreviewCanvas';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
-import { drawRobotSprite2D, type RobotAnimRow } from '@/renderer/companionRobot';
+import {
+  drawRobotPeekCling2D,
+  drawRobotRocket2D,
+  type RobotPeekEdge,
+} from '@/renderer/companionRobot';
 import {
   computeRobotCelebrationMotion,
-  drawPeekingRightEdgeRobot,
+  drawPixelHeart,
+  drawPixelSparkle,
   drawRobotCelebrationParticles,
   type RobotCelebrationBurst,
   type RobotCelebrationKind,
@@ -58,34 +63,186 @@ function formatCompactTokens(tokens: number): string {
   return String(Math.max(0, Math.round(tokens)));
 }
 
-/** 轻量像素小机器人（用于右栏主区与预览展开时的右侧停靠小机器人） */
-function GuestRobotSprite({
-  size = 96,
-  scale = 3,
+interface RobotAnchorPoint {
+  edge: RobotPeekEdge;
+  edgeX: number;
+  centerY: number;
+}
+
+const SHARED_ROBOT_CANVAS = 148;
+const FLIGHT_DURATION_MS = 580;
+
+/**
+ * 全屏唯一共享小机器人图层（严格满足同屏数量 === 1）：
+ * - 在注册页停靠于内容区右侧锚点，双手扒边探头陪伴；
+ * - 展开试玩导览时，从当前位置点火切换为 `paintRobotRocket` 沿柔和贝塞尔弧线飞向屏幕最右缘，落稳后切为双手扒右窗边缘探头；
+ * - 收回试玩导览返回注册时，从右缘点火起飞沿弧线飞回注册区右侧锚点；
+ * - 每完成一步在当前停靠位置欢快跳跃并冒出纯像素小爱心与暖金星芒（兼容 prefers-reduced-motion）。
+ */
+function SharedCompanionRobot({
+  mode,
+  layoutKey,
+  registerAnchorRef,
+  tourAnchorRef,
   mood,
   celebration,
+  hovered,
+  onHoverChange,
+  onClickTourReturn,
+  onPhaseChange,
 }: {
-  size?: number;
-  scale?: number;
+  mode: 'register' | 'tour';
+  layoutKey: string;
+  registerAnchorRef: React.RefObject<HTMLDivElement | null>;
+  tourAnchorRef: React.RefObject<HTMLDivElement | null>;
   mood: 'wave' | 'hover' | 'busy' | 'idle' | 'happy';
-  celebration?: RobotCelebrationBurst;
+  celebration: RobotCelebrationBurst;
+  hovered: boolean;
+  onHoverChange: (hovered: boolean) => void;
+  onClickTourReturn: () => void;
+  onPhaseChange: (phase: 'docked' | 'flying') => void;
 }) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const moodRef = useRef(mood);
   moodRef.current = mood;
+  const hoveredRef = useRef(hovered);
+  hoveredRef.current = hovered;
+  const onPhaseChangeRef = useRef(onPhaseChange);
+  onPhaseChangeRef.current = onPhaseChange;
+
+  const [phase, setPhase] = useState<'docked' | 'flying'>('docked');
+  const [activeEdge, setActiveEdge] = useState<RobotPeekEdge>('left');
+
   const burstRef = useRef<{ startSec: number; kind: RobotCelebrationKind } | null>(null);
-  const lastSeqRef = useRef(celebration?.seq ?? 0);
+  const lastSeqRef = useRef(celebration.seq);
   const elapsedRef = useRef(0);
 
+  const dockedAnchorRef = useRef<RobotAnchorPoint | null>(null);
+  const visualCenterRef = useRef<{ x: number; y: number } | null>(null);
+  const flightRef = useRef<{
+    startMs: number;
+    durationMs: number;
+    x1: number;
+    y1: number;
+    ctrlX: number;
+    ctrlY: number;
+    x2: number;
+    y2: number;
+    targetAnchor: RobotAnchorPoint;
+  } | null>(null);
+  const prevModeRef = useRef<'register' | 'tour'>(mode);
+
+  const measureAnchor = useCallback(
+    (targetMode: 'register' | 'tour'): RobotAnchorPoint => {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
+      if (targetMode === 'tour') {
+        const rect = tourAnchorRef.current?.getBoundingClientRect();
+        const centerY =
+          rect && rect.height > 0 ? rect.top + rect.height / 2 : Math.round(vh * 0.62);
+        return { edge: 'right', edgeX: vw, centerY };
+      }
+      const rect = registerAnchorRef.current?.getBoundingClientRect();
+      if (vw >= 1024 && rect && rect.height > 0) {
+        return {
+          edge: 'left',
+          edgeX: rect.left,
+          centerY: rect.top + rect.height / 2,
+        };
+      }
+      // 移动端/窄屏：扒在屏幕右缘靠近步骤标题处，绝不遮挡表单正文
+      const fallbackY = rect && rect.height > 0 ? rect.top + rect.height / 2 : 112;
+      return {
+        edge: 'right',
+        edgeX: vw,
+        centerY: Math.max(76, Math.min(vh - 96, fallbackY)),
+      };
+    },
+    [registerAnchorRef, tourAnchorRef],
+  );
+
+  // 触发步骤完成庆祝（跳动 + 像素爱心/星芒）
   useEffect(() => {
-    if (!celebration || celebration.seq === lastSeqRef.current) return;
+    if (celebration.seq === lastSeqRef.current) return;
     lastSeqRef.current = celebration.seq;
     burstRef.current = { startSec: elapsedRef.current, kind: celebration.kind };
   }, [celebration]);
 
+  // 同步当前锚点坐标（窗口缩放、步骤切换或主容器滚动）
+  useEffect(() => {
+    const syncDocked = () => {
+      const anchor = measureAnchor(modeRef.current);
+      dockedAnchorRef.current = anchor;
+      setActiveEdge(anchor.edge);
+      if (!flightRef.current) {
+        const visualX = anchor.edge === 'right' ? anchor.edgeX - 28 : anchor.edgeX + 28;
+        visualCenterRef.current = { x: visualX, y: anchor.centerY };
+      }
+    };
+
+    syncDocked();
+    const raf = window.requestAnimationFrame(syncDocked);
+    window.addEventListener('resize', syncDocked);
+    window.addEventListener('scroll', syncDocked, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', syncDocked);
+      window.removeEventListener('scroll', syncDocked, true);
+    };
+  }, [measureAnchor, layoutKey, mode]);
+
+  // 监听 mode 切换：从当前真实屏幕坐标点火起飞，沿柔和贝塞尔弧线飞向新锚点
+  useEffect(() => {
+    if (prevModeRef.current === mode) return;
+    prevModeRef.current = mode;
+
+    const targetAnchor = measureAnchor(mode);
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const endX = targetAnchor.edge === 'right' ? targetAnchor.edgeX - 28 : targetAnchor.edgeX + 28;
+    const endY = targetAnchor.centerY;
+
+    if (reducedMotion || !visualCenterRef.current) {
+      flightRef.current = null;
+      dockedAnchorRef.current = targetAnchor;
+      visualCenterRef.current = { x: endX, y: endY };
+      setActiveEdge(targetAnchor.edge);
+      setPhase('docked');
+      onPhaseChangeRef.current('docked');
+      return;
+    }
+
+    const startX = visualCenterRef.current.x;
+    const startY = visualCenterRef.current.y;
+    const dx = Math.abs(endX - startX);
+    const arcLift = Math.max(72, Math.min(148, dx * 0.28));
+
+    flightRef.current = {
+      startMs: performance.now(),
+      durationMs: FLIGHT_DURATION_MS,
+      x1: startX,
+      y1: startY,
+      ctrlX: (startX + endX) / 2,
+      ctrlY: Math.max(64, Math.min(startY, endY) - arcLift),
+      x2: endX,
+      y2: endY,
+      targetAnchor,
+    };
+    setPhase('flying');
+    onPhaseChangeRef.current('flying');
+  }, [mode, measureAnchor]);
+
+  // 单一 rAF 循环驱动飞行物理、扒边探头眨眼/挥手与步骤庆祝粒子
   useEffect(() => {
     const cv = canvasRef.current;
-    if (!cv) return;
+    const wrap = wrapperRef.current;
+    if (!cv || !wrap) return;
     const ctx = cv.getContext('2d');
     if (!ctx) return;
 
@@ -97,81 +254,130 @@ function GuestRobotSprite({
     let startTs = 0;
     let disposed = false;
 
-    const drawFrame = (elapsedSec: number) => {
+    const drawFrame = (now: number) => {
+      if (!startTs) startTs = now;
+      const elapsedSec = Math.max(0, (now - startTs) / 1000);
       elapsedRef.current = elapsedSec;
-      ctx.clearRect(0, 0, size, size);
+
+      const vw = window.innerWidth;
+      const scale = vw >= 640 ? 4 : 3;
+      const half = SHARED_ROBOT_CANVAS / 2;
+
+      ctx.clearRect(0, 0, SHARED_ROBOT_CANVAS, SHARED_ROBOT_CANVAS);
       ctx.imageSmoothingEnabled = false;
-      const cx = Math.floor(size / 2);
-      const groundY = size - Math.max(8, Math.round(size * 0.12));
-      const m = moodRef.current;
 
-      let row: RobotAnimRow = 4;
-      let frameIdx = 0;
-      let liftY = 0;
+      const flight = flightRef.current;
+      if (flight) {
+        const rawT = Math.min(1, Math.max(0, (now - flight.startMs) / flight.durationMs));
+        // 平滑缓入缓出（cubic ease-in-out）
+        const u = rawT < 0.5 ? 4 * rawT * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 3) / 2;
+        const inv = 1 - u;
 
-      if (reducedMotion) {
-        row = 4;
-        frameIdx = 0;
-      } else if (m === 'busy') {
-        row = 2;
-        frameIdx = Math.floor(elapsedSec * 7.5) % 4;
-        liftY = Math.round(5 + Math.sin(elapsedSec * 4.5) * 3);
-      } else if (m === 'hover') {
-        row = 2;
-        frameIdx = Math.floor(elapsedSec * 4.2) % 4;
-        liftY = Math.round(4 + Math.sin(elapsedSec * 2.8) * 2.5);
-      } else if (m === 'happy') {
-        row = 4;
-        frameIdx = Math.floor(elapsedSec * 6.0) % 2;
-        liftY = Math.round(Math.abs(Math.sin(elapsedSec * 4.8)) * 6);
-      } else if (m === 'idle') {
-        row = 0;
-        frameIdx = Math.floor(elapsedSec * 3.2) % 4;
-        liftY = Math.round(Math.sin(elapsedSec * 2.2) * 1.5);
-      } else {
-        row = 4;
-        frameIdx = Math.floor(elapsedSec * 3.0) % 2;
-        liftY = Math.round(Math.sin(elapsedSec * 2.1) * 1.5);
+        const rx = inv * inv * flight.x1 + 2 * inv * u * flight.ctrlX + u * u * flight.x2;
+        const ry = inv * inv * flight.y1 + 2 * inv * u * flight.ctrlY + u * u * flight.y2;
+
+        // 贝塞尔一阶导数切线方向，让火箭头部始终朝向飞行轨迹
+        const tx = 2 * inv * (flight.ctrlX - flight.x1) + 2 * u * (flight.x2 - flight.ctrlX);
+        const ty = 2 * inv * (flight.ctrlY - flight.y1) + 2 * u * (flight.y2 - flight.ctrlY);
+        const angleRad = Math.atan2(ty, tx) + Math.PI / 2;
+
+        visualCenterRef.current = { x: rx, y: ry };
+        wrap.style.transform = `translate3d(${Math.round(rx - half)}px, ${Math.round(ry - half)}px, 0)`;
+
+        // 尾焰星尘粒子（沿反切线散布）
+        const len = Math.hypot(tx, ty) || 1;
+        const bx = -tx / len;
+        const by = -ty / len;
+        for (let i = 0; i < 4; i++) {
+          const dist = 24 + i * 9 + ((Math.floor(elapsedSec * 28) + i * 3) % 5);
+          const jitter = ((i % 2 === 0 ? 1 : -1) * (2 + i));
+          const px = Math.round(half + bx * dist - by * jitter);
+          const py = Math.round(half + by * dist + bx * jitter);
+          drawPixelSparkle(ctx, px, py, 1, i % 2 === 0 ? '#ffdf7e' : '#7ef3ff', Math.max(0.25, 0.9 - i * 0.2));
+        }
+
+        drawRobotRocket2D(ctx, half, half, Math.max(3, scale - 1), elapsedSec, {
+          angleRad,
+          landing: rawT > 0.78,
+          outlineColor: '#090e1c',
+          emissiveGlow: true,
+        });
+
+        if (rawT >= 1) {
+          flightRef.current = null;
+          dockedAnchorRef.current = flight.targetAnchor;
+          setActiveEdge(flight.targetAnchor.edge);
+          setPhase('docked');
+          onPhaseChangeRef.current('docked');
+        }
+        return;
       }
+
+      // 停靠态：精准锁定到当前视图的边缘锚点
+      const anchor = dockedAnchorRef.current ?? measureAnchor(modeRef.current);
+      dockedAnchorRef.current = anchor;
 
       const burst = !reducedMotion ? burstRef.current : null;
       let burstAge = -1;
+      let extraLiftY = 0;
+      let celebrating = false;
       if (burst) {
         burstAge = elapsedSec - burst.startSec;
         const motion = computeRobotCelebrationMotion(burstAge, burst.kind);
         if (motion.active) {
-          liftY += motion.extraLiftY;
-          if (motion.overrideRow !== null) {
-            row = motion.overrideRow;
-            frameIdx = motion.overrideFrame;
-          }
+          extraLiftY = motion.extraLiftY;
+          celebrating = true;
         } else if (burstAge > 1.7) {
           burstRef.current = null;
         }
       }
 
-      const shadowW = Math.max(20, Math.round(size * 0.36) - Math.min(8, Math.floor(liftY * 0.45)) * 2);
-      ctx.fillStyle = 'rgba(5, 8, 18, 0.54)';
-      ctx.fillRect(Math.round(cx - shadowW / 2), groundY, shadowW, 4);
+      const localCenterY = 88 - extraLiftY;
+      const localEdgeX = anchor.edge === 'right' ? SHARED_ROBOT_CANVAS - scale : scale;
+      const leftPx = Math.round(anchor.edgeX - localEdgeX);
+      const topPx = Math.round(anchor.centerY - 88);
 
-      drawRobotSprite2D(ctx, row, frameIdx, cx, groundY - 2 - liftY, scale, {
+      wrap.style.transform = `translate3d(${leftPx}px, ${topPx}px, 0)`;
+      visualCenterRef.current = {
+        x: anchor.edge === 'right' ? anchor.edgeX - 28 : anchor.edgeX + 28,
+        y: anchor.centerY,
+      };
+
+      const isHappy = celebrating || moodRef.current === 'happy';
+      drawRobotPeekCling2D(ctx, anchor.edge, localEdgeX, localCenterY, scale, elapsedSec, {
+        hovered: hoveredRef.current,
+        happy: isHappy,
+        reducedMotion,
         outlineColor: '#090e1c',
         emissiveGlow: true,
       });
 
+      const headCenterX = anchor.edge === 'right' ? localEdgeX - scale * 7 : localEdgeX + scale * 7;
+      const headTopY = Math.max(16, localCenterY - scale * 12);
+
       if (burst && burstAge >= 0) {
-        const headY = groundY - 2 - liftY - scale * 13;
-        drawRobotCelebrationParticles(ctx, cx, Math.max(14, headY), burstAge, burst.kind, 2);
+        drawRobotCelebrationParticles(ctx, headCenterX, headTopY, burstAge, burst.kind, 2);
+      } else if (hoveredRef.current) {
+        const floatY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * 5) * 2);
+        drawPixelHeart(ctx, headCenterX, headTopY - 4 + floatY, 2, 0.95);
+        if (!reducedMotion && Math.floor(elapsedSec * 4) % 2 === 0) {
+          drawPixelSparkle(
+            ctx,
+            headCenterX + (anchor.edge === 'right' ? -18 : 18),
+            headTopY + 10,
+            1,
+            '#ffdf7e',
+            0.9,
+          );
+        }
       }
     };
 
-    drawFrame(0);
-    if (reducedMotion) return;
+    drawFrame(performance.now());
 
     const loop = (ts: number) => {
       if (disposed) return;
-      if (!startTs) startTs = ts;
-      drawFrame(Math.max(0, (ts - startTs) / 1000));
+      drawFrame(ts);
       rafId = window.requestAnimationFrame(loop);
     };
     rafId = window.requestAnimationFrame(loop);
@@ -179,70 +385,50 @@ function GuestRobotSprite({
       disposed = true;
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [size, scale]);
+  }, [measureAnchor]);
+
+  const poseLabel =
+    phase === 'flying'
+      ? 'rocket'
+      : activeEdge === 'right'
+        ? 'peek-cling-right'
+        : 'peek-cling-left';
 
   return (
-    <canvas
-      ref={canvasRef}
-      width={size}
-      height={size}
-      aria-hidden="true"
-      className="block shrink-0 [image-rendering:pixelated]"
-      style={{ width: `${size}px`, height: `${size}px` }}
-    />
-  );
-}
-
-/** 展开试玩导览时，扒在屏幕最右边缘探出半身与小脑袋的像素小机器人 */
-function PeekingEdgeRobot({ hovered, active }: { hovered: boolean; active: boolean }) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const hoveredRef = useRef(hovered);
-  hoveredRef.current = hovered;
-
-  useEffect(() => {
-    const cv = canvasRef.current;
-    if (!cv) return;
-    const ctx = cv.getContext('2d');
-    if (!ctx) return;
-
-    const W = 88;
-    const H = 96;
-    const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    let rafId = 0;
-    let startTs = 0;
-    let disposed = false;
-
-    const render = (elapsedSec: number) => {
-      drawPeekingRightEdgeRobot(ctx, W, H, elapsedSec, hoveredRef.current, reducedMotion);
-    };
-
-    render(0);
-    if (reducedMotion || !active) return;
-
-    const loop = (ts: number) => {
-      if (disposed) return;
-      if (!startTs) startTs = ts;
-      render(Math.max(0, (ts - startTs) / 1000));
-      rafId = window.requestAnimationFrame(loop);
-    };
-    rafId = window.requestAnimationFrame(loop);
-    return () => {
-      disposed = true;
-      if (rafId) window.cancelAnimationFrame(rafId);
-    };
-  }, [active]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      width={88}
-      height={96}
-      aria-hidden="true"
-      className="block h-[84px] w-[77px] shrink-0 [image-rendering:pixelated] sm:h-[96px] sm:w-[88px]"
-    />
+    <div
+      ref={wrapperRef}
+      data-testid="shared-companion-robot"
+      data-robot-phase={phase}
+      data-robot-anchor={mode}
+      data-robot-pose={poseLabel}
+      className="pointer-events-none fixed top-0 left-0 z-50 will-change-transform"
+      style={{ width: `${SHARED_ROBOT_CANVAS}px`, height: `${SHARED_ROBOT_CANVAS}px` }}
+    >
+      <canvas
+        ref={canvasRef}
+        width={SHARED_ROBOT_CANVAS}
+        height={SHARED_ROBOT_CANVAS}
+        aria-hidden="true"
+        className="pointer-events-none block h-full w-full [image-rendering:pixelated]"
+      />
+      {/* 精准命中热区：试玩导览下点击小机器人本体也可返回注册；注册页仅响应悬停挥手不阻挡表单 */}
+      {phase === 'docked' && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden={mode !== 'tour'}
+          aria-label={mode === 'tour' ? '逛满意了？点我回去继续注册' : undefined}
+          onClick={() => {
+            if (mode === 'tour') onClickTourReturn();
+          }}
+          onMouseEnter={() => onHoverChange(true)}
+          onMouseLeave={() => onHoverChange(false)}
+          className={`pointer-events-auto absolute top-[34px] h-[92px] w-[76px] bg-transparent ${
+            mode === 'tour' ? 'right-0 cursor-pointer' : 'left-0 cursor-default'
+          }`}
+        />
+      )}
+    </div>
   );
 }
 
@@ -267,12 +453,15 @@ export function GuestSplitShell({
   // 预览展开/收起：纯 UI 布局态，绝不重建右栏注册实例
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [peekingHovered, setPeekingHovered] = useState(false);
+  const [robotPhase, setRobotPhase] = useState<'docked' | 'flying'>('docked');
   const [robotCelebration, setRobotCelebration] = useState<RobotCelebrationBurst>({ seq: 0, kind: 'step' });
   const [planetPulseSeq, setPlanetPulseSeq] = useState(0);
   const historyPushedRef = useRef(false);
   const expandBtnRef = useRef<HTMLButtonElement | null>(null);
   const returnBtnRef = useRef<HTMLButtonElement | null>(null);
   const rightHeadingRef = useRef<HTMLHeadingElement | null>(null);
+  const registerRobotAnchorRef = useRef<HTMLDivElement | null>(null);
+  const tourRobotAnchorRef = useRef<HTMLDivElement | null>(null);
   const prevExpandedRef = useRef(false);
 
   const triggerStepCelebration = useCallback((kind: RobotCelebrationKind) => {
@@ -1001,10 +1190,12 @@ export function GuestSplitShell({
             ? 'idle'
             : 'wave';
 
+  const showTourBubble = previewExpanded && robotPhase === 'docked';
+
   const peekingReturnControl = (
     <div
       data-testid="guest-collapsed-register-dock"
-      className="pointer-events-none fixed right-0 bottom-5 z-40 flex items-end justify-end lg:top-[64%] lg:bottom-auto lg:-translate-y-1/2"
+      className="pointer-events-none fixed right-0 bottom-6 z-40 flex items-center justify-end lg:top-[62%] lg:bottom-auto lg:-translate-y-1/2"
     >
       <button
         ref={returnBtnRef}
@@ -1018,14 +1209,18 @@ export function GuestSplitShell({
         onMouseLeave={() => setPeekingHovered(false)}
         onFocus={() => setPeekingHovered(true)}
         onBlur={() => setPeekingHovered(false)}
-        className="group pointer-events-auto relative flex cursor-pointer items-center bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92]"
+        className={`group relative mr-1 flex cursor-pointer items-center bg-transparent transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ffdb92] motion-reduce:transition-none ${
+          showTourBubble
+            ? 'pointer-events-auto translate-x-0 opacity-100'
+            : 'pointer-events-none translate-x-3 opacity-0'
+        }`}
       >
-        {/* 极轻盈像素小气泡 */}
+        {/* 极轻盈像素小气泡（小机器人从右缘飞稳落位后亮出） */}
         <span
           data-testid="guest-return-bubble"
           role="status"
           aria-live="polite"
-          className="relative mr-[-10px] border-2 border-[#ffdb92] bg-[#162038]/95 px-2.5 py-1.5 text-left text-xs font-bold leading-snug text-[#ffdb92] shadow-[3px_3px_0_#070b14] transition-transform duration-200 group-hover:-translate-x-1 group-hover:bg-[#1e2c4a] motion-reduce:transition-none"
+          className="relative border-2 border-[#ffdb92] bg-[#162038]/95 px-2.5 py-1.5 text-left text-xs font-bold leading-snug text-[#ffdb92] shadow-[3px_3px_0_#070b14] transition-transform duration-200 group-hover:-translate-x-1 group-hover:bg-[#1e2c4a] motion-reduce:transition-none"
         >
           逛满意了？点我回去继续注册
           <span
@@ -1033,8 +1228,14 @@ export function GuestSplitShell({
             className="absolute top-1/2 -right-[6px] h-2.5 w-2.5 -translate-y-1/2 rotate-45 border-t-2 border-r-2 border-[#ffdb92] bg-[#162038] group-hover:bg-[#1e2c4a]"
           />
         </span>
-        <PeekingEdgeRobot hovered={peekingHovered} active={previewExpanded} />
       </button>
+      {/* 不可见右缘锚点：供全屏唯一共享小机器人测量坐标并双手扒边落位 */}
+      <div
+        ref={tourRobotAnchorRef}
+        data-testid="guest-tour-robot-anchor"
+        aria-hidden="true"
+        className="pointer-events-none h-[84px] w-[66px] shrink-0"
+      />
     </div>
   );
 
@@ -1061,6 +1262,20 @@ export function GuestSplitShell({
         expandButtonRef={expandBtnRef}
         celebratePulseSeq={planetPulseSeq}
         drawerOverlay={peekingReturnControl}
+      />
+
+      {/* 全屏唯一共享小机器人图层：注册右侧扒边 ↔ 火箭弧线飞往右窗边缘扒边 */}
+      <SharedCompanionRobot
+        mode={previewExpanded ? 'tour' : 'register'}
+        layoutKey={step}
+        registerAnchorRef={registerRobotAnchorRef}
+        tourAnchorRef={tourRobotAnchorRef}
+        mood={robotMood}
+        celebration={robotCelebration}
+        hovered={peekingHovered}
+        onHoverChange={setPeekingHovered}
+        onClickTourReturn={() => closePreview(false)}
+        onPhaseChange={setRobotPhase}
       />
 
       {/* 注册/绑定状态机主区：始终保持挂载与整屏水平居中，抽屉收回时稳稳显露、不丢输入与状态 */}
@@ -1114,24 +1329,28 @@ export function GuestSplitShell({
           </header>
 
           {/* 右栏当前步骤主体（严格顺序锁死，不可跳过） */}
-          <section className="mt-3 flex w-full flex-col py-2 lg:my-auto">
+          <section className="relative mt-3 flex w-full flex-col py-2 lg:my-auto">
+            {/* 注册区右侧不可见锚点：供全屏唯一共享小机器人双手扒住内容右侧边探出头陪伴 */}
+            <div
+              ref={registerRobotAnchorRef}
+              data-testid="guest-register-robot-anchor"
+              aria-hidden="true"
+              className="pointer-events-none absolute top-4 right-0 h-16 w-0.5 lg:top-8 lg:-right-4 lg:bg-gradient-to-b lg:from-transparent lg:via-[#ffdb92]/45 lg:to-transparent"
+            />
             {/* 步骤 1A：绑定引导与支持工具透明告知 */}
             {step === 'bind-intro' && (
               <div data-testid="guest-step-bind-intro" className="flex flex-col">
-                <div className="mb-3 flex items-center gap-3">
-                  <GuestRobotSprite size={84} scale={3} mood={robotMood} celebration={robotCelebration} />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                      STEP 01 · BIND LOCAL TOOLS
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                    >
-                      先绑定本机 AI 编程工具，再创建你的灵屿星球。
-                    </h1>
-                  </div>
+                <div className="mb-3 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                    STEP 01 · BIND LOCAL TOOLS
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                  >
+                    先绑定本机 AI 编程工具，再创建你的灵屿星球。
+                  </h1>
                 </div>
 
                 <p className="mt-2 text-sm leading-relaxed text-[#d9e2f3]">
@@ -1169,20 +1388,17 @@ export function GuestSplitShell({
             {/* 步骤 1B：领取专属星球码 & 粘贴固定 19 位短回执码 */}
             {step === 'bind-code' && (
               <div data-testid="planet-code-step-paste" className="flex flex-col">
-                <div className="mb-2 flex items-center gap-3">
-                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                      STEP 01 · PLANET CODE
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                    >
-                      复制星球码发给本地 Agent，再粘贴 19 位短回执码。
-                    </h1>
-                  </div>
+                <div className="mb-2 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                    STEP 01 · PLANET CODE
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                  >
+                    复制星球码发给本地 Agent，再粘贴 19 位短回执码。
+                  </h1>
                 </div>
                 <p className="mt-2 text-xs leading-relaxed text-[#9cb0d4] sm:text-sm">
                   {sessionMode === 'legacy_offline'
@@ -1341,20 +1557,17 @@ export function GuestSplitShell({
             {/* 步骤 1C：校验通过 & 零号回忆星确认 */}
             {step === 'bind-preview' && receipt && curatedMemoryPlanet && (
               <div data-testid="planet-code-step-preview" className="flex flex-col">
-                <div className="mb-2 flex items-center gap-3">
-                  <GuestRobotSprite size={76} scale={3} mood={robotMood} celebration={robotCelebration} />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ff0a9]">
-                      STEP 01 · IMPORTED
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#ffdb92] outline-none sm:text-2xl"
-                    >
-                      已导入本次用量
-                    </h1>
-                  </div>
+                <div className="mb-2 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ff0a9]">
+                    STEP 01 · IMPORTED
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#ffdb92] outline-none sm:text-2xl"
+                  >
+                    已导入本次用量
+                  </h1>
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <span
@@ -1468,20 +1681,17 @@ export function GuestSplitShell({
             {/* 步骤 2：邮箱密码创建账号（仅绑定通过后可进入） */}
             {step === 'register' && (
               <div data-testid="guest-step-register" className="flex flex-col">
-                <div className="mb-2 flex items-center gap-3">
-                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                      STEP 02 · CREATE ACCOUNT
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                    >
-                      创建你的灵屿云端账号
-                    </h1>
-                  </div>
+                <div className="mb-2 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                    STEP 02 · CREATE ACCOUNT
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                  >
+                    创建你的灵屿云端账号
+                  </h1>
                 </div>
 
                 {receipt && (
@@ -1574,20 +1784,17 @@ export function GuestSplitShell({
             {/* 步骤 3：邮箱验证码 / 确认链接 */}
             {step === 'confirm-email' && (
               <div data-testid="guest-step-confirm-email" className="flex flex-col">
-                <div className="mb-2 flex items-center gap-3">
-                  <GuestRobotSprite size={72} scale={3} mood={robotMood} celebration={robotCelebration} />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                      STEP 03 · VERIFY EMAIL
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                    >
-                      验证邮箱完成开星
-                    </h1>
-                  </div>
+                <div className="mb-2 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                    STEP 03 · VERIFY EMAIL
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                  >
+                    验证邮箱完成开星
+                  </h1>
                 </div>
                 <p className="mt-2 break-words text-sm leading-relaxed text-[#b4c4e0]">
                   确认邮件已发送到 <strong className="font-semibold text-[#ffdb92]">{email}</strong>。{otpConfig.sentHint}
@@ -1660,20 +1867,17 @@ export function GuestSplitShell({
             {/* 老账号独立快捷登录分流（不绕过新号注册门控） */}
             {step === 'login' && (
               <div data-testid="guest-step-login" className="flex flex-col">
-                <div className="mb-2 flex items-center gap-3">
-                  <GuestRobotSprite size={72} scale={3} mood="wave" />
-                  <div>
-                    <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
-                      EXISTING ACCOUNT · LOGIN
-                    </p>
-                    <h1
-                      ref={rightHeadingRef}
-                      tabIndex={-1}
-                      className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
-                    >
-                      欢迎回来，登录你的灵屿星球
-                    </h1>
-                  </div>
+                <div className="mb-2 pr-14 lg:pr-0">
+                  <p className="font-pixel-en text-[10px] tracking-[0.18em] text-[#7ef3ff]">
+                    EXISTING ACCOUNT · LOGIN
+                  </p>
+                  <h1
+                    ref={rightHeadingRef}
+                    tabIndex={-1}
+                    className="mt-1 text-xl font-semibold leading-snug text-[#f5efe0] outline-none sm:text-2xl"
+                  >
+                    欢迎回来，登录你的灵屿星球
+                  </h1>
                 </div>
                 <p className="mt-1 text-sm leading-relaxed text-[#b4c4e0]">
                   已有云端账号可直接登录；新用户需先完成本机星球码绑定再创建账号。

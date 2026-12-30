@@ -13,25 +13,26 @@ description: 灵屿（Lingyu）小机器人唯一性铁律、活人感动作情�
 
 > **全产品永远只有这一只小机器人。任何界面、任何时刻、任何视口尺寸下，同屏可见的小机器人数量必须严格 ≤ 1。**
 
-1. **展开试玩导览时**：只有屏幕右缘扒窗探头的那一只小机器人（`PeekingEdgeRobot`），导览里的 2.5D 微缩地皮（`DioramaRenderer`）必须调用 `diorama.setHideRobot(true)` 同步隐藏地块上的机器人，底层注册表单也不可漏出第二只。
-2. **主界面 / 桌宠讲解起飞时**：`FirstLaunchCoach` 或 `CompanionWidget` 火箭起飞讲解期间，底层 `DioramaRenderer` 必须同步调用 `setHideRobot(true)`，待讲解结束落地归位后再恢复。
-3. **出现桌面端下载轻提示或全屏加载态时**：只要 `DesktopDownloadPrompt`（含 `PromptRobotAvatar`）或 `PlanetLoadingStage` / `RobotBindingStage` 可见，底层地皮上的小机器人必须同步隐藏（例如 `setHideRobot(coachVisible || Boolean(desktopPromptVariant))`），严禁底层与浮层重叠双显。
-4. **注册 / 登录 / 绑定单实例流程中**：同一时刻仅当前激活步骤显示一只小机器人，切换步骤或收放抽屉时保持「同一只小机器人在场切换状态」，绝不在侧栏、顶部与表单内并排重复摆两只。
+1. **跨视图唯一共享飞行衔接（`SharedCompanionRobot`）**：在访客壳等包含多视图/抽屉切换的页面中，只允许在最外层挂载**唯一一只 `position: fixed` 共享小机器人图层**，各视图仅放置不可见坐标锚点（`ref` / `getBoundingClientRect()`），**严禁在子视图里各自渲染机器人**。每次视图切换时，小机器人必须从旧位真实坐标点火切为 `paintRobotRocket` 喷焰飞行态，沿柔和贝塞尔弧线（约 `520ms–650ms`）飞向目标锚点并稳稳落位（`prefers-reduced-motion: reduce` 下跳过飞行直接切换位置）。
+2. **展开试玩导览时**：共享小机器人飞抵屏幕最右缘切为「双手扒窗探头」姿态，导览里的 2.5D 微缩地皮（`DioramaRenderer`）必须调用 `diorama.setHideRobot(true)` 同步隐藏地块上的机器人，确保全屏可见小机器人数量严格 `=== 1`。
+3. **主界面 / 桌宠讲解起飞时**：`FirstLaunchCoach` 或 `CompanionWidget` 火箭起飞讲解期间，底层 `DioramaRenderer` 必须同步调用 `setHideRobot(true)`，待讲解结束落地归位后再恢复。
+4. **出现桌面端下载轻提示或全屏加载态时**：只要 `DesktopDownloadPrompt`（含 `PromptRobotAvatar`）或 `PlanetLoadingStage` / `RobotBindingStage` 可见，底层地皮上的小机器人必须同步隐藏（例如 `setHideRobot(coachVisible || Boolean(desktopPromptVariant))`），严禁底层与浮层重叠双显。
+5. **注册 / 登录 / 绑定单实例流程中**：同一时刻仅有一只共享小机器人在注册内容区右侧扒边探头陪伴，切换步骤时留在原地通过跳跃与像素爱心/星芒给予正反馈，绝不在侧栏、顶部与表单内并排重复摆两只。
 
 ---
 
 ## 二、活人感动作与情绪体系
 
-小机器人复用 `apps/web/src/renderer/companionRobot.ts`（`drawRobotSprite2D` 整数像素清晰缩放）与 `apps/web/src/renderer/robotPixelFx.ts`（纯 Canvas 点阵特效，**严格 0 系统 Emoji**）：
+小机器人复用 `apps/web/src/renderer/companionRobot.ts`（`drawRobotSprite2D`、`drawRobotPeekCling2D`、`drawRobotRocket2D` / `paintRobotRocket` 整数像素清晰缩放）与 `apps/web/src/renderer/robotPixelFx.ts`（纯 Canvas 点阵特效，**严格 0 系统 Emoji**）：
 
 | 场景 / 状态 | 动作与姿态 | 情绪与正反馈特效 |
 | --- | --- | --- |
 | 待机 / 首次见面 | 待机眨眼（`row=0`）或轻柔挥手（`row=4`） | 脚下柔和像素影 + 轻幅呼吸起伏 |
+| 注册页右侧陪伴 | **双手扒边探头（`drawRobotPeekCling2D`, `edge='left'`）**：两只像素小手紧扒内容区右侧边，圆头盔、亮眼目镜与天线向右探出 | 周期自然眨眼、天线微晃；悬停时多探出一点、举手轻挥并冒小爱心 |
+| 展开试玩导览 | **双手扒右窗边缘探头（`drawRobotPeekCling2D`, `edge='right'`）**：两只像素小手紧扒屏幕最右缘，脑袋向左探出看用户 | 落稳后亮出轻气泡「逛满意了？点我回去继续注册」；悬停时探出并挥手 |
+| 跨视图火箭飞行转场 | **点火喷焰飞行（`drawRobotRocket2D` / `paintRobotRocket`）**，火箭头随贝塞尔切线转向，尾焰带星尘粒子 | 旧位点火起飞 → 约 `580ms` 弧线飞往新位 → 收焰落稳切回扒边探头 |
 | 地皮巡游 / 施工 | 欢快小跑、避障绕行、滨海钓鱼、水域潜游 | 随地貌生态自适应，不穿模不瞬移 |
-| 火箭讲解转场 | 点火起飞 / 弧线飞行 / 反推落稳 | 与目标地块或按钮坐标精准衔接 |
-| 展开试玩导览 | **扒着屏幕右缘探出半身与小脑袋**（小手扒边） | 悬停时再探出来一点、开心挥手并冒像素小爱心 |
-| 等待 / 处理中 | 推进器微浮（`row=2`） | 轻盈星尘环绕，无焦虑感 |
-| 推进 / 完成一步 | 单次欢快小跳（~1.2s）后切为轻柔悬浮 | 头顶冒像素暖金星芒与小爱心，并可联动左半星星冕耀斑与流星 |
+| 推进 / 完成一步 | 当前位置单次欢快小跳（~1.2s） | 头顶冒像素暖金星芒与小爱心，并可联动左半星星冕耀斑与流星 |
 | 验证 / 领养成功 | 开心连跳挥手（~1.6s） | 头顶错峰飘起 2–3 颗粉红像素小爱心与暖金星尘 |
 
 - **无障碍与性能红线**：所有跳跃、爱心粒子、星芒、流星与悬浮动画必须兼容 `prefers-reduced-motion: reduce`（降级为静态姿态与微光），并在弹窗遮挡或页面不可见时自动暂停 rAF。

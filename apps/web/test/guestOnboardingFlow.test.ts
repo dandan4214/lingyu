@@ -168,10 +168,17 @@ test('访客分栏壳、只读三项精华预览与服务端绑定门控架构�
     path.resolve(process.cwd(), 'src/components/GuestSplitShell.tsx'),
     'utf8',
   );
-  // 唯一实例收放不销毁（底层保持挂载，抽屉 450ms 横向拉入/收回；右缘扒窗探头小机器人返回）
+  // 唯一共享小机器人图层 + 跨视图火箭飞行衔接（不再各自渲染机器人）
   assert.ok(shellSrc.includes('guest-right-flow-body'));
   assert.ok(shellSrc.includes('逛满意了？点我回去继续注册'));
-  assert.ok(shellSrc.includes('PeekingEdgeRobot'));
+  assert.ok(shellSrc.includes('SharedCompanionRobot'));
+  assert.ok(shellSrc.includes('shared-companion-robot'));
+  assert.ok(shellSrc.includes('guest-register-robot-anchor'));
+  assert.ok(shellSrc.includes('guest-tour-robot-anchor'));
+  assert.ok(shellSrc.includes('drawRobotPeekCling2D'));
+  assert.ok(shellSrc.includes('drawRobotRocket2D'));
+  assert.equal(shellSrc.includes('GuestRobotSprite'), false, '注册步骤不应再各自单独渲染小机器人');
+  assert.equal(shellSrc.includes('PeekingEdgeRobot'), false, '试玩抽屉不应再单独渲染第二只小机器人');
   assert.ok(shellSrc.includes('triggerStepCelebration'));
   assert.ok(shellSrc.includes('已有账号，登录'));
   assert.ok(shellSrc.includes('resolveAllowedGuestStep'));

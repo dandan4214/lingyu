@@ -1,4 +1,4 @@
-import { drawRobotSprite2D, type RobotAnimRow } from './companionRobot';
+import { drawRobotPeekCling2D, type RobotAnimRow } from './companionRobot';
 
 export type RobotCelebrationKind = 'step' | 'love';
 
@@ -177,9 +177,7 @@ export function drawRobotCelebrationParticles(
 }
 
 /**
- * 绘制「扒着屏幕右边缘探出头」的像素小机器人：
- * - 默认向右靠边探出大半身与小脑袋，小手扶在右缘；
- * - 悬停时再探出来一点并开心挥手，头顶轻冒一颗小爱心与金星芒。
+ * 绘制「双手扒着屏幕右边缘探出头」的像素小机器人（复用 companionRobot.drawRobotPeekCling2D）。
  */
 export function drawPeekingRightEdgeRobot(
   ctx: CanvasRenderingContext2D,
@@ -193,46 +191,20 @@ export function drawPeekingRightEdgeRobot(
   ctx.imageSmoothingEnabled = false;
 
   const scale = 3;
-  const peekShift = hovered ? 12 : 0;
-  const bobY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * (hovered ? 4.4 : 2.3)) * (hovered ? 2.5 : 1.5));
-  const row: RobotAnimRow = hovered && !reducedMotion ? 4 : 0;
-  const frameIdx = reducedMotion
-    ? 0
-    : hovered
-      ? Math.floor(elapsedSec * 5.2) % 2
-      : Math.floor(elapsedSec * 2.4) % 4;
-
-  // 机身微倾探头：锚在屏幕右边缘，悬停时向左多探出一截
-  const anchorX = width - 16 - peekShift;
-  const anchorY = Math.round(height * 0.76) + bobY;
-
-  ctx.save();
-  ctx.translate(anchorX, anchorY);
-  ctx.rotate(hovered ? -0.14 : -0.22);
-  drawRobotSprite2D(ctx, row, frameIdx, 0, 0, scale, {
+  const edgeX = width - scale * 2;
+  const centerY = Math.round(height * 0.62);
+  drawRobotPeekCling2D(ctx, 'right', edgeX, centerY, scale, elapsedSec, {
+    hovered,
+    reducedMotion,
     outlineColor: '#090e1c',
     emissiveGlow: true,
   });
-  ctx.restore();
-
-  // 扒在屏幕右边缘的两只小像素手爪（让小机器人看起来牢牢扒住窗口边探头）
-  const gripX = width - 7;
-  const gripTopY = Math.round(height * 0.56) + bobY;
-  ctx.fillStyle = '#090e1c';
-  ctx.fillRect(gripX - 2, gripTopY - 2, 9, 10);
-  ctx.fillRect(gripX - 2, gripTopY + 14, 9, 10);
-  ctx.fillStyle = '#e7edf7';
-  ctx.fillRect(gripX, gripTopY, 6, 6);
-  ctx.fillRect(gripX, gripTopY + 16, 6, 6);
-  ctx.fillStyle = '#ffcb70';
-  ctx.fillRect(gripX + 2, gripTopY + 2, 2, 2);
-  ctx.fillRect(gripX + 2, gripTopY + 18, 2, 2);
 
   if (hovered) {
     const floatY = reducedMotion ? 0 : Math.round(Math.sin(elapsedSec * 5) * 2);
-    drawPixelHeart(ctx, anchorX - 18, Math.round(height * 0.24) + floatY, 2, 0.95);
+    drawPixelHeart(ctx, edgeX - 30, Math.round(height * 0.22) + floatY, 2, 0.95);
     if (!reducedMotion && Math.floor(elapsedSec * 4) % 2 === 0) {
-      drawPixelSparkle(ctx, anchorX - 30, Math.round(height * 0.36), 1, '#ffdf7e', 0.9);
+      drawPixelSparkle(ctx, edgeX - 44, Math.round(height * 0.34), 1, '#ffdf7e', 0.9);
     }
   }
 }

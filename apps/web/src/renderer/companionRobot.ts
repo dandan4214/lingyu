@@ -376,6 +376,254 @@ export function drawRobotSprite2D(
   }
 }
 
+export type RobotPeekEdge = 'right' | 'left';
+
+/**
+ * 纯像素「双手扒边探头」姿态绘制（严格整数像素、0 模糊、0 系统 Emoji）：
+ * - `edge === 'right'`：双手紧扒屏幕最右边缘（`edgeX`），圆头盔、亮眼目镜与天线向左探出；
+ * - `edge === 'left'`：双手紧扒内容区右侧边缘（`edgeX`），圆头盔与天线向右探出陪伴；
+ * - 支持周期眨眼、天线微晃、悬停探出并举起一只小手轻挥、开心 `^ ^` 眉眼。
+ */
+export function drawRobotPeekCling2D(
+  ctx: CanvasRenderingContext2D,
+  edge: RobotPeekEdge,
+  edgeX: number,
+  centerY: number,
+  scale: number,
+  elapsedSec: number,
+  opts?: {
+    hovered?: boolean;
+    happy?: boolean;
+    reducedMotion?: boolean;
+    outlineColor?: string;
+    emissiveGlow?: boolean;
+  },
+): void {
+  const s = Math.max(1, Math.round(scale));
+  const hovered = Boolean(opts?.hovered);
+  const happy = Boolean(opts?.happy);
+  const reduced = Boolean(opts?.reducedMotion);
+  const outlineColor = opts?.outlineColor ?? '#090e1c';
+  const emissiveGlow = opts?.emissiveGlow ?? true;
+  const dir = edge === 'right' ? 1 : -1; // right: body in negative x; left: mirrored into positive x
+
+  const bodyL = hex('#f2efe8');
+  const bodyM = hex('#d7d6d2');
+  const bodyD = hex('#9ea4b0');
+  const visor = hex('#1d2436');
+  const eyeGlow = hex('#7ef3ff');
+  const eyeHappy = hex('#ffe066');
+  const accent = hex('#f28549');
+  const beacon = hex('#ffe47a');
+  const fingerHi = hex('#fff6e5');
+
+  const pixels = new Map<string, { x: number; y: number; c: RGB; emissive: boolean }>();
+  const put = (gx: number, gy: number, c: RGB, emissive = false) => {
+    const mx = dir === 1 ? gx : -gx;
+    pixels.set(`${mx},${gy}`, { x: mx, y: gy, c, emissive });
+  };
+
+  // 轻微呼吸起伏 + 悬停时向外多探出 2 格
+  const bobY = reduced ? 0 : Math.round(Math.sin(elapsedSec * (hovered ? 4.2 : 2.2)) * (hovered ? 1 : 0.7));
+  const peekShift = hovered ? -2 : 0;
+  const waveOn = hovered && !reduced;
+  const waveFrame = Math.floor(elapsedSec * 6.5) % 2;
+  const blinkCycle = elapsedSec % 3.6;
+  const isBlinking = !reduced && !happy && !hovered && blinkCycle > 3.42;
+  const antSway = reduced ? 0 : Math.round(Math.sin(elapsedSec * 3.4));
+  const beaconLit = reduced ? true : Math.floor(elapsedSec * 2.4) % 2 === 0;
+
+  // 1. 探出的躯干与橙色围领（位于两手后方）
+  const bx = peekShift;
+  for (let x = -7; x <= -2; x++) {
+    put(bx + x, -1 + bobY, accent);
+  }
+  for (let y = 0; y <= 3; y++) {
+    for (let x = -6; x <= -2; x++) {
+      if (y === 3 && x === -6) continue;
+      const c = x <= -5 ? bodyL : x >= -2 || y === 3 ? bodyD : bodyM;
+      put(bx + x, y + bobY, c);
+    }
+  }
+  put(bx - 4, 1 + bobY, beacon, true);
+
+  // 2. 圆头盔（向左探出）
+  for (let y = -8; y <= -2; y++) {
+    for (let x = -11; x <= -3; x++) {
+      if ((y === -8 || y === -2) && (x === -11 || x === -3)) continue;
+      const c = x <= -8 && y <= -6 ? bodyL : x >= -4 || y === -2 ? bodyD : bodyM;
+      put(bx + x, y + bobY, c);
+    }
+  }
+
+  // 3. 头顶小天线（轻晃 + 亮灯）
+  const antX = bx - 7 + antSway;
+  put(antX, -9 + bobY, bodyD);
+  put(antX, -10 + bobY, bodyD);
+  put(antX, -11 + bobY, beaconLit ? beacon : accent, beaconLit);
+
+  // 4. 暗色目镜面板
+  for (let y = -7; y <= -3; y++) {
+    for (let x = -10; x <= -5; x++) {
+      put(bx + x, y + bobY, visor);
+    }
+  }
+
+  // 5. 亮眼像素目镜（开心/悬停为暖金 ^ ^，常态亮青双眼 + 周期自然眨眼）
+  if (happy || hovered) {
+    put(bx - 9, -6 + bobY, eyeHappy, true);
+    put(bx - 7, -6 + bobY, eyeHappy, true);
+    put(bx - 10, -5 + bobY, eyeHappy, true);
+    put(bx - 6, -5 + bobY, eyeHappy, true);
+  } else if (isBlinking) {
+    put(bx - 9, -5 + bobY, eyeGlow, true);
+    put(bx - 7, -5 + bobY, eyeGlow, true);
+  } else {
+    put(bx - 9, -6 + bobY, eyeGlow, true);
+    put(bx - 9, -5 + bobY, eyeGlow, true);
+    put(bx - 7, -6 + bobY, eyeGlow, true);
+    put(bx - 7, -5 + bobY, eyeGlow, true);
+  }
+
+  // 6. 上方小手：常态紧扒边缘线 x=0，悬停时举起轻挥！
+  if (waveOn) {
+    const wy = -9 + bobY + (waveFrame === 0 ? -1 : 0);
+    put(bx - 12, wy + 2, bodyD);
+    put(bx - 12, wy + 1, bodyM);
+    put(bx - 13, wy, bodyL);
+    put(bx - 12, wy, fingerHi);
+    put(bx - 13, wy - 1, accent);
+  } else {
+    // 上方小手紧扒在边缘线上（x=-2..0）
+    put(-3, -4 + bobY, bodyD);
+    put(-2, -5 + bobY, bodyM);
+    put(-1, -5 + bobY, bodyL);
+    put(0, -5 + bobY, fingerHi);
+    put(-2, -4 + bobY, bodyL);
+    put(-1, -4 + bobY, accent);
+    put(0, -4 + bobY, bodyL);
+    put(-1, -3 + bobY, bodyD);
+    put(0, -3 + bobY, bodyD);
+  }
+
+  // 7. 下方小手：始终牢牢扒住边缘线（x=-2..0）
+  put(-3, 2 + bobY, bodyD);
+  put(-2, 1 + bobY, bodyM);
+  put(-1, 1 + bobY, bodyL);
+  put(0, 1 + bobY, fingerHi);
+  put(-2, 2 + bobY, bodyL);
+  put(-1, 2 + bobY, accent);
+  put(0, 2 + bobY, bodyL);
+  put(-1, 3 + bobY, bodyD);
+  put(0, 3 + bobY, bodyD);
+
+  const ax = Math.round(edgeX);
+  const ay = Math.round(centerY);
+
+  // 锐利 1px 像素描边
+  if (outlineColor) {
+    const outlineSet = new Set<string>();
+    ctx.fillStyle = outlineColor;
+    for (const p of pixels.values()) {
+      const neighbors: [number, number][] = [
+        [p.x - 1, p.y],
+        [p.x + 1, p.y],
+        [p.x, p.y - 1],
+        [p.x, p.y + 1],
+      ];
+      for (const [nx, ny] of neighbors) {
+        const key = `${nx},${ny}`;
+        if (!pixels.has(key) && !outlineSet.has(key)) {
+          outlineSet.add(key);
+          ctx.fillRect(ax + nx * s, ay + ny * s, s, s);
+        }
+      }
+    }
+  }
+
+  for (const p of pixels.values()) {
+    const dx = ax + p.x * s;
+    const dy = ay + p.y * s;
+    if (emissiveGlow && p.emissive) {
+      ctx.fillStyle = `rgba(${p.c[0]}, ${p.c[1]}, ${p.c[2]}, 0.34)`;
+      ctx.fillRect(dx - Math.max(1, Math.floor(s * 0.5)), dy - Math.max(1, Math.floor(s * 0.5)), s * 2, s * 2);
+    }
+    ctx.fillStyle = `rgb(${p.c[0]}, ${p.c[1]}, ${p.c[2]})`;
+    ctx.fillRect(dx, dy, s, s);
+  }
+}
+
+/**
+ * 将 `paintRobotRocket` 以整数像素锐利缩放绘制到 Canvas 2D，支持按飞行切线角度旋转。
+ */
+export function drawRobotRocket2D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  time: number,
+  opts?: {
+    angleRad?: number;
+    landing?: boolean;
+    outlineColor?: string;
+    emissiveGlow?: boolean;
+  },
+): void {
+  const s = Math.max(1, Math.round(scale));
+  const outlineColor = opts?.outlineColor ?? '#090e1c';
+  const emissiveGlow = opts?.emissiveGlow ?? true;
+  const pixels = new Map<string, { x: number; y: number; c: RGB; emissive: boolean }>();
+
+  paintRobotRocket(
+    (x, y, c, emissive = false) => {
+      // paintRobotRocket y ranges roughly -16..+6; recenter around y=-7
+      const ry = y + 7;
+      pixels.set(`${x},${ry}`, { x, y: ry, c, emissive });
+    },
+    time,
+    Boolean(opts?.landing),
+  );
+
+  ctx.save();
+  ctx.translate(Math.round(cx), Math.round(cy));
+  if (opts?.angleRad) {
+    ctx.rotate(opts.angleRad);
+  }
+
+  if (outlineColor) {
+    const outlineSet = new Set<string>();
+    ctx.fillStyle = outlineColor;
+    for (const p of pixels.values()) {
+      const neighbors: [number, number][] = [
+        [p.x - 1, p.y],
+        [p.x + 1, p.y],
+        [p.x, p.y - 1],
+        [p.x, p.y + 1],
+      ];
+      for (const [nx, ny] of neighbors) {
+        const key = `${nx},${ny}`;
+        if (!pixels.has(key) && !outlineSet.has(key)) {
+          outlineSet.add(key);
+          ctx.fillRect(nx * s, ny * s, s, s);
+        }
+      }
+    }
+  }
+
+  for (const p of pixels.values()) {
+    const dx = p.x * s;
+    const dy = p.y * s;
+    if (emissiveGlow && p.emissive) {
+      ctx.fillStyle = `rgba(${p.c[0]}, ${p.c[1]}, ${p.c[2]}, 0.36)`;
+      ctx.fillRect(dx - Math.max(1, Math.floor(s * 0.5)), dy - Math.max(1, Math.floor(s * 0.5)), s * 2, s * 2);
+    }
+    ctx.fillStyle = `rgb(${p.c[0]}, ${p.c[1]}, ${p.c[2]})`;
+    ctx.fillRect(dx, dy, s, s);
+  }
+
+  ctx.restore();
+}
+
 function tryLoadCustomRobotSheet(): void {
   if (customSheetTried || typeof window === 'undefined') return;
   customSheetTried = true;
