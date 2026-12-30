@@ -23,7 +23,7 @@ import {
 } from '@lingyu/engine';
 import { AMBIENCE_REGISTRY, hex, MEDIUM_REGISTRY, PALETTES, type RGB } from '@/renderer/palettes';
 import { DIORAMA_H, DIORAMA_W, DioramaRenderer, getBlockThick, ISO_CY, ISO_RX, ISO_RY, resolvePlanetTileVisual, type WindMode } from '@/renderer/dioramaRenderer';
-import { landmarkStore, selectLandmarkForTile, type LandmarkMeta } from '@/renderer/landmarkLibrary';
+import { landmarkStore, pickLandmarkStage, selectLandmarkForTile, type LandmarkMeta } from '@/renderer/landmarkLibrary';
 import { ROBOT_FORM_LABELS, type RobotAnimRow, type RobotBiomeForm } from '@/renderer/companionRobot';
 import {
   computeAlignAngles,
@@ -54,6 +54,7 @@ import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
 import { FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
+import { resolveTileGrowthStage } from '@/lib/coachDialogue';
 import { DesktopDownloadPrompt } from '@/components/DesktopDownloadPrompt';
 import { RobotBindingStage } from '@/components/RobotBindingStage';
 import { ProfileView } from '@/components/ProfileView';
@@ -564,6 +565,8 @@ export default function LingyuStudio({
   const [adoptionArrival, setAdoptionArrival] = useState(false);
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
   const [coachReturning, setCoachReturning] = useState(false);
+  const [coachGrowthReplayStage, setCoachGrowthReplayStage] = useState<1 | 2 | 3 | 4 | null>(null);
+  const coachGrowthReplayKeyRef = useRef<string | null>(null);
 
   const previewCoachReplay = useRef(false);
   const autoCoachReplayStarted = useRef(false);
@@ -2284,6 +2287,29 @@ export default function LingyuStudio({
   const curEntry = resolvedAll[selectedIdx] ?? resolvedAll[0]!;
   const curState = curEntry.st;
   const curRec = curEntry.rec;
+  const curTileStage = useMemo<0 | 1 | 2 | 3 | 4>(() => {
+    if (!curEntry.lit) return 0;
+    const reg = landmarkStore.getRegistry();
+    const meta = curEntry.landmarkId
+      ? reg?.landmarks.find((item) => item.id === curEntry.landmarkId)
+      : undefined;
+    if (meta) {
+      return pickLandmarkStage(meta, curState.richness).stage;
+    }
+    return resolveTileGrowthStage(curEntry.lit, curState.richness);
+  }, [curEntry.lit, curEntry.landmarkId, curState.richness, landmarkTick]);
+
+  const effectiveDioramaState = useMemo(() => {
+    if (coachGrowthReplayStage === null) return curState;
+    const step = DEMO_GROWTH_STEPS[coachGrowthReplayStage - 1];
+    if (!step) return curState;
+    return resolveTileState(
+      curEntry.bp,
+      step.tokens,
+      curEntry.meta.revealOrder + 1,
+      curRec.ambience,
+    );
+  }, [coachGrowthReplayStage, curState, curEntry.bp, curEntry.meta.revealOrder, curRec.ambience]);
 
   // 按当前地皮球面中心局部切平面 (East, North) 匹配 4 方向真实邻接块，保证方向准确且 30 块全连通无死环
   const neighborTiles = useMemo(() => {
@@ -2407,8 +2433,63 @@ export default function LingyuStudio({
   }, [curState.medium, landmarkOverride, availableLandmarks]);
 
   useEffect(() => {
-    dioramaRendererRef.current?.setLandmarkConfig(landmarkOverride, landmarkStageOverride, curEntry.landmarkId);
-  }, [landmarkOverride, landmarkStageOverride, curEntry.landmarkId, view]);
+    dioramaRendererRef.current?.setLandmarkConfig(
+      landmarkOverride,
+      coachGrowthReplayStage ?? landmarkStageOverride,
+      curEntry.landmarkId,
+    );
+  }, [landmarkOverride, landmarkStageOverride, coachGrowthReplayStage, curEntry.landmarkId, view]);
+
+  // 地块首次讲解路线 B（今日已达 S2/S3/S4）：在当前真实 DioramaRenderer 原位快放 ~2.2s 真实成长演变（严格锁定同一奇观不换芯）
+  useEffect(() => {
+    if (firstLaunchStep !== 'tile' || view !== 'tile') {
+      setCoachGrowthReplayStage(null);
+      if (firstLaunchStep !== 'tile') coachGrowthReplayKeyRef.current = null;
+      return;
+    }
+    if (!curEntry.lit || curTileStage < 2) {
+      setCoachGrowthReplayStage(null);
+      return;
+    }
+    const replayKey = `${selectedIdx}:${curTileStage}`;
+    if (coachGrowthReplayKeyRef.current === replayKey) return;
+    coachGrowthReplayKeyRef.current = replayKey;
+
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setCoachGrowthReplayStage(null);
+      return;
+    }
+
+    const stages: Array<1 | 2 | 3 | 4> = [];
+    for (let s = 1; s <= curTileStage; s++) {
+      stages.push(s as 1 | 2 | 3 | 4);
+    }
+    const totalMs = 2200;
+    const stepMs = Math.round(totalMs / Math.max(1, stages.length));
+    const timers: number[] = [];
+
+    setCoachGrowthReplayStage(stages[0]!);
+    for (let i = 1; i < stages.length; i++) {
+      const stageVal = stages[i]!;
+      timers.push(
+        window.setTimeout(() => {
+          setCoachGrowthReplayStage(stageVal);
+          getAmbientEngine().playUiChime('grow');
+        }, i * stepMs),
+      );
+    }
+    timers.push(
+      window.setTimeout(() => {
+        setCoachGrowthReplayStage(null);
+      }, totalMs + 120),
+    );
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+    };
+  }, [firstLaunchStep, view, curEntry.lit, curTileStage, selectedIdx]);
 
   useEffect(() => {
     dioramaRendererRef.current?.setShowGrid(showGrid);
@@ -2631,7 +2712,9 @@ export default function LingyuStudio({
     if (!ctx) return;
     if (!dioramaRendererRef.current) {
       dioramaRendererRef.current = new DioramaRenderer();
-      dioramaRendererRef.current.loadState(curState);
+      dioramaRendererRef.current.loadState(effectiveDioramaState);
+    } else {
+      dioramaRendererRef.current.loadState(effectiveDioramaState);
     }
     const imgData = ctx.createImageData(DIORAMA_W, DIORAMA_H);
     let raf = 0, t = 0, last = performance.now(), lastDraw = 0, formTick = 0, paintedFirst = false;
@@ -2655,7 +2738,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [stageMode, view, wind, windDir, curState, anyModalOpen, hideTileRobot]);
+  }, [stageMode, view, wind, windDir, effectiveDioramaState, anyModalOpen, hideTileRobot]);
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
@@ -2915,6 +2998,48 @@ export default function LingyuStudio({
     autoCoachReplayStarted.current = true;
     replayCoach();
   }, [canReplayCoach, replayCoach]);
+
+  // 桌宠教学结束回到主屏（Web /?coachFinish=1 或桌面端 localStorage 标记）：切到「我的地块」并开启守护告别终幕，保持引导音乐连贯
+  useEffect(() => {
+    if (labMode || !demoHydrated || stageMode !== 'ready') return;
+    const checkFarewell = () => {
+      if (typeof window === 'undefined') return;
+      const sp = new URLSearchParams(window.location.search);
+      const fromQuery = sp.get('coachFinish') === '1';
+      let fromStorage = false;
+      try {
+        fromStorage = window.localStorage.getItem('lingyu:pending-coach-farewell') === '1';
+      } catch { /* ignore */ }
+      if (!fromQuery && !fromStorage) return;
+
+      if (fromQuery) {
+        sp.delete('coachFinish');
+        const nextQuery = sp.toString();
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + (nextQuery ? `?${nextQuery}` : '') + window.location.hash,
+        );
+      }
+      try {
+        window.localStorage.removeItem('lingyu:pending-coach-farewell');
+      } catch { /* ignore */ }
+
+      setCoachReturning(false);
+      setViewingArchive(null);
+      setSelectedIdx(coachTodayIdx);
+      setView('tile');
+      setFirstLaunchStep('farewell');
+    };
+
+    checkFarewell();
+    window.addEventListener('focus', checkFarewell);
+    window.addEventListener('storage', checkFarewell);
+    return () => {
+      window.removeEventListener('focus', checkFarewell);
+      window.removeEventListener('storage', checkFarewell);
+    };
+  }, [labMode, demoHydrated, stageMode, coachTodayIdx]);
 
   const crtToggle = (
     <button
@@ -3566,6 +3691,16 @@ export default function LingyuStudio({
               className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
               onClick={handleTileClick}
             />
+            {coachGrowthReplayStage !== null && (
+              <div
+                key={`coach-aura-${coachGrowthReplayStage}`}
+                data-testid="coach-growth-aura"
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
+                <span className="h-[58%] w-[58%] rounded-full border-2 border-[#ffdf8a]/75 shadow-[0_0_24px_rgba(255,223,138,0.45),inset_0_0_18px_rgba(126,243,255,0.3)] motion-safe:animate-[lyAdoptionGlimmer_620ms_ease-out_both]" />
+              </div>
+            )}
           </div>
         )}
 
@@ -5558,6 +5693,8 @@ export default function LingyuStudio({
             litDays={litDaysNow}
             growth={curEntry.st.tier.backendName}
             lit={curEntry.lit}
+            tileStage={curTileStage}
+            landmarkName={tileVisuals[selectedIdx]?.displayTitle ?? curState.title}
             demo={dataMode !== 'real'}
             cloudWeb={Boolean(cloud && !isDesktopApp && dataMode === 'real')}
             localSyncConnected={

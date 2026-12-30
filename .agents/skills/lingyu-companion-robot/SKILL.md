@@ -57,6 +57,21 @@ description: 灵屿（Lingyu）小机器人唯一性铁律、活人感动作情�
 
 ---
 
+## 全场景形态 × 动作 × 合理性禁忌矩阵
+
+| 页面 / 场景 | 唯一锚点 | 合法形态 | 允许动作与情绪反馈 | 严禁事项（红线） |
+| --- | --- | --- | --- | --- |
+| **访客注册 / 绑定 / 登录页**（`GuestSplitShell`） | 居中内容区右侧开放星海锚点（`guest-register-robot-anchor`） | **端正站立 / 轻柔悬浮招手介绍态**（`drawRobotSprite2D`, `standing-guide`） | 面向注册区待机眨眼、介绍挥手、推进器微浮；每完成一步原地欢快跳跃 + 纯像素小爱心与暖金星芒 | **严禁使用「双手扒窗探头态」悬空扒空气或扒介绍栏边框**；严禁在各步骤标题旁各自重复渲染小机器人 |
+| **访客试玩导览展开态**（`GuestDemoPreviewPanel`） | 屏幕物理最右边缘 `0px`（`guest-tour-robot-anchor`） | **双手扒窗探头态**（`drawRobotPeekCling2D`, `edge='right'`, `peek-cling-right`） | 两只像素小手紧扒窗口右缘、周期眨眼、天线微晃；悬停多探出一点举手轻挥；挂轻气泡「逛满意了？点我回去继续注册」 | **「双手扒窗探头态」仅限紧贴真实视口物理边界 `0px` 使用**；导览地皮必须 `setHideRobot(true)` 隐藏第二只机器人 |
+| **访客页 ↔ 试玩导览跨视图转场** | 唯一 `position: fixed` 共享层（`SharedCompanionRobot`） | **点火火箭飞行态**（`drawRobotRocket2D` / `paintRobotRocket`, `rocket`） | 读取旧位屏幕坐标 → 沿柔和贝塞尔弧线（~680ms）带尾焰星尘飞向新位 → 收焰落稳切换目标姿态 | 严禁瞬移闪切、严禁旧位与新位同时出现两只机器人；`prefers-reduced-motion: reduce` 必须即时切位 |
+| **主界面首次讲解 · 我的地块**（`FirstLaunchCoach`） | 当前地块旁（动态避让目标框） | **起飞/落稳讲解态**（`CoachRobot`） | `S0/S1` 清晰播报现状；`S2–S4` 配合当前真实地皮 `~2.2s` 原位成长快放（`S1→...→当前阶`，锁定同一奇观不换芯）惊喜赞叹 | 严禁保留「跳过讲解」按钮；讲解与返航期间底层地皮必须 `setHideRobot(true)` |
+| **桌宠收尾 → 主屏守护告别终幕**（`/?coachFinish=1`, `farewell`） | 主界面「我的地块」旁 | **飞回落稳挥手 + 头顶像素小爱心**（`CoachRobot` + `celebrateHeart`） | `S0–S3` 与 `S4` 分支告别台词，唯一主按钮「交给你啦」；点击后开心跳落回地块并由 `setJourneyStage('home')` 淡出引导音乐 | 到达终幕前严禁提前切断 `lingyu-onboarding.mp3`；仅在点击「交给你啦」后才交接给星球/地块背景音乐 |
+| **日常地块巡游**（`DioramaRenderer`） | 地皮生态箱内部 | **9 种地貌自适应生态形态**（园丁/潜水/熔岩护盾/星环浮游等） | 巡游、避障绕行、滨海钓鱼、水域潜游 | 只要上层出现讲解、返航、桌面端下载提示或全屏绑定浮层，必须立即 `setHideRobot(true)` |
+| **悬浮桌宠**（`/companion`） | 完整小窗地块内 / 微缩球态 | 完整态复用 `DioramaRenderer` 巡游；桌宠教学期间切 `RobotCoach` | 教学末步以「回主屏看看」衔接主屏 `farewell` 终幕 | 桌宠教学期间底层地皮必须 `setHideRobot(true)`；微缩球态严禁叠加多余黑底框 |
+| **桌面端下载轻提示 / 全屏加载态**（`DesktopDownloadPrompt` / `PlanetLoadingStage`） | 浮层专属锚点 | 端正站立 / 推进器微浮（`drawRobotSprite2D`） | 轻柔招手或悬浮等待 | 显示期间底层主工作台地皮必须同步 `setHideRobot(true)`，杜绝同屏双显 |
+
+---
+
 ## 标准复用提示词（新增/修改交互界面时直接套用）
 
 在规划或实现任何涉及灵屿小机器人、弹窗、引导、抽屉或地皮/桌宠交互的新界面时，可直接附上以下提示词：

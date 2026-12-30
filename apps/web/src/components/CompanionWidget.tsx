@@ -145,6 +145,11 @@ export function CompanionWidget({
 
   useEffect(() => getAmbientEngine().attachStudio(), []);
 
+  useEffect(() => {
+    if (petCoachActive) {
+      getAmbientEngine().setJourneyStage('coach');
+    }
+  }, [petCoachActive]);
 
   function finishPetReturn() {
     setPetCoach(null);
@@ -155,6 +160,20 @@ export function CompanionWidget({
     try { window.localStorage.setItem(PET_COACH_KEY, '1'); } catch { /* storage is optional */ }
     if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishPetReturn();
     else setPetCoachReturning(true);
+  }
+
+  /** 桌宠教学末步：保持引导音乐连贯，引导回到主屏触发「守护告别」终幕 */
+  function finishPetCoachToStudio() {
+    try {
+      window.localStorage.setItem(PET_COACH_KEY, '1');
+      window.localStorage.setItem('lingyu:pending-coach-farewell', '1');
+    } catch { /* storage is optional */ }
+    if (isDesktopApp) {
+      finishPetReturn();
+      window.lingyuDesktop?.openStudio?.();
+      return;
+    }
+    window.location.assign('/?coachFinish=1');
   }
 
   function replayPetCoach() {
@@ -774,14 +793,14 @@ export function CompanionWidget({
     'pet-mini': '点「微缩态」，把小窗收成一颗自转小球。',
     'pet-orbit': orbitHelp,
     'pet-restore': isDesktopApp ? '点「恢复小窗」，就能回到完整桌宠。' : '点「陪伴小窗」，就能恢复今天的地块和 3D 星球。',
-    'pet-back': '可以在「今日地块」和「3D 星球」之间切换。我先回地块啦。',
+    'pet-back': '可以在「今日地块」和「3D 星球」之间切换。我们回主屏看看吧！',
   };
   const nativeMiniMessage = isDesktopApp && petStyle === 'mini' && petCoach ? petMessages[petCoach] : '';
   const nativeMiniTyping = useCoachTyping(nativeMiniMessage);
   const petDialogue = petCoach && (
     <RobotCoach step={petCoach} pose={getPetCoachPose} returning={petCoachReturning} onReturned={finishPetReturn}
       message={petMessages[petCoach]} onSkip={petCoach === 'pet-drag' ? finishPetCoach : undefined}
-      nextLabel={petCoach === 'pet-back' ? '完成' : petCoach === 'pet-mini' ? '切换微缩态'
+      nextLabel={petCoach === 'pet-back' ? '回主屏看看' : petCoach === 'pet-mini' ? '切换微缩态'
         : petCoach === 'pet-restore' ? '恢复小窗' : '下一步'}
       onNext={() => {
         switch (petCoach) {
@@ -789,7 +808,7 @@ export function CompanionWidget({
           case 'pet-mini': switchPetStyle('mini'); break;
           case 'pet-orbit': setPetCoach('pet-restore'); break;
           case 'pet-restore': switchPetStyle('full'); break;
-          case 'pet-back': finishPetCoach(); break;
+          case 'pet-back': finishPetCoachToStudio(); break;
         }
       }}
     />

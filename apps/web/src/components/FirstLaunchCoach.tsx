@@ -4,10 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { createPortal } from 'react-dom';
 import { CompanionRobot, paintRobotRocket } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
+import { drawPixelHeart } from '@/renderer/robotPixelFx';
 import { getCoachFlightTiming, type CoachRobotPose } from '@/lib/coachRobot';
-import { planetCoachMessage, tileCoachMessage } from '@/lib/coachDialogue';
+import { farewellCoachMessage, planetCoachMessage, tileCoachMessage } from '@/lib/coachDialogue';
 
-export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet';
+export type FirstLaunchStep = 'planet' | 'tile' | 'note' | 'sync' | 'usage' | 'share' | 'pet' | 'farewell';
 
 interface CoachProps extends RobotCoachProps {
   step: FirstLaunchStep;
@@ -22,6 +23,8 @@ interface CoachProps extends RobotCoachProps {
   growth: string;
   lit: boolean;
   demo: boolean;
+  tileStage?: number;
+  landmarkName?: string;
   localSyncConnected?: boolean;
   cloudWeb?: boolean;
   onNext: () => void;
@@ -34,7 +37,11 @@ function getMessage(props: CoachProps): string {
     case 'planet':
       return planetCoachMessage(props.planetName, props.planetShape, props.primaryTerrain);
     case 'tile':
-      return tileCoachMessage(props);
+      return tileCoachMessage({
+        ...props,
+        stage: props.tileStage,
+        landmarkName: props.landmarkName,
+      });
     case 'note':
       return lit ? '点「记一句」，简单写下今天做了什么。以后回看这块地块，就能想起今天的进展。'
         : '点亮地块后，就可以在「记一句」写下今天做了什么。';
@@ -50,6 +57,8 @@ function getMessage(props: CoachProps): string {
       return nativePet
         ? '点「桌宠」，就能让我变成悬浮小窗在桌面陪你。'
         : '点「桌宠」，就能打开陪伴小窗看今天的地块和星球。';
+    case 'farewell':
+      return farewellCoachMessage(props.tileStage ?? 0);
   }
 }
 
@@ -58,14 +67,15 @@ const ROBOT_H = 52;
 
 type Flight = 'launch' | 'land' | null;
 
-export function CoachRobot({ pose, flight, talking }: {
+export function CoachRobot({ pose, flight, talking, celebrateHeart }: {
   pose: (position?: boolean) => CoachRobotPose | null;
   flight: Flight;
   talking: boolean;
+  celebrateHeart?: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const appearance = useRef({ pose, flight, talking });
-  appearance.current = { pose, flight, talking };
+  const appearance = useRef({ pose, flight, talking, celebrateHeart });
+  appearance.current = { pose, flight, talking, celebrateHeart };
 
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d');
@@ -91,13 +101,17 @@ export function CoachRobot({ pose, flight, talking }: {
         }, time, current.flight === 'land');
       } else {
         puppet.screenX = 10;
-        puppet.screenY = 17 + nod;
+        puppet.screenY = 20 + nod;
         puppet.facing = source?.facing ?? 1;
         puppet.form = source?.form ?? 'gardener';
-        puppet.forcedMode = nod > 0 ? 4 : 0;
+        puppet.forcedMode = current.celebrateHeart || nod > 0 ? 4 : 0;
         puppet.draw(pixels, 20, 26, (color) => color, false);
       }
       ctx.putImageData(image, 0, 0);
+      if (current.celebrateHeart && !current.flight) {
+        const floatY = motion.matches ? 0 : Math.round(Math.sin(time * 4.5) * 1.5);
+        drawPixelHeart(ctx, 10, 4 + floatY, 1, 0.96);
+      }
     };
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
@@ -202,12 +216,13 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext,
+  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart,
 }: RobotCoachProps & {
   step: string;
   message: string;
   nextLabel?: string;
   onNext?: () => void;
+  celebrateHeart?: boolean;
 }) {
   const [layout, setLayout] = useState<Layout | null>(null);
   const [settledStep, setSettledStep] = useState<string | null>(null);
@@ -346,7 +361,12 @@ export function RobotCoach({
       )}
       <div ref={carrierRef} className="absolute" style={{ left: layout.x, top: layout.y }}>
         <div data-testid="coach-rocket" data-flight-phase={flightPhase ?? 'idle'} aria-hidden="true">
-          <CoachRobot pose={pose} flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null} talking={dialogVisible && reading} />
+          <CoachRobot
+            pose={pose}
+            flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null}
+            talking={dialogVisible && reading}
+            celebrateHeart={Boolean(celebrateHeart && dialogVisible)}
+          />
         </div>
         {dialogVisible && (
           <section aria-label="小机器人对话" data-testid="coach-bubble"
@@ -369,13 +389,16 @@ export function RobotCoach({
 
 export function FirstLaunchCoach(props: CoachProps) {
   return <RobotCoach {...props} message={getMessage(props)}
+    celebrateHeart={props.step === 'farewell'}
     onSkip={props.step === 'planet' ? props.onSkip : undefined}
     nextLabel={
-      props.step === 'planet'
-        ? '进入地块'
-        : props.hasNext
-          ? '下一步'
-          : '完成'
+      props.step === 'farewell'
+        ? '交给你啦'
+        : props.step === 'planet'
+          ? '进入地块'
+          : props.hasNext
+            ? '下一步'
+            : '完成'
     }
     onNext={
       props.step === 'planet'
