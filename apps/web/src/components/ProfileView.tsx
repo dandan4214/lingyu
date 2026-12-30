@@ -92,6 +92,10 @@ export interface ProfileViewProps {
   usageInsights: UsageInsightsSummary | null;
   // 偏好与关于
   activeBiome: MediumType;
+  planetFrameless?: boolean;
+  onTogglePlanetFrameless?: () => void;
+  scanlinesOn?: boolean;
+  onToggleScanlines?: () => void;
   onOpenOnboarding: () => void;
   onReplayCoach?: () => void;
   onOpenAdoption: () => void;
@@ -118,6 +122,10 @@ export function ProfileView({
   onReauthDevice,
   usageInsights,
   activeBiome,
+  planetFrameless = true,
+  onTogglePlanetFrameless,
+  scanlinesOn = false,
+  onToggleScanlines,
   onOpenOnboarding,
   onReplayCoach,
   onOpenAdoption,
@@ -670,6 +678,35 @@ export function ProfileView({
             {/* 偏好与重看快捷操作（正式版隐藏一次性体验重放自测入口，仅公开体验版保留） */}
             <div className="flex flex-wrap items-center gap-2">
               <AmbientSoundControl biome={activeBiome} isDark={isDark} />
+              {onTogglePlanetFrameless && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={planetFrameless}
+                  data-testid="profile-frameless-toggle"
+                  onClick={onTogglePlanetFrameless}
+                  className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold ${
+                    planetFrameless ? 'px-console-btn-amber' : 'px-console-btn'
+                  }`}
+                >
+                  <PixelIcon name="tile" size={12} />
+                  <span>界面风格：{planetFrameless ? '无框宇宙' : '主机边框'}</span>
+                </button>
+              )}
+              {onToggleScanlines && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={scanlinesOn}
+                  data-testid="profile-scanlines-toggle"
+                  onClick={onToggleScanlines}
+                  className={`flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold ${
+                    scanlinesOn ? 'px-console-btn-amber' : 'px-console-btn'
+                  }`}
+                >
+                  <span>CRT 扫描线：{scanlinesOn ? '开' : '关'}</span>
+                </button>
+              )}
               {publicDemo && (
                 <>
                   <button

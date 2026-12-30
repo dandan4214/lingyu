@@ -191,6 +191,11 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
     'utf8',
   );
   assert.ok(studioSrc.includes("useState<'planet' | 'tile' | 'profile' | 'galaxy'>('planet')"));
+  assert.ok(studioSrc.includes('useState(true)'), '主界面默认应为无框纯宇宙模式');
+  assert.ok(
+    studioSrc.includes("window.localStorage.getItem('lingyu-planet-frameless') !== '0'"),
+    '未显式设为 0 时默认开启无框纯宇宙模式',
+  );
   assert.ok(studioSrc.includes('lingyu-planet-frameless'));
   assert.match(studioSrc, /开始选取你的星球吧/);
   assert.match(studioSrc, /open=\{(?:effectiveAdoptionOpen|adoptionOpen) && !adoptionIntroOpen\}/);
@@ -201,7 +206,11 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.match(manualProceed, /setAdoptionIntroOpen\(true\)/);
   assert.doesNotMatch(skip, /setAdoptionIntroOpen/);
   assert.ok(studioSrc.includes('无框宇宙'));
-  assert.ok(studioSrc.includes('主机边框'));
+  assert.ok(profileSrc.includes('profile-frameless-toggle'));
+  assert.ok(profileSrc.includes('界面风格：'));
+  assert.ok(profileSrc.includes('无框宇宙'));
+  assert.ok(profileSrc.includes('主机边框'));
+  assert.ok(profileSrc.includes('CRT 扫描线：'));
   const idxPlanet = studioSrc.indexOf('data-testid="nav-tab-planet"');
   const idxTile = studioSrc.indexOf('data-testid="nav-tab-tile"');
   const idxProfile = studioSrc.indexOf('data-testid="nav-tab-profile"');

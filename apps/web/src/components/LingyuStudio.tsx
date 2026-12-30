@@ -837,12 +837,12 @@ export default function LingyuStudio({
   );
   const settingsReqSeqRef = useRef(0);
   const [planetDark, setPlanetDark] = useState(false);
-  const [planetFrameless, setPlanetFrameless] = useState(false);
+  const [planetFrameless, setPlanetFrameless] = useState(true);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      setPlanetFrameless(window.localStorage.getItem('lingyu-planet-frameless') === '1');
+      setPlanetFrameless(window.localStorage.getItem('lingyu-planet-frameless') !== '0');
     } catch {
       // ignore storage restrictions
     }
@@ -3459,6 +3459,10 @@ export default function LingyuStudio({
             onReauthDevice={isDesktopApp ? () => void handleReauthDesktopDevice() : undefined}
             usageInsights={dataMode === 'real' ? (realSnapshot?.usageInsights ?? null) : null}
             activeBiome={curState.medium}
+            planetFrameless={planetFrameless}
+            onTogglePlanetFrameless={togglePlanetFrameless}
+            scanlinesOn={scanlinesOn}
+            onToggleScanlines={toggleScanlines}
             onOpenOnboarding={() => setOnboardingOpen(true)}
             onReplayCoach={canReplayCoach && (!publicDemo || demoPlanetName) ? replayCoach : undefined}
             onOpenAdoption={() => setAdoptionOpen(true)}
@@ -3629,19 +3633,6 @@ export default function LingyuStudio({
                   >
                     <PixelIcon name={planetDark ? 'sun' : 'moon'} size={12} />
                     <span>{planetDark ? '白昼' : '星夜'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="planet-frameless-toggle"
-                    onClick={togglePlanetFrameless}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-3 py-1.5 text-xs font-bold transition ${
-                      planetDark
-                        ? 'border-[#ffdb92]/85 bg-[#1b2540]/92 text-[#ffdb92] hover:bg-[#243256]'
-                        : 'border-[#241f1a] bg-[#ebb043] text-[#1a140d] hover:brightness-105'
-                    }`}
-                  >
-                    <PixelIcon name="tile" size={12} />
-                    <span>主机边框</span>
                   </button>
                 </div>
               </div>
