@@ -268,8 +268,13 @@ test('CloudAccountGate 错误页退路、RobotBindingStage 无桌面端下载按
     path.resolve(process.cwd(), 'src/components/LingyuStudio.tsx'),
     'utf8',
   );
-  assert.ok(studioSrc.includes('DEMO_SINGLE_PLANET_LIT_DAYS = 12'));
+  const demoStateSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/lib/demoPlanetState.ts'),
+    'utf8',
+  );
+  assert.ok(demoStateSrc.includes('DEMO_SINGLE_PLANET_LIT_DAYS = 30'));
   assert.ok(studioSrc.includes('示范星球 · 仅作示例'));
+  assert.ok(studioSrc.includes('demo-create-planet-cta'));
   assert.ok(studioSrc.includes('localSyncConnected='));
 
   // 前端彻底移除本地多存档切换 / 新建本地账号入口

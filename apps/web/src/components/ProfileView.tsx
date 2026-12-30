@@ -77,6 +77,7 @@ export interface ProfileViewProps {
   cloudLogoutBusy?: boolean;
   onCloudLogout?: () => void;
   onCloudLogin?: () => void;
+  onCloudRegister?: () => void;
   currentAccount?: AccountSummary;
   robotBound: boolean;
   onReplayRobotBinding: () => void;
@@ -102,6 +103,7 @@ export function ProfileView({
   cloudLogoutBusy,
   onCloudLogout,
   onCloudLogin,
+  onCloudRegister,
   currentAccount,
   robotBound,
   onReplayRobotBinding,
@@ -331,13 +333,24 @@ export function ProfileView({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
+                {publicDemo && onCloudRegister ? (
+                  <button
+                    type="button"
+                    data-testid="profile-register-btn"
+                    onClick={onCloudRegister}
+                    className="px-console-btn-amber cursor-pointer px-3 py-1.5 text-xs font-bold"
+                  >
+                    开始注册 · 创建我的星球
+                  </button>
+                ) : null}
                 {publicDemo && onCloudLogin ? (
                   <button
                     type="button"
+                    data-testid="profile-login-btn"
                     onClick={onCloudLogin}
-                    className="px-console-btn-amber cursor-pointer px-3 py-1.5 text-xs font-bold"
+                    className={`${onCloudRegister ? 'px-console-btn' : 'px-console-btn-amber'} cursor-pointer px-3 py-1.5 text-xs font-bold`}
                   >
-                    登录 / 注册开启真实星球
+                    {onCloudRegister ? '登录同步' : '登录 / 注册开启真实星球'}
                   </button>
                 ) : cloud && onCloudLogout ? (
                   <button
@@ -350,7 +363,7 @@ export function ProfileView({
                   </button>
                 ) : null}
 
-                {(publicDemo || !robotBound || (cloud && !isDesktopApp)) && (
+                {(publicDemo ? Boolean(onCloudRegister || onCloudLogin) : !robotBound || (cloud && !isDesktopApp)) && (
                   <button
                     type="button"
                     data-testid="profile-replay-binding-btn"

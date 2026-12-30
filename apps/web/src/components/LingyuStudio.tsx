@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   buildSharedPlanetUrl,
   buildTileBlueprint,
-  createRng,
   generatePlanet,
   generatePlanetEpilogue,
   hashString,
@@ -89,12 +88,19 @@ import {
 import { MEDIUM_PIXEL_ICON, PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
 import { PlanetLoadingStage } from '@/components/PlanetLoadingStage';
 import { resolveStudioStageMode, type InitialLoadState } from '@/lib/planetStageState';
+import {
+  buildInitialDemoTileRecords,
+  DEMO_SINGLE_PLANET_LIT_DAYS,
+  LAB_SANDBOX_DEFAULT_LIT_DAYS,
+  pickDemoSurgeTargetIndex,
+  resolveDemoCtaCapabilities,
+  resolveSandboxTileEntries,
+  type DemoTileRecord,
+} from '@/lib/demoPlanetState';
 import { YesterdayRecapModal } from '@/components/YesterdayRecapModal';
 import { AccountSettingsDrawer } from '@/components/AccountSettingsDrawer';
 import type { AccountSummary } from '@/server/accounts';
 import type { ArchivedPlanetRecord, PlanetSnapshotResponse } from '@/server/store';
-
-const DEMO_SINGLE_PLANET_LIT_DAYS = 12;
 
 const DEMO_PLANET_PRESETS: ReadonlyArray<{ seed: string; theme: 'auto' | PlanetTheme }> = [
   { seed: 'LY-2026-A7', theme: 'auto' },
@@ -451,13 +457,6 @@ function PixelCornerNeighborBlock({
   );
 }
 
-interface TileRecord {
-  tokens: number;
-  ambience: AmbienceType;
-  forceEgg: boolean;
-  mediumOverride?: MediumType;
-}
-
 const ADOPTION_INTRO_MS = 1700;
 const COMPANION_PATH = '/companion';
 
@@ -630,12 +629,21 @@ export default function LingyuStudio({
       const savedRaw = window.sessionStorage.getItem('lingyu_public_demo_adoption_v1');
       if (savedRaw) {
         const parsed = JSON.parse(savedRaw) as { name?: string; seed?: string };
+        const nextSeed = parsed.seed && typeof parsed.seed === 'string' ? parsed.seed : 'LY-2026-A7';
         if (parsed.seed && typeof parsed.seed === 'string') {
           setPlanetSeed(parsed.seed);
           setThemeOverride('auto');
         }
         if (parsed.name && typeof parsed.name === 'string') {
           setDemoPlanetName(parsed.name);
+          const ownInit = buildInitialDemoTileRecords(generatePlanet(nextSeed), {
+            publicDemo: true,
+            labMode: false,
+            hasOwnDemoPlanet: true,
+          });
+          setTileRecords(ownInit.records);
+          setLitCount(ownInit.initialLitCount);
+          setSelectedIdx(ownInit.featuredIdx);
         }
       }
       if (!hasLocalCoachReplay() && (restartGuestTutorial || !window.localStorage.getItem('lingyu_public_onboarded_v1'))) {
@@ -860,7 +868,9 @@ export default function LingyuStudio({
       return next;
     });
   };
-  const [litCount, setLitCount] = useState(publicDemo && !labMode ? DEMO_SINGLE_PLANET_LIT_DAYS : 18);
+  const [litCount, setLitCount] = useState(
+    publicDemo && !labMode ? DEMO_SINGLE_PLANET_LIT_DAYS : LAB_SANDBOX_DEFAULT_LIT_DAYS,
+  );
   const [selectedIdx, setSelectedIdx] = useState(() => {
     if (!publicDemo && initialSnapshot) {
       if (initialSnapshot.todayTileIndex !== null) return initialSnapshot.todayTileIndex;
@@ -1017,8 +1027,13 @@ export default function LingyuStudio({
 
   // 2. 单一数据源：30 块地皮的真实养成记录（修改任意地皮 Token/彩蛋，星球总览实时同步！）
   const demoFeaturedTile = useRef(0);
-  const [tileRecords, setTileRecords] = useState<TileRecord[]>(() =>
-    Array.from({ length: 30 }, () => ({ tokens: 1_200_000, ambience: 'noon' as AmbienceType, forceEgg: false })),
+  const [tileRecords, setTileRecords] = useState<DemoTileRecord[]>(
+    () =>
+      buildInitialDemoTileRecords(planet, {
+        publicDemo,
+        labMode,
+        hasOwnDemoPlanet: false,
+      }).records,
   );
 
   useEffect(() => {
@@ -1035,43 +1050,30 @@ export default function LingyuStudio({
   }, []);
 
   useEffect(() => {
-    const rng = createRng(hashString(`INIT_REC:${planet.seed}:${planet.theme}`));
-    const ambs: AmbienceType[] = ['morning', 'noon', 'dusk', 'night'];
-    const featuredIdx =
-      (demoPlanetName ? planet.tiles.find((t) => t.revealOrder === 0)?.index : undefined) ??
-      (publicDemo
-        ? planet.tiles.find((t) => t.medium === 'coast' && t.revealOrder < DEMO_SINGLE_PLANET_LIT_DAYS)?.index ??
-          planet.tiles.find((t) => t.revealOrder < DEMO_SINGLE_PLANET_LIT_DAYS)?.index
-        : undefined) ??
-      planet.tiles.find((t) => t.revealOrder === 17)?.index ??
-      planet.tiles.find((t) => t.revealOrder === 0)?.index ??
-      0;
-    demoFeaturedTile.current = featuredIdx;
-    setTileRecords(
-      planet.tiles.map((meta, idx) => ({
-        tokens: idx === featuredIdx ? 280_000 : Math.round(Math.pow(10, 4.1 + rng() * 2.7)),
-        ambience: ambs[Math.floor(rng() * ambs.length)]!,
-        forceEgg: false,
-      })),
-    );
-    // 公开 Demo / 沙盒初始化时自动落到已点亮的代表地皮，杜绝首页出现「L0 / 今日 0 Token」穿帮
-    if (dataMode === 'sandbox') {
-      setSelectedIdx(featuredIdx);
+    const init = buildInitialDemoTileRecords(planet, {
+      publicDemo,
+      labMode,
+      hasOwnDemoPlanet: Boolean(demoPlanetName),
+    });
+    demoFeaturedTile.current = init.featuredIdx;
+    setTileRecords(init.records);
+    if (publicDemo && !labMode) {
+      setLitCount(init.initialLitCount);
     }
-  }, [planet, dataMode, publicDemo, demoPlanetName]);
+    // 公开 Demo / 沙盒初始化时自动落到代表地皮（默认示范星 30/30 全亮，自选体验星 0/30 保持未点亮）
+    if (dataMode === 'sandbox') {
+      setSelectedIdx(init.featuredIdx);
+    }
+  }, [planet, dataMode, publicDemo, labMode, demoPlanetName]);
 
-  /** 舒展的 4 阶互动成长演示：提前预加载 S1–S4 奇观资产，让访客清清楚楚看完整段破土→奇境演变 */
+  /** 舒展的 4 阶互动成长演示：在当前地块原地演练 S1→S4（绝不连带点亮或改写其他 29 块） */
   const runTokenSurgeDemo = () => {
     if (publicDemo) trackEvent('demo_grow_click');
     for (const t of surgeTimersRef.current) window.clearTimeout(t);
     surgeTimersRef.current = [];
 
-    const litTileMeta =
-      (resolvedAll[selectedIdx]?.lit ? planet.tiles[selectedIdx] : null) ??
-      planet.tiles.find((t) => t.revealOrder === Math.max(0, Math.min(litCount - 1, 17))) ??
-      planet.tiles.find((t) => t.revealOrder === 0) ??
-      planet.tiles[0]!;
-    const targetIdx = litTileMeta.index;
+    const targetIdx = pickDemoSurgeTargetIndex(planet, selectedIdx);
+    const litTileMeta = planet.tiles[targetIdx] ?? planet.tiles[0]!;
 
     // 提前把目标地皮的 S1–S4 全部奇观 PNG 与帧动画拉入缓存，避免切阶瞬间图片还没下载完就被跳过！
     const targetMedium = tileRecords[targetIdx]?.mediumOverride ?? litTileMeta.medium;
@@ -1098,9 +1100,6 @@ export default function LingyuStudio({
 
     if (dataMode !== 'sandbox') {
       setDataMode('sandbox');
-    }
-    if (litCount <= litTileMeta.revealOrder) {
-      setLitCount(Math.min(30, litTileMeta.revealOrder + 1));
     }
     setViewingArchive(null);
     if (view !== 'tile') {
@@ -1617,6 +1616,14 @@ export default function LingyuStudio({
 
   // 3. 真实计算全部 30 块地皮的蓝图与状态（支持「回看封存星球」「真实养成」「创意沙盒」三源切换！）
   const resolvedAll = useMemo(() => {
+    if (!viewingArchive && dataMode !== 'real') {
+      return resolveSandboxTileEntries(planet, tileRecords, {
+        publicDemo,
+        labMode,
+        litCount,
+        demoTileNotes,
+      });
+    }
     return planet.tiles.map((meta, idx) => {
       if (viewingArchive) {
         const arcTile = viewingArchive.tiles[idx];
@@ -1664,43 +1671,22 @@ export default function LingyuStudio({
           hourly: realTile?.hourly ?? {},
         };
       }
-      if (dataMode === 'real' && !realSnapshot && !viewingArchive) {
-        const bp = buildTileBlueprint(meta.seed, meta.medium);
-        const st = resolveTileState(bp, 0, meta.revealOrder + 1, 'noon');
-        return {
-          meta,
-          rec: { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false },
-          bp,
-          st,
-          lit: false,
-          logicalDate: null as string | null,
-          frozen: false,
-          landmarkId: null as string | null,
-          dailyNote: null as string | null,
-          hourly: {} as Record<string, number>,
-        };
-      }
-      const rec = tileRecords[idx] ?? { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false };
-      const effectiveMedium = rec.mediumOverride ?? meta.medium;
-      const lit = meta.revealOrder < litCount;
-      const bp = buildTileBlueprint(meta.seed, effectiveMedium);
-      const st = resolveTileState(bp, lit ? rec.tokens : 0, meta.revealOrder + 1, rec.ambience, {
-        forceEasterEgg: rec.forceEgg,
-      });
+      const bp = buildTileBlueprint(meta.seed, meta.medium);
+      const st = resolveTileState(bp, 0, meta.revealOrder + 1, 'noon');
       return {
         meta,
-        rec,
+        rec: { tokens: 0, ambience: 'noon' as AmbienceType, forceEgg: false },
         bp,
         st,
-        lit,
+        lit: false,
         logicalDate: null as string | null,
         frozen: false,
         landmarkId: null as string | null,
-        dailyNote: demoTileNotes[idx] ?? null,
+        dailyNote: null as string | null,
         hourly: {} as Record<string, number>,
       };
     });
-  }, [planet, tileRecords, litCount, dataMode, realSnapshot, viewingArchive, demoTileNotes]);
+  }, [planet, tileRecords, litCount, dataMode, publicDemo, labMode, realSnapshot, viewingArchive, demoTileNotes]);
 
   const dailyNoteEntries = useMemo<DailyNoteEntry[]>(() => {
     return resolvedAll
@@ -1807,7 +1793,15 @@ export default function LingyuStudio({
       setPlanetSeed(nextSeed);
       setThemeOverride('auto');
       const chosenPlanet = selection?.candidate.planet ?? generatePlanet(nextSeed);
-      setSelectedIdx(chosenPlanet.tiles.find((tile) => tile.revealOrder === 0)?.index ?? 0);
+      const ownInit = buildInitialDemoTileRecords(chosenPlanet, {
+        publicDemo,
+        labMode,
+        hasOwnDemoPlanet: true,
+      });
+      setTileRecords(ownInit.records);
+      setLitCount(ownInit.initialLitCount);
+      setSurgeProgress(null);
+      setSelectedIdx(ownInit.featuredIdx);
       setViewingArchive(null);
       setDemoPlanetName(cleaned);
       setAdoptionOpen(false);
@@ -1871,6 +1865,7 @@ export default function LingyuStudio({
     setPlanetSeed('LY-2026-A7');
     setThemeOverride('auto');
     setDemoPlanetName(null);
+    setLitCount(DEMO_SINGLE_PLANET_LIT_DAYS);
     setSurgeProgress(null);
     setSyncNotice({ text: '已恢复默认公开演示星球' });
   };
@@ -2148,10 +2143,11 @@ export default function LingyuStudio({
     };
   }, []);
 
-  const updateCurrentTile = (patch: Partial<TileRecord>) => {
+  const updateCurrentTile = (patch: Partial<DemoTileRecord>) => {
     setTileRecords((prev) => prev.map((r, i) => (i === selectedIdx ? { ...r, ...patch } : r)));
-    // 若用户直接拖动 Token 滑块或调试当前地皮，而该地皮尚未点亮，则自动点亮以确保滑块与小机器人立即生效！
+    // 仅在 /lab 实验室显式拖动滑块/编辑当前地皮时自动解锁对应预览进度
     if (
+      labMode &&
       ((patch.tokens !== undefined && patch.tokens >= 1000) || patch.forceEgg || patch.mediumOverride) &&
       !resolvedAll[selectedIdx]?.lit
     ) {
@@ -2568,9 +2564,6 @@ export default function LingyuStudio({
     scheduleTransitionTimer(() => {
       setStagePan({ x: nb.shiftX * 0.06, y: -10, scaleMul: 0.95, opacity: 0, animate: false });
       setSelectedIdx(nb.index);
-      if (!resolvedAll[nb.index]?.lit) {
-        setLitCount((c) => Math.max(c, (planet.tiles[nb.index]?.revealOrder ?? 0) + 1));
-      }
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           setStagePan({ x: 0, y: 0, scaleMul: 1, opacity: 1, animate: true });
@@ -2607,9 +2600,6 @@ export default function LingyuStudio({
   const openTile = (idx: number) => {
     if (phase !== 'idle') return;
     setSelectedIdx(idx);
-    if (dataMode === 'sandbox' && !resolvedAll[idx]?.lit) {
-      setLitCount((c) => Math.max(c, (planet.tiles[idx]?.revealOrder ?? 0) + 1));
-    }
     const targetMedium = tileRecords[idx]?.mediumOverride ?? planet.tiles[idx]?.medium ?? 'land';
     if (view === 'planet') {
       const targetMeta = planet.tiles[idx];
@@ -2715,6 +2705,12 @@ export default function LingyuStudio({
   const curZoom = view === 'planet' ? planetZoom : tileZoom;
   const setCurZoom = view === 'planet' ? setPlanetZoom : setTileZoom;
   const litDaysNow = resolvedAll.filter((r) => r.lit).length;
+  const demoCta = resolveDemoCtaCapabilities({
+    publicDemo,
+    labMode,
+    hasCloudLogin: Boolean(onCloudLogin),
+    hasCloudRegister: Boolean(onCloudRegister),
+  });
   const energyLitSegments = curEntry.lit
     ? Math.max(1, Math.min(10, Math.round(curEntry.st.richness * 10)))
     : 0;
@@ -2822,17 +2818,18 @@ export default function LingyuStudio({
                   </span>
                 )}
               </button>
-              {publicDemo && !onCloudLogin && (
+              {demoCta.showNoCloudNotice && (
                 <span className="text-xs text-[var(--mute)]" title="此预览未连接云端账号服务，暂不可注册或登录">
                   仅体验 · 云端未连接
                 </span>
               )}
-              {publicDemo && onCloudLogin && (
+              {demoCta.showLoginSync && onCloudLogin && (
                 <button
                   type="button"
+                  data-testid="demo-login-sync-btn"
                   onClick={onCloudLogin}
-                  title="登录云端账号，同步电脑端养成的真实星球"
-                  className="px-console-btn-amber flex h-8 cursor-pointer items-center gap-1 px-2 text-xs font-bold sm:px-2.5"
+                  title="登录已有云端账号，同步你的真实星球"
+                  className="px-console-btn flex h-8 cursor-pointer items-center gap-1 px-2 text-xs font-bold sm:px-2.5"
                 >
                   <PixelIcon name="planet" size={13} />
                   <span className="sm:hidden">登录</span>
@@ -2961,29 +2958,71 @@ export default function LingyuStudio({
             <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 h-3.5 w-3.5 border-b-[3px] border-l-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             <span className="pointer-events-none absolute right-2.5 bottom-2.5 z-10 h-3.5 w-3.5 border-r-[3px] border-b-[3px] border-[var(--fg)]/35" aria-hidden="true" />
             {stageMode === 'ready' && view !== 'profile' && (
-              <>
-                <div className="px-hud-pill pointer-events-none absolute top-3.5 left-4 z-20 flex max-w-[68%] items-center gap-2 px-2.5 py-1 text-[11px] font-bold">
-                  <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
-                  <span className="truncate">
-                    {view === 'tile'
-                      ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
-                      : view === 'planet'
-                        ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
-                        : `GALAXY · 我的星系`}
-                  </span>
-                  {publicDemo && !labMode && (
+              <div className="pointer-events-none absolute top-2.5 right-3 left-3 z-20 flex flex-col gap-1.5 sm:top-3.5 sm:right-4 sm:left-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <div className="px-hud-pill flex min-w-0 max-w-full items-center gap-1.5 px-2 py-1 text-[11px] font-bold sm:gap-2 sm:px-2.5">
+                      <span className="inline-block h-2 w-2 shrink-0 bg-[#5be37d]" />
+                      <span className="truncate">
+                        {view === 'tile'
+                          ? `STAGE #${selectedIdx + 1} · ${medCfg.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
+                          : view === 'planet'
+                            ? `PLANET · ${displayPlanetName} · ${planet.archetype.label}`
+                            : `GALAXY · 我的星系`}
+                      </span>
+                      {publicDemo && !labMode && (
+                        <span
+                          data-testid="demo-planet-badge"
+                          className="hidden shrink-0 border border-[#ebb043]/70 bg-[#2a2112] px-1.5 py-0.5 text-[10px] font-semibold text-[#ffdb92] sm:inline-block"
+                        >
+                          示范星球 · 仅作示例
+                        </span>
+                      )}
+                    </div>
+                    {demoCta.showRegisterCta && onCloudRegister && (
+                      <button
+                        type="button"
+                        data-testid="demo-create-planet-cta"
+                        onClick={onCloudRegister}
+                        aria-label="开始注册，创建我的星球"
+                        title="注册云端账号，开始创建你自己的真实星球"
+                        className="px-console-btn-amber pointer-events-auto hidden h-7 shrink-0 cursor-pointer items-center gap-1 px-2.5 text-[11px] font-bold sm:inline-flex"
+                      >
+                        <PixelIcon name="sparkle" size={12} />
+                        <span>开始注册 · 创建我的星球</span>
+                      </button>
+                    )}
+                  </div>
+                  <div
+                    data-testid="hud-day-counter"
+                    className="px-hud-pill font-pixel-en shrink-0 flex items-center gap-1.5 px-2 py-1 text-[11px] text-[#ebb043] sm:px-2.5"
+                  >
+                    <span>DAY {litDaysNow}/30</span>
+                  </div>
+                </div>
+                {publicDemo && !labMode && (
+                  <div className="flex flex-wrap items-center gap-1.5 sm:hidden">
                     <span
-                      data-testid="demo-planet-badge"
-                      className="shrink-0 border border-[#ebb043]/70 bg-[#2a2112] px-1.5 py-0.5 text-[10px] font-semibold text-[#ffdb92]"
+                      data-testid="demo-planet-badge-mobile"
+                      className="px-hud-pill inline-flex shrink-0 items-center border border-[#ebb043]/70 bg-[#2a2112] px-2 py-0.5 text-[10px] font-semibold text-[#ffdb92]"
                     >
                       示范星球 · 仅作示例
                     </span>
-                  )}
-                </div>
-                <div className="px-hud-pill font-pixel-en pointer-events-none absolute top-3.5 right-4 z-20 flex items-center gap-1.5 px-2.5 py-1 text-[11px] text-[#ebb043]">
-                  <span>DAY {litDaysNow}/30</span>
-                </div>
-              </>
+                    {demoCta.showRegisterCta && onCloudRegister && (
+                      <button
+                        type="button"
+                        data-testid="demo-create-planet-cta-mobile"
+                        onClick={onCloudRegister}
+                        aria-label="开始注册，创建我的星球"
+                        className="px-console-btn-amber pointer-events-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 px-2.5 text-[11px] font-bold"
+                      >
+                        <PixelIcon name="sparkle" size={12} />
+                        <span>开始注册</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </>
         )}
@@ -3113,6 +3152,7 @@ export default function LingyuStudio({
             cloudLogoutBusy={cloudLogoutBusy}
             onCloudLogout={onCloudLogout}
             onCloudLogin={onCloudLogin}
+            onCloudRegister={onCloudRegister}
             currentAccount={accounts.find((a) => a.id === activeAccountId)}
             robotBound={robotBound}
             onReplayRobotBinding={() => {
@@ -3143,7 +3183,7 @@ export default function LingyuStudio({
                   ? {}
                   : { themeOverride: (realSnapshot?.themeOverride ?? themeOverride) as PlanetTheme },
               ).theme,
-              litDays: dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litCount,
+              litDays: dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litDaysNow,
               totalTokens:
                 dataMode === 'real'
                   ? (realSnapshot?.totalTokens ?? 0)
@@ -3224,14 +3264,14 @@ export default function LingyuStudio({
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {publicDemo && !labMode && (
+                  {demoCta.showRegisterCta && onCloudRegister && (
                     <button
                       type="button"
                       data-testid="demo-bind-cta-btn"
-                      onClick={() => setRobotBindingOpen(true)}
+                      onClick={onCloudRegister}
                       className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-2.5 py-1.5 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16] transition hover:brightness-105"
                     >
-                      绑定星球码 / 开启我的星球
+                      开始注册 · 创建我的星球
                     </button>
                   )}
                   <button
@@ -3620,7 +3660,7 @@ export default function LingyuStudio({
               <span>
                 {resolvedAll[hoverInfo.idx]!.lit
                   ? `${tileVisuals[hoverInfo.idx]?.displayTitle ?? resolvedAll[hoverInfo.idx]!.st.title} · ${fmtTokens(resolvedAll[hoverInfo.idx]!.st.tokens)}`
-                  : '未点亮（点击俯冲进入）'}
+                  : '未点亮 · 0 Token（点击查看）'}
               </span>
             </span>
           </div>
@@ -3737,17 +3777,20 @@ export default function LingyuStudio({
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <span className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]">
+                      <span
+                        data-testid="demo-lcd-tier"
+                        className="font-pixel-en shrink-0 border-2 border-[#080b12] bg-[#ebb043] px-1.5 py-0.5 text-[10px] font-bold text-[#1e1610]"
+                      >
                         {currentDemoStep ? `S${surgeStage}` : curEntry.st.tier.code}
                       </span>
-                      <span className="truncate text-xs font-bold">
+                      <span data-testid="demo-lcd-title" className="truncate text-xs font-bold">
                         {currentDemoStep
                           ? `${currentDemoStep.name} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`
-                          : `${displayPlanetName} · ${tileVisuals[selectedIdx]?.displayTitle ?? curState.title}`}
+                          : `${displayPlanetName} · ${curEntry.lit ? (tileVisuals[selectedIdx]?.displayTitle ?? curState.title) : '未点亮地块'}`}
                       </span>
                     </div>
-                    <span className="font-pixel-en shrink-0 text-[11px] text-[#ffcb70]">
-                      {curEntry.lit ? fmtTokens(curEntry.st.tokens) : '—'} TOK
+                    <span data-testid="demo-lcd-tokens" className="font-pixel-en shrink-0 text-[11px] text-[#ffcb70]">
+                      {curEntry.lit ? fmtTokens(curEntry.st.tokens) : '0'} TOK
                     </span>
                   </div>
                   {view === 'planet' ? (
@@ -3761,9 +3804,13 @@ export default function LingyuStudio({
                         <button
                           key={meta.index}
                           type="button"
+                          data-testid={`planet-grid-tile-${i + 1}`}
+                          data-lit={lit ? 'true' : 'false'}
+                          data-tokens={lit ? st.tokens : 0}
+                          data-tier={st.tier.code}
                           onClick={() => openTile(i)}
                           style={lit ? { backgroundColor: MEDIUM_REGISTRY[st.medium].chip } : undefined}
-                          title={`#${i + 1} · ${MEDIUM_REGISTRY[st.medium].name}`}
+                          title={`#${i + 1} · ${MEDIUM_REGISTRY[st.medium].name} · ${lit ? `${tileVisuals[i]?.displayTitle ?? st.title} · ${st.tier.code} · ${fmtTokens(st.tokens)} Token` : '未点亮 · 0 Token'}`}
                           className={`h-2.5 cursor-pointer border border-[#080b12] ${
                             lit ? '' : 'bg-[#1c273d]'
                           } ${i === selectedIdx ? 'outline-2 outline-white' : ''}`}
@@ -3966,12 +4013,26 @@ export default function LingyuStudio({
                 <>
                   <button
                     type="button"
+                    data-testid="demo-surge-btn"
                     disabled={surgeRunning}
                     onClick={runTokenSurgeDemo}
+                    title={
+                      litDaysNow >= 30
+                        ? '在当前地块演示 S1→S4 成长阶梯（不改变示范星 30/30 满星态）'
+                        : '模拟当前地块从破土到奇境的成长过程'
+                    }
                     className="px-console-btn-amber flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold disabled:opacity-60"
                   >
                     <PixelIcon name="sprout" size={13} />
-                    <span>{surgeRunning ? '生长中…' : surgeStage > 0 ? '再看成长' : '模拟成长'}</span>
+                    <span>
+                      {surgeRunning
+                        ? '生长中…'
+                        : surgeStage > 0
+                          ? '再演单块成长'
+                          : litDaysNow >= 30
+                            ? '演示单块成长'
+                            : '模拟成长'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -4426,7 +4487,7 @@ export default function LingyuStudio({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold text-[var(--mute)]">星球档案</span>
                   <span className="rounded-full bg-[var(--pill)] px-2 py-0.5 text-[11px] font-medium">
-                    已亮 {dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litCount} / 30
+                    已亮 {dataMode === 'real' ? (realSnapshot?.litDays ?? 0) : litDaysNow} / 30
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">

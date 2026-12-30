@@ -176,8 +176,8 @@ test('无框云端登录、小机器人具体工具勾选、全屏巡航寻星�
   assert.equal(profileSrc.includes('个人星系与回顾'), false);
   assert.ok(profileSrc.includes('账号与小机器人绑定'));
   assert.ok(profileSrc.includes('偏好与关于'));
-  // 正式版隐藏一次性体验重放自测入口，仅公开体验版保留重看引导与讲解，且移除重新寻星
-  assert.match(profileSrc, /\{\(publicDemo \|\| !robotBound \|\| \(cloud && !isDesktopApp\)\) && \(\s*<button[\s\S]*?profile-replay-binding-btn/);
+  // 正式版隐藏一次性体验重放自测入口，仅公开体验版保留重看引导与讲解，且移除重新寻星；无云端 Demo 不暴露不可用的绑定入口
+  assert.match(profileSrc, /\{\(publicDemo \? Boolean\(onCloudRegister \|\| onCloudLogin\) : !robotBound \|\| \(cloud && !isDesktopApp\)\) && \(\s*<button[\s\S]*?profile-replay-binding-btn/);
   assert.match(profileSrc, /\{publicDemo && \(\s*<>[\s\S]*?重看引导[\s\S]*?重看机器人讲解/);
   assert.equal(profileSrc.includes('重新寻星'), false);
 
