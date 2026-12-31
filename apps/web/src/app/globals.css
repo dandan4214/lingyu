@@ -501,20 +501,107 @@ html.lingyu-pet-transparent body {
 }
 
 
-.studio-universe-controls {
-  padding: 4px 8px 6px;
+/* Only the handle, controls and mouse hot zone receive pointer input. */
+.studio-floating-controls {
+  position: absolute;
+  z-index: 35;
+  inset-inline: 0;
+  bottom: 0;
+  pointer-events: none;
+  --controls-bottom: env(safe-area-inset-bottom, 0px);
 }
-.studio-universe-controls > .px-deck-well {
+
+.studio-controls-handle {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  min-height: 32px;
+  margin: 0 auto calc(var(--controls-bottom) + 5px);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (any-pointer: fine) {
+  .studio-controls-hotzone {
+    position: absolute;
+    z-index: -1;
+    inset-inline: 0;
+    bottom: 0;
+    height: calc(var(--controls-bottom) + 14px);
+    pointer-events: auto;
+  }
+}
+
+.studio-floating-buttons:not([hidden]) {
+  position: absolute;
+  bottom: calc(var(--controls-bottom) + 40px);
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: calc(100% - max(16px, env(safe-area-inset-left) + env(safe-area-inset-right) + 16px));
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+}
+
+.studio-floating-buttons > :is(.px-lcd-panel, .px-deck-well),
+.studio-floating-buttons .px-zoom-rocker {
+  border: 0;
+  background: none;
   box-shadow: none;
-  border-color: var(--console-ink);
+  padding: 0;
 }
-.studio-universe-controls > .px-lcd-panel {
-  border-width: 1px;
-  box-shadow: none;
+
+.studio-floating-buttons > .px-lcd-panel {
+  --console-lcd-mute: var(--universe-fg);
+  width: min(270px, 100%);
+  color: var(--universe-fg);
+  text-shadow: 0 0 4px var(--universe-bg), 0 0 6px var(--universe-bg);
 }
-.studio-universe-controls .px-speaker-slot {
-  display: none;
+
+.studio-floating-buttons :is(button, a, input, .px-deck-panel) {
+  pointer-events: auto;
 }
+
+.studio-floating-buttons .px-zoom-rocker button {
+  min-height: 28px;
+  min-width: 28px;
+  background: var(--console-btn-bg);
+  color: var(--console-btn-fg);
+}
+
+.studio-floating-controls :focus-visible {
+  outline: 2px solid #ffbd59;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .studio-controls-handle { min-height: 44px; }
+  .studio-floating-buttons:not([hidden]) { bottom: calc(var(--controls-bottom) + 52px); }
+}
+
+/* The package rises behind studio controls in its own scene layer. */
+.coach-install-package {
+  position: fixed;
+  z-index: 19;
+  pointer-events: none;
+  image-rendering: pixelated;
+  animation: coach-package-rise 2.4s cubic-bezier(.33, .12, .23, 1) both;
+  transition: left 160ms ease-out;
+}
+
+@keyframes coach-package-rise {
+  from { transform: translateY(var(--package-rise)); }
+  to { transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .coach-install-package { animation: none; transition: none; }
+}
+
 .ly-adoption-veil {
   animation: lyAdoptionDiveVeil 1650ms ease-in-out both;
 }

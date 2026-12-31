@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { CoachInstallPackage } from './CoachInstallPackage';
+import { CoachInstallPackage, INSTALL_PACKAGE_HEIGHT, INSTALL_PACKAGE_WIDTH } from './CoachInstallPackage';
 import { CompanionRobot, paintRobotRocket, type RobotMotionPreset } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
 import { drawPixelHeart } from '@/renderer/robotPixelFx';
@@ -148,6 +148,7 @@ interface Layout {
   width: number;
   height: number;
   target: DOMRect | null;
+  packageDock?: { x: number; y: number; viewportBottom: number };
 }
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
@@ -199,6 +200,50 @@ function placeDialogue(rect: DOMRect, target: DOMRect | null): Layout {
     tail: chosen?.tail ?? 'top', width, height, target };
 }
 
+function placeInstallDialogue(rect: DOMRect): Layout {
+  const viewport = window.visualViewport;
+  const viewportLeft = viewport?.offsetLeft ?? 0;
+  const viewportTop = viewport?.offsetTop ?? 0;
+  const viewportRight = viewportLeft + (viewport?.width ?? innerWidth);
+  const viewportBottom = viewportTop + (viewport?.height ?? innerHeight);
+  const left = Math.max(viewportLeft, rect.left) + 12;
+  const right = Math.min(viewportRight, rect.right) - 12;
+  const top = Math.max(viewportTop, rect.top) + 8;
+  const bottom = Math.min(viewportBottom, rect.bottom);
+  const lane = INSTALL_PACKAGE_WIDTH + 12;
+  const sideBySide = right - left >= 210 + lane;
+  const width = Math.min(260, right - left - (sideBySide ? lane : 0));
+  const height = 120;
+  const preferredX = left + (right - left) * .23;
+  const packageX = sideBySide ? clamp(preferredX, left, right - width - lane) : left;
+  const x = packageX + (INSTALL_PACKAGE_WIDTH - ROBOT_W) / 2;
+  const preferredY = top + (bottom - top) * .38;
+  const y = sideBySide
+    ? clamp(preferredY, top, bottom - height - 20)
+    : clamp(preferredY, top + height + 12, bottom - ROBOT_H - INSTALL_PACKAGE_HEIGHT - 24);
+  const bubbleX = sideBySide ? packageX + lane - x : left - x;
+  const bubbleY = sideBySide ? 0 : -height - 12;
+  const dockY = y + ROBOT_H + 8;
+  // Reserve the full rise lane, including the shell's controls below the scene.
+  const controls = Array.from(document.querySelectorAll('[data-testid="studio-controls"] button, [data-testid="studio-controls"] a'))
+    .map((control) => control.getBoundingClientRect())
+    .filter((control) => control.width > 0 && control.height > 0 && control.bottom >= dockY);
+  const margin = 5;
+  const laneLeft = viewportLeft + margin;
+  const laneRight = viewportRight - INSTALL_PACKAGE_WIDTH - margin;
+  const dockX = [packageX, ...controls.map((control) => control.left - INSTALL_PACKAGE_WIDTH - margin)]
+    .filter((candidate) => candidate >= laneLeft && candidate <= Math.min(laneRight, packageX) &&
+      controls.every((control) =>
+        candidate + INSTALL_PACKAGE_WIDTH + margin <= control.left || candidate >= control.right + margin))
+    .sort((a, b) => Math.abs(a - packageX) - Math.abs(b - packageX))[0] ?? packageX;
+  return {
+    x, y, bubbleX, bubbleY, width, height,
+    tail: sideBySide ? 'left' : 'bottom',
+    target: null,
+    packageDock: { x: dockX, y: dockY, viewportBottom },
+  };
+}
+
 export function useCoachTyping(message: string) {
   const [entered, setEntered] = useState({ message: '', count: 0 });
   const letters = Array.from(message);
@@ -221,7 +266,7 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset, download, depthArrival, arrivalOrigin, onArrivalSettled,
+  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset, download, installScene, depthArrival, arrivalOrigin, onArrivalSettled,
 }: RobotCoachProps & {
   step: string;
   message: string;
@@ -230,6 +275,7 @@ export function RobotCoach({
   celebrateHeart?: boolean;
   motionPreset?: RobotMotionPreset;
   download?: () => void;
+  installScene?: boolean;
   depthArrival?: boolean;
   arrivalOrigin?: DOMRect;
   onArrivalSettled?: () => void;
@@ -255,17 +301,26 @@ export function RobotCoach({
       const target = bounds && bounds.width && bounds.height &&
         bounds.left >= 0 && bounds.top >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight ? bounds : null;
       const rect = scene.getBoundingClientRect();
+      const toolbar = document.querySelector('.studio-floating-buttons:not([hidden])')?.getBoundingClientRect();
+      const sceneAboveTools = toolbar && toolbar.top > rect.top + 160 && toolbar.top < rect.bottom
+        ? new DOMRect(rect.x, rect.y, rect.width, toolbar.top - rect.top - 4)
+        : rect;
       if (rect.width < 100 || rect.height < 120) return;
-      const placement = [rect.x, rect.y, rect.width, rect.height, target?.x, target?.y, target?.width, target?.height].join(',');
+      const vp = window.visualViewport;
+      const installLayout = installScene ? placeInstallDialogue(rect) : undefined;
+      const placement = [rect.x, rect.y, rect.width, rect.height, target?.x, target?.y, target?.width, target?.height,
+        (installScene ? rect : sceneAboveTools).bottom, installLayout?.packageDock?.x, vp?.width, vp?.height, vp?.offsetLeft, vp?.offsetTop].join(',');
       if (placement === lastPlacement) return;
       lastPlacement = placement;
-      setLayout(placeDialogue(rect, target));
+      setLayout(installLayout ?? placeDialogue(sceneAboveTools, target));
     }
     const observer = new ResizeObserver(place);
     observer.observe(scene);
     const anchor = document.querySelector(`[data-tour-anchor="${step}"]`);
     if (anchor) observer.observe(anchor);
     window.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
     window.addEventListener('scroll', place, true);
     place();
     const follow = window.setInterval(place, 90);
@@ -273,9 +328,11 @@ export function RobotCoach({
       window.clearInterval(follow);
       observer.disconnect();
       window.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [sceneRef, step, inTransit]);
+  }, [sceneRef, step, inTransit, installScene]);
 
   const ready = layout !== null;
   useLayoutEffect(() => {
@@ -404,75 +461,62 @@ export function RobotCoach({
     ? { top: clamp(20 - layout.bubbleY, 8, layout.height - 14), [layout.tail]: -5 }
     : { left: clamp(20 - layout.bubbleX, 8, layout.width - 14), [layout.tail]: -5 };
   const installing = dialogVisible && Boolean(download);
-  const stackMedia = innerWidth < 560;
-  const panelWidth = Math.min(innerWidth - 24, 392);
-  const installPosition = {
-    left: clamp(layout.x - 8, 12, innerWidth - panelWidth - 12),
-    top: clamp(layout.y - 42, 12, innerHeight - (stackMedia ? 238 : 154) - 12),
-  };
   return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={installing ? 'install' : step}>
-      {depthArrival && !dialogVisible && (
-        <button type="button" onClick={() => skipFlight.current?.()}
-          className="px-console-btn pointer-events-auto absolute right-4 bottom-4 min-h-10 px-3 text-xs font-bold">
-          跳过飞行
-        </button>
-      )}
-      {!inTransit && !returning && layout.target && (
-        <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
-          style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
-      )}
-      <div ref={carrierRef} className="absolute"
-        style={installing ? installPosition : { left: layout.x, top: layout.y }}>
-        <div
-          className={installing ? 'pointer-events-none absolute left-[11px] top-[32px] z-10' : undefined}
-          data-testid="coach-rocket"
-          data-flight-phase={flightPhase ?? 'idle'}
-          data-robot-preset={flightPhase ? 'rocket-flight' : (motionPreset ?? (celebrateHeart ? 'happy-hop-heart' : 'hover-present'))}
-          aria-hidden="true"
-        >
-          <CoachRobot
-            pose={pose}
-            flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null}
-            talking={dialogVisible && reading}
-            celebrateHeart={Boolean(celebrateHeart && dialogVisible)}
-          />
-        </div>
-        {dialogVisible && (
-          <section aria-label="小机器人对话" data-testid="coach-bubble"
-            className={`absolute border border-[#52678d] bg-[#161f36] text-[#f5efe0] shadow-[2px_2px_0_#090d16] ${installing ? 'grid' : 'flex flex-col'}`}
-            style={installing ? {
-              left: 0, top: 0, width: panelWidth, gridTemplateColumns: stackMedia ? '1fr' : '113px minmax(0, 1fr)',
-            } : { left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>
-            {installing ? (
-              <div aria-hidden="true" className={`h-[91px] overflow-hidden border-[#52678d] bg-[#10192f] ${stackMedia ? 'border-b' : 'h-full border-r'}`}>
-                <CoachInstallPackage />
-              </div>
-            ) : (
-              <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
-            )}
-            <div data-testid="coach-dialog-copy"
-              className={`flex min-h-0 min-w-0 flex-1 flex-col px-2.5 py-1.5 ${installing ? 'min-h-[126px]' : ''}`}>
-              <p className="sr-only" role="status">{message}</p>
-              <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
-                <span data-testid="coach-typed">{text}</span>
-              </p>
-              <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
-                {!reading && download && (
-                  <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
-                    data-testid="coach-mac-download"
-                    className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
-                    onClick={() => { trackEvent('download_dmg_click'); download(); }}>
-                    下载 macOS
-                  </a>
-                )}
-                {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
-              </div>
-            </div>
-          </section>
+    <>
+      {installing && layout.packageDock && <CoachInstallPackage {...layout.packageDock} />}
+      <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={installing ? 'install' : step}>
+        {depthArrival && !dialogVisible && (
+          <button type="button" onClick={() => skipFlight.current?.()}
+            className="px-console-btn pointer-events-auto absolute right-4 bottom-4 min-h-10 px-3 text-xs font-bold">
+            跳过飞行
+          </button>
         )}
+        {!inTransit && !returning && layout.target && (
+          <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
+            style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
+        )}
+        <div ref={carrierRef} className="absolute"
+          style={{ left: layout.x, top: layout.y }}>
+          <div
+            data-testid="coach-rocket"
+            data-flight-phase={flightPhase ?? 'idle'}
+            data-robot-preset={flightPhase ? 'rocket-flight' : (motionPreset ?? (celebrateHeart ? 'happy-hop-heart' : 'hover-present'))}
+            aria-hidden="true"
+          >
+            <CoachRobot
+              pose={pose}
+              flight={flightPhase === 'landing' ? 'land' : flightPhase ? 'launch' : null}
+              talking={dialogVisible && reading}
+              celebrateHeart={Boolean(celebrateHeart && dialogVisible)}
+            />
+          </div>
+          {dialogVisible && (
+            <section aria-label="小机器人对话" data-testid="coach-bubble"
+              className="absolute flex flex-col border border-[#52678d] bg-[#161f36] text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
+              style={{ left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>
+              <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
+              <div data-testid="coach-dialog-copy" className="flex min-h-0 min-w-0 flex-1 flex-col px-2.5 py-1.5">
+                <p className="sr-only" role="status">{message}</p>
+                <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
+                  <span data-testid="coach-typed">{text}</span>
+                </p>
+                <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
+                  {!reading && download && (
+                    <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
+                      data-testid="coach-mac-download"
+                      className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
+                      onClick={() => { trackEvent('download_dmg_click'); download(); }}>
+                      下载 macOS
+                    </a>
+                  )}
+                  {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
       </div>
-    </div>, document.body,
+    </>, document.body,
   );
 }
 
@@ -486,6 +530,7 @@ export function FirstLaunchCoach(props: CoachProps) {
       : 'hover-present';
 
   return <RobotCoach {...props} step={props.step === 'install' ? 'care' : props.step} message={getMessage(props)}
+    installScene={props.step === 'install' || (props.step === 'care' && props.hasNext)}
     download={props.step === 'install' ? props.onDownloadStart : undefined}
     celebrateHeart={celebrate}
     motionPreset={motionPreset}

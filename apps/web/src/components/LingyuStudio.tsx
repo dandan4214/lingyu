@@ -53,6 +53,7 @@ import {
 import { TileGrowthMeter } from '@/components/TileGrowthMeter';
 import { OnboardingModal } from '@/components/OnboardingModal';
 import { projectCoachPoint, type CoachRobotPose } from '@/lib/coachRobot';
+import { StudioControls } from '@/components/StudioControls';
 import { CoachRobot, FirstLaunchCoach, type FirstLaunchStep } from '@/components/FirstLaunchCoach';
 import { resolveTileGrowthStage } from '@/lib/coachDialogue';
 import { DesktopDownloadPrompt } from '@/components/DesktopDownloadPrompt';
@@ -3883,10 +3884,10 @@ export default function LingyuStudio({
       </section>
         </div>
 
-        {/* 纯净用户端：底部复古游戏机实体控制面板（个人信息页与无框纯宇宙模式不显示厚底栏） */}
+        {/* 无框宇宙和主机边框共用同一组操作。 */}
         {!labMode && view !== 'profile' && (
-          <footer data-testid="studio-controls"
-            className={`relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3 ${isUniverseTheme ? 'studio-universe-controls' : ''}`}>
+          <StudioControls floating={isUniverseTheme} pinned={notePopoverOpen ||
+            (coachVisible && (firstLaunchStep === 'note' || firstLaunchStep === 'sync' || firstLaunchStep === 'usage' || firstLaunchStep === 'share'))}>
             {/* 左区：LCD 点阵信息副屏 */}
             <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-1.5 px-3 py-2">
               {stageMode !== 'ready' ? (
@@ -4454,7 +4455,7 @@ export default function LingyuStudio({
             </div>
 
             {/* 右区：物理缩放拨轮 + 机身扬声器开孔 */}
-            <div className="hidden items-center gap-2.5 sm:flex">
+            <div className={isUniverseTheme ? "flex items-center" : "hidden items-center gap-2.5 sm:flex"}>
               {view !== 'galaxy' && (
                 <div className="px-zoom-rocker font-pixel-en inline-flex items-center gap-0.5 p-0.5 text-[11px]">
                   <button
@@ -4495,14 +4496,14 @@ export default function LingyuStudio({
                   </button>
                 </div>
               )}
-              <div className="hidden items-center gap-1 md:flex" aria-hidden="true">
+              <div className={isUniverseTheme ? "hidden" : "hidden items-center gap-1 md:flex"} aria-hidden="true">
                 <span className="px-speaker-slot" />
                 <span className="px-speaker-slot" />
                 <span className="px-speaker-slot" />
                 <span className="px-speaker-slot" />
               </div>
             </div>
-          </footer>
+          </StudioControls>
         )}
       </div>
 

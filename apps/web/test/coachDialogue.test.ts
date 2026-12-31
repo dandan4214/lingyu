@@ -123,6 +123,8 @@ test('主引导在地块收尾，安装邀请复用机器人，桌宠独立打�
   const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
   assert.match(coachSrc, /step=\{props.step === 'install' \? 'care' : props.step\}/);
   assert.match(coachSrc, /href=\{MAC_DESKTOP_DOWNLOAD_URL\}/);
+  assert.match(coachSrc, /installing && layout.packageDock && <CoachInstallPackage/);
+  assert.doesNotMatch(coachSrc.slice(coachSrc.indexOf('data-testid="coach-bubble"')), /CoachInstallPackage/);
   const petSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
   assert.match(petSrc, /if \(onReturn\) onReturn\(\)/);
   assert.doesNotMatch(petSrc, /coachFinish|pending-coach-farewell/);
