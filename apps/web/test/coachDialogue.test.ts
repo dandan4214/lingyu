@@ -115,6 +115,16 @@ test('地块首次讲解路线 B（S2/S3/S4）播报真实 Token 与破土成长
   );
 });
 
+test('桌宠讲解在当前视图结束，返回主屏使用独立入口', () => {
+  const src = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
+  assert.match(src, /case 'pet-back': finishPetCoach\(\); break;/);
+  assert.match(src, /if \(window.matchMedia\('\(prefers-reduced-motion: reduce\)'\).matches \|\| !getPetCoachPose\(\)\)/);
+  assert.match(src, /returnOrigin=\{petReturnOrigin.current\} onReturned=\{finishPetReturn\}/);
+  assert.match(src, /if \(origin\?\.width && origin\.height\) finishPetCoach\(origin\);/);
+  assert.doesNotMatch(src, /finishPetCoachToStudio|回主屏看看/);
+  assert.match(src, /onClick=\{onReturn\}/);
+});
+
 test('主引导在地块收尾，安装邀请复用机器人，桌宠独立打开', () => {
   assert.equal(farewellCoachMessage(2), '好啦，你先去忙吧，这块地我帮你看着。过一小时回来瞧瞧，说不定又长高了一点呢！');
   assert.match(farewellCoachMessage(4), /长到顶.*明天有了新用量/);
@@ -126,7 +136,6 @@ test('主引导在地块收尾，安装邀请复用机器人，桌宠独立打�
   assert.match(coachSrc, /installing && layout.packageDock && <CoachInstallPackage/);
   assert.doesNotMatch(coachSrc.slice(coachSrc.indexOf('data-testid="coach-bubble"')), /CoachInstallPackage/);
   const petSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
-  assert.match(petSrc, /if \(onReturn\) onReturn\(\)/);
   assert.doesNotMatch(petSrc, /coachFinish|pending-coach-farewell/);
   const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
   assert.match(studioSrc, /coachSteps.push\('care'/);

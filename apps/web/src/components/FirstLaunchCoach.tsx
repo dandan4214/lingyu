@@ -266,10 +266,11 @@ export function useCoachTyping(message: string) {
 }
 
 export function RobotCoach({
-  sceneRef, step, message, inTransit, returning, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset, download, installScene, depthArrival, arrivalOrigin, onArrivalSettled,
+  sceneRef, step, message, inTransit, returning, returnOrigin, onReturned, pose, onSkip, nextLabel, onNext, celebrateHeart, motionPreset, download, installScene, depthArrival, arrivalOrigin, onArrivalSettled,
 }: RobotCoachProps & {
   step: string;
   message: string;
+  returnOrigin?: DOMRect;
   nextLabel?: string;
   onNext?: () => void;
   celebrateHeart?: boolean;
@@ -305,7 +306,7 @@ export function RobotCoach({
       const sceneAboveTools = toolbar && toolbar.top > rect.top + 160 && toolbar.top < rect.bottom
         ? new DOMRect(rect.x, rect.y, rect.width, toolbar.top - rect.top - 4)
         : rect;
-      if (rect.width < 100 || rect.height < 120) return;
+      if (!returnOrigin && (rect.width < 100 || rect.height < 120)) return;
       const vp = window.visualViewport;
       const installLayout = installScene ? placeInstallDialogue(rect) : undefined;
       const placement = [rect.x, rect.y, rect.width, rect.height, target?.x, target?.y, target?.width, target?.height,
@@ -332,7 +333,7 @@ export function RobotCoach({
       window.visualViewport?.removeEventListener('scroll', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [sceneRef, step, inTransit, installScene]);
+  }, [sceneRef, step, inTransit, installScene, returnOrigin]);
 
   const ready = layout !== null;
   useLayoutEffect(() => {
@@ -378,7 +379,7 @@ export function RobotCoach({
       const current = flightContext.current.layout;
       if (!current) return;
       const waypoint = { x: current.x, y: current.y };
-      const startPoint = lastPoint.current ?? pointAtRobot();
+      const startPoint = returnOrigin ?? lastPoint.current ?? pointAtRobot();
       const end = returning ? pointAtRobot() : waypoint;
       if (motion.matches || typeof carrier.animate !== 'function') {
         finish();
@@ -441,7 +442,7 @@ export function RobotCoach({
       playback?.cancel();
       motion.removeEventListener('change', onMotionChange);
     };
-  }, [ready, step, returning, inTransit]);
+  }, [ready, step, returning, inTransit, returnOrigin]);
 
   useEffect(() => {
     if (!depthArrival && !download) return;

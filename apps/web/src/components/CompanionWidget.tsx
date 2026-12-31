@@ -152,6 +152,7 @@ export function CompanionWidget({
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
   const [petCoach, setPetCoach] = useState<PetCoachStep | null>(null);
   const [petCoachReturning, setPetCoachReturning] = useState(false);
+  const petReturnOrigin = useRef<DOMRect | undefined>(undefined);
   const claimedPetScope = useRef<string | null>(null);
   const petCoachActive = petCoach !== null;
   const petCoachActiveRef = useRef(petCoachActive);
@@ -166,24 +167,18 @@ export function CompanionWidget({
   }, [petCoachActive]);
 
   function finishPetReturn() {
+    petReturnOrigin.current = undefined;
     setPetCoach(null);
     setPetCoachReturning(false);
   }
 
-  function finishPetCoach() {
-    if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishPetReturn();
-    else setPetCoachReturning(true);
-  }
-
-  /** 桌宠教学末步返回已有工作台。 */
-  function finishPetCoachToStudio() {
-    if (isDesktopApp) {
+  function finishPetCoach(origin?: DOMRect) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !getPetCoachPose()) {
       finishPetReturn();
-      window.lingyuDesktop?.openStudio?.();
       return;
     }
-    if (onReturn) onReturn();
-    else window.location.assign('/');
+    petReturnOrigin.current = origin;
+    setPetCoachReturning(true);
   }
 
   const [miniHovered, setMiniHovered] = useState(false);
@@ -806,11 +801,14 @@ export function CompanionWidget({
     };
     if (!position) return { x: 0, y: 0, ...look };
     const canvas = activeCanvasRef.current;
-    if (!canvas) return null;
-    const point = mode === 'tile' && petStyle === 'full' && actual?.x ? actual
-      : planetRendererRef.current?.getVisibleTilePoint(selectedIdx);
+    if (!canvas?.getClientRects().length) return null;
+    const showingTile = mode === 'tile' && petStyle === 'full';
+    const point = showingTile ? (actual?.x ? actual : null)
+      : planetRendererRef.current?.getVisibleTilePoint(selectedIdx)
+        ?? (planetImgDataRef.current ? { x: canvas.width / 2, y: canvas.height / 2 } : null);
+    if (!point) return null;
     return {
-      ...projectCoachPoint(canvas, point ?? { x: canvas.width / 2, y: canvas.height / 2 }),
+      ...projectCoachPoint(canvas, point),
       ...look,
     };
   };
@@ -823,14 +821,16 @@ export function CompanionWidget({
     'pet-mini': '点「微缩态」，把小窗收成一颗自转小球。',
     'pet-orbit': orbitHelp,
     'pet-restore': isDesktopApp ? '点「恢复小窗」，就能回到完整桌宠。' : '点「陪伴小窗」，就能恢复今天的地块和 3D 星球。',
-    'pet-back': '可以在「今日地块」和「3D 星球」之间切换。我们回主屏看看吧！',
+    'pet-back': '好啦，我回地块上待会儿。你忙你的，我就在这儿！',
   };
-  const nativeMiniMessage = canRenderPlanet && isDesktopApp && petStyle === 'mini' && petCoach ? petMessages[petCoach] : '';
+  const nativeMiniMessage = canRenderPlanet && isDesktopApp && petStyle === 'mini' && petCoach && !petCoachReturning
+    ? petMessages[petCoach] : '';
   const nativeMiniTyping = useCoachTyping(nativeMiniMessage);
   const petDialogue = canRenderPlanet && petCoach && (
-    <RobotCoach sceneRef={petSceneRef} step={petCoach} pose={getPetCoachPose} returning={petCoachReturning} onReturned={finishPetReturn}
+    <RobotCoach sceneRef={petSceneRef} step={petCoach} pose={getPetCoachPose} returning={petCoachReturning}
+      returnOrigin={petReturnOrigin.current} onReturned={finishPetReturn}
       message={petMessages[petCoach]} onSkip={petCoach === 'pet-drag' ? finishPetCoach : undefined}
-      nextLabel={petCoach === 'pet-back' ? '回主屏看看' : petCoach === 'pet-mini' ? '切换微缩态'
+      nextLabel={petCoach === 'pet-back' ? '好' : petCoach === 'pet-mini' ? '切换微缩态'
         : petCoach === 'pet-restore' ? '恢复小窗' : '下一步'}
       onNext={() => {
         switch (petCoach) {
@@ -838,7 +838,7 @@ export function CompanionWidget({
           case 'pet-mini': switchPetStyle('mini'); break;
           case 'pet-orbit': setPetCoach('pet-restore'); break;
           case 'pet-restore': switchPetStyle('full'); break;
-          case 'pet-back': finishPetCoachToStudio(); break;
+          case 'pet-back': finishPetCoach(); break;
         }
       }}
     />
@@ -934,7 +934,14 @@ export function CompanionWidget({
                   <p aria-hidden="true">{nativeMiniTyping.text}</p>
                   {!nativeMiniTyping.reading && (
                     <div className="mt-1 flex flex-wrap gap-1.5">
-                      {petCoach === 'pet-orbit'
+                      {petCoach === 'pet-back' ? (
+                        <button type="button" onClick={(event) => {
+                          const origin = event.currentTarget.closest('[aria-label="桌宠讲解"]')
+                            ?.querySelector('canvas')?.getBoundingClientRect();
+                          if (origin?.width && origin.height) finishPetCoach(origin);
+                          else finishPetReturn();
+                        }}>好</button>
+                      ) : petCoach === 'pet-orbit'
                         ? <button type="button" onClick={() => setPetCoach('pet-restore')}>下一步</button>
                         : <button type="button" onClick={() => switchPetStyle('full')}>恢复小窗</button>}
                     </div>
@@ -1021,6 +1028,7 @@ export function CompanionWidget({
           } ${miniTooltipVAlign === 'bottom' ? 'items-end' : 'items-start'}`}
         >
           {miniOrbitNode}
+          {petCoachReturning && petDialogue}
         </main>
       );
     }
