@@ -1,6 +1,10 @@
 const { cp, readFile, writeFile } = require('node:fs/promises');
+const { execFile } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
+const { promisify } = require('node:util');
+
+const run = promisify(execFile);
 
 async function resolveCloudDefaults() {
   let url = process.env.LINGYU_SUPABASE_URL?.trim() || '';
@@ -28,7 +32,7 @@ async function resolveCloudDefaults() {
   };
 }
 
-module.exports = async ({ appOutDir, packager }) => {
+module.exports = async ({ appOutDir, electronPlatformName, packager }) => {
   const source = path.resolve(__dirname, '../apps/web/.next-build/standalone');
   const app = path.join(appOutDir, `${packager.appInfo.productFilename}.app`);
   const resourcesDir = path.join(app, 'Contents', 'Resources');
@@ -46,5 +50,11 @@ module.exports = async ({ appOutDir, packager }) => {
         'utf8',
       );
     }
+  }
+
+  // Seal the modified Electron bundle for Apple Silicon beta builds without a Developer ID.
+  if (electronPlatformName === 'darwin' && packager.platformSpecificBuildOptions.identity === null) {
+    await run('/usr/bin/codesign', ['--force', '--deep', '--sign', '-', app]);
+    await run('/usr/bin/codesign', ['--verify', '--deep', '--strict', app]);
   }
 };
