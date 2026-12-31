@@ -44,7 +44,7 @@ pnpm collect
 
 ## macOS 桌面客户端（v0.2.0 内测包）
 
-在 Apple Silicon（M 系列芯片）Mac 上，安装桌面依赖并构建 `Lingyu-0.2.0-arm64.dmg`：
+在 Apple Silicon（M 系列芯片）Mac 上，安装桌面依赖并构建 `Lingyu-0.2.1-arm64.dmg`：
 
 ```sh
 npm ci --prefix desktop
@@ -55,7 +55,7 @@ pnpm build:desktop
 
 ### macOS 首次打开提示（未公证内测包）
 
-当前 `v0.2.0` 桌面安装包仅支持 Apple Silicon（M 系列芯片），尚未完成 Apple 公证。首次从浏览器下载并拖入「应用程序」后，若 macOS 提示「无法验证开发者」或「已损坏，无法打开」：
+当前 `v0.2.1` 桌面安装包仅支持 Apple Silicon（M 系列芯片），尚未完成 Apple 公证。首次从浏览器下载并拖入「应用程序」后，若 macOS 提示「无法验证开发者」或「已损坏，无法打开」：
 
 1. 打开「终端」，执行以下命令移除下载隔离标记后即可正常双击启动：
 

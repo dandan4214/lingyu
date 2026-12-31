@@ -1,6 +1,6 @@
 {
   "name": "@lingyu/desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "灵屿 · 一体化原生桌面客户端（主窗口 + 透明悬浮桌宠 + 内置静默采集）",
   "main": "main.cjs",
