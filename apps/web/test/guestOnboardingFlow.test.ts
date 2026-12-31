@@ -352,6 +352,6 @@ test('公网新访客首屏先播 3 幕水滴引导 → 完成后进 GuestSplitS
     'utf8',
   );
   assert.ok(studioSrc.includes("if (nextCoachStep === 'care')"));
-  assert.ok(studioSrc.includes("onOpenWebPet(true, isDark)"));
+  assert.ok(studioSrc.includes("onDownloadStart={finishFirstLaunch}"));
   assert.ok(studioSrc.includes('coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined'));
 });

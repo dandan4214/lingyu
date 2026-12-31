@@ -34,7 +34,6 @@ import { PixelIcon } from '@/components/PixelIcons';
 import { CoachRobot, RobotCoach, useCoachTyping } from '@/components/FirstLaunchCoach';
 import {
   claimFirstPetCoachEntry,
-  PET_COACH_KEY,
   projectCoachPoint,
   type CoachRobotPose,
 } from '@/lib/coachRobot';
@@ -73,7 +72,7 @@ declare global {
       isDesktop: boolean;
       platform?: string;
       openStudio: () => void;
-      showPet?: (coach?: boolean) => void;
+      showPet?: () => void;
       hidePet: () => void;
       togglePet?: () => void;
       setAlwaysOnTop: (flag: boolean) => void;
@@ -133,7 +132,6 @@ export function CompanionWidget({
   cloudAvailable = false,
   cloudEmail,
   embedded = false,
-  startCoach = false,
   initialDark = false,
   onReturn,
 }: {
@@ -141,7 +139,6 @@ export function CompanionWidget({
   cloudAvailable?: boolean;
   cloudEmail?: string;
   embedded?: boolean;
-  startCoach?: boolean;
   initialDark?: boolean;
   onReturn?: () => void;
 }) {
@@ -155,7 +152,7 @@ export function CompanionWidget({
   const [petStyle, setPetStyle] = useState<'full' | 'mini'>('full');
   const [petCoach, setPetCoach] = useState<PetCoachStep | null>(null);
   const [petCoachReturning, setPetCoachReturning] = useState(false);
-  const petCoachInitRef = useRef(false);
+  const claimedPetScope = useRef<string | null>(null);
   const petCoachActive = petCoach !== null;
   const petCoachActiveRef = useRef(petCoachActive);
   petCoachActiveRef.current = petCoachActive;
@@ -174,16 +171,12 @@ export function CompanionWidget({
   }
 
   function finishPetCoach() {
-    try { window.localStorage.setItem(PET_COACH_KEY, '1'); } catch { /* storage is optional */ }
     if (petStyle === 'mini' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishPetReturn();
     else setPetCoachReturning(true);
   }
 
   /** 桌宠教学末步返回已有工作台。 */
   function finishPetCoachToStudio() {
-    try {
-      window.localStorage.setItem(PET_COACH_KEY, '1');
-    } catch { /* storage is optional */ }
     if (isDesktopApp) {
       finishPetReturn();
       window.lingyuDesktop?.openStudio?.();
@@ -208,6 +201,7 @@ export function CompanionWidget({
   const [mode, setMode] = useState<'tile' | 'planet'>('tile');
   const [petDark, setPetDark] = useState(initialDark);
   const [isDesktopApp, setIsDesktopApp] = useState(false);
+  const [petOwner, setPetOwner] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<PlanetSnapshotResponse | null>(null);
   const [snapshotLoaded, setSnapshotLoaded] = useState(!canQueryAccount);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -219,6 +213,7 @@ export function CompanionWidget({
   const [shareOrigin, setShareOrigin] = useState('https://lingyu.dandantv.site');
   const snapshotRequest = useRef(0);
   const panelRef = useRef<HTMLDivElement>(null);
+  const petSceneRef = useRef<HTMLDivElement>(null);
   const [panelOffset, setPanelOffset] = useState({ x: 0, y: 0 });
   const dragRef = useRef<{ id: number; x: number; y: number; dx: number; dy: number } | null>(null);
 
@@ -265,20 +260,6 @@ export function CompanionWidget({
     if (desktopFlag) {
       setIsDesktopApp(true);
       document.documentElement.classList.add('lingyu-pet-transparent');
-    }
-    const startsMini = sp.get('petStyle') === 'mini' || sp.get('mode') === 'mini';
-    const hasCoachQuery = startCoach || sp.get('coach') === '1';
-    if (!petCoachInitRef.current) {
-      petCoachInitRef.current = true;
-      const initialStep = claimFirstPetCoachEntry(window.localStorage, startsMini);
-      if (initialStep || startCoach || (desktopFlag && hasCoachQuery)) {
-        setPetCoach(initialStep ?? (startsMini ? 'pet-orbit' : 'pet-drag'));
-      }
-    }
-    if (hasCoachQuery) {
-      sp.delete('coach');
-      const query = sp.toString();
-      window.history.replaceState(embedded ? { lingyuEmbeddedPet: true } : null, '', window.location.pathname + (query ? '?' + query : ''));
     }
     const { hostname, origin } = window.location;
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(hostname)) {
@@ -367,6 +348,8 @@ export function CompanionWidget({
         if (isWorkspaceSessionRejected(res.status) && cloudAvailable && !publicDemo) {
           hasSnapshotRef.current = false;
           setSnapshot(null);
+          setPetOwner(null);
+          setPetCoach(null);
           if (embedded) window.dispatchEvent(new Event('lingyu-session-rejected'));
           else setLoadError('请先在主窗口登录灵屿账号');
           return;
@@ -389,6 +372,7 @@ export function CompanionWidget({
       }
       const data = (await res.json()) as PlanetSnapshotResponse;
       if (request !== snapshotRequest.current) return;
+      setPetOwner(res.headers.get('x-lingyu-planet-owner'));
       setSnapshot(data);
       setLoadError(null);
       if (data.todayTileIndex !== null && data.todayTileIndex >= 0) {
@@ -419,6 +403,8 @@ export function CompanionWidget({
     const channel = new BroadcastChannel('lingyu-cloud-account');
     channel.onmessage = () => {
       hasSnapshotRef.current = false;
+      setPetOwner(null);
+      setPetCoach(null);
       setSnapshot(null);
       setSnapshotLoaded(false);
       setLoadError(null);
@@ -445,6 +431,26 @@ export function CompanionWidget({
   const awaitingSnapshot = companionStage === 'loading';
   const hasInitialError = companionStage === 'error';
   const canRenderPlanet = companionStage === 'real' || companionStage === 'demo';
+  const petScope = isDemoFallback ? 'demo' : petOwner;
+  useLayoutEffect(() => {
+    if (!canRenderPlanet || !petScope || claimedPetScope.current === petScope) return;
+    claimedPetScope.current = petScope;
+    setPetCoachReturning(false);
+    setPetCoach(claimFirstPetCoachEntry(window.localStorage, petScope, petStyle === 'mini'));
+  }, [canRenderPlanet, petScope, petStyle]);
+
+  useEffect(() => {
+    if (!isDesktopApp) return;
+    const onVisibility = () => {
+      if (document.hidden) {
+        setPetCoach(null);
+        setPetCoachReturning(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [isDesktopApp]);
+
   const planetSeed = snapshot ? snapshot.planetSeed : 'LY-2026-A7';
   const themeOverride = snapshot ? snapshot.themeOverride : 'auto';
   const planet = useMemo(
@@ -822,7 +828,7 @@ export function CompanionWidget({
   const nativeMiniMessage = canRenderPlanet && isDesktopApp && petStyle === 'mini' && petCoach ? petMessages[petCoach] : '';
   const nativeMiniTyping = useCoachTyping(nativeMiniMessage);
   const petDialogue = canRenderPlanet && petCoach && (
-    <RobotCoach step={petCoach} pose={getPetCoachPose} returning={petCoachReturning} onReturned={finishPetReturn}
+    <RobotCoach sceneRef={petSceneRef} step={petCoach} pose={getPetCoachPose} returning={petCoachReturning} onReturned={finishPetReturn}
       message={petMessages[petCoach]} onSkip={petCoach === 'pet-drag' ? finishPetCoach : undefined}
       nextLabel={petCoach === 'pet-back' ? '回主屏看看' : petCoach === 'pet-mini' ? '切换微缩态'
         : petCoach === 'pet-restore' ? '恢复小窗' : '下一步'}
@@ -837,6 +843,15 @@ export function CompanionWidget({
       }}
     />
   );
+
+  function webReturnControl(label: string) {
+    const title = '返回灵屿主屏';
+    const className = 'px-console-btn flex cursor-pointer items-center gap-1 px-2 py-1 text-[11px] font-bold';
+    const content = <><PixelIcon name="arrowLeft" size={12} /><span>{label}</span></>;
+    return onReturn
+      ? <button type="button" onClick={onReturn} title={title} className={className}>{content}</button>
+      : <Link href="/" title={title} className={className}>{content}</Link>;
+  }
 
   if (petStyle === 'mini') {
     const tooltipVerticalClass = isDesktopApp
@@ -1050,14 +1065,7 @@ export function CompanionWidget({
           >
             <PixelIcon name={petDark ? 'sun' : 'moon'} size={12} />
           </button>
-          <Link
-            href="/"
-            onNavigate={onReturn ? (event) => { event.preventDefault(); onReturn(); } : undefined}
-            className="px-console-btn flex items-center gap-1 px-2.5 py-1"
-          >
-            <PixelIcon name="arrowLeft" size={12} />
-            <span>返回主屏</span>
-          </Link>
+          {webReturnControl('返回主屏')}
         </div>
 
         <div
@@ -1070,6 +1078,7 @@ export function CompanionWidget({
         >
           {miniOrbitNode}
         </div>
+        <div ref={petSceneRef} aria-hidden="true" className="pointer-events-none absolute inset-x-2 top-24 bottom-4" />
         {petDialogue}
       </main>
     );
@@ -1190,21 +1199,14 @@ export function CompanionWidget({
                 <PixelIcon name="external" size={12} />
               </button>
             ) : (
-              <Link
-                href="/"
-                onNavigate={onReturn ? (event) => { event.preventDefault(); onReturn(); } : undefined}
-                title="返回灵屿主屏"
-                className="px-console-btn flex items-center gap-1 px-2 py-1 text-[11px] font-bold"
-              >
-                <PixelIcon name="arrowLeft" size={12} />
-                <span>主屏</span>
-              </Link>
+              webReturnControl('主屏')
             )}
           </div>
         </div>
 
         {/* 核心像素渲染区（完全无框；边缘留白或左上角小点可拖动窗口，星球本体默认拖拽旋转） */}
         <div
+          ref={petSceneRef}
           className={`relative flex w-full items-center justify-center ${
             isDesktopApp ? 'lingyu-drag-region h-[min(76vw,calc(100dvh-110px),320px)]' : 'h-[min(76vw,320px)] sm:h-[320px]'
           }`}

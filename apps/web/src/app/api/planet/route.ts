@@ -24,14 +24,19 @@ export async function GET(req: Request) {
       } catch {
         return accountResponse({ error: '工作台账号标识无效' }, 400);
       }
-      return accountResponse(await getCloudPlanet(email));
+      const { owner, snapshot } = await getCloudPlanet(email);
+      const response = accountResponse(snapshot);
+      response.headers.set('x-lingyu-planet-owner', `cloud:${owner}`);
+      return response;
     } catch (error) {
       return cloudFailure(error);
     }
   }
   const account = resolveRequestAccount(req);
   const profile = loadProfile(undefined, account.id);
-  return NextResponse.json(buildPlanetSnapshot(profile));
+  return NextResponse.json(buildPlanetSnapshot(profile), {
+    headers: { 'x-lingyu-planet-owner': `local:${encodeURIComponent(account.id)}` },
+  });
 }
 
 export async function POST(req: Request) {

@@ -500,16 +500,21 @@ html.lingyu-pet-transparent body {
   box-shadow: 2px 2px 0 var(--console-shell-lo);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .ly-coach-package { animation: lyCoachPackage 650ms steps(12, end) both; }
-}
-@keyframes lyCoachPackage {
-  0% { transform: translate(0, 22px) scale(.6); opacity: 0; }
-  25% { opacity: 1; }
-  55% { transform: translate(25px, -18px) rotate(-20deg); }
-  100% { transform: translate(42px, 5px) rotate(0); }
-}
 
+.studio-universe-controls {
+  padding: 4px 8px 6px;
+}
+.studio-universe-controls > .px-deck-well {
+  box-shadow: none;
+  border-color: var(--console-ink);
+}
+.studio-universe-controls > .px-lcd-panel {
+  border-width: 1px;
+  box-shadow: none;
+}
+.studio-universe-controls .px-speaker-slot {
+  display: none;
+}
 .ly-adoption-veil {
   animation: lyAdoptionDiveVeil 1650ms ease-in-out both;
 }

@@ -562,8 +562,8 @@ export async function getCloudPlanet(expectedEmail?: string | null) {
     devicesRes as Array<{ revoked_at: string | null; last_used_at?: string | null }>,
   );
   return {
-    ...snapshotWithState.snapshot,
-    bindingEvidence,
+    owner: user.id,
+    snapshot: { ...snapshotWithState.snapshot, bindingEvidence },
   };
 }
 

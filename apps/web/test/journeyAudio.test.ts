@@ -298,15 +298,15 @@ test('主界面讲解在 pet 步骤完成后淡出引导配乐回到正式星球
   });
 });
 
-test('显式进入桌宠讲解走现有桌宠入口，返主屏没有守护告别交接', () => {
+test('首次桌宠教程独立触发，主引导和原生入口没有强制接续', () => {
   const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
   const companionSrc = readFileSync(new URL('../src/components/CompanionWidget.tsx', import.meta.url), 'utf8');
   const desktopMain = readFileSync(new URL('../../../desktop/main.cjs', import.meta.url), 'utf8');
   const desktopPreload = readFileSync(new URL('../../../desktop/preload.cjs', import.meta.url), 'utf8');
 
-  assert.match(studioSrc, /lingyuDesktop.showPet\(true\)/);
-  assert.match(desktopPreload, /ipcRenderer.send\('lingyu:show-pet', coach === true\)/);
-  assert.match(desktopMain, /createPetWindow\(undefined, coach === true\)/);
+  assert.match(studioSrc, /onDownloadStart=\{finishFirstLaunch\}/);
+  assert.match(desktopPreload, /ipcRenderer.send\('lingyu:show-pet'\)/);
+  assert.doesNotMatch(desktopMain, /[?&]coach=1/);
   assert.doesNotMatch(companionSrc, /coachFinish|pending-coach-farewell/);
 });
 

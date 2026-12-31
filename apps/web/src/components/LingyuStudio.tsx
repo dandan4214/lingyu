@@ -511,7 +511,7 @@ export default function LingyuStudio({
   initialAccounts?: AccountSummary[];
   initialActiveAccountId?: string;
   suspended?: boolean;
-  onOpenWebPet?: (coach?: boolean, dark?: boolean) => void;
+  onOpenWebPet?: (dark: boolean) => void;
 }) {
   const [dataMode, setDataMode] = useState<'real' | 'sandbox'>(publicDemo ? 'sandbox' : 'real');
   const [realSnapshot, setRealSnapshot] = useState<PlanetSnapshotResponse | null>(
@@ -565,6 +565,7 @@ export default function LingyuStudio({
   const [firstLaunchStep, setFirstLaunchStep] = useState<FirstLaunchStep | null>(null);
   const [coachReturning, setCoachReturning] = useState(false);
   const [coachGrowthReplayStage, setCoachGrowthReplayStage] = useState<1 | 2 | 3 | 4 | null>(null);
+  const growthEdgeRef = useRef<{ stage: number; since: number } | null>(null);
   const coachGrowthReplayKeyRef = useRef<string | null>(null);
 
   const previewCoachReplay = useRef(false);
@@ -732,7 +733,7 @@ export default function LingyuStudio({
   function finishFirstLaunch() {
     if (coachReturning) return;
     rememberCoachComplete();
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
+    if (firstLaunchStep === 'install' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) finishCoachReturn();
     else setCoachReturning(true);
   }
 
@@ -743,23 +744,13 @@ export default function LingyuStudio({
     previewCoachReplay.current = false;
   }
 
-  function enterPetCoach() {
-    rememberCoachComplete();
-    setFirstLaunchStep(null);
-    if (nativePet) {
-      if (window.lingyuDesktop?.showPet) window.lingyuDesktop.showPet(true);
-      else toggleNativePet();
-    }
-    else if (onOpenWebPet) onOpenWebPet(true, isDark);
-    else window.location.assign('/companion?coach=1');
-  }
-
   const showPet = !publicDemo || allowDemoPet;
   const nativePet = isDesktopApp && typeof window.lingyuDesktop?.togglePet === 'function';
   const coachSteps: FirstLaunchStep[] = publicDemo
     ? ['planet', 'tile', 'usage', 'share']
     : ['planet', 'tile', 'note', 'sync', 'usage', 'share'];
-  if (showPet) coachSteps.push('care', ...(nativePet ? [] : ['install'] as const));
+  coachSteps.push('care');
+  if (!isDesktopApp) coachSteps.push('install');
   const coachStepIdx = firstLaunchStep ? coachSteps.indexOf(firstLaunchStep) : -1;
   const nextCoachStep = coachStepIdx >= 0 ? coachSteps[coachStepIdx + 1] : undefined;
 
@@ -768,10 +759,6 @@ export default function LingyuStudio({
   }
 
   function advanceFirstLaunch() {
-    if (firstLaunchStep === 'install' || (firstLaunchStep === 'care' && !nextCoachStep)) {
-      enterPetCoach();
-      return;
-    }
     if (nextCoachStep === 'care') {
       setSelectedIdx(coachTodayIdx);
       setView('tile');
@@ -886,6 +873,7 @@ export default function LingyuStudio({
   const [sidebarOpen, setSidebarOpen] = useState(labMode);
   const [settingsDrawerOpen, setSettingsDrawerOpen] = useState(false);
   const [notePopoverOpen, setNotePopoverOpen] = useState(false);
+  useEffect(() => setNotePopoverOpen(false), [view, selectedIdx]);
   const [demoPresetIdx, setDemoPresetIdx] = useState(0);
   const [scanlinesOn, setScanlinesOn] = useState(true);
   const [showGrid, setShowGrid] = useState(true);
@@ -2534,6 +2522,7 @@ export default function LingyuStudio({
   // 星球渲染循环
   const anyModalOpen =
     suspended ||
+    notePopoverOpen ||
     timelineOpen ||
     sealOpen ||
     shareOpen ||
@@ -2666,7 +2655,10 @@ export default function LingyuStudio({
   }, [labMode, demoHydrated, onboardingOpen, robotBindingOpen, adoptionIntroOpen, adoptionOpen,
     planetNameLocked, firstLaunchStep, adoptionArrival, stageMode, suspended]);
 
-  const coachVisible = Boolean(!anyModalOpen && stageMode === 'ready' && firstLaunchStep && !viewingArchive && (view === 'planet' || view === 'tile'));
+  const coachNeedsTile = firstLaunchStep === 'tile' || firstLaunchStep === 'note' ||
+    firstLaunchStep === 'sync' || firstLaunchStep === 'care' || firstLaunchStep === 'install';
+  const coachVisible = Boolean(!anyModalOpen && stageMode === 'ready' && firstLaunchStep &&
+    !viewingArchive && (view === 'tile' || (view === 'planet' && !coachNeedsTile)));
   useEffect(() => {
     if (labMode || publicDemo || resumedArrival.current || stageMode !== 'ready' || !realSnapshot?.planetNameLocked) return;
     try {
@@ -2740,7 +2732,15 @@ export default function LingyuStudio({
       paintedFirst = true;
       const dt = Math.max(0, Math.min(80, now - last)) / 16.67; last = now; t += dt / 60;
       dioramaRendererRef.current!.setHideRobot(hideTileRobot);
-      dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir);
+      const stage = coachGrowthReplayStage;
+      if (stage !== null && growthEdgeRef.current?.stage !== stage) {
+        growthEdgeRef.current = { stage, since: now };
+      } else if (stage === null) {
+        growthEdgeRef.current = null;
+      }
+      const edge = growthEdgeRef.current;
+      const edgeProgress = edge ? (now - edge.since) / (2200 / Math.max(2, curTileStage)) : null;
+      dioramaRendererRef.current!.renderFrame(ctx, imgData, t, dt, wind, windDir, edgeProgress);
       formTick += 1;
       if (formTick % 12 === 0) {
         const f = dioramaRendererRef.current!.getRobotForm();
@@ -2749,7 +2749,7 @@ export default function LingyuStudio({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [stageMode, view, wind, windDir, effectiveDioramaState, anyModalOpen, hideTileRobot]);
+  }, [stageMode, view, wind, windDir, effectiveDioramaState, anyModalOpen, hideTileRobot, coachGrowthReplayStage, curTileStage]);
 
   // 原生非被动 wheel / gesture 监听：仅在星球与生态箱画布视图内锁死缩放（个人星系页保持正常纵向滚动）
   useEffect(() => {
@@ -3180,7 +3180,7 @@ export default function LingyuStudio({
                 ) : (
                   <Link
                     href={COMPANION_PATH}
-                    onNavigate={onOpenWebPet ? (event) => { event.preventDefault(); onOpenWebPet(false, isDark); } : undefined}
+                    onNavigate={onOpenWebPet ? (event) => { event.preventDefault(); onOpenWebPet(isDark); } : undefined}
                     data-tour-anchor="pet"
                     aria-label="桌宠"
                     title="打开悬浮陪伴桌宠"
@@ -3500,116 +3500,6 @@ export default function LingyuStudio({
               onPointerLeave={() => { rotRef.current.hover = -1; setHoverInfo(null); }}
             />
 
-            {/* 无框纯宇宙沉浸模式：底部极轻盈通透悬浮控制条（自适应白昼/星夜高对比度） */}
-            {isUniverseTheme && (
-              <div
-                data-testid="planet-frameless-controls"
-                className="absolute right-4 bottom-4 left-4 z-20 flex flex-wrap items-center justify-between gap-2 sm:right-6 sm:bottom-5 sm:left-6"
-              >
-                <div
-                  className={`flex items-center gap-2 border px-3 py-1.5 text-xs ${
-                    planetDark
-                      ? 'border-[#3a4b73]/70 bg-[#13192b]/82 text-[#d9e4f7]'
-                      : 'border-[#3c3329]/35 bg-[#fbf7ee]/90 text-[#241f1a] shadow-[2px_2px_0_rgba(36,31,26,0.12)]'
-                  }`}
-                >
-                  <span className={`font-pixel ${planetDark ? 'text-[#ffdb92]' : 'text-[#8c4b14]'}`}>
-                    {displayPlanetName}
-                  </span>
-                  <span className="opacity-50">·</span>
-                  <span className={`font-pixel-en text-[11px] ${planetDark ? 'text-[#9be8ff]' : 'text-[#2c5282]'}`}>
-                    {litDaysNow}/30
-                  </span>
-                  {publicDemo && !labMode && (
-                    <span
-                      data-testid="demo-planet-badge"
-                      className={`border px-1.5 py-0.5 text-[10px] font-semibold ${
-                        planetDark
-                          ? 'border-[#ebb043]/70 bg-[#2a2112] text-[#ffdb92]'
-                          : 'border-[#8c4b14]/50 bg-[#f6e8c8] text-[#6d390b]'
-                      }`}
-                    >
-                      示范星球 · 仅作示例
-                    </span>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {demoCta.showRegisterCta && onCloudRegister && (
-                    <button
-                      type="button"
-                      data-testid="demo-bind-cta-btn"
-                      onClick={onCloudRegister}
-                      className="cursor-pointer border-2 border-[#090d16] bg-[#ebb043] px-2.5 py-1.5 text-xs font-bold text-[#1a140d] shadow-[2px_2px_0_#090d16] transition hover:brightness-105"
-                    >
-                      开始注册 · 创建我的星球
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setView('galaxy')}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
-                      planetDark
-                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
-                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
-                    }`}
-                  >
-                    <PixelIcon name="badge" size={12} />
-                    <span>我的星系</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDashboardOpen(true)}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
-                      planetDark
-                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
-                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
-                    }`}
-                  >
-                    <PixelIcon name="chart" size={12} />
-                    <span>用量看板</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTimelineOpen(true)}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
-                      planetDark
-                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
-                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
-                    }`}
-                  >
-                    <PixelIcon name="calendar" size={12} />
-                    <span>时间轴</span>
-                  </button>
-                  {!publicDemo && latestFrozenRecapEntry && !viewingArchive && (
-                    <button
-                      type="button"
-                      onClick={() => setRecapOpen(true)}
-                      className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
-                        planetDark
-                          ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
-                          : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
-                      }`}
-                    >
-                      <PixelIcon name="sparkle" size={12} />
-                      <span>昨日回顾</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    data-testid="planet-theme-toggle"
-                    onClick={() => setPlanetDark((d) => !d)}
-                    className={`flex cursor-pointer items-center gap-1.5 border px-2.5 py-1.5 text-xs font-bold transition ${
-                      planetDark
-                        ? 'border-[#3a4b73]/80 bg-[#13192b]/85 text-[#dbe6fa] hover:border-[#ffdb92] hover:text-[#ffdb92]'
-                        : 'border-[#3c3329]/40 bg-[#fbf7ee]/90 text-[#241f1a] hover:border-[#241f1a] hover:bg-white'
-                    }`}
-                  >
-                    <PixelIcon name={planetDark ? 'sun' : 'moon'} size={12} />
-                    <span>{planetDark ? '白昼' : '星夜'}</span>
-                  </button>
-                </div>
-              </div>
-            )}
           </>
         ) : (
           <div
@@ -3650,21 +3540,12 @@ export default function LingyuStudio({
             })}
             <canvas
               ref={tileCanvasRef}
+              data-coach-growth-edge={coachGrowthReplayStage ?? undefined}
               width={DIORAMA_W}
               height={DIORAMA_H}
               className="pixel-canvas relative z-10 h-full w-full cursor-pointer"
               onClick={handleTileClick}
             />
-            {coachGrowthReplayStage !== null && (
-              <div
-                key={`coach-aura-${coachGrowthReplayStage}`}
-                data-testid="coach-growth-aura"
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-              >
-                <span className="h-[58%] w-[58%] rounded-full border-2 border-[#ffdf8a]/75 shadow-[0_0_24px_rgba(255,223,138,0.45),inset_0_0_18px_rgba(126,243,255,0.3)] motion-safe:animate-[lyAdoptionGlimmer_620ms_ease-out_both]" />
-              </div>
-            )}
           </div>
         )}
 
@@ -4003,8 +3884,9 @@ export default function LingyuStudio({
         </div>
 
         {/* 纯净用户端：底部复古游戏机实体控制面板（个人信息页与无框纯宇宙模式不显示厚底栏） */}
-        {!labMode && view !== 'profile' && !isUniverseTheme && (
-          <footer className="relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3">
+        {!labMode && view !== 'profile' && (
+          <footer data-testid="studio-controls"
+            className={`relative z-20 grid grid-cols-1 items-stretch gap-2 px-1 sm:grid-cols-[1.55fr_auto_auto] sm:gap-3 ${isUniverseTheme ? 'studio-universe-controls' : ''}`}>
             {/* 左区：LCD 点阵信息副屏 */}
             <div className="px-lcd-panel flex min-w-0 flex-col justify-between gap-1.5 px-3 py-2">
               {stageMode !== 'ready' ? (
@@ -4214,7 +4096,7 @@ export default function LingyuStudio({
                         {tileVisuals[selectedIdx]?.displayTitle ?? curState.title} · {fmtTokens(curEntry.lit ? curEntry.st.tokens : 0)} Token
                       </span>
                     </div>
-                    <span className="font-pixel-en shrink-0 text-[11px] text-[var(--console-lcd-mute)]">
+                    <span className={`text-[11px] text-[var(--console-lcd-mute)] ${syncNotice ? 'min-w-0 max-w-[58%] text-right' : 'font-pixel-en shrink-0'}`}>
                       {!publicDemo && !labMode && syncRecovery ? (
                         <button
                           type="button"
@@ -4246,7 +4128,7 @@ export default function LingyuStudio({
                           待绑定采集
                         </button>
                       ) : syncNotice ? (
-                        <span className={syncNotice.isError ? 'text-rose-400' : 'text-[#5be37d]'}>{syncNotice.text}</span>
+                        <span title={syncNotice.text} className={`line-clamp-2 break-words leading-snug ${syncNotice.isError ? 'text-rose-400' : 'text-[#5be37d]'}`}>{syncNotice.text}</span>
                       ) : (
                         <>04:00 定格 <FreezeCountdownText nextFreezeIso={realSnapshot?.nextFreezeIso} /></>
                       )}
@@ -4278,6 +4160,12 @@ export default function LingyuStudio({
             <div className="px-deck-well relative flex flex-wrap items-center justify-center gap-2 px-2.5 py-1.5">
               {publicDemo ? (
                 <>
+                  {isUniverseTheme && demoCta.showRegisterCta && onCloudRegister && (
+                    <button type="button" data-testid="demo-bind-cta-btn" onClick={onCloudRegister}
+                      className="px-console-btn-amber cursor-pointer px-2.5 py-1.5 text-xs font-bold">
+                      开始注册 · 创建我的星球
+                    </button>
+                  )}
                   <button
                     type="button"
                     data-testid="demo-surge-btn"
@@ -4344,7 +4232,7 @@ export default function LingyuStudio({
                         className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
                       >
                         <PixelIcon name="sparkle" size={13} />
-                        <span>无框宇宙</span>
+                        <span>{isUniverseTheme ? '主机边框' : '无框宇宙'}</span>
                       </button>
                     </>
                   )}
@@ -4368,9 +4256,9 @@ export default function LingyuStudio({
               ) : view === 'tile' ? (
                 <>
                   {curEntry.lit && !viewingArchive && (
-                    <div className="relative">
+                    <div className="sm:relative">
                       {notePopoverOpen && (
-                        <div className="px-deck-panel absolute bottom-11 left-1/2 z-40 flex w-72 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col gap-2 p-3 text-[#f3ecda] sm:right-0 sm:left-auto sm:translate-x-0">
+                        <div className="px-deck-panel absolute right-2 bottom-full left-2 z-40 flex flex-col gap-2 p-3 text-[#f3ecda] sm:right-0 sm:bottom-11 sm:left-auto sm:w-72">
                           <div className="flex items-center justify-between text-xs font-bold">
                             <span>今日一句话</span>
                             {noteSavedTip && <span className="text-[11px] text-[#5be37d]">已保存</span>}
@@ -4451,10 +4339,11 @@ export default function LingyuStudio({
                       </button>
                     </div>
                   )}
-                  {firstLaunchStep === 'note' && !curEntry.lit && !viewingArchive && (
-                    <button type="button" data-tour-anchor="note" disabled className="px-console-btn px-3 py-1.5 text-xs opacity-60">
-                      记一句
-                    </button>
+                  {!curEntry.lit && !viewingArchive && (
+                    <span className="flex items-center gap-1.5 border border-[var(--console-ink)] bg-[var(--console-lcd)] px-2.5 py-1.5 text-xs text-[var(--console-lcd-mute)]" data-testid="tile-note-locked">
+                      <PixelIcon name="note" size={13} />
+                      破土后可记一句
+                    </span>
                   )}
                   {!viewingArchive && (
                     <button
@@ -4505,6 +4394,7 @@ export default function LingyuStudio({
                   <button
                     type="button"
                     data-testid="planet-open-dashboard-btn"
+                    data-tour-anchor="usage"
                     onClick={() => setDashboardOpen(true)}
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
                   >
@@ -4545,7 +4435,7 @@ export default function LingyuStudio({
                     className="px-console-btn flex cursor-pointer items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold"
                   >
                     <PixelIcon name="sparkle" size={13} />
-                    <span>无框宇宙</span>
+                    <span>{isUniverseTheme ? '主机边框' : '无框宇宙'}</span>
                   </button>
                 </>
               ) : (
@@ -5682,7 +5572,7 @@ export default function LingyuStudio({
             }
             onOpenTile={() => openTile(coachTodayIdx)}
             onNext={advanceFirstLaunch}
-            onDownloadStart={enterPetCoach}
+            onDownloadStart={finishFirstLaunch}
             onSkip={() => finishFirstLaunch()}
           />
         )}

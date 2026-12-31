@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('lingyuDesktop', {
   isDesktop: true,
   platform: process.platform,
   openStudio: () => ipcRenderer.send('lingyu:open-studio'),
-  showPet: (coach = false) => ipcRenderer.send('lingyu:show-pet', coach === true),
+  showPet: () => ipcRenderer.send('lingyu:show-pet'),
   hidePet: () => ipcRenderer.send('lingyu:hide-pet'),
   togglePet: () => ipcRenderer.send('lingyu:toggle-pet'),
   setAlwaysOnTop: (flag) => ipcRenderer.send('lingyu:set-always-on-top', Boolean(flag)),

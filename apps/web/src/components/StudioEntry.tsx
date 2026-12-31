@@ -111,13 +111,11 @@ export default function StudioEntry({
   cloudAvailable?: boolean;
 }) {
   const [petRoute, setPetRoute] = useState(false);
-  const [petCoaching, setPetCoaching] = useState(false);
   const [petInitialDark, setPetInitialDark] = useState(false);
 
   useEffect(() => {
     const syncRoute = () => {
       setPetRoute(window.location.pathname === '/companion');
-      setPetCoaching(new URLSearchParams(window.location.search).get('coach') === '1');
     };
     const resetPetRoute = () => {
       if (window.location.pathname !== '/companion') return;
@@ -134,9 +132,8 @@ export default function StudioEntry({
 
   const navigation = {
     suspended: petRoute,
-    onOpenWebPet: (coach = false, dark = false) => {
-      window.history.pushState({ lingyuEmbeddedPet: true }, '', coach ? '/companion?coach=1' : '/companion');
-      setPetCoaching(coach);
+    onOpenWebPet: (dark: boolean) => {
+      window.history.pushState({ lingyuEmbeddedPet: true }, '', '/companion');
       setPetInitialDark(dark);
       setPetRoute(true);
     },
@@ -151,7 +148,6 @@ export default function StudioEntry({
           cloudAvailable={cloudAvailable}
           cloudEmail={email}
           embedded
-          startCoach={petCoaching}
           initialDark={petInitialDark}
           onReturn={() => window.history.back()}
         />

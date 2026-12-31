@@ -504,12 +504,12 @@ function createDockIcon() {
   return icon.isEmpty() ? nativeImage.createFromBuffer(createPixelPlanetPngBuffer(128)) : icon;
 }
 
-function createPetWindow(requestedStyle, coach = false) {
+function createPetWindow(requestedStyle) {
   if (!serverReady) return;
   const targetStyle = requestedStyle === 'mini' || requestedStyle === 'full'
     ? requestedStyle
     : desktopPrefs.petStyle;
-  const petUrl = `${PET_URL}&petStyle=${targetStyle}${coach ? '&coach=1' : ''}`;
+  const petUrl = `${PET_URL}&petStyle=${targetStyle}`;
   if (requestedStyle) {
     desktopPrefs = { ...desktopPrefs, petStyle: targetStyle };
     saveDesktopPrefs(DATA_DIR, desktopPrefs);
@@ -520,7 +520,6 @@ function createPetWindow(requestedStyle, coach = false) {
   }
   if (petWindow && !petWindow.isDestroyed()) {
     applyPetWindowStyle(targetStyle);
-    if (coach) void petWindow.loadURL(petUrl);
     if (targetStyle === 'mini') {
       petWindow.showInactive();
     } else {
@@ -966,8 +965,8 @@ ipcMain.on('lingyu:open-studio', () => {
   if (serverReady) createStudioWindow();
   else void bootDesktopApp();
 });
-ipcMain.on('lingyu:show-pet', (_event, coach) => {
-  createPetWindow(undefined, coach === true);
+ipcMain.on('lingyu:show-pet', () => {
+  createPetWindow();
   rebuildTrayMenu();
 });
 ipcMain.on('lingyu:hide-pet', () => {

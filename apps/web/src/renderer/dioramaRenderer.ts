@@ -1165,6 +1165,12 @@ interface BakedBaseCacheEntry {
   bakedBase: Uint32Array;
   topSurfaceMask: Uint8Array;
   animCells: AnimatedCell[];
+  surfaceRim: SurfaceRimPixel[];
+}
+
+interface SurfaceRimPixel {
+  index: number;
+  turn: number;
 }
 
 const MAX_BAKED_BASE_CACHE = 24;
@@ -1182,6 +1188,7 @@ export class DioramaRenderer {
   private topSurfaceMask = new Uint8Array(DIORAMA_W * DIORAMA_H);
   private frameBuf = new Uint32Array(DIORAMA_W * DIORAMA_H);
   private animCells: AnimatedCell[] = [];
+  private surfaceRim: SurfaceRimPixel[] = [];
   private sprites: PixelSprite[] = [];
   private piles = new Map<string, { c: number; expireAt: number; maxLife: number }>();
   private particles: Array<{ x: number; y: number; gy: number; vx: number; vy: number; c: number; f: number }> = [];
@@ -1848,6 +1855,7 @@ export class DioramaRenderer {
       this.bakedBase.set(cachedBase.bakedBase);
       this.topSurfaceMask.set(cachedBase.topSurfaceMask);
       this.animCells = cachedBase.animCells;
+      this.surfaceRim = cachedBase.surfaceRim;
       return;
     }
 
@@ -1863,6 +1871,7 @@ export class DioramaRenderer {
 
     // 1. 单遍预计算顶面菱形区域的掩码、高度图与每列最前缘，彻底消除 3× 重复 surfaceHeight 与 5× 重复 isInsideFootprint！
     this.topSurfaceMask.fill(0);
+    this.surfaceRim = [];
     const terraceStage = lmFlat?.terraceStage ?? 0;
     const heightCtx = buildHeightCtx(medium, seedNum, activeSlots, sandOasis, lmFlat);
     const minPx = ISO_CX - ISO_RX;
@@ -2140,6 +2149,11 @@ export class DioramaRenderer {
           const idx = topY * DIORAMA_W + px;
           this.bakedBase[idx] = topPacked;
           this.topSurfaceMask[idx] = 1;
+          if (nearEdge) {
+            // Advance around the horizontal footprint; draw at this column's baked top elevation.
+            const turn = (Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI);
+            this.surfaceRim.push({ index: idx, turn });
+          }
           if (wave === 1 || wave === 2 || wave === 3) {
             this.animCells.push({ idx, x: px, y: topY, wave });
           }
@@ -2655,6 +2669,7 @@ export class DioramaRenderer {
       bakedBase: new Uint32Array(this.bakedBase),
       topSurfaceMask: new Uint8Array(this.topSurfaceMask),
       animCells: this.animCells,
+      surfaceRim: this.surfaceRim,
     });
   }
 
@@ -4006,7 +4021,7 @@ export class DioramaRenderer {
     }
   }
 
-  public renderFrame(ctx: CanvasRenderingContext2D, imgData: ImageData, time: number, dt: number, wind: WindMode, dir: 1 | -1): void {
+  public renderFrame(ctx: CanvasRenderingContext2D, imgData: ImageData, time: number, dt: number, wind: WindMode, dir: 1 | -1, growthTurn: number | null = null): void {
     this.curTime = time;
     const st = this.state;
     if (!st) return;
@@ -4026,6 +4041,15 @@ export class DioramaRenderer {
         if (Math.sin(time * 1.8 + ph) > 0.72) {
           this.frameBuf[cell.idx] = LAVA_PULSE_PACKED;
         }
+      }
+    }
+
+    if (growthTurn !== null && growthTurn < 1) {
+      const fade = Math.min(1, (1 - growthTurn) * 7);
+      for (const pixel of this.surfaceRim) {
+        const behind = (growthTurn - pixel.turn + 1) % 1;
+        const trail = Math.max(0, 1 - behind / 0.28);
+        blendPixel(this.frameBuf, pixel.index, [255, 221, 133], fade * (0.32 + 0.68 * trail));
       }
     }
 

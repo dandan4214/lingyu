@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { CoachInstallPackage } from './CoachInstallPackage';
 import { CompanionRobot, paintRobotRocket, type RobotMotionPreset } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
 import { drawPixelHeart } from '@/renderer/robotPixelFx';
@@ -62,7 +63,7 @@ function getMessage(props: CoachProps): string {
     case 'care':
       return farewellCoachMessage(props.tileStage ?? 0);
     case 'install':
-      return `要把我带到桌面吗？可以下载 macOS 桌面端。${DESKTOP_COMPANION_PROMISE}`;
+      return `喏，这是 macOS 安装包。${DESKTOP_COMPANION_PROMISE}`;
   }
 }
 
@@ -402,8 +403,15 @@ export function RobotCoach({
   const tailStyle = horizontal
     ? { top: clamp(20 - layout.bubbleY, 8, layout.height - 14), [layout.tail]: -5 }
     : { left: clamp(20 - layout.bubbleX, 8, layout.width - 14), [layout.tail]: -5 };
+  const installing = dialogVisible && Boolean(download);
+  const stackMedia = innerWidth < 560;
+  const panelWidth = Math.min(innerWidth - 24, 392);
+  const installPosition = {
+    left: clamp(layout.x - 8, 12, innerWidth - panelWidth - 12),
+    top: clamp(layout.y - 42, 12, innerHeight - (stackMedia ? 238 : 154) - 12),
+  };
   return createPortal(
-    <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={step}>
+    <div className="pointer-events-none fixed inset-0 z-[48]" data-testid="first-launch-coach" data-coach-step={installing ? 'install' : step}>
       {depthArrival && !dialogVisible && (
         <button type="button" onClick={() => skipFlight.current?.()}
           className="px-console-btn pointer-events-auto absolute right-4 bottom-4 min-h-10 px-3 text-xs font-bold">
@@ -414,8 +422,10 @@ export function RobotCoach({
         <span aria-hidden="true" data-testid="coach-target" className="absolute border-2 border-[#ffdb92]"
           style={{ top: layout.target.top, left: layout.target.left, width: layout.target.width, height: layout.target.height }} />
       )}
-      <div ref={carrierRef} className="absolute" style={{ left: layout.x, top: layout.y }}>
+      <div ref={carrierRef} className="absolute"
+        style={installing ? installPosition : { left: layout.x, top: layout.y }}>
         <div
+          className={installing ? 'pointer-events-none absolute left-[11px] top-[32px] z-10' : undefined}
           data-testid="coach-rocket"
           data-flight-phase={flightPhase ?? 'idle'}
           data-robot-preset={flightPhase ? 'rocket-flight' : (motionPreset ?? (celebrateHeart ? 'happy-hop-heart' : 'hover-present'))}
@@ -428,30 +438,36 @@ export function RobotCoach({
             celebrateHeart={Boolean(celebrateHeart && dialogVisible)}
           />
         </div>
-        {dialogVisible && download && (
-          <span aria-hidden="true" className="ly-coach-package absolute left-10 -top-2 z-10 border-2 border-[#090d16] bg-[#ebb043] p-1 text-[#161f36]">
-            <span className="font-pixel-en text-[9px] font-bold">ZIP</span>
-          </span>
-        )}
         {dialogVisible && (
           <section aria-label="小机器人对话" data-testid="coach-bubble"
-            className="absolute flex flex-col border border-[#52678d] bg-[#161f36] px-2.5 py-1.5 text-[#f5efe0] shadow-[2px_2px_0_#090d16]"
-            style={{ left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>
-            <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
-            <p className="sr-only" role="status">{message}</p>
-            <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
-              <span data-testid="coach-typed">{text}</span>
-            </p>
-            <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
-              {!reading && download && (
-                <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
-                  data-testid="coach-mac-download"
-                  className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
-                  onClick={() => { trackEvent('download_dmg_click'); download(); }}>
-                  下载 macOS
-                </a>
-              )}
-              {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
+            className={`absolute border border-[#52678d] bg-[#161f36] text-[#f5efe0] shadow-[2px_2px_0_#090d16] ${installing ? 'grid' : 'flex flex-col'}`}
+            style={installing ? {
+              left: 0, top: 0, width: panelWidth, gridTemplateColumns: stackMedia ? '1fr' : '113px minmax(0, 1fr)',
+            } : { left: layout.bubbleX, top: layout.bubbleY, width: layout.width, height: layout.height }}>
+            {installing ? (
+              <div aria-hidden="true" className={`h-[91px] overflow-hidden border-[#52678d] bg-[#10192f] ${stackMedia ? 'border-b' : 'h-full border-r'}`}>
+                <CoachInstallPackage />
+              </div>
+            ) : (
+              <span aria-hidden="true" className="absolute size-2 rotate-45 border border-[#52678d] bg-[#161f36]" style={tailStyle} />
+            )}
+            <div data-testid="coach-dialog-copy"
+              className={`flex min-h-0 min-w-0 flex-1 flex-col px-2.5 py-1.5 ${installing ? 'min-h-[126px]' : ''}`}>
+              <p className="sr-only" role="status">{message}</p>
+              <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
+                <span data-testid="coach-typed">{text}</span>
+              </p>
+              <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
+                {!reading && download && (
+                  <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
+                    data-testid="coach-mac-download"
+                    className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
+                    onClick={() => { trackEvent('download_dmg_click'); download(); }}>
+                    下载 macOS
+                  </a>
+                )}
+                {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
+              </div>
             </div>
           </section>
         )}
@@ -476,9 +492,9 @@ export function FirstLaunchCoach(props: CoachProps) {
     onSkip={props.step === 'planet' ? props.onSkip : undefined}
     nextLabel={
       props.step === 'install'
-        ? '稍后，先看网页桌宠'
+        ? '稍后'
         : props.step === 'care'
-          ? props.hasNext ? '看看桌面版' : '打开桌宠'
+          ? props.hasNext ? '看看安装包' : '完成'
         : props.step === 'planet'
           ? '进入地块'
           : props.hasNext

@@ -72,7 +72,7 @@ export function tileCoachMessage({
 /** 进入桌宠前，在今日地块旁交代照看安排。 */
 export function farewellCoachMessage(stage: number): string {
   if (stage >= 4) {
-    return '今天这块已经长到满阶啦，我会照看它。明天凌晨 4 点后回来，我们再点亮下一块地块。';
+    return '今天这块已经长到顶啦！你先忙，今晚我帮你看着。明天有了新用量，咱们再养下一块。';
   }
-  return '我会照看这块地块，忙完这一阵，一小时后回来看看变化。';
+  return '好啦，你先去忙吧，这块地我帮你看着。过一小时回来瞧瞧，说不定又长高了一点呢！';
 }

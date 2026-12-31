@@ -64,26 +64,18 @@ test('Web 微缩小球态移除底部黑色提示框且顶部切换栏独立 fix
   assert.equal(src.includes('hasCoachQuery ||'), false);
 });
 
-test('桌宠独立首次讲解只触发一次：开始即写 PET_COACH_KEY，中途退出/刷新/重开不再自动弹', () => {
-  const store = new Map<string, string>();
+test('桌宠首次讲解按已核验账号记录，旧标记只迁移给一个真实账号', () => {
+  const store = new Map<string, string>([[PET_COACH_KEY, '1']]);
   const storage = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => { store.set(k, v); },
   };
-
-  // 1. 首次进入完整态：触发 pet-drag 并立刻写入既有 PET_COACH_KEY
-  assert.equal(claimFirstPetCoachEntry(storage, false), 'pet-drag');
-  assert.equal(store.get(PET_COACH_KEY), '1');
-
-  // 2. 即使中途关闭未点完成/跳过，再次进入或刷新也不再自动弹
-  assert.equal(claimFirstPetCoachEntry(storage, false), null);
-  assert.equal(claimFirstPetCoachEntry(storage, true), null);
-
-  // 3. 首次直接进入微缩态：触发 pet-orbit 并立即锁定
-  store.clear();
-  assert.equal(claimFirstPetCoachEntry(storage, true), 'pet-orbit');
-  assert.equal(store.get(PET_COACH_KEY), '1');
-  assert.equal(claimFirstPetCoachEntry(storage, false), null);
+  assert.equal(claimFirstPetCoachEntry(storage, 'demo', false), null);
+  assert.equal(claimFirstPetCoachEntry(storage, 'cloud:a', false), null);
+  assert.equal(claimFirstPetCoachEntry(storage, 'cloud:b', true), 'pet-orbit');
+  assert.equal(claimFirstPetCoachEntry(storage, 'cloud:b', false), null);
+  assert.equal(claimFirstPetCoachEntry(storage, 'cloud:a', true), null);
+  assert.equal(claimFirstPetCoachEntry(storage, 'local:default', false), 'pet-drag');
 });
 
 test('地块首次讲解路线 B（S2/S3/S4）播报真实 Token 与破土成长跨度，并映射正确阶梯', () => {
@@ -123,9 +115,9 @@ test('地块首次讲解路线 B（S2/S3/S4）播报真实 Token 与破土成长
   );
 });
 
-test('进入桌宠前先照看地块，安装邀请复用机器人，返回工作台不播第三段', () => {
-  assert.equal(farewellCoachMessage(2), '我会照看这块地块，忙完这一阵，一小时后回来看看变化。');
-  assert.match(farewellCoachMessage(4), /满阶.*明天凌晨 4 点/);
+test('主引导在地块收尾，安装邀请复用机器人，桌宠独立打开', () => {
+  assert.equal(farewellCoachMessage(2), '好啦，你先去忙吧，这块地我帮你看着。过一小时回来瞧瞧，说不定又长高了一点呢！');
+  assert.match(farewellCoachMessage(4), /长到顶.*明天有了新用量/);
   assert.doesNotMatch(farewellCoachMessage(4), /一小时/);
 
   const coachSrc = readFileSync(new URL('../src/components/FirstLaunchCoach.tsx', import.meta.url), 'utf8');
@@ -136,7 +128,8 @@ test('进入桌宠前先照看地块，安装邀请复用机器人，返回工�
   assert.doesNotMatch(petSrc, /coachFinish|pending-coach-farewell/);
   const studioSrc = readFileSync(new URL('../src/components/LingyuStudio.tsx', import.meta.url), 'utf8');
   assert.match(studioSrc, /coachSteps.push\('care'/);
-  assert.match(studioSrc, /onOpenWebPet\(true, isDark\)/);
+  assert.match(studioSrc, /onDownloadStart=\{finishFirstLaunch\}/);
+  assert.doesNotMatch(studioSrc, /enterPetCoach|companion\?coach=1/);
   assert.doesNotMatch(studioSrc, /coachFinish|pending-coach-farewell/);
 
   const skillSrc = readFileSync(
