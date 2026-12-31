@@ -2,6 +2,7 @@
 
 import React, { useEffect } from 'react';
 import { PixelIcon } from '@/components/PixelIcons';
+import { MacInstallGuideTrigger } from '@/components/MacInstallGuideModal';
 import { trackEvent } from '@/lib/analytics';
 import {
   DESKTOP_GROWTH_PROMPT_COPY,
@@ -99,6 +100,10 @@ export function DesktopDownloadPrompt({
             >
               {copy.dismissLabel}
             </button>
+          </div>
+
+          <div className="mt-1.5 flex items-center">
+            <MacInstallGuideTrigger testId="desktop-prompt-install-guide-btn" />
           </div>
         </div>
       </section>

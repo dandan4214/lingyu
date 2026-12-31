@@ -5,6 +5,7 @@ import type { MediumType } from '@lingyu/engine';
 import type { CollectorToolId, UsageInsightsSummary } from '@lingyu/collector';
 import { AmbientSoundControl } from '@/components/AmbientSoundControl';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
+import { MacInstallGuideTrigger } from '@/components/MacInstallGuideModal';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
@@ -826,17 +827,20 @@ export function ProfileView({
                     {DESKTOP_COMPANION_PROMISE}
                   </p>
                 </div>
-                <a
-                  href={MAC_DESKTOP_DOWNLOAD_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  data-testid="profile-mac-download-link"
-                  onClick={() => trackEvent('download_dmg_click')}
-                  className="px-console-btn-amber inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold no-underline"
-                >
-                  <PixelIcon name="download" size={12} />
-                  <span>下载 macOS 安装包</span>
-                </a>
+                <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
+                  <a
+                    href={MAC_DESKTOP_DOWNLOAD_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-testid="profile-mac-download-link"
+                    onClick={() => trackEvent('download_dmg_click')}
+                    className="px-console-btn-amber inline-flex shrink-0 cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-bold no-underline"
+                  >
+                    <PixelIcon name="download" size={12} />
+                    <span>下载 macOS 安装包</span>
+                  </a>
+                  <MacInstallGuideTrigger testId="profile-mac-install-guide-btn" />
+                </div>
               </div>
             )}
 

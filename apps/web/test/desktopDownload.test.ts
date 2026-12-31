@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  APPLE_UNIDENTIFIED_APP_SUPPORT_URL,
   DEFAULT_MAC_DESKTOP_DOWNLOAD_URL,
   DESKTOP_COMPANION_PROMISE,
   DESKTOP_GROWTH_PROMPT_COPY,
+  MAC_INSTALL_GUIDE,
   resolveDesktopGrowthPrompt,
   resolveMacDesktopDownloadUrl,
 } from '../src/lib/desktopDownload.ts';
@@ -77,4 +79,69 @@ test('ProfileView、AccountSettingsDrawer 与 LingyuStudio 接线检查：Web �
   assert.ok(studioSrc.includes('{!labMode && !isDesktopApp && ('));
   assert.ok(studioSrc.includes('<DesktopDownloadPrompt'));
   assert.ok(studioSrc.includes('resolveDesktopGrowthPrompt(saved, atMilestone, blocked, connected)'));
+});
+
+test('共用 macOS 安装教程内容符合 Apple 官方说明且四处入口全部接入', () => {
+  const modalSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MacInstallGuideModal.tsx'),
+    'utf8',
+  );
+  const coachSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/FirstLaunchCoach.tsx'),
+    'utf8',
+  );
+  const promptSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/DesktopDownloadPrompt.tsx'),
+    'utf8',
+  );
+  const profileSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/ProfileView.tsx'),
+    'utf8',
+  );
+  const drawerSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/AccountSettingsDrawer.tsx'),
+    'utf8',
+  );
+
+  assert.equal(MAC_INSTALL_GUIDE.triggerLabel, 'macOS 安装教程');
+  assert.equal(MAC_INSTALL_GUIDE.appleSupportUrl, APPLE_UNIDENTIFIED_APP_SUPPORT_URL);
+  assert.equal(APPLE_UNIDENTIFIED_APP_SUPPORT_URL, 'https://support.apple.com/zh-cn/102445');
+  assert.equal(MAC_INSTALL_GUIDE.steps.length, 3);
+
+  const combinedCopy = [
+    MAC_INSTALL_GUIDE.subtitle,
+    ...MAC_INSTALL_GUIDE.steps.map((s) => `${s.title} ${s.detail}`),
+    MAC_INSTALL_GUIDE.timingNote,
+    MAC_INSTALL_GUIDE.notarizationNote,
+  ].join('\n');
+
+  assert.ok(combinedCopy.includes('Apple Silicon'));
+  assert.ok(combinedCopy.includes('应用程序'));
+  assert.ok(combinedCopy.includes('Apple 无法验证'));
+  assert.ok(combinedCopy.includes('完成'));
+  assert.ok(combinedCopy.includes('系统设置 → 隐私与安全性'));
+  assert.ok(combinedCopy.includes('仍要打开'));
+  assert.ok(combinedCopy.includes('一小时内'));
+  assert.ok(combinedCopy.includes('管理员'));
+  assert.ok(combinedCopy.includes('公证'));
+  assert.doesNotMatch(combinedCopy, /xattr|spctl|master-disable|quarantine|终端/i);
+
+  // 弹窗规范：0 机器人、0 Emoji、Portal 挂 body、capture 阶段拦 Escape、归还焦点
+  assert.doesNotMatch(modalSrc, /drawRobotSprite2D|CoachRobot|<canvas/);
+  assert.equal(/\p{Extended_Pictographic}/u.test(modalSrc), false);
+  assert.ok(modalSrc.includes('createPortal'));
+  assert.ok(modalSrc.includes("window.addEventListener('keydown', onKeyDown, true)"));
+  assert.ok(modalSrc.includes('e.stopImmediatePropagation()'));
+  assert.ok(modalSrc.includes('restoreFocusTo'));
+
+  // 四处入口均在下载按钮之后接入共用教程触发器
+  const checkAfterDownload = (src: string, downloadMarker: string, guideMarker: string, label: string) => {
+    const dlIdx = src.indexOf(downloadMarker);
+    const guideIdx = src.indexOf(guideMarker);
+    assert.ok(dlIdx > 0 && guideIdx > dlIdx, `${label} 的安装教程入口应位于下载按钮下方`);
+  };
+  checkAfterDownload(coachSrc, 'data-testid="coach-mac-download"', 'testId="coach-mac-install-guide"', 'FirstLaunchCoach');
+  checkAfterDownload(promptSrc, 'data-testid="desktop-prompt-download-link"', 'testId="desktop-prompt-install-guide-btn"', 'DesktopDownloadPrompt');
+  checkAfterDownload(profileSrc, 'data-testid="profile-mac-download-link"', 'testId="profile-mac-install-guide-btn"', 'ProfileView');
+  checkAfterDownload(drawerSrc, 'data-testid="settings-mac-download-link"', 'testId="settings-mac-install-guide-btn"', 'AccountSettingsDrawer');
 });

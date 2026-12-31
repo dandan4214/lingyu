@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { CoachInstallPackage, INSTALL_PACKAGE_HEIGHT, INSTALL_PACKAGE_WIDTH } from './CoachInstallPackage';
+import { MacInstallGuideTrigger } from './MacInstallGuideModal';
 import { CompanionRobot, paintRobotRocket, type RobotMotionPreset } from '@/renderer/companionRobot';
 import { pack } from '@/renderer/palettes';
 import { drawPixelHeart } from '@/renderer/robotPixelFx';
@@ -213,7 +214,7 @@ function placeInstallDialogue(rect: DOMRect): Layout {
   const lane = INSTALL_PACKAGE_WIDTH + 12;
   const sideBySide = right - left >= 210 + lane;
   const width = Math.min(260, right - left - (sideBySide ? lane : 0));
-  const height = 120;
+  const height = 138;
   const preferredX = left + (right - left) * .23;
   const packageX = sideBySide ? clamp(preferredX, left, right - width - lane) : left;
   const x = packageX + (INSTALL_PACKAGE_WIDTH - ROBOT_W) / 2;
@@ -501,16 +502,21 @@ export function RobotCoach({
                 <p aria-hidden="true" className="pointer-events-auto min-h-0 flex-1 overflow-y-auto text-[13px] leading-relaxed">
                   <span data-testid="coach-typed">{text}</span>
                 </p>
-                <div className="pointer-events-auto mt-1 flex shrink-0 flex-wrap justify-end gap-x-3 text-xs">
+                <div className="pointer-events-auto mt-1 flex shrink-0 flex-col items-end gap-0.5 text-xs">
+                  <div className="flex flex-wrap justify-end gap-x-3">
+                    {!reading && download && (
+                      <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
+                        data-testid="coach-mac-download"
+                        className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
+                        onClick={() => { trackEvent('download_dmg_click'); download(); }}>
+                        下载 macOS
+                      </a>
+                    )}
+                    {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
+                  </div>
                   {!reading && download && (
-                    <a href={MAC_DESKTOP_DOWNLOAD_URL} target="_blank" rel="noopener noreferrer"
-                      data-testid="coach-mac-download"
-                      className="lingyu-no-drag min-h-7 content-center font-semibold text-[#ffdb92]"
-                      onClick={() => { trackEvent('download_dmg_click'); download(); }}>
-                      下载 macOS
-                    </a>
+                    <MacInstallGuideTrigger variant="coach" testId="coach-mac-install-guide" />
                   )}
-                  {!reading && onNext && <button type="button" data-testid="coach-next" className="lingyu-no-drag min-h-7 cursor-pointer font-semibold text-[#ffdb92]" onClick={onNext}>{nextLabel}</button>}
                 </div>
               </div>
             </section>

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { PixelAvatarIcon, PixelIcon } from '@/components/PixelIcons';
+import { MacInstallGuideTrigger } from '@/components/MacInstallGuideModal';
 import { SyncRecoveryBanner } from '@/components/SyncRecoveryBanner';
 import { trackEvent } from '@/lib/analytics';
 import { resolveAutoSyncPresentation } from '@/lib/autoSyncStatus';
@@ -919,6 +920,9 @@ export function AccountSettingsDrawer({
                 <PixelIcon name="download" size={12} />
                 <span>下载 macOS 安装包</span>
               </a>
+              <div className="flex justify-center pt-0.5">
+                <MacInstallGuideTrigger testId="settings-mac-install-guide-btn" />
+              </div>
             </div>
           )}
 
